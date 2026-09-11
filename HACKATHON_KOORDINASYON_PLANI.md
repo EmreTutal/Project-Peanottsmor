@@ -173,7 +173,7 @@ v1: 60 aylık nominal konut kredisi + faiz. v2: aynı satır anahtarları ve sı
 
 ## 6. Dört kişilik ekip için geniş iş paketleri
 
-İlk uygulama diliminin ayrıntılı görevleri: [İlk 48 saat panosu ve görev föyleri](docs/tasks/README.md). Kullanıcı bu planın hazırlanmasını istedi; uygulama henüz başlamadı. İlk dilim çalışan bir uçtan uca akışa odaklanır; aktif süre tahmini veya kişi başı çalışma sınırı içermez; aşağıdaki geniş iş paketlerinin tümünü 48 saatte bitirme hedefi değildir.
+Ayrıntılı görev planı yeniden hazırlanacak. Aşağıdaki geniş iş paketleri koordinasyon çerçevesidir; kesin görev ataması veya kısa dönem uygulama takvimi değildir.
 
 Her paket tek sorumlu ve ikinci bir gözden geçiren taşır. Her alt görev somut çıktı ve kabul koşulu taşımalı. Sorumlu ve inceleyen atamalarını ekip yapar.
 
@@ -205,7 +205,7 @@ Dört formatın tamamının ilk dilimde bitmesi beklenmiyor; her formatın zorlu
 
 Öğrenci ekibi için varsayılan uygulama biçimi: tek Python deposu, ortak şemalar, sade Python arayüzü ve modüllere ayrılmış backend. Ayrı frontend framework veya çok servisli dağıtım ancak ekip zaten biliyorsa seçilir. UI öğrenimi, veri doğruluğunun önüne geçmez. Somut UI kütüphanesi ilk küçük prototipten sonra seçilir.
 
-İlk 48 saatin başarı ölçüsü tüm platformun bitmesi değil: gerçek kaynak verisiyle bir soru-cevap akışı, bir devam sorusu, kaynağa dönülebilen bir sayı ve dört URL formatının bilinen engelleridir. Bu gerçekleşmezse görsel detaylar ve ek algoritmalar azaltılır; sunumun zorunlu veri/araç kapsamı sessizce düşürülmez. Kapasite yetmiyorsa durum erken mentorla paylaşılır.
+İlk uygulama diliminin kapsamı ve kabul koşulları yeni görev planıyla belirlenecek. Sunumun zorunlu veri/araç kapsamı korunur; kapasite ve erişim engelleri erken görünür edilir.
 
 ## 7. Yol haritası ve karar kapıları
 

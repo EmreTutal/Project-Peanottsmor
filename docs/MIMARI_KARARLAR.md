@@ -90,7 +90,7 @@ Taviz verilmeyenler: gösterilen sayının anlamı ve hesabı, kaynağın dürü
 
 ## Mimari kararlardan sonra repo ve görev düzeni
 
-Ortak repo [Project-Peanottsmor](https://github.com/EmreTutal/Project-Peanottsmor). İlk 48 saatin görev föyleri hazırlandı: [48 saat panosu](tasks/README.md). Sorumlu ve inceleyen atamalarını ekip belirleyecek; aktif süre tahminleri kaldırıldı. Görevler henüz uygulanmadı. Bu deneme sonunda mimari önerilerin durumu güncellenecek. A08 için ilk dilimde dosya + küçük manifest kullanımı mümkün; SQLite nihai seçilmiş değildir.
+Ortak repo [Project-Peanottsmor](https://github.com/EmreTutal/Project-Peanottsmor). Görev planı yeniden hazırlanacak; sorumlu ve inceleyen atamalarını ekip belirleyecek. Mimari öneriler, yeni plandaki denemelerle değerlendirilecek. A08 için dosya + küçük manifest kullanımı mümkün; SQLite nihai seçilmiş değildir.
 
 Önerilen belge görevleri:
 
