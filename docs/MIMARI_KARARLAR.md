@@ -40,6 +40,8 @@ Veri sorgulama tercihi önceki incelemede doğrulanan [DuckDB Parquet desteğine
 
 ## Sistemin sorumluluk sınırları
 
+Bu ayrımların repo içindeki karşılığı [Veri ve dosya yapısı](VERI_DOSYA_YAPISI.md) belgesinde tanımlandı; klasör ve paket iskeleti oluşturuldu. Veri işleme ve agent uygulaması henüz geliştirilmedi.
+
 Hazırlık yolu: kaynak erişimi → ham arşiv → normalizasyon ve kalite → katalog ve sorgulanabilir snapshot.
 
 Kullanıcı yolu: soru + aktif tablo → uygun veri adayları → modelin işlem planı → doğrulanmış tool çağrıları → hesap ve kaynak kontrolü → yeni tablo sürümü + grafik + kısa açıklama.
