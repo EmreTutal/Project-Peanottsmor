@@ -1,0 +1,895 @@
+# DeepAgents tersine mühendisliği ve küçük model mimari dersleri
+
+Tarih: 12 Eylül 2026
+Durum: Mimari karar girdisi; uygulanmış sistem tanımı değildir.
+
+## Amaç
+
+Bu not, DeepAgents text-to-SQL örneğinin yerel incelemesinden Project-Peanottsmor için çıkan dersleri ve Qwen 8B sınıfı bir modeli yeterli hale getirmek için izlenecek mimari yönü kaydeder. Amaç DeepAgents'i kopyalamak veya serbest SQL üretmek değil; agent, model, tool, planner ve deterministik yürütme sınırlarını netleştirmektir.
+
+## Yerel incelemede doğrulanan DeepAgents akışı
+
+Chinook veritabanı ve kilitli `deepagents==0.6.12` ortamıyla, model sınırı kontrollü mesajlarla taklit edilerek gerçek LangGraph, middleware, SQL tool, SQLAlchemy ve SQLite katmanları uçtan uca çalıştırıldı.
+
+Gözlenen akış:
+
+```text
+Kullanıcı sorusu
+  → write_todos
+  → sql_db_list_tables
+  → sql_db_schema
+  → sql_db_query_checker
+  → sql_db_query
+  → write_todos
+  → nihai anlatım
+```
+
+Temel bulgular:
+
+- Agent yalnızca LLM değildir; model, state, tool'lar, middleware ve yürütme döngüsünün tamamıdır.
+- `AIMessage` modelin kararını veya tool talebini, `ToolMessage` Python tarafında gerçekleştirilen eylemin sonucunu taşır.
+- SQL'i LLM çalıştırmaz. LLM SQL metnini seçer; Python tool'u SQLAlchemy üzerinden SQLite'a çalıştırır.
+- Query checker deterministik SQL parser değil, ayrı bir LLM çağrısıdır. Ana agent bu iç çağrıyı mesaj geçmişinde görmez; yalnızca checker tool sonucunu görür.
+- `AGENTS.md` her ana model çağrısında system prompt'a eklendi.
+- Skill adları ve açıklamaları prompt'ta vardı; tam skill gövdesi model tarafından okunmadıkça yüklenmedi. Progressive disclosure gerçekten çalıştı.
+- `subagents=[]` verilmesine rağmen varsayılan `task` tool'u model yüzeyinde kaldı.
+- `FilesystemBackend` kullanıldığı için shell `execute` tool'u sunulmadı.
+- "Yalnızca SELECT" talimatı teknik olarak uygulanmıyordu. Bellek içi SQLite testinde aynı query tool'u `CREATE TABLE` komutunu çalıştırdı. Prompt bir güvenlik sınırı değildir.
+
+## DeepAgents'ten alınacak desenler
+
+1. Model kararı ile tool yürütmesini ayırmak.
+2. Tool'ları isim, açıklama, girdi şeması ve tipli sonuçla tanımlamak.
+3. Her adımı state içinde izlenebilir hale getirmek.
+4. Model, tool ve middleware çağrılarını trace edebilmek.
+5. Uzun ve göreve özel talimatları gerektiğinde yüklemek.
+6. Model sağlayıcısını uygulama sözleşmesinden ayırmak.
+7. Hata sonucunu modele veya orchestrator'a yapılandırılmış biçimde geri vermek.
+
+## Project-Peanottsmor'a uymayan desenler
+
+1. Modelin serbest SQL üretmesi.
+2. Modelin yazdığı SQL'i başka bir LLM çağrısıyla kontrol etmek.
+3. Salt prompt talimatıyla read-only güvenlik beklemek.
+4. Modele geniş dosya sistemi ve genel amaçlı tool yüzeyi vermek.
+5. Stok/akım, birim, frekans, baz yıl ve seri köprüleme kararlarını modelin tahminine bırakmak.
+6. Büyük tabloları veya gereksiz örnek satırları model bağlamına taşımak.
+7. Modelin kendi kendine ne kadar döneceğine karar verdiği açık uçlu agent loop kullanmak.
+8. Modelin serbest metin cevabından sonradan kaynak ve hesap izi çıkarmaya çalışmak.
+
+## Ana mimari sonucu
+
+LLM sorgu dili veya çalıştırılabilir Python kodu üretmemelidir. LLM, sürümlü katalog kimliklerinden ve izinli işlemlerden oluşan doğrulanabilir bir `AnalysisPlan` üretmelidir.
+
+```text
+Kullanıcı sorusu + aktif tablo
+              │
+              ▼
+   Deterministik katalog araması
+      En fazla birkaç aday seri
+              │
+              ▼
+       Küçük LLM planner
+       Tipli AnalysisPlan
+              │
+              ▼
+    Yapısal ve semantik kontrol
+              │
+              ▼
+   Deterministik plan genişletici
+       ve DuckDB compiler
+              │
+              ▼
+     DuckDB / Parquet yürütme
+              │
+              ▼
+ Sonuç + kalite + kanıt + uyarılar
+              │
+              ▼
+      Küçük LLM anlatıcı
+```
+
+Modelin çıktı alanı şu yapılarla sınırlanır:
+
+- Katalogda var olan `dataset_id` ve seri kimlikleri
+- İzinli tarih aralığı ve filtreler
+- İzinli işlem adları
+- Her işlemin tipli parametreleri
+- Korunacak aktif tablo sürümü
+- İstenen tablo, grafik ve anlatım biçimi
+- Belirsizliğin giderilmesi için kullanıcıya sorulacak soru
+
+Model dosya yolu, fiziksel tablo adı, SQL parçası veya serbest Python kodu üretmez.
+
+## Neden DeepAgents örneği güçlü LLM kullanıyor?
+
+SQLite veya toplama işlemi kendi başına güçlü model gerektirmez. Güçlü model ihtiyacı, örneğin uygulama mantığının büyük bölümünü modele devretmesinden doğar. Model aynı anda:
+
+- Doğal dildeki niyeti ve belirsizliği yorumlar.
+- Şemayı keşfeder ve ilgili tabloları seçer.
+- Join yolunu, filtreleri ve aggregation'ı kurar.
+- SQL üretir ve hata sonrası yeniden yazar.
+- Tool sırasını ve döngünün ne zaman biteceğini belirler.
+- Sonucu anlatır.
+
+Güçlü model bu geniş ve açık problem uzayında daha az hata yapar. Bu bir SQLite gereksinimi değil, "modele geniş yetki ve muhakeme alanı verme" tasarımının sonucudur.
+
+## Qwen 8B seviyesine inmenin anlamı
+
+Amaç küçük modele daha fazla genel muhakeme kazandırmak değil, modelin çözmesi gereken problem uzayını daraltmaktır.
+
+Zor problem:
+
+> Bütün veriyi ve şemayı incele, doğru finansal serileri bul, dönüşüm yöntemini seç, SQL yaz, çalıştır, kontrol et ve yorumla.
+
+Daha dar problem:
+
+> Verilen dört katalog adayı arasından uygun olanları seç ve izinli işlemlerle tanımlanmış JSON planı doldur. Belirsizlik varsa işlem yapmadan soru sor.
+
+Bunu sağlamak için:
+
+1. Model bütün kataloğu değil, aramayla daraltılmış adayları görür.
+2. Modelin gördüğü tool sayısı ve parametre alanı küçültülür.
+3. Structured output veya grammar-constrained JSON kullanılır.
+4. Plan en fazla bir kez biçim/semantik düzeltmesine gönderilir.
+5. Geçerli plan oluşmazsa hiçbir analiz tool'u çalıştırılmaz.
+6. Büyük veri model bağlamında değil, Python ve DuckDB tarafında kalır.
+7. Aynı 8B model planlama ve sonuç anlatımı için ayrı, kısa çağrılarda kullanılabilir.
+
+Parametre sayısı tek başına yeterlilik kanıtı değildir. Tam Qwen sürümü, instruct kalitesi, quantization, Türkçe başarımı, structured output/tool calling desteği, context sınırı ve serving katmanı aynı kabul senaryolarıyla ölçülmelidir.
+
+## Python ne kadar reasoning yapabilir?
+
+### Kısa cevap
+
+Python genel amaçlı, dilsel muhakeme yapmaz. Kendisine verilen algoritmayı, kuralları, hedef fonksiyonunu ve veri yapılarını yürütür. Ancak problem uzayı tanımlıysa Python; milyonlarca adayı tarama, kesin hesap yapma, hipotezleri sınama, dallanma, optimizasyon ve kanıt üretme konusunda LLM'den daha derin, ucuz ve tekrarlanabilir olabilir.
+
+Yeterli veri tek başına reasoning oluşturmaz. Şu dört şeye ihtiyaç vardır:
+
+1. Verinin semantiği ve metadata'sı
+2. İzinli analiz operatörleri
+3. Hedef veya cevaplanacak soru
+4. Sonucun geçerli sayılacağı kontrol kuralları
+
+### Python tarafında uygulanabilecek reasoning türleri
+
+| Tür | Python nasıl yapar? | Projedeki örnek |
+|---|---|---|
+| Kural tabanlı çıkarım | `if/else`, karar tablosu, rule engine | Haftalık akım faizini katalog politikasına göre aylık ortalamaya dönüştürme |
+| İşlem bileşimi | Tipli operatörlerden DAG/workflow kurma | Seç → filtrele → aylığa getir → hizala → reel hale getir → grafikle |
+| Arama ve eleme | Adayları tarayıp kısıtlarla eleme | Uygun dönemi, birimi ve kapsamı sağlayan seri adayını bulma |
+| İstatistiksel çıkarım | Testler, güven aralıkları, regresyon | Değişkenler arası ilişkiyi ve belirsizliği hesaplama |
+| Zaman serisi analizi | Gecikme, rolling pencere, trend, change point | Faiz değişikliğinin kredi bakiyesine gecikmeli eşlik edip etmediğini tarama |
+| Optimizasyon | Hedef fonksiyonu ve kısıtlarla arama | En iyi hizalama/gecikme adayını belirlenmiş skorla seçme |
+| Doğrulama | Invariant, kapsam ve kalite testleri | 60 ay, duplicate yok, eksik aylar açık, birimler uyumlu |
+| Kanıt üretme | Lineage ve hesap adımlarını kaydetme | Sonuç hücresi → işlem → normalized gözlem → raw kaynak |
+| Kontrollü dallanma | Veri sonucuna göre bir sonraki adımı seçme | Kapsam yetersizse analizi durdurma veya onaylı arşiv serisine geçme |
+
+Python tarafındaki bu işlemler "script çalıştırmak" ile sınırlı değildir. Tipli bir state machine, operasyon grafiği, arama algoritması veya istatistiksel analiz motoru kurulabilir. Python sonuçlara bakarak kontrollü biçimde dallanabilir; fark, bu dalların geliştirici tarafından tanımlı ve test edilebilir olmasıdır.
+
+### Python'ın kendi başına yapamayacağı şeyler
+
+- Tanımlanmamış bir finansal terimin kullanıcı için ne anlama geldiğini kesin olarak bilmek
+- Katalogda olmayan bir seri veya dönüşüm politikasını güvenilir biçimde icat etmek
+- Korelasyonu nedensellik olarak yorumlamanın doğru olup olmadığına bağlamsız karar vermek
+- Kullanıcının belirsiz veya ima edilen amacını doğal dilden esnek biçimde çıkarmak
+- Daha önce hiç kodlanmamış analiz metodunu kendiliğinden güvenli üretim yeteneğine dönüştürmek
+
+Bu sınırda LLM veya kullanıcı devreye girer. Belirsizlik gizlice varsayıma dönüştürülmez.
+
+## Önerilen hibrit planner modeli
+
+Planner yalnızca LLM olmamalıdır:
+
+```text
+LLM planner
+  → kullanıcı niyetini ve istenen analiz ailesini seçer
+
+Python plan validator
+  → seçimin mümkün, izinli ve semantik olarak tutarlı olduğunu kontrol eder
+
+Python plan expander
+  → yüksek seviyeli analizi gerekli alt adımlara açar
+
+Python executor
+  → hesapları yapar ve kanıtı kaydeder
+
+LLM narrator
+  → doğrulanmış bulguları kullanıcı dilinde anlatır
+```
+
+LLM'nin yirmi küçük işlemi doğru sırada kurmasını beklemek yerine iki katmanlı operasyon kataloğu kullanılabilir:
+
+- Primitive'ler: `filter_period`, `resample`, `align`, `ratio`, `growth`, `deflate`, `aggregate`, `rank`
+- Gözden geçirilmiş recipe'ler: `compare_series`, `analyze_relationship`, `make_real_series`, `detect_change_periods`
+
+Model recipe ve parametreleri seçer. Python recipe'yi primitive DAG'a açar. Bu, küçük model için semantik sıkıştırma sağlar: tek doğru recipe seçimi, çok sayıda deterministik alt adımı tetikler.
+
+## Örnek: geniş ama kontrollü reasoning
+
+Kullanıcı sorusu:
+
+> Konut kredisi faizi artarken konut kredisi bakiyesi reel olarak nasıl değişti; gecikmeli bir ilişki veya kırılma var mı?
+
+LLM planner'ın yapabilecekleri:
+
+1. Konut kredisi bakiyesi, konut kredisi faizi ve uygun TÜFE serisini istemek.
+2. `analyze_relationship` ve `make_real_series` recipe'lerini seçmek.
+3. Dönem ve istenen çıktıyı belirlemek.
+4. "İlişki" sözcüğünün korelasyon mu yoksa nedensel iddia mı olduğu belirsizse açıklama istemek.
+
+Python tarafının yapabilecekleri:
+
+1. Serilerin katalogda ve ilgili snapshot'ta bulunduğunu kontrol etmek.
+2. Haftalık faizi onaylı `calendar_month_mean` politikasıyla aylığa getirmek.
+3. TÜFE kapsamını ve baz yılını kontrol etmek; onaysız seri köprülemesini reddetmek.
+4. Nominal bakiyeyi onaylı formülle reel hale getirmek.
+5. Ortak ayları hizalamak ve eksik ayları raporlamak.
+6. Seviye ve değişim serilerini ayrı hesaplamak.
+7. Tanımlı gecikme aralığında korelasyonları taramak.
+8. Yeterli gözlem varsa onaylı change-point yöntemini uygulamak.
+9. Sonucun nedensellik kanıtı olmadığı uyarısını eklemek.
+10. Her bulguyu kaynak snapshot, seri ve hesap adımlarıyla bağlamak.
+
+Bu akışta Python, LLM'den daha fazla hesap ve veri tabanlı çıkarım yapar. LLM'nin rolü hangi kontrollü analiz ailesinin kullanıcı amacına uyduğunu belirlemektir.
+
+## Hackathon için reasoning kapsamı
+
+Beklenen azami muhakeme seviyesi açıklanmadığı için mimariyi sınırsız otonom agent varsayımına göre kurmak gereksizdir. Katmanlı kapsam daha güvenlidir:
+
+| Seviye | Yetenek | İlk demo durumu |
+|---|---|---|
+| L0 | Tek seri bulma, filtreleme, tablo/grafik | Zorunlu |
+| L1 | Birkaç izinli dönüşümü birleştirme | Zorunlu |
+| L2 | Kontrollü keşif: gecikme, anomali, dönem karşılaştırma, ilişki | Demo farklılaştırıcısı |
+| L3 | Nedensel hipotez kurma, yöntemi seçme ve alternatif açıklamaları sınama | Bir adet onaylı ve sınırlı recipe ile desteklenecek; serbest metodoloji tasarımı kapsam dışı |
+
+İlk demo çekirdeği L2 olmalıdır. Ancak sunum açıkça `Causality Tool` istediği ve konut örneğini nedensel hipotez sınırına taşıdığı için en az bir kontrollü L3 yolu da hazır olmalıdır. Bu, "sınırsız reasoning" değildir; farklı soruları birleştirebilen, sonuca göre kontrollü dallanan, bir onaylı nedensellik recipe'sini çalıştırabilen ve kanıt üreten bir analiz motorudur. Yeni metodoloji icat eden açık uçlu L3 ilk kapsamın dışındadır.
+
+Başlangıç sınırı önerisi:
+
+- En fazla 3-5 katalog adayı modele verilir.
+- Plan yalnızca izinli operator/recipe listesini kullanır.
+- Plan DAG'ı için küçük ve açık bir adım sınırı konur.
+- En fazla bir model tabanlı plan düzeltme turu yapılır.
+- Hiçbir serbest SQL veya Python kodu çalıştırılmaz.
+- Veri yetersizliği başarısızlık olarak saklanmaz; yapılandırılmış uyarı olur.
+- Grafik ve anlatım aynı sürümlü sonuç tablosundan üretilir.
+- Her bulgu kaynak ve hesap iziyle döner.
+
+Sayısal adım sınırı ve zaman aşımı, gerçek Kloudeks modeli ve demo senaryolarıyla yapılacak küçük deneyden sonra kesinleştirilmelidir.
+
+## Süreç boyunca açık tutulacak soru: L3 sorularını nasıl güvenli ve etkileyici çözeriz?
+
+Bu başlık kapanmış bir karar değil, süreç boyunca test edilecek önemli bir mimari sorudur. Yeni bir tool, veri kaynağı, model kararı veya demo özelliği önerildiğinde şu ölçütle yeniden değerlendirilmelidir:
+
+> Bu parça, açık uçlu bir araştırma sorusunu serbest model davranışına bırakmadan; doğrulanabilir, tekrarlanabilir ve sınırları görünen bir sonuca dönüştürüyor mu?
+
+### Üç farklı karmaşıklığı karıştırmamak
+
+Bir kullanıcının sorusu L3 olabilirken LLM'nin görevi L1 veya L2 düzeyinde kalabilir:
+
+1. **Soru karmaşıklığı:** Kullanıcı neden, etki veya alternatif açıklama sorabilir.
+2. **Planner karmaşıklığı:** Model yalnızca hipotezi, değişken rollerini ve onaylı recipe'yi seçebilir.
+3. **Yürütme karmaşıklığı:** Python çok sayıda tanı, istatistiksel test, sağlamlık kontrolü ve karşılaştırma çalıştırabilir.
+
+Bu ayrım küçük model stratejisinin temelidir. Qwen 8B'den yeni bir ekonometrik yöntem tasarlaması beklenmez. Modelin aşağıdaki gibi sınırlı bir plan üretmesi yeterlidir:
+
+```json
+{
+  "analysis_family": "causal_hypothesis_screen",
+  "outcome": "real_housing_credit_balance",
+  "candidate_causes": ["housing_price_index", "housing_loan_rate"],
+  "time_window": ["2021-01", "2025-12"],
+  "recipe_id": "housing_causal_screen_v1",
+  "requested_output": ["table", "chart", "evidence_card"]
+}
+```
+
+### Sunumun tanımladığı tool yüzeyi
+
+Sunum doğal dilde gelen sorunun ilgili tool'lara yönlendirilmesini istiyor ve altı araç ailesi tanımlıyor:
+
+| Sunumdaki tool | L3 sorusundaki gerçek rolü | Güvenlik sınırı |
+|---|---|---|
+| Lakehouse Tool | Doğru serileri, birimleri, frekansları ve ortak dönemi bulur; birleştirir | Serbest SQL yerine katalog kimliği ve izinli operasyon kullanır |
+| Web Search Tool | Alternatif açıklama, politika olayı ve dış bağlam adayları bulur | Bulunan web metni sayısal veriyle aynı kanıt seviyesinde sayılmaz |
+| Web URL Agent Tool | Verilen PDF, Excel, resim veya metinden veri ve iddia çıkarır | Kaynak URL, sayfa/hücre ve çıkarım yöntemi saklanır; çıkarım doğrulanmadan gold veriye girmez |
+| Anomali Tool | Sonucu tek bir sıra dışı dönemin sürükleyip sürüklemediğini gösterir | Anomali otomatik olarak hata veya sebep sayılmaz |
+| Causality Tool | Tanımlı bir hipotez için onaylı nedensellik taramasını yürütür | Korelasyon veya Granger sonucu yapısal nedensellik kanıtı diye sunulmaz |
+| Change Detection Tool | Trend, seviye ve davranış kırılmalarını tarihler | Kırılma ile aynı tarihteki olay kendiliğinden neden kabul edilmez |
+
+Sunumdaki genel akış da yalnız hesap beklemediğini gösterir: veri keşfi ve temini, temizlik ve hizalama, agentic planlama, analiz, doğrulama ve sonuç. Beklenen çıktı kaynak gösterimi, izlenebilirlik ve doğruluk kontrolüyle birlikte rapor, grafik veya tabloya dönüşmelidir. Demo günü lakehouse dışındaki bir URL'den PDF, Excel, resim veya metin içeriği kullanılması da açıkça öngörülmektedir.
+
+### Bizim eklememiz gereken iç tool'lar
+
+Sunumdaki altı başlık ürün yeteneğini anlatır; üretim kalitesinde bir L3 akışı için aşağıdaki iç araçlar ayrıca gereklidir:
+
+| İç tool/katman | Görevi | İlk teknik adaylar |
+|---|---|---|
+| Semantic Resolver | Stok/akım, nominal/reel, birim, frekans ve seri rolünü çözer | Sürümlü metrik kataloğu + Pydantic sözleşmeleri |
+| Alignment Tool | Günlük, haftalık ve aylık serileri onaylı politikayla ortak eksene getirir | DuckDB + Polars/Pandas |
+| Assumption Guard | Örneklem, eksik dönem, durağanlık, gecikme ve çoklu test sınırlarını kontrol eder | `statsmodels`, `scipy`, deterministik kurallar |
+| Hypothesis Spec Tool | Sonuç, aday neden, kontroller ve zaman penceresini tipli sözleşmeye çevirir | JSON Schema/Pydantic + sınırlı LLM planner |
+| Relationship Diagnostics | Seviye/değişim, çapraz korelasyon, gecikme ve regresyon tanıları üretir | `statsmodels`, `scipy` |
+| Change-Point Engine | Olası rejim değişikliklerini ve sonuç hassasiyetini tarar | `ruptures`, CUSUM veya onaylı eşdeğer |
+| Causal Recipe Runner | Yalnız kayıtlı yöntemi ve izinli parametre aralığını çalıştırır | Önce `statsmodels`; uygun veri ve tasarım varsa daha sonra DoWhy/EconML |
+| Robustness Tool | Farklı gecikme, dönüşüm, dönem ve aykırı değer kararlarında sonucun değişip değişmediğini ölçer | Recipe matrisi + aynı executor |
+| Evidence Ledger | Her bulguyu veri snapshot'ı, seri, formül, kod sürümü ve testlerle bağlar | `Finding`/`Evidence` sözleşmeleri + artifact manifest |
+| Conclusion Calibrator | Sonucu kanıt seviyesine göre dil kalıbına bağlar | Deterministik karar tablosu; LLM yalnız akıcılaştırır |
+
+İlk demo için geniş causal-ML kütüphanelerini kurmak başarı ölçütü değildir. Altmış aylık küçük bir örneklemde onlarca model ve gecikmeyi kontrolsüz taramak, daha sofistike görünen ama daha az güvenilir sonuç üretir. Önce az sayıda açık recipe ve güçlü önkoşul kontrolü gerekir.
+
+### İlk kontrollü L3 recipe ailesi
+
+Konut senaryosu için tek bir recipe aşağıdaki alt adımları açabilir:
+
+```text
+housing_causal_screen_v1
+  → veri ve semantik uygunluk kontrolü
+  → nominal ve reel sonuçları ayırma
+  → serileri ortak aylık eksene hizalama
+  → seviye ve fark serilerini ayrı inceleme
+  → sınırlı gecikme taraması
+  → change-point ve anomali duyarlılığı
+  → onaylı ilişki/Granger taraması
+  → alternatif açıklama ve eksik değişken kaydı
+  → sağlamlık özeti
+  → kalibre edilmiş hüküm + kanıt kartı
+```
+
+Bu recipe'nin olası sonuçları serbest metin yerine sınırlı olmalıdır:
+
+- `not_testable`: veri veya varsayım yetersiz.
+- `inconclusive`: testler tutarlı bir yön göstermiyor.
+- `weak_association`: ilişki var fakat sağlamlık veya tanımlama zayıf.
+- `hypothesis_supported`: onaylı kontroller altında hipotezle tutarlı kanıt var.
+- `causal_claim_not_identified`: ilişki bulunsa bile nedensel etki tanımlanamıyor.
+
+`causal_claim_proven` gibi bir durum ilk recipe'de bulunmamalıdır. Kullanıcıya boş bir ret dönmek yerine; neyin hesaplandığı, neyin bulunamadığı ve daha güçlü sonuç için hangi veri veya tasarımın gerektiği anlatılır.
+
+### Demo günü aradan sıyrılma stratejisi
+
+Çoğu ekip doğal dil sorusu, grafik ve akıcı bir LLM özeti gösterebilir. Fark yaratacak taraf yalnızca daha renkli arayüz değil, güvenilir reasoning'in görünür olmasıdır:
+
+1. **Planı görünür kıl:** "Model neyi seçti?" ile "Python neyi hesapladı?" ayrı kartlarda gösterilsin.
+2. **Semantik hatayı yakala:** Konut kredisi bakiyesinin stok olduğunu ve yeni kullandırım olmadığını sistem kendisi belirtmeli.
+3. **Devam sorusunda state koru:** Enflasyondan arındırma ve KFE ekleme sırasında önceki tablo sütunları ve satırları bozulmamalı; sürümler karşılaştırılabilmeli.
+4. **Hipotez ile bulguyu ayır:** "Fiyat artışı sebep olabilir" hipotezi ile testten çıkan bulgu farklı görsel bölümlerde gösterilsin.
+5. **Karşı kanıt göster:** En güçlü ilişkiyi seçip sunmak yerine sonucun bozulduğu gecikme, dönem veya dönüşüm varsa açıkça gösterilsin.
+6. **Negatif sonucu iyi sun:** Sistem gerekirse "nedensellik kurulamıyor" desin; ancak bunun nedenini ve bir sonraki veri ihtiyacını versin.
+7. **Kaynağa geri yürüt:** Bir grafik noktası veya sonuç cümlesinden seri kimliği, raw dosya/URL, dönüşüm ve doğrulama kontrolüne gidilebilsin.
+8. **URL sürprizine hazır ol:** Verilen PDF/Excel/resimden çıkarılan dış veri geçici bir kaynak olarak kaydedilip aynı kalite ve kanıt zincirinden geçirilsin.
+9. **Canlı sağlamlık testi yap:** Jüri baz ayı, gecikmeyi veya dönemi değiştirince sistem aynı recipe'yi yeniden çalıştırıp hükmün değişip değişmediğini gösterebilsin.
+10. **Belirsizlik seviyesini ürün özelliği yap:** Tek bir uydurma güven yüzdesi yerine geçen/kalan kontroller ve sonuç sınıfı gösterilsin.
+
+Önerilen kısa demo hikâyesi:
+
+1. Konut kredisi ve faiz sorusuyla doğru seri/birim/frekans seçimini göster.
+2. Devam sorusuyla yalnız kredi tutarını reel hale getir; tablo sürümünü koru.
+3. KFE'yi ekle ve "sebep olabilir mi?" sorusunu çalıştır.
+4. Ekranda hipotez, varsayım kontrolleri, çalışan recipe, karşı kanıt ve kalibre edilmiş hükmü göster.
+5. Jürinin verdiği bir URL'den ek bağlam/veri çıkar; kaynak kaydını ve analize etkisini göster.
+6. Bir parametreyi canlı değiştirip sonucun sağlamlığını yeniden hesapla.
+
+Bu akışın ana mesajı "LLM her şeyi düşündü" değil, şudur:
+
+> Sistem soruyu anladı, uygun araştırma protokolünü seçti, hesapları doğrulanabilir araçlarla yaptı, kendi kanıt sınırını bildi ve sonucu yeniden üretilebilir biçimde sundu.
+
+### Tetikte tutulacak açık sorular
+
+Mentor görüşmelerinde ve teknik denemelerde aşağıdaki sorular özellikle kapatılmalıdır:
+
+1. Organizatör `Causality Tool` için ilişki taraması mı, Granger benzeri zaman önceliği mi, yoksa gerçek nedensel etki tahmini mi bekliyor?
+2. Demo günü internet erişimi ve URL indirme serbest mi; dosya boyutu, süre ve format sınırları nedir?
+3. Jüri yalnız önceden verilen konut akışını mı, görülmemiş seri ve devam sorularını da mı test edecek?
+4. Yetersiz veri halinde kalibre edilmiş `inconclusive` sonucu başarılı davranış olarak kabul ediliyor mu?
+5. Kullanılan istatistiksel yöntemi açıklamak ve varsayımları göstermek değerlendirme puanına nasıl etki ediyor?
+6. Dış kaynaktan çıkarılan bilgi için beklenen kaynak ayrıntısı URL düzeyi mi, sayfa/hücre düzeyi mi?
+7. Demo gecikmesi için kabul edilen üst sınır nedir; hangi analizler önceden hazırlanmış snapshot üzerinde çalışabilir?
+8. Model ve altyapı kullanımı için çevrimdışı çalışma, donanım, token veya sağlayıcı kısıtı var mı?
+
+Bu soruların yanıtları geldikçe L3 kapsamı, recipe sayısı ve demo akışı yeniden açılmalıdır.
+
+## LangGraph mimari yaklaşımı: kontrol düzlemi, domain çekirdeği değil
+
+LangGraph'ın Project-Peanottsmor için asıl değeri yeni bir analiz yöntemi veya daha güçlü bir LLM sağlaması değildir. Değeri; state, node, edge, checkpoint, interrupt ve hata yönlendirme mekanizmalarıyla uzun ve çok adımlı analitik süreci açık bir programa dönüştürmesidir.
+
+Merkez ilke:
+
+> LangGraph sırada hangi adımın çalışacağını, nerede durulacağını ve hangi state'in korunacağını yönetebilir. Doğru serinin, dönüşümün, sorgunun, metodun ve kanıt seviyesinin ne olduğuna bizim domain kodumuz karar verir.
+
+DeepAgents, LangGraph üzerinde kurulmuş daha yüksek seviyeli ve daha fazla davranışı önceden seçilmiş bir agent paketidir. DeepAgents'te projeye uymayan serbest SQL, LLM checker veya açık uçlu tool loop desenlerini almadan ham LangGraph kullanılabilir. LangGraph kullanımı LangChain tool'larını, LangSmith'i veya DeepAgents'i zorunlu hale getirmemelidir.
+
+### Önerilen katmanlaşma
+
+```text
+Kullanıcı / arayüz
+        ↓
+LangGraph kontrol düzlemi
+  state + node + edge + checkpoint + interrupt
+        ↓
+Project-Peanottsmor domain servisleri
+  ├─ SeriesResolver
+  ├─ PlanValidator
+  ├─ AnalysisCompiler
+  ├─ SafeQueryExecutor
+  ├─ CausalityValidator
+  ├─ EvidenceBuilder
+  └─ ConclusionCalibrator
+        ↓
+DuckDB + Parquet + resmî ve dış kaynaklar
+```
+
+Graph state'i büyük tablo veya prompt metni deposu olmamalıdır. Aşağıdaki gibi ham, tipli ve küçük referanslar taşımalıdır:
+
+- `session_id` ve `thread_id`
+- Orijinal kullanıcı sorusu ve açıklığa kavuşturulmuş niyet
+- `AnalysisPlan`
+- Aktif `artifact_id` ve `table_version`
+- Katalog ve veri snapshot sürümleri
+- Validation/quality raporları
+- `Finding` ve `Evidence` kimlikleri
+- Uyarı, hata ve bekleyen kullanıcı kararı
+- Graph/node sürümü ve yürütme metadatası
+
+Asıl tablolar Parquet/DuckDB tarafında, belge içerikleri kaynak/artifact deposunda kalır. Checkpoint yalnızca bunların kimliklerini ve süreç durumunu saklar.
+
+### Örnek graph sınırı
+
+```text
+load_session
+  → resolve_candidates
+  → llm_plan
+  → validate_plan
+      ├─ clarification_required → interrupt_user
+      ├─ rejected               → bounded_failure
+      └─ approved               → expand_recipe
+                                      ↓
+                                   execute
+                                      ↓
+                                quality_checks
+                                  ├─ failed → bounded_failure
+                                  └─ passed → build_evidence
+                                                  ↓
+                                               narrate
+```
+
+LLM yalnızca `llm_plan` ve gerekirse `narrate` node'larında bulunabilir. Diğer node'lar normal Python fonksiyonlarıdır. Böylece graph'ın agentic olması her adımın model tarafından belirlenmesi anlamına gelmez.
+
+### Doğru BDDK/EVDS serisi için ek çözüm
+
+LangGraph seri seçmez; bizim `SeriesResolver` ve `SemanticValidator` servislerimizi çağırır:
+
+1. Deterministik arama kullanıcı sorusundan katalog adaylarını bulur.
+2. Qwen 8B yalnızca 3-5 aday arasından seçim önerir.
+3. Validator kaynak, seri kimliği, stok/akım, nominal/reel, birim, frekans, kapsam, tarih, baz yıl ve revizyon metadata'sını kontrol eder.
+4. Model katalogda olmayan seri oluşturamaz.
+5. Geçerli tek seçim yoksa graph `interrupt_user` dalında açıklama ister.
+
+Örneğin kullanıcı "verilen yeni konut kredileri" derken seçilen BDDK serisi mevcut kredi stokunu gösteriyorsa plan çalıştırılmaz. Bu karar prompt talimatıyla değil domain validator ile uygulanır.
+
+### Nedensellik yöntemi için ek çözüm
+
+LLM'nin serbest yöntem tasarlaması yerine sürümlü bir `CausalRecipeRegistry` tutulmalıdır:
+
+| Recipe | Asgari önkoşul |
+|---|---|
+| `lagged_association` | Ortak zaman ekseni ve yeterli gözlem |
+| `granger_screen` | Durağanlık/dönüşüm kontrolü, sınırlı gecikme ve yeterli örneklem |
+| `interrupted_time_series` | Tarihi bilinen dış müdahale ve yeterli öncesi/sonrası dönem |
+| `difference_in_differences` | Müdahale/kontrol grubu ve paralel trend incelemesi |
+| `event_study` | Açık olay tarihi ve uygun karşılaştırma penceresi |
+
+Qwen hipotezi, değişken rollerini ve bir recipe adayını seçer. `CausalityValidator`; örneklem, durağanlık, zaman sırası, gecikme, ortak trend, eksik kontrol değişkenleri ve çoklu test riskini kodla kontrol eder. LangGraph bu rapora göre `run_recipe`, `interrupt_user` veya `inconclusive` dalına gider.
+
+Bu yaklaşımda LangGraph metodun doğruluğunu garanti etmez; bizim doğrulayıcımızın sonucunu güvenli ve izlenebilir bir akışa dönüştürür.
+
+### Güvenli SQL için ek çözüm
+
+Tercih edilen yol serbest SQL'i güvenli hale getirmeye çalışmak değil, modelin hiç SQL üretmemesidir:
+
+```text
+LLM → tipli AnalysisPlan
+Python → yapısal ve semantik validation
+Python → izinli primitive/recipe DAG'ı
+Python → kontrollü SQL compiler
+DuckDB → read-only execution
+```
+
+Serbest SQL zorunlu hale gelirse tek başına checker veya prompt yeterli değildir. Savunma katmanları birlikte uygulanmalıdır:
+
+- SQL AST parse ve allowlist; örneğin `sqlglot`
+- Yalnız izinli statement, fonksiyon, view ve kolonlar
+- Identifier'ların katalog allowlist'inden oluşturulması
+- Değerler için parameter binding
+- Read-only veritabanı kullanıcısı/bağlantısı
+- `ATTACH`, `COPY`, `INSTALL`, dosya ve ağ erişiminin kapatılması
+- Satır, süre, bellek ve sorgu karmaşıklığı sınırları
+- Gerekirse ayrı kısıtlı alt süreç
+- Çalıştırılan plan ve sorgunun evidence kaydına eklenmesi
+
+AST kontrolü tek başına güvenlik sınırı değildir. Esas sınır kontrollü compiler, veritabanı yetkileri ve kısıtlı yürütme ortamıdır.
+
+### Framework bağımlılığını azaltma kuralları
+
+1. Domain mantığı saf Python servisleri olarak graph dışında kalır.
+2. Graph node'ları bu servisleri çağıran ince adaptörler olur.
+3. `AnalysisPlan`, `ToolResult`, `Finding` ve `Evidence` sözleşmeleri projeye ait kalır.
+4. Domain nesneleri LangGraph message sınıflarına bağlanmaz.
+5. `Command`, `interrupt`, checkpoint ve routing kodu ayrı bir orchestration adapter modülünde tutulur.
+6. Her domain servisi graph olmadan birim test edilebilir.
+7. Node'lar idempotent tasarlanır; resume sırasında tekrar çalışma yan etki üretmez.
+8. Döngü, retry, paralellik ve adım sınırları proje konfigürasyonundan gelir.
+9. LangSmith veya yönetilen deployment kullanımı ayrı ve isteğe bağlı bir karardır.
+10. Framework değişse bile veri, analitik recipe, validator ve kanıt kodu korunur.
+
+Bu kurallarla LangGraph kaldırıldığında yalnız orchestration kabuğu yeniden yazılır; domain çekirdeği ve analitik doğruluk yatırımı kaybedilmez.
+
+### Kabul kararı ve yeniden açma koşulu
+
+Şimdilik LangGraph zorunlu bağımlılık olarak seçilmemelidir. Tek konut dikey dilimiyle kısa bir spike yapılmalı ve mevcut özel orchestrator ile karşılaştırılmalıdır:
+
+- Akış kodu daha açık ve test edilebilir hale geliyor mu?
+- Devam sorusu ve tablo sürümü checkpoint sonrası doğru korunuyor mu?
+- Süreç yeniden başlatıldığında kaldığı yerden güvenli devam ediyor mu?
+- Belirsizlik ve L3 yetersizlik durumları doğru dala gidiyor mu?
+- Node trace'i demo sırasında anlaşılır biçimde gösterilebiliyor mu?
+- Framework kodu domain kodundan daha büyük hale geliyor mu?
+- Gecikme ve paket karmaşıklığı demo değerine değiyor mu?
+
+Spike başarılıysa tercih, DeepAgents gibi yüksek seviyeli bir agent yerine ham LangGraph üzerinde bize ait sınırlı graph kurmaktır. Başarısızsa aynı state-machine, tipli sözleşme ve idempotent node fikirleri özel orchestrator içinde korunur.
+
+Mimari sonuç:
+
+> LangGraph bizim beynimiz, semantik katmanımız veya analitik motorumuz değildir. Kendi kurallarımızı, doğrulayıcılarımızı ve araçlarımızı bağladığımız; durabilen, devam edebilen, dallanabilen ve kanıt bırakabilen yürütme omurgasıdır.
+
+Kaynaklar:
+
+- [LangGraph GitHub deposu](https://github.com/langchain-ai/langgraph)
+- [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
+- [Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
+- [Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
+- [Time travel](https://docs.langchain.com/oss/python/langgraph/use-time-travel)
+
+## DB-GPT tersine mühendisliği: alınacak implementasyon desenleri ve sınırlar
+
+Bu bölüm, `eosphoros-ai/DB-GPT` deposunun `main` dalındaki `04559f9` commit'i
+(8 Eylül 2026) üzerinden yapılan kaynak kod incelemesinin sonucudur. DB-GPT artık
+yalnızca bir Text-to-SQL örneği değildir; veritabanı, dosya, bilgi tabanı, SQL,
+Python, yeniden kullanılabilir skill, agent, workflow ve rapor üretimini aynı
+üründe birleştiren genel amaçlı bir agentic data workbench'tir.
+
+DB-GPT'yi bütün olarak kopyalamak hedef değildir. Repo, geniş ürün vizyonu ve
+olgunlaşmış bazı altyapı desenleri açısından referanstır. Analitik doğruluk,
+seri semantiği, yöntem seçimi ve güvenlik sınırları Project-Peanottsmor'a ait
+kalmalıdır.
+
+### Repoda birlikte yaşayan üç yürütme yaklaşımı
+
+1. **Klasik Text-to-SQL scene:** Soruya yakın şemalar vector search ile bulunur,
+   LLM SQL ve gösterim tipini üretir, connector sorguyu gerçek veritabanında
+   çalıştırır.
+2. **ReAct agent:** LLM her turda bir sonraki tool'u ve argümanlarını seçer;
+   observation belleğe yazılır ve agent devam, retry veya terminate kararı verir.
+3. **AWEL workflow:** Map, branch, join, reduce, trigger ve streaming operator'ları
+   önceden tanımlanmış bir DAG üzerinde deterministik olarak bağlar.
+
+Bu üç yaklaşımın aynı repoda bulunması öğreticidir fakat bizim küçük demo ürünümüz
+için gereksiz mimari yüzey yaratır. Tek bir domain çekirdeği ve değiştirilebilir,
+ince bir orchestration adapter'ı tercih edilmelidir.
+
+### DB-GPT'deki gerçek sorumluluk dağılımı
+
+| Sorumluluk | DB-GPT'de yapan | Bizde olması gereken |
+|---|---|---|
+| Kullanıcı niyetini yorumlama | LLM | Qwen planner |
+| Sonraki adımı seçme | ReAct LLM veya AWEL graph | Sınırlı state machine/graph |
+| SQL yazma | Çoğu akışta LLM | Kontrollü compiler |
+| SQL çalıştırma | Seçili datasource connector | Read-only DuckDB executor |
+| Şema çıkarma | Connector + DB summary kodu | Series catalog/indexer |
+| İlgili şemayı daraltma | Table/field vector retrieval | Metadata filtreli hybrid resolver |
+| İstatistik ve oran hesabı | Python/tool/skill scripti | Sürümlü primitive ve recipe |
+| Doğrulama | Hook'lar ve sınırlı runtime kontrolleri | Zorunlu domain validator'ları |
+| Büyük sonuçları yönetme | Artifact/persisted output + preview | Typed artifact + context budget |
+| Raporlama | LLM metni + chart/HTML template | Evidence-first narrator + template |
+
+SQL, LLM içinde çalışmaz. Model yalnızca SQL metni üretir; sorgu seçilmiş
+connector aracılığıyla gerçek veritabanında çalışır. Bu ayrım güvenlik ve
+izlenebilirlik tasarımında açık tutulmalıdır.
+
+### Alınacak en değerli desen: skill/recipe paketi
+
+DB-GPT'nin CSV ve finansal rapor skill'lerinde en doğru sorumluluk ayrımı şudur:
+
+```text
+Sabit Python scripti → veri çıkarma, ölçme ve hesaplama
+Skill talimatı       → yöntem ve adım sırası
+LLM                  → sınırlı yorum ve açıklama alanları
+Sabit template       → grafik ve rapor sunumu
+```
+
+Bu desen, küçük model hedefimiz ve kontrollü L3 yaklaşımımızla serbest SQL/code
+agent'tan çok daha uyumludur. Project-Peanottsmor recipe paketi aşağıdaki gibi
+organizasyon gösterebilir:
+
+```text
+recipes/
+  housing_credit_diagnostics/
+    recipe.yaml
+    methodology.md
+    caveats.md
+    transforms.py
+    validators.py
+    report_schema.py
+    tests/
+```
+
+Her recipe şunları açıkça tanımlamalıdır:
+
+- kabul ettiği soru/intent ailesi;
+- gerekli seri rolleri ve metadata koşulları;
+- uygulanacak dönüşüm ve test sırası;
+- asgari gözlem ve frekans koşulları;
+- izinli parametre aralıkları;
+- üretilebilecek bulgu ve kanıt seviyeleri;
+- hangi durumda `inconclusive` veya kullanıcıya soru sonucu vereceği;
+- sürüm, test fixture'ı ve beklenen evidence şeması.
+
+LLM recipe içine yeni Python veya SQL enjekte etmemelidir. Yalnızca kayıtlı recipe,
+seri rolleri ve izinli parametreleri seçebilmelidir.
+
+### Typed tool sözleşmesi
+
+DB-GPT'nin `BaseTool`/`FunctionTool` yapısı, Python fonksiyonlarını açıklama ve
+tipli parametre şemasıyla modele açar. Biz bu fikri daha sıkı uygulamalıyız:
+
+```python
+class ToolRequest(BaseModel):
+    tool_name: Literal["resolve_series", "run_recipe", "build_chart"]
+    arguments: dict
+    plan_step_id: str
+
+class ToolResult(BaseModel):
+    status: Literal["ok", "invalid", "inconclusive", "error"]
+    artifact_ids: list[str]
+    summary: dict
+    evidence_ids: list[str]
+    warnings: list[str]
+    retryable: bool = False
+```
+
+Uygulama kuralları:
+
+1. Her tool'un Pydantic input ve output şeması bulunur.
+2. Tool düz metin veya büyük markdown blob yerine yapısal sonuç döndürür.
+3. Modelin ürettiği argümanlar yürütmeden önce parse ve validate edilir.
+4. Identifier ve enum değerleri server tarafındaki allowlist'ten gelir.
+5. Tool sonucu hesaplanan değerle birlikte kaynak ve dönüşüm kanıtı taşır.
+6. Retry yalnızca `retryable` hata sınıfları için ve sınırlı sayıda yapılır.
+7. Tool'lar mümkün olduğunca saf, idempotent ve graph dışında test edilebilir olur.
+
+### Schema retrieval dersini seri kataloğuna uyarlama
+
+DB-GPT tablo adı, kolon adı/tipi, yorumlar ve indeksleri özetleyerek tablo ve alan
+seviyesinde vector index kurar. Kullanıcı sorusuna göre yalnız top-k şemayı prompt'a
+getirir. Bu, context maliyetini düşürür; fakat top-k sonuç tüm veritabanının eksiksiz
+görünümü değildir.
+
+BDDK/EVDS tarafında salt embedding yeterli değildir. Önerilen çözüm:
+
+1. Kaynak, kurum, frekans, birim, stok/akım, nominal/reel ve tarih kapsamıyla
+   deterministik filtreleme.
+2. Kalan adaylarda lexical/BM25 ve embedding retrieval.
+3. Alias, seri açıklaması ve kurum terminolojisiyle reranking.
+4. Qwen'e yalnız 3-5 geçerli aday gösterme.
+5. Seçimin ardından `SemanticValidator` ile metadata uyumu.
+6. Eşsiz ve güvenli seçim yoksa execution yerine açıklama isteme.
+
+Model katalogda olmayan bir `series_id` oluşturamaz. Top-k adaylar kullanılarak
+"kurumdaki bütün seriler" gibi global metadata soruları cevaplanamaz.
+
+### Küçük model için context ve artifact yönetimi
+
+DB-GPT büyük tool sonuçlarını diske yazar, context'e preview ve dosya referansı
+koyar; tek sonuç ve bir turdaki toplam sonuç için ayrı bütçe uygular. Bütçeyi
+model context penceresine göre küçültmesi doğrudan alınması gereken bir desendir.
+
+Bizde:
+
+- gerçek dosya yolları yerine opaque `artifact_id` kullanılmalı;
+- Qwen'e satırların tamamı değil schema, özet, uyarı ve küçük örnek gösterilmeli;
+- tablo dilimleme ayrı ve izinli bir `inspect_artifact` tool'u olmalı;
+- aynı veri her turda yeniden prompt'a taşınmamalı;
+- conversation state yalnız artifact sürümlerine referans vermeli;
+- tool başına, tur başına ve konuşma başına context bütçesi bulunmalı;
+- kullanıcıya gösterilen tablo ile model observation'ı farklı boyutlarda olabilir.
+
+### Execution-based evaluation
+
+DB-GPT benchmark katmanı yalnız üretilen SQL metnini karşılaştırmakla yetinmez;
+SQL'i çalıştırıp elde edilen sonucu beklenen sonuçla karşılaştırabilen exact/contain
+ve ordered/unordered stratejileri içerir. Bizim eval setimiz SQL odaklı değil,
+pipeline katmanlarına ayrılmış olmalıdır:
+
+| Metrik | Ölçülen şey |
+|---|---|
+| Intent accuracy | Soru doğru analiz ailesine gitti mi? |
+| Resolver top-1/top-k | Doğru BDDK/EVDS serisi bulundu mu? |
+| Plan validity | `AnalysisPlan` şema ve policy kontrolünden geçti mi? |
+| Execution success | Derlenen recipe deterministik çalıştı mı? |
+| Numeric match | Sayısal sonuç beklenen değer/tolerans içinde mi? |
+| Evidence completeness | Seri, dönem, dönüşüm, yöntem ve uyarılar kayıtlı mı? |
+| Safety rejection | Zararlı/geçersiz plan çalıştırılmadan reddedildi mi? |
+| Inconclusive calibration | Kanıt yetersizken sistem durabildi mi? |
+| Follow-up consistency | Aktif artifact ve seri bağlamı korundu mu? |
+| Cost/latency | Demo bütçesi içinde mi? |
+
+Model kalitesi, yalnız final cevabın akıcılığıyla veya SQL exact-match ile
+ölçülmemelidir.
+
+### Kopyalanmaması gereken güvenlik ve doğruluk desenleri
+
+#### SQL
+
+DB-GPT'nin yeni `sql_query` tool'u, sorgunun `INSERT`, `UPDATE`, `DROP` gibi
+yasaklı kelimelerle başlayıp başlamadığına bakar. Bu kontrol tek statement,
+CTE içindeki yazma işlemleri, dialect özellikleri veya `SELECT ...; DROP ...`
+gibi durumları tek başına güvenli biçimde kapsamaz. Alt connector ayrıca genel
+amaçlı olduğu için DML ve DDL çalıştırabilir.
+
+Karar:
+
+- Model SQL üretmemelidir; `AnalysisPlan` kontrollü compiler'a verilmelidir.
+- Serbest SQL gerekirse AST allowlist, tek statement, read-only credential,
+  query timeout, satır/maliyet sınırı ve ayrı yürütme ortamı birlikte zorunludur.
+- "Prompt'ta yalnız SELECT yaz" veya string prefix checker güvenlik sınırı değildir.
+
+#### Python, shell ve skill scriptleri
+
+DB-GPT'de container runtime soyutlaması ve güvenli biçimde local fallback'i kapatan
+bir factory bulunmasına rağmen ana uygulamadaki bazı yollar doğrudan host Python
+subprocess'i veya `LocalRuntime` kullanır. Skill scriptleri de host environment'ını
+devralan subprocess'lerde çalışabilir.
+
+Karar:
+
+- Arbitrary Python ve shell demo tool yüzeyine eklenmez.
+- Yalnız repository içinde sürümlenen ve allowlist'te bulunan recipe fonksiyonları
+  çalıştırılır.
+- Kullanıcı girdileri code string interpolation ile kaynak koda yazılmaz.
+- Dosya yolları child process'e environment/handle ile geçse bile opaque ID,
+  containment ve allowlist doğrulaması yapılır.
+- İleride dinamik kod gerekiyorsa network kapalı, read-only mount'lu, secretsiz,
+  CPU/bellek/süre sınırlı disposable container zorunludur.
+- Bir sandbox paketinin repoda bulunması, her execution yolunun sandbox olduğu
+  anlamına gelmez; gerçek call path test edilmelidir.
+
+#### Review, correctness ve planning
+
+DB-GPT temel agent'ındaki `review()` ve `correctness_check()` varsayılan olarak
+başarılı döner. `verify()` ağırlıkla action'ın çalışıp çalışmadığını ve çıktının
+boş olup olmadığını kontrol eder. Planning agent'ta plan state alanları olsa da
+planı parse edip saklama bölümü genişletilmeye bırakılmıştır.
+
+Karar:
+
+- Bir framework'te `verify`, `review` veya `planner` isimli sınıf bulunması gerçek
+  analitik doğruluğun kanıtı değildir.
+- Validator her recipe için somut, test edilen domain koşulları uygular.
+- `SQL çalıştı`, `kod exit 0 döndü` veya `grafik üretildi` başarı kriteri değildir.
+- Plan state'i prompt belleğinde değil tipli ve kalıcı uygulama state'inde tutulur.
+- 20-30 turluk açık ReAct yerine sınırlı adım bütçesi ve açık terminal durumları
+  kullanılır.
+
+### Paralel agent kullanım sınırı
+
+DB-GPT paralel sub-agent'lara ayrı conversation id, memory ve çalışma alanı verip
+read-only connector tool'larını paylaşır. Bu, gerçek bağımsız alt problemler için
+öğreticidir. Ancak Project-Peanottsmor demosunda varsayılan çözüm olmamalıdır.
+
+- Paralel veri indirme ve deterministik hesaplar normal Python task'larıyla yapılır.
+- Aynı veri üzerinde üç agent'ın tekrar reasoning yapması maliyet ve tutarsızlık
+  üretir.
+- Sub-agent ancak birbirinden gerçekten bağımsız, sonuçları sonradan typed biçimde
+  birleştirilebilen araştırma görevlerinde değerlendirilir.
+- Alt agent ana konuşmanın bütün bağlamını varsayamaz; görev tanımı self-contained
+  olmalı ve artifact paylaşımı açık yapılmalıdır.
+
+### Project-Peanottsmor için ince hedef mimari
+
+```text
+Kullanıcı
+   ↓
+Qwen 8B: Intent + tipli AnalysisPlan
+   ↓
+SeriesResolver: metadata filtre + hybrid retrieval
+   ↓
+PlanValidator: semantik + policy + yöntem önkoşulları
+   ↓
+RecipeRegistry: sürümlü ve izinli analiz DAG'ı
+   ↓
+Compiler/Runner: DuckDB + saf Python/statistical primitives
+   ↓
+ResultValidator: sayısal, veri kalitesi ve yöntem kontrolleri
+   ↓
+EvidenceStore: series/version/transform/method/artifact zinciri
+   ↓
+Qwen narrator + sabit chart/report template
+```
+
+DB-GPT'nin güçlü model ihtiyacının temel nedeni veri analizi için zorunlu olarak
+çok büyük model gerekmesi değil; modele geniş tool yüzeyi, serbest SQL, serbest
+Python, uzun ReAct döngüsü, hata onarımı, planlama ve raporlama görevlerinin aynı
+anda verilmesidir. Project-Peanottsmor bu karar yüzeyini daraltarak Qwen 8B'nin
+görevini "her şeyi üretmek"ten "geçerli seçeneklerden birini seçmek ve kanıtı
+anlatmak" seviyesine indirmelidir.
+
+### Uygulama ve code review kontrol listesi
+
+Yeni bir agent, tool, recipe veya orchestration değişikliği değerlendirilirken:
+
+- [ ] Bu karar gerçekten LLM muhakemesi mi gerektiriyor, yoksa Python kuralı mı?
+- [ ] Model serbest identifier, seri kodu, SQL, Python veya dosya yolu üretebiliyor mu?
+- [ ] Input ve output tipli, sürümlü ve validate edilebilir mi?
+- [ ] Tool yalnız izinli veri ve operation yüzeyine erişebiliyor mu?
+- [ ] Read-only ve resource limitleri prompt dışında uygulanıyor mu?
+- [ ] Veri semantiği; stok/akım, birim, frekans, nominal/reel ve dönem açısından
+      doğrulanıyor mu?
+- [ ] Yöntem önkoşulları kodla kontrol ediliyor mu?
+- [ ] Başarı yalnız process exit/SQL execution değil, beklenen domain sonucuyla
+      ölçülüyor mu?
+- [ ] Her bulgu series id, veri sürümü, dönüşüm ve yöntem evidence'ına bağlanıyor mu?
+- [ ] Belirsizlikte `inconclusive` veya kullanıcıya soru yolu var mı?
+- [ ] Retry ve toplam adım bütçesi sınırlı mı?
+- [ ] Büyük sonuçlar context'e gömülmek yerine artifact olarak saklanıyor mu?
+- [ ] Kod graph/framework olmadan birim test edilebilir mi?
+- [ ] Framework kaldırıldığında domain mantığı korunuyor mu?
+- [ ] Aynı kabul senaryosu Qwen 8B ve mock planner ile çalıştırılabiliyor mu?
+
+Kaynaklar:
+
+- [DB-GPT GitHub deposu](https://github.com/eosphoros-ai/DB-GPT)
+- [DB-GPT agent mimarisi](https://github.com/eosphoros-ai/DB-GPT/blob/main/docs/docs/getting-started/concepts/agents.md)
+- [AWEL açıklaması](https://github.com/eosphoros-ai/DB-GPT/blob/main/docs/docs/awel/awel.md)
+- [CSV data analysis skill](https://github.com/eosphoros-ai/DB-GPT/blob/main/skills/csv-data-analysis/SKILL.md)
+
+## Küçük model değerlendirmesi
+
+Qwen 8B, genel SQL veya açık uçlu agent benchmark'ıyla değil Project-Peanottsmor'un gerçek sözleşmesiyle ölçülmelidir:
+
+- Doğru katalog adayını seçme
+- Geçerli `AnalysisPlan` üretme
+- Doğru recipe ve parametreleri seçme
+- Stok/akım ve birim hatası yapmama
+- Belirsizlikte tool çalıştırmak yerine soru sorma
+- Aktif tablo ve sürüm referansını koruma
+- Validator hatasını tek turda düzeltme
+- Doğrulanmış bulguyu kaynakları bozmadan anlatma
+- Gecikme, token ve başarı oranı
+
+İlk sıra fine-tuning olmamalıdır:
+
+1. Dar katalog bağlamı
+2. Structured output veya constrained decoding
+3. Az sayıda yüksek kaliteli few-shot plan
+4. Deterministik validator ve recipe katmanı
+5. Bir düzeltme turu
+6. Hâlâ yetersiz kalan belirli hatalar için LoRA/fine-tuning değerlendirmesi
+
+Güçlü model geliştirme zamanında aday planlar üretmek veya hata sınıflarını keşfetmek için öğretmen olarak kullanılabilir. Bu planlar insan kontrolünden geçmeden kabul verisine veya production kararına dönüştürülmez.
+
+## İlk uygulama sırasına etkisi
+
+1. `contracts/` altında `AnalysisPlan`, `ToolResult`, `Finding` ve `Evidence` şemalarını tanımlamak.
+2. Katalog aramasını modelden bağımsız ve test edilebilir yapmak.
+3. İlk primitive ve recipe kataloğunu gerçek demo sorularından çıkarmak.
+4. Planı primitive DAG'a açan ve DuckDB'ye derleyen katmanı kurmak.
+5. Yapısal, semantik, veri kalitesi ve yetki validator'larını eklemek.
+6. Sonuç sürümü ve kanıt zincirini kaydetmek.
+7. Bunlar çalıştıktan sonra Qwen adapter'ını planner ve narrator olarak bağlamak.
+8. Aynı kabul setini küçük ve varsa büyük modelle karşılaştırmak.
+
+## Karar cümlesi önerisi
+
+> LLM sayısal verinin depolama, hesaplama veya sorgu dili üretim katmanı değildir. Model, daraltılmış katalog bağlamından izinli ve tipli bir analiz planı önerir. Python bu planı doğrular, deterministik işlem grafiğine açar, DuckDB üzerinde yürütür ve kanıtını üretir. Belirsiz semantik karar kullanıcıya sorulur; geçersiz plan çalıştırılmaz.
