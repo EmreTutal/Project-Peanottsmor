@@ -11,6 +11,7 @@ Durum: **revize uygulama planı**. Bu sürüm `ToolName` ile `script_id` ad alan
 5. Planner ve kayıtlı planlar sürümsüz `script_id` taşımaz; tam `ScriptRef {script_id, version}` taşır.
 6. Script giriş uygunluğu yalnız parametre tipiyle sınırlı değildir. Katalog durumu, birim, stok/akım, fiyat bazı, frekans, toplulaştırma kuralı, dönüşüm geçmişi ve asgari gözlem sayısı tipli `input_requirements` ile doğrulanır.
 7. `registry.v1.json` için byte düzeyinde kanonik serileştirme ve `.gitattributes` LF kuralı zorunludur.
+8. Faz yetkisi tek kaynaktan gelir. `ALLOWED_ACTIONS` elle yazılmaz; registry'den türetilir. Elle tutulan tek liste, registry girdisi olmayan altyapı aksiyonlarıdır.
 
 ## 2. İki ad alanı ve açık eşleme
 
@@ -29,7 +30,7 @@ ToolName = Literal[
 ]
 ```
 
-`resolve_series`, `run_recipe`, `inspect_artifact`, `build_chart` ve `verify` tool adı değildir. Bunlar orkestrasyon aksiyonu veya iç script olur ve faz muhafızında ayrı `ActionName` sözlüğüyle izlenir.
+`resolve_series`, `run_recipe`, `inspect_artifact`, `build_chart` ve `verify_result` tool adı değildir. Bunlardan `resolve_series`, `build_chart` ve `verify_result` birer iç script'tir ve faz yetkilerini kendi spec'lerinden alır. `run_recipe` ile `inspect_artifact` registry girdisi olmayan altyapı aksiyonlarıdır. Ayrım ve faz muhafızının bunları nasıl ele aldığı §15'te tanımlıdır.
 
 ### İç script ad alanı
 
@@ -379,10 +380,10 @@ Q01-Q03 için gereken dikey dilim önce tamamlanır. Kalan scriptler Q04-Q20 ger
 
 | Sıra | İş paketi | Çıktı | Bitti koşulu |
 |---:|---|---|---|
-| S00 | Ad alanı ve zarf ayrımı | Public `ToolName`, `ActionName`, `ScriptRef`, `ScriptResult` | Primitive adı `ToolResult.tool_name` alanına ihtiyaç duymuyor; mevcut faz testleri yeni ActionName ile geçiyor |
+| S00 | Ad alanı ve zarf ayrımı | Public `ToolName`, `InfrastructureActionName`, `ActionKey`, `ScriptRef`, `ScriptResult` | Primitive adı `ToolResult.tool_name` alanına ihtiyaç duymuyor; faz testleri ad alanıyla anahtarlanmış `ActionKey` üzerinden geçiyor |
 | S01 | Spec ve requirement sözleşmeleri | Discriminated spec union + tipli precondition modelleri | Boş faz, geçersiz audience ve unsafe katalog durumu reddediliyor |
-| S02 | Registry çekirdeği | `register`, exact `lookup`, filtreleme, dispatch | Bilinmeyen sürüm, çift kayıt, geçersiz params ve başarısız precondition handler öncesi reddediliyor |
-| S03 | Kanonik export | Exporter + `.gitattributes` + `registry.v1.json` | Linux ve Windows'ta aynı byte çıktısı; çalışma ağacı temiz kalıyor |
+| S02 | Registry çekirdeği | `register`, exact `lookup`, filtreleme, dispatch, `build_allowed_actions` | Bilinmeyen sürüm, çift kayıt, geçersiz params ve başarısız precondition handler öncesi reddediliyor; faz tablosu registry'den türetiliyor ve elle yazılmış `ALLOWED_ACTIONS` kaldırılmış |
+| S03 | Kanonik export | Exporter + `.gitattributes` + `registry.v1.json` (`phase_matrix` dahil) | Linux ve Windows'ta aynı byte çıktısı; çalışma ağacı temiz kalıyor; faz yetkisi değişikliği diff'te görünüyor |
 | S04 | Katalog entegrasyonu | `SeriesMeta.status`, aggregation ve lineage kontrolleri | `definition_mismatch` analizde çalışmıyor; nominal TRY zaman karşılaştırması gerekli reel dönüşüm olmadan geçmiyor |
 | S05 | Konut dikey dilimi | Q01-Q03 script ve recipe tanımları | Üç soru exact script sürümleri ve precondition kanıtlarıyla çalışıyor |
 | S06 | Kapsam genişletme | Q04-Q20 scriptleri | Her soru tanımlı tool → recipe → script zincirine eşlenmiş |
@@ -407,6 +408,7 @@ S03 + S04 + S05 + S06 + S07 → S08
 - [ ] Her parametrenin tipi, açıklaması ve sınırı var.
 - [ ] JSON Schema `required` ve `additionalProperties=false` alanları doğru.
 - [ ] `allowed_phases` gerekiyorsa boş değil.
+- [ ] Tool'un `allowed_phases` değeri entry script'inin `allowed_phases` değerinin alt kümesi.
 - [ ] Kind/audience/result kombinasyonu yapısal olarak geçerli.
 - [ ] Katalog durumu, birim, stok/akım, frekans ve aggregation önkoşulları tanımlı.
 - [ ] Parasal zaman karşılaştırmasında nominal/reel politika açık.
@@ -425,3 +427,140 @@ S03 + S04 + S05 + S06 + S07 → S08
 - Her run `registry_revision`, public tool adı, exact child `ScriptRef` değerleri ve precondition sonuçlarını kaydeder.
 
 Bu ayrımın ana sonucu şudur: Tool katmanı agent'ın dar yetki yüzeyidir; script registry ise içerideki çalıştırılabilir yapı taşlarını sürüm, veri uygunluğu ve kanıt şartlarıyla yönetir.
+
+## 15. Faz yetkisinin tek kaynaktan türetilmesi
+
+### Sorun
+
+Faz yetkisi şu an iki yerde tanımlı:
+
+- `orchestration/phases.py` içindeki elle yazılmış `ALLOWED_ACTIONS` sabiti,
+- her spec üzerindeki `allowed_phases` alanı.
+
+`lakehouse` bugün ikisinde birden geçiyor. İki tablo ayrıştığında hangisinin bağlayıcı olduğu tanımsızdır ve ayrışma sessizdir: registry'de daraltılan bir yetki `ALLOWED_ACTIONS` açık kaldığı sürece uygulanmaz. Bu, planın geri kalanında uygulanan tek kaynak ilkesinin tek istisnasıdır.
+
+### Karar
+
+Registry tek kaynaktır. `ALLOWED_ACTIONS` bir sabit değil, registry'den **türetilen** tablodur.
+
+### Ad alanı sadeleşmesi
+
+`resolve_series`, `build_chart` ve `verify_result` birer script'tir; faz yetkileri kendi spec'lerinden gelir. Bu nedenle `InternalActionName` sözlüğünden çıkarlar. Geriye yalnız registry girdisi olmayan gerçek altyapı aksiyonları kalır:
+
+```python
+InfrastructureActionName = Literal["run_recipe", "inspect_artifact"]
+```
+
+`run_recipe` script çalıştıran dispatcher'ın kendisidir; onu script olarak kaydetmek döngüseldir. `inspect_artifact` analiz değil, artifact introspection'dır. Bu ikisi analiz yeteneği olmadığı için registry'ye girmez.
+
+Bu sadeleşme `verify` / `verify_result` isim kaymasını da ortadan kaldırır.
+
+### Çakışmayı yapısal olarak imkânsız kılmak
+
+Tek düz isim listesi, `resolve_series` gibi adların iki ad alanında birden görünmesine izin verir. Tablo bu yüzden ad alanıyla birlikte anahtarlanır:
+
+```python
+class ActionKey(NamedTuple):
+    namespace: Literal["tool", "script", "infra"]
+    name: str
+```
+
+`ActionKey("tool", "lakehouse")` ile `ActionKey("script", "query_series")` farklı anahtarlardır. `ActionName` union'ı emekliye ayrılır.
+
+### Türetme
+
+```python
+CLOSED_PHASES: frozenset[Phase] = frozenset({Phase.CLASSIFY, Phase.PLAN_VALIDATION})
+
+INFRASTRUCTURE_PHASES: dict[InfrastructureActionName, tuple[Phase, ...]] = {
+    "run_recipe": (Phase.RECIPE_EXECUTION,),
+    "inspect_artifact": (
+        Phase.METHOD_GROUNDING,
+        Phase.RESULT_VERIFICATION,
+        Phase.EVIDENCE_BINDING,
+        Phase.SYNTHESIS,
+    ),
+}
+
+
+def build_allowed_actions(
+    specs: Iterable[ExecutableSpec],
+) -> Mapping[Phase, frozenset[ActionKey]]:
+    """Derive the phase guard table from registered specs."""
+    table: dict[Phase, set[ActionKey]] = {phase: set() for phase in Phase}
+
+    for spec in specs:
+        key = (
+            ActionKey("tool", spec.tool_name)
+            if spec.kind == "tool"
+            else ActionKey("script", spec.script_ref.script_id)
+        )
+        for phase in spec.allowed_phases:
+            if phase in CLOSED_PHASES:
+                raise RegistryPolicyError(
+                    f"{key} kapalı faz {phase.value!r} için yetki isteyemez"
+                )
+            table[phase].add(key)
+
+    for name, phases in INFRASTRUCTURE_PHASES.items():
+        for phase in phases:
+            table[phase].add(ActionKey("infra", name))
+
+    return {phase: frozenset(keys) for phase, keys in table.items()}
+```
+
+`build_allowed_actions` registry'yi import etmez, parametre olarak alır. Böylece `orchestration → tools` yönünde yeni bir import bağımlılığı ve döngü riski oluşmaz.
+
+### Kapalı fazlar
+
+`CLASSIFY` ve `PLAN_VALIDATION` bugün boş kümedir; sınıflandırma ve plan doğrulaması dış çağrı yapmaz. Elle yazılmış tabloda bu, yapı gereği korunuyordu. Türetilmiş tabloda dikkatsiz bir spec bu fazları açabilir, bu yüzden kapalılık açık bir kurala dönüşür ve ihlali kayıt anında reddedilir.
+
+### Açılışta doğrulanan değişmezler
+
+1. `CLOSED_PHASES` türetme sonrası boş kalır.
+2. Her kayıtlı spec en az bir fazda erişilebilir; hiçbir yetenek ölü doğmaz.
+3. Her `ToolSpec.entry_script_ref` kayıtlı bir script'i gösterir.
+4. **Tool'un `allowed_phases` değeri, entry script'inin `allowed_phases` değerinin alt kümesidir.** Aksi halde tool, entry script'inin çalışamayacağı bir fazda çağrılabilir görünür ve çağrı garantili olarak dispatch'te düşer.
+
+### Muhafız arayüzü
+
+Tek düz `require_action_allowed` yerine ad alanına göre tiplenmiş üç giriş kullanılır:
+
+```python
+def require_tool_allowed(phase: Phase, tool_name: ToolName, table: PhaseTable) -> None: ...
+def require_script_allowed(phase: Phase, script_ref: ScriptRef, table: PhaseTable) -> None: ...
+def require_infrastructure_allowed(
+    phase: Phase, action: InfrastructureActionName, table: PhaseTable
+) -> None: ...
+```
+
+Çağıran, hangi ad alanında olduğunu tip düzeyinde belirtmek zorundadır; yanlış ad alanına düşen bir isim derleme/tip kontrolünde yakalanır.
+
+### Export ve CI
+
+Türetilmiş tablo `config/scripts/registry.v1.json` içine `phase_matrix` olarak yazılır. Anahtarlar `namespace:name` biçiminde düzleştirilir ve sıralanır:
+
+```json
+"phase_matrix": {
+  "recipe_execution": [
+    "infra:run_recipe",
+    "script:lagged_association",
+    "tool:anomaly",
+    "tool:causality",
+    "tool:change_detection",
+    "tool:lakehouse"
+  ],
+  "series_grounding": ["script:resolve_series", "tool:lakehouse", "tool:web_search", "tool:web_url"]
+}
+```
+
+Böylece yetki değişikliği ayrı bir mekanizma gerektirmeden §10'daki byte karşılaştırma kapısına girer: faz yetkisini değiştiren her PR'da diff olarak görünür ve gözden geçirilir.
+
+### Geçiş
+
+- `phases.py` içindeki sabit `ALLOWED_ACTIONS` silinir.
+- `ActionName` union'ı ve `is_action_allowed` / `require_action_allowed` kaldırılır.
+- `InternalActionName` daralıp `InfrastructureActionName` olur.
+- Faz testleri elle kurulmuş küçük bir spec kümesinden tablo türetip doğrular; gerçek registry'ye bağlanmaz.
+
+Bu iş S02 (registry çekirdeği) kapsamındadır ve S07'nin (planner/UI entegrasyonu) önkoşuludur: agent'a gösterilen descriptor listesi ile dispatch'te uygulanan yetki aynı tablodan gelmelidir.
