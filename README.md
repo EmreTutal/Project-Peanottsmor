@@ -31,6 +31,26 @@ peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
 
+## Q01→Q02 MVP
+
+İki-recipe tek geçişli borunun kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir; Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonu ekler. Offline testler gerçek handoff CSV'sini kullanır. Canlı seçim için MIA anahtarı yalnız ortamda tutulur.
+
+```powershell
+python -m pip install -e .
+$env:MIA_API_KEY = "..."
+python scripts/probe_mia_structured_output.py
+peanottsmor ask --question "2021 Ocak ile 2025 Aralık arasında konut kredisi ve faizi göster"
+```
+
+Mini arayüz için:
+
+```powershell
+python -m pip install -e ".[ui]"
+streamlit run src/peanottsmor/ui/app.py
+```
+
+Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anlamsal retry yoktur; format onarımı yalnız ölçüm kararıyla ortam ayarından açılır.
+
 İndirilen büyük/ham veri ve çalışma dosyaları `.gitignore` ile repo dışında tutulur. Ekip devri için gözden geçirilmiş küçük CSV/JSON paketi `data/handoff/` altında sürümlenir; EVDS anahtarı, ham indirmeler ve geçici dosyalar hiçbir zaman Git'e girmez.
 
 ## Proje planları

@@ -25,9 +25,13 @@ analysis = [
 dev = [
     "pytest>=8",
 ]
+ui = [
+    "streamlit>=1.40",
+]
 
 [project.scripts]
 peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
+peanottsmor = "peanottsmor.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

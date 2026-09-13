@@ -26,6 +26,17 @@ from .evidence import (
     VerifiedValue,
 )
 from .execution import ExecutionResult
+from .mvp import (
+    ActiveArtifactRef,
+    AnswerResponse,
+    ArtifactRef,
+    ExecuteSelection,
+    QuestionRequest,
+    RecipePayload,
+    SelectionDecision,
+    SelectionEnvelope,
+    UnsupportedSelection,
+)
 from .observation import Observation
 from .plan import (
     AnalysisPlan,
@@ -43,7 +54,10 @@ __all__ = [
     "AnalysisPlan",
     "AnalysisRequirement",
     "AnalysisRunState",
+    "ActiveArtifactRef",
     "AssertionStatus",
+    "AnswerResponse",
+    "ArtifactRef",
     "CumulationType",
     "EvidenceBinding",
     "EvidenceGrade",
@@ -51,6 +65,7 @@ __all__ = [
     "ExecutionResult",
     "ExecutionAttempt",
     "ExecutionRef",
+    "ExecuteSelection",
     "Finding",
     "Frequency",
     "MeasureType",
@@ -59,13 +74,17 @@ __all__ = [
     "PlanStep",
     "PriceBasis",
     "QualityStatus",
+    "QuestionRequest",
     "ReportedClaim",
     "RunOutcome",
+    "RecipePayload",
     "ScriptRef",
     "ScriptResult",
     "SeriesCandidate",
     "SeriesMeta",
     "SeriesResolutionRef",
+    "SelectionDecision",
+    "SelectionEnvelope",
     "Source",
     "ActionName",
     "InternalActionName",
@@ -73,6 +92,7 @@ __all__ = [
     "ToolRequest",
     "ToolResult",
     "TrustLevel",
+    "UnsupportedSelection",
     "ValidatedPlanRef",
     "VerifiedValue",
 ]

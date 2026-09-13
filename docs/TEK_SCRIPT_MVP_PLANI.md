@@ -1,6 +1,6 @@
 # Her istekte tek script seçen iki-recipe MVP planı
 
-Durum: **uygulamaya hazır plan** — 13 Eylül 2026.
+Durum: **kapsamı donduruldu, uygulama başladı** — 13 Eylül 2026. Yeni milestone eklenmez; bundan sonraki değişiklikler çalışan kod ve test üzerinden yapılır.
 
 Bu aşamanın amacı bütün ürün mimarisini kurmak değil, şu borunun iki gerçek recipe, gerçek veri ve gerçek modelle kesintisiz aktığını kanıtlamaktır:
 
@@ -154,7 +154,10 @@ class HousingCreditRateParams(BaseModel):
 class DeflateHousingCreditParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    base_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    base_month: str | None = Field(
+        default=None,
+        pattern=r"^\d{4}-(0[1-9]|1[0-2])$",
+    )
 ```
 
 Kanonik kayıtlar:
@@ -221,7 +224,7 @@ class AnswerResponse(BaseModel):
 
 `analyze_housing_credit_rate@1.0.0` yalnız şu işi yapar:
 
-1. `p0_monthly_dataset.csv` dosyasını uygulama tarafından çözülen sabit veri kökünden açar.
+1. `p0_monthly_dataset.csv` dosyasını uygulama tarafından çözülen sabit veri kökünden `encoding="utf-8-sig"` ile açar; BOM kolon adına sızmaz.
 2. `start_month` ve `end_month` aralığını kapsayıcı filtreler.
 3. Tarihleri artan sırada sıralar ve ay anahtarının benzersiz olduğunu doğrular.
 4. `housing_loans_total_try_million` alanını **stok**, `housing_loan_rate_percent` alanını **yüzde oranı** olarak işler.
@@ -260,7 +263,7 @@ Bu sayılar kullanıcıya doğrudan hard-code edilmez; test fixture'ında beklen
 2. Artifact'ın producer kaydı `analyze_housing_credit_rate@1.0.0` olmalıdır.
 3. Q01 tablosundaki satır anahtarları, sırası ve bütün mevcut kolonlar korunur.
 4. Kanonik veri snapshot'ından aynı aylara ait `cpi_2025_100` alınır.
-5. `base_month` aktif tablonun ve TÜFE serisinin kapsamında olmalıdır.
+5. Kullanıcı açıkça `base_month` söylediyse bu ay aktif tablonun ve TÜFE serisinin kapsamında olmalıdır. Söylemediyse aktif tablonun son ayı deterministik varsayılandır.
 6. Reel kolon şu formülle hesaplanır:
 
    ```text
@@ -344,11 +347,12 @@ MIA rehberi chat completions uyumluluğunu belgeliyor; `json_schema`/tool callin
 
 M00 protokolü:
 
-1. Önce bir `json_schema` isteği ve bir tool-calling isteği gönder; HTTP durumunu ve cevabın şeklini kaydet.
-2. Çalışan en sıkı yöntemi seç; ikisi de desteklenmiyorsa “yalnız JSON” prompt'una geç.
-3. Aynı sabit iki descriptor ile toplam 50 çağrı yap: 25 Q01 ve aktif artifact metadata'sı bulunan 25 Q02. Sıralamayı sabit seed ile karıştır.
+1. Şu sırayla dört yöntem dene: `response_format=json_schema` → tool calling → vLLM `extra_body={"guided_json": schema}` → yalnız-JSON prompt.
+2. Çalışan en sıkı yöntemi seç.
+3. Aynı sabit iki descriptor ile toplam 50 **farklı ifade** kullan: farklı tarih yazımları içeren 25 Q01 ve farklı reel/baz-ay ifadeleri içeren 25 Q02. Sıralamayı sabit seed ile karıştır.
 4. Her çağrı için parse başarısı, doğru script, doğru exact version, doğru argümanlar ve süreyi kaydet.
 5. Ham kullanıcı metni veya model cevabı yerine yalnız hash ve ölçümleri rapora yaz.
+6. Normal çağrılar arasında 750 ms pacing uygula; yalnız probe içinde 429 yanıtlarını 1, 2, 4 ve 8 saniyelik exponential backoff ile en fazla dört kez yeniden dene. Ürün runner'ı bu backoff/retry kodunu kullanmaz.
 
 Karar kapısı:
 
