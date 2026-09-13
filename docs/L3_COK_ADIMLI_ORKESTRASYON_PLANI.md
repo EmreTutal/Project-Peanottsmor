@@ -335,7 +335,7 @@ Böylece sessiz default yalnız gerçekten referans-zaman niyeti bulunmayan soru
 
 İlk dilimde kasıtlı olarak `unresolved` sayılanlar: `geçen yılın haziranı`, `geçen haziran`, `2024 ortası`, `2024 yılı fiyatlarıyla`, `2024 ikinci çeyrek` ve ay belirtmeyen benzer göreli/dönemsel ifadeler. `2024 Haziran veya Temmuz` gibi birden fazla ay `multiple` olur. `TÜFE 2025=100 endeksiyle` ise reference month değil `index_base` metadata'sıdır ve tek başına `absent` sayılır; endeks bazı ile deflation referans ayı karıştırılmaz.
 
-Bu sözlük dokümana gömülü tek kaynak olmayacaktır. `tests/fixtures/reference_month_expressions_v1.json` her ifade için `expected_status`, `expected_month`, `rule_id` ve açıklama taşır. Fixture en az şu grupları içerir:
+Bu sınır [`tests/fixtures/reference_month_expressions_v1.json`](../tests/fixtures/reference_month_expressions_v1.json) içinde sabitlenmiştir. Her ifade `expected_status`, `expected_month`, `expected_action`, `rule_id` ve açıklama taşır. Fixture şu grupları içerir:
 
 - desteklenen her exact biçim için olumlu örnekler ve büyük/küçük harf varyantları;
 - reference month içermeyen gerçek default örnekleri;
