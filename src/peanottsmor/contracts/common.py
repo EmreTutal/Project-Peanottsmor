@@ -102,9 +102,6 @@ class ExecutionStatus(StrEnum):
     ERROR = "error"
 
 
-# Compatibility alias for callers written before the tool/script boundary split.
-ToolStatus = ExecutionStatus
-
 
 class EvidenceGrade(StrEnum):
     """Terminal verdict classes for a controlled L3 recipe.

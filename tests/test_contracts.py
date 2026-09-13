@@ -18,6 +18,7 @@ from peanottsmor.contracts import (
     AssertionStatus,
     EvidenceBinding,
     EvidenceGrade,
+    ExecutionStatus,
     Finding,
     Phase,
     PlanStep,
@@ -26,7 +27,6 @@ from peanottsmor.contracts import (
     ScriptResult,
     ToolRequest,
     ToolResult,
-    ToolStatus,
     VerifiedValue,
 )
 from peanottsmor.orchestration.phases import (
@@ -130,11 +130,11 @@ class ToolAndScriptNamespaceTests(unittest.TestCase):
 
     def test_internal_script_name_cannot_enter_public_tool_result(self) -> None:
         with self.assertRaises(pydantic.ValidationError):
-            ToolResult(status=ToolStatus.OK, tool_name="deflate")
+            ToolResult(status=ExecutionStatus.OK, tool_name="deflate")
 
     def test_internal_script_result_uses_exact_versioned_reference(self) -> None:
         result = ScriptResult(
-            status=ToolStatus.OK,
+            status=ExecutionStatus.OK,
             script_ref=ScriptRef(script_id="deflate", version="1.0.0"),
         )
         self.assertEqual(result.script_ref.script_id, "deflate")

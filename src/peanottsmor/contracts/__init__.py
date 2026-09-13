@@ -15,7 +15,6 @@ from .common import (
     PriceBasis,
     QualityStatus,
     Source,
-    ToolStatus,
     TrustLevel,
 )
 from .evidence import (
@@ -73,7 +72,6 @@ __all__ = [
     "ToolName",
     "ToolRequest",
     "ToolResult",
-    "ToolStatus",
     "TrustLevel",
     "ValidatedPlanRef",
     "VerifiedValue",
