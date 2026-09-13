@@ -300,9 +300,53 @@ Netleştirme sonrası veri hattı yokken başarılı endeks hesabı varmış gib
 
 ### Q02 explicit constraint
 
-Soruda açık referans ayı olup model `base_month=null` ya da farklı ay döndürürse `explicit_constraint_unbound` blocking olur. Dar ay çıkarıcısı iki farklı aday bulursa yine netleştirme gerekir. Warning ile varsayılana düşmek L3 completion yolu değildir.
+Ay çıkarıcısı yalnız `str | None` döndürmez; constraint'in varlığı ile çözülebilirliğini ayırır:
 
-Kullanıcı ay söylememişse mevcut deterministik “aktif tablonun son ayı” default'u geçerlidir ve evidence/cevapta gösterilir. Böylece gerçek default ile çıkarım hatası birbirine karışmaz. Typed netleştirme seçimi parametreye server tarafından bağlanır; ikinci selector çağrısı yapılmaz.
+```python
+class ReferenceMonthExtraction(BaseModel):
+    status: Literal["absent", "exact", "unresolved", "multiple"]
+    month: str | None = None
+    matched_spans: tuple[str, ...] = ()
+    rule_id: str | None = None
+```
+
+Karar tablosu:
+
+| Çıkarıcı | Model `base_month` | Eylem |
+|---|---|---|
+| `absent` | `null` | Aktif tablonun son ayı default; cevap/evidence'ta açıkça göster |
+| `absent` | bir ay | `unexpected_constraint`; model kullanıcı adına ay seçemez |
+| `exact` | aynı ay | Çalıştır |
+| `exact` | `null` veya farklı ay | `explicit_constraint_unbound`; completion bloke |
+| `unresolved` | herhangi | Netleştir; modelin tahminini kullanma |
+| `multiple` | herhangi | Adayları gösterip netleştir |
+
+Böylece sessiz default yalnız gerçekten referans-zaman niyeti bulunmayan soruda çalışır. Yüksek recall'lü ayrı sinyal katmanı ay adı, ay-yıl biçimi, `fiyatlarıyla`, `baz/referans ay`, `geçen/son`, `yıl ortası/sonu/başı` ve çeyrek ifadelerini işaretler. Sinyal bulunup kesin `YYYY-MM` üretilemiyorsa durum `unresolved` olur. Dar kapsam dışındaki ifadeler model exact ay üretse bile kabul edilmez.
+
+İlk dilimde desteklenen `exact` biçimleri:
+
+| İfade sınıfı | Örnek | Sonuç |
+|---|---|---|
+| Türkçe ay + dört haneli yıl | `Haziran 2024 fiyatlarıyla` | `2024-06` |
+| Dört haneli yıl + Türkçe ay | `2024 Haziran baz ayı` | `2024-06` |
+| ISO ay | `2024-06 fiyatlarıyla` | `2024-06` |
+| Yıl/ay veya yıl.nokta.ay | `2024/06`, `2024.06` | `2024-06` |
+| Artifact'a bağlı son ay | `aktif tablonun son ayı fiyatlarıyla` | aktif artifact'ın `end_month` değeri |
+
+İlk dilimde kasıtlı olarak `unresolved` sayılanlar: `geçen yılın haziranı`, `geçen haziran`, `2024 ortası`, `2024 yılı fiyatlarıyla`, `2024 ikinci çeyrek` ve ay belirtmeyen benzer göreli/dönemsel ifadeler. `2024 Haziran veya Temmuz` gibi birden fazla ay `multiple` olur. `TÜFE 2025=100 endeksiyle` ise reference month değil `index_base` metadata'sıdır ve tek başına `absent` sayılır; endeks bazı ile deflation referans ayı karıştırılmaz.
+
+Bu sözlük dokümana gömülü tek kaynak olmayacaktır. `tests/fixtures/reference_month_expressions_v1.json` her ifade için `expected_status`, `expected_month`, `rule_id` ve açıklama taşır. Fixture en az şu grupları içerir:
+
+- desteklenen her exact biçim için olumlu örnekler ve büyük/küçük harf varyantları;
+- reference month içermeyen gerçek default örnekleri;
+- göreli/belirsiz ifadeler;
+- birden fazla aday;
+- `2025=100` index-base karşı örneği;
+- ay adı içeren ama başka anlamda kullanılan olumsuz örnekler.
+
+Kabul kapısı fixture kapsamındaki `exact` ve `absent` sınıflarında %100 doğru status/ay, `unresolved|multiple` sınıflarında %100 netleştirme ve hiçbir sessiz default sızıntısıdır. Yeni bir ifade biçimi ancak fixture ve `rule_id` birlikte eklenerek desteklenir. Production log'u ham soruyu değil extraction status/rule ve soru hash'ini kaydeder.
+
+Typed netleştirme seçimi parametreye server tarafından bağlanır; ikinci selector çağrısı yapılmaz.
 
 ## 10. Sentez ve UI; REST yok
 
@@ -322,6 +366,7 @@ Zorunlu küçük test seti:
 
 - Q01 tek script; Q02 aynı artifact lineage ve kalıcı session.
 - Q02 açık ay uyuşmazlığı completion'ı bloke eder.
+- Q02 reference-month fixture'ındaki exact/absent/unresolved/multiple sınıfları karar tablosunu eksiksiz uygular.
 - Q20 clarification, restart, aynı run'a resume; önce sıfır script.
 - Failed/not_testable assertion completion'ı bloke eder.
 - Bozuk artifact hash ve kayıt dışı/yanlış sürüm çalışmaz.
@@ -342,7 +387,7 @@ Takvim bir teslim garantisi değildir. Tek geliştirici için mevcut kod yeniden
 | W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün | Commit edilen UI ve canlı pipeline kabul kaydı |
 | W1 | Mevcut contracts/phase guard genişletme, plan şablonları, budget/fingerprint | 1 gün | Fake happy/clarify/remediation/blocked yolları |
 | W2 | Tek SQLite repository, atomic event+snapshot, session/pending state | 1 gün | Restart, duplicate command, revision conflict testleri |
-| W3 | Q01/Q02 property verifier, constraint gate, Q20 seçenek/resume, renderer | 1–1,5 gün | Zorunlu çekirdek ve gerçek Q20 demo yolu |
+| W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer | 1–1,5 gün | Bütün ay sınıfları ve gerçek Q20 demo yolu |
 | W4 | Tek engine'e geçiş; Q03 yalnız zaman kapısı açıksa | 0,5 gün + Q03 1–1,5 gün | Eski execution yolu silinmiş; açılan Q03 testleri geçer |
 | W5 | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
 
@@ -366,6 +411,7 @@ orchestration/phases.py          # mevcut dosya; adjacency/budget guard
 validation/results.py           # ortak ve Q01/Q02 property verifier'lar
 evidence/claims.py               # verified claim renderer
 analytics/recipes/housing_hypothesis.py  # Q03 açılırsa üç handler
+tests/fixtures/reference_month_expressions_v1.json
 ```
 
 Mevcut selector/registry/artifact store genişletilir; ikinci provider adapter'ı, recovery planner, REST ve ayrı replay sistemi yoktur.
