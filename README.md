@@ -5,7 +5,7 @@
 Mini arayüz `peanøttsmør` adıyla yerel makinede çalışır:
 
 ```powershell
-python -m pip install -e ".[ui]"   # uv kullanıyorsanız: uv pip install -e ".[ui]"
+python -m pip install -e ".[ui,orchestration]"   # uv: uv pip install -e ".[ui,orchestration]"
 $env:MIA_API_KEY = "..."           # veya repo kökündeki .env dosyasına yazın
 streamlit run src/peanottsmor/ui/app.py
 ```
@@ -63,7 +63,7 @@ Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri
 İki-recipe tek geçişli borunun kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir; Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonu ekler. Offline testler gerçek handoff CSV'sini kullanır. Canlı seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell
-python -m pip install -e .
+python -m pip install -e ".[orchestration]"
 $env:MIA_API_KEY = "..."
 python scripts/probe_mia_structured_output.py
 peanottsmor ask --question "2021 Ocak ile 2025 Aralık arasında konut kredisi ve faizi göster"
@@ -72,7 +72,7 @@ peanottsmor ask --question "2021 Ocak ile 2025 Aralık arasında konut kredisi v
 Mini arayüz için:
 
 ```powershell
-python -m pip install -e ".[ui]"
+python -m pip install -e ".[ui,orchestration]"
 streamlit run src/peanottsmor/ui/app.py
 ```
 

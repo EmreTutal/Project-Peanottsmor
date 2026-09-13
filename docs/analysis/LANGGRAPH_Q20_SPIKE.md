@@ -15,10 +15,10 @@ Python: proje .venv
 langgraph==1.2.11
 langgraph-checkpoint==4.2.0
 langgraph-checkpoint-sqlite==3.1.1
-LANGGRAPH_STRICT_MSGPACK=true
+LANGGRAPH_STRICT_MSGPACK=true (ürün adapter bootstrap'ı tarafından zorlanır)
 ```
 
-Paketler `pyproject.toml` içindeki `orchestration` optional dependency grubunda pinlendi. Spike MIA veya başka ağ çağrısı yapmaz.
+Paketler `pyproject.toml` içindeki `orchestration` optional dependency grubunda pinlendi. `scripts/spikes/langgraph_q20_resume.py`, LangGraph modüllerinden önce ürünün `peanottsmor.orchestration.langgraph_adapter` bootstrap'ını yükler; böylece deney ve ürün yolu aynı deserialize ayarını kullanır. Bu ayar kullanıcı tarafından kapatılabilen bir `.env` seçeneği değildir. Spike MIA veya başka ağ çağrısı yapmaz.
 
 ## Kurulum ve çalışma
 
@@ -92,7 +92,7 @@ Terminal state'e ikinci `Command(resume=...)` mevcut sürümde no-op olsa da bu 
 
 Özel checkpoint/replay/state-machine deposu yazılmayacak. W2 şu dar yapıya iner:
 
-1. `StateGraph` node/edge adapter'ı.
+1. Strict msgpack'i LangGraph importundan önce zorlayan `langgraph_adapter` bootstrap'ı ve `StateGraph` node/edge adapter'ı.
 2. `SqliteSaver` checkpoint store.
 3. Küçük `sessions` ve `domain_commands` tabloları.
 4. Her node sınırında mevcut Pydantic domain sözleşmesi doğrulaması.

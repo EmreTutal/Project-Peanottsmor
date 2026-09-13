@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
+from peanottsmor.orchestration.langgraph_adapter import configure_langgraph_runtime
 
 # Checkpoint state contains only primitive JSON-compatible values. Strict mode
 # prevents permissive module deserialization if the local database is replaced.
-os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
+# The product bootstrap owns this invariant; the spike deliberately reuses it.
+configure_langgraph_runtime()
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph

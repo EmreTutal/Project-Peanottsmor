@@ -232,7 +232,7 @@ domain_commands(command_id, run_id, expected_revision, applied_revision,
 
 `command_id` UNIQUE olur. Servis önce command'i reserve eder ve expected domain revision'ı doğrular; idempotent graph/node çalışması ardından command'i `applied|failed` kapatır. Crash recovery ve iki eşzamanlı resume W2 testinde ölçülür. SqliteSaver var diye kullanıcı double-submit'i veya stale UI state'i sessizce kabul edilmez.
 
-Graph state `TypedDict` ile yalnız JSON-compatible primitive/ID/hash taşır. Mevcut Pydantic domain modeli her node giriş ve çıkışında adapter tarafından ayrıca doğrulanır; yalnız `StateGraph(PydanticModel)` kullanımına güvenilmez. Pinlenen sürümlerde graph'ın Pydantic doğrulaması sonraki bütün node output'larını kapsamadığından bu sınır test edilir. Checkpoint deserialize için `LANGGRAPH_STRICT_MSGPACK=true` kullanılır.
+Graph state `TypedDict` ile yalnız JSON-compatible primitive/ID/hash taşır. Mevcut Pydantic domain modeli her node giriş ve çıkışında adapter tarafından ayrıca doğrulanır; yalnız `StateGraph(PydanticModel)` kullanımına güvenilmez. Pinlenen sürümlerde graph'ın Pydantic doğrulaması sonraki bütün node output'larını kapsamadığından bu sınır test edilir. Checkpoint deserialize için `langgraph_adapter` herhangi bir LangGraph importundan önce `LANGGRAPH_STRICT_MSGPACK=true` değerini koşulsuz zorlar. Bu bir `.env` tercihi değildir; spike aynı ürün bootstrap'ını kullanır.
 
 LangGraph checkpoint history node yürütme izidir; ayrı genel event sourcing/replay framework'ü kurulmaz. Domain audit yalnız kullanıcı komutları, artifact aktivasyonu, clarification, retry ve terminal karar gibi ürün olaylarını tutar. Inconclusive run son iyi session artifact'ını ezmez.
 
@@ -440,7 +440,7 @@ Takvim bir teslim garantisi değildir. LangGraph spike'ı W2'deki özel checkpoi
 | W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün | Commit edilen UI ve canlı pipeline kabul kaydı |
 | W-1 | LangGraph+SqliteSaver Q20 interrupt/restart/resume spike | 2 saat, **tamamlandı** | [Spike PASS](analysis/LANGGRAPH_Q20_SPIKE.md), exact sürümler pinli |
 | W1 | Contracts/phase guard, plan şablonları, budget/fingerprint + ContextCompiler | 1 gün | Graph fake yolları ve deterministic context manifest/hash |
-| W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu | 0,5 gün | Restart, duplicate command, revision conflict ve node re-entry testleri |
+| W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu ve ilk dikey entegrasyon | 0,5 gün | Public `answer_question()` Q01/Q02'yi yeni adapter üzerinden çalıştırır; Q01 checkpoint trace'i kanıtlanır; mevcut Q01/Q02 testleri geçer; temiz clone'da `.[ui,orchestration]` kurulumu ile UI açılır; restart, duplicate command, revision conflict ve node re-entry testleri geçer |
 | W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer | 1–1,5 gün | Bütün ay sınıfları ve gerçek Q20 demo yolu |
 | W4 | Tek engine'e geçiş; Q03 yalnız zaman kapısı açıksa | 0,5 gün + Q03 1–1,5 gün | Eski execution yolu silinmiş; açılan Q03 testleri geçer |
 | W5 | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
@@ -473,7 +473,7 @@ tests/fixtures/reference_month_expressions_v1.json
 
 Mevcut selector/registry/artifact store genişletilir; ikinci provider adapter'ı, recovery planner, REST ve özel checkpoint/replay sistemi yoktur. LangGraph bağımlılığı `orchestration` optional grubunda exact pinlidir; graph adapter'ı dışında domain modüllerine sızamaz.
 
-**Silme tetiği:** W4 entegrasyon commit'inde public `answer_question()` adapter'ı yeni engine'e yönlendirilir ve `single_pass.py` aynı commit'te silinir. Q03 kesilse bile bu geçiş yapılır. CLI/UI yalnız bu giriş noktasını kullanır; feature flag ile iki execution yolu taşınmaz. Mevcut Q01/Q02 testleri yeni engine'e taşınır. W4 kabulü `src` ve test import'larında `single_pass` referansı kalmamasını ve tek executor olmasını içerir. Önceki davranışın referansı Git geçmişi ve regression fixture'larıdır.
+**Erken entegrasyon ve silme tetiği:** W2'de public `answer_question()` LangGraph adapter'a yönlendirilir; mevcut single-pass handler geçici olarak tek, sınırlı execution node'unun arkasında çalışır. Böylece Q01/Q02 gerçek CLI/UI girişinden graph runtime ve checkpoint yoluna girer; paralel public execution yolu oluşmaz. W4 commit'inde handler gövdesi yeni engine node'larına taşınır ve `single_pass.py` aynı commit'te silinir. Q03 kesilse bile bu geçiş yapılır. CLI/UI yalnız public `answer_question()` girişini kullanır; feature flag ile iki execution yolu taşınmaz. W4 kabulü `src` ve test import'larında `single_pass` referansı kalmamasını ve tek executor olmasını içerir. Önceki davranışın referansı Git geçmişi ve regression fixture'larıdır.
 
 ## 15. İlk teslimden açıkça çıkarılanlar
 
