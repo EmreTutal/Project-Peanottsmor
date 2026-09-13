@@ -1,0 +1,242 @@
+"""Measure MIA selection over 50 language variants without logging raw responses."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import statistics
+import sys
+import time
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+
+from openai import OpenAI
+
+from peanottsmor.config import Settings
+from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, QuestionRequest
+from peanottsmor.llm import MiaSelector
+from peanottsmor.scripts.registry import build_registry, canonical_json
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests" / "fixtures" / "mia_selector_variants.json"
+MODES = ("json_schema", "tools", "guided_json", "json_prompt")
+
+
+def _is_rate_limit(exc: BaseException) -> bool:
+    current: BaseException | None = exc
+    while current is not None:
+        if current.__class__.__name__ == "RateLimitError":
+            return True
+        if getattr(current, "status_code", None) == 429:
+            return True
+        current = current.__cause__
+    return False
+
+
+def call_with_probe_backoff(call, *, max_429_retries: int, base_delay: float):
+    """Retry only HTTP 429 responses; production runner never calls this helper."""
+
+    for attempt in range(max_429_retries + 1):
+        try:
+            return call()
+        except Exception as exc:
+            if not _is_rate_limit(exc) or attempt == max_429_retries:
+                raise
+            time.sleep(base_delay * (2**attempt))
+    raise AssertionError("unreachable")
+
+
+def _active_metadata() -> dict[str, object]:
+    return {
+        "producer": {
+            "script_id": "analyze_housing_credit_rate",
+            "version": "1.0.0",
+        },
+        "version": 1,
+        "columns": [
+            "month_start",
+            "housing_loans_total_try_million",
+            "housing_loan_rate_percent",
+        ],
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+    }
+
+
+def _request(case: dict[str, object]) -> QuestionRequest:
+    active = (
+        ActiveArtifactRef(artifact_id="probe_artifact", version=1)
+        if case["active"]
+        else None
+    )
+    return QuestionRequest(question_tr=str(case["question_tr"]), active_artifact=active)
+
+
+def _correct(case: dict[str, object], selection: object) -> bool:
+    if not isinstance(selection, ExecuteSelection):
+        return False
+    if case["family"] == "Q01":
+        return (
+            selection.script_ref.script_id == "analyze_housing_credit_rate"
+            and selection.script_ref.version == "1.0.0"
+            and selection.arguments == {
+                "start_month": "2021-01",
+                "end_month": "2025-12",
+            }
+        )
+    return (
+        selection.script_ref.script_id == "deflate_housing_credit"
+        and selection.script_ref.version == "1.0.0"
+        and selection.arguments.get("base_month") == case.get("base_month")
+        and set(selection.arguments) <= {"base_month"}
+    )
+
+
+def _percentile(values: list[float], percentile: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, round((len(ordered) - 1) * percentile)))
+    return round(ordered[index], 3)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--delay-seconds", type=float, default=0.75)
+    parser.add_argument("--max-429-retries", type=int, default=4)
+    parser.add_argument("--backoff-base-seconds", type=float, default=1.0)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=ROOT / "runtime" / "logs" / "mia_selector_probe.json",
+    )
+    args = parser.parse_args(argv)
+
+    key = os.getenv("MIA_API_KEY")
+    if not key:
+        print("MIA_API_KEY is missing; no API request was sent.", file=sys.stderr)
+        return 2
+    settings = Settings.from_env(repo_root=ROOT)
+    client = OpenAI(
+        api_key=key,
+        base_url=settings.mia_base_url,
+        timeout=30.0,
+        max_retries=0,
+    )
+    registry = build_registry()
+    descriptors = registry.descriptors()
+    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    cases = fixture["cases"]
+    random.Random(20260913).shuffle(cases)
+
+    capabilities: dict[str, dict[str, object]] = {}
+    selected_mode: str | None = None
+    sample = next(case for case in cases if case["family"] == "Q01")
+    for mode in MODES:
+        selector = MiaSelector(
+            replace(settings, selection_mode=mode, enable_format_repair=False),
+            client=client,
+        )
+        started = time.perf_counter()
+        try:
+            outcome = call_with_probe_backoff(
+                lambda: selector.select(_request(sample), descriptors, None),
+                max_429_retries=args.max_429_retries,
+                base_delay=args.backoff_base_seconds,
+            )
+            valid = _correct(sample, outcome.decision)
+            capabilities[mode] = {
+                "request_succeeded": True,
+                "parsed_and_correct": valid,
+                "elapsed_seconds": round(time.perf_counter() - started, 3),
+            }
+            if selected_mode is None and valid:
+                selected_mode = mode
+        except Exception as exc:
+            capabilities[mode] = {
+                "request_succeeded": False,
+                "parsed_and_correct": False,
+                "error_type": exc.__class__.__name__,
+                "elapsed_seconds": round(time.perf_counter() - started, 3),
+            }
+        time.sleep(args.delay_seconds)
+
+    if selected_mode is None:
+        print("No selection mode produced a valid result.", file=sys.stderr)
+        return 1
+
+    selector = MiaSelector(
+        replace(settings, selection_mode=selected_mode, enable_format_repair=False),
+        client=client,
+    )
+    rows: list[dict[str, object]] = []
+    latencies: list[float] = []
+    for case in cases:
+        started = time.perf_counter()
+        error_type: str | None = None
+        correct = False
+        parsed = False
+        try:
+            outcome = call_with_probe_backoff(
+                lambda current=case: selector.select(
+                    _request(current),
+                    descriptors,
+                    _active_metadata() if current["active"] else None,
+                ),
+                max_429_retries=args.max_429_retries,
+                base_delay=args.backoff_base_seconds,
+            )
+            parsed = True
+            correct = _correct(case, outcome.decision)
+        except Exception as exc:
+            error_type = exc.__class__.__name__
+        elapsed = time.perf_counter() - started
+        latencies.append(elapsed)
+        rows.append(
+            {
+                "case_id": case["id"],
+                "question_sha256": hashlib.sha256(
+                    str(case["question_tr"]).encode("utf-8")
+                ).hexdigest(),
+                "parsed": parsed,
+                "correct": correct,
+                "error_type": error_type,
+                "elapsed_seconds": round(elapsed, 3),
+            }
+        )
+        time.sleep(args.delay_seconds)
+
+    parsed_count = sum(bool(row["parsed"]) for row in rows)
+    correct_count = sum(bool(row["correct"]) for row in rows)
+    report = {
+        "schema_version": "1.0",
+        "created_at_utc": datetime.now(UTC).isoformat(),
+        "model": settings.mia_model,
+        "selected_mode": selected_mode,
+        "capabilities": capabilities,
+        "sample_count": len(rows),
+        "parse_success_count": parsed_count,
+        "correct_routing_and_arguments_count": correct_count,
+        "latency_seconds": {
+            "mean": round(statistics.fmean(latencies), 3),
+            "p50": _percentile(latencies, 0.50),
+            "p95": _percentile(latencies, 0.95),
+        },
+        "cases": rows,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(canonical_json(report), encoding="utf-8", newline="\n")
+    print(
+        f"mode={selected_mode} parsed={parsed_count}/{len(rows)} "
+        f"correct={correct_count}/{len(rows)} p95={report['latency_seconds']['p95']}s"
+    )
+    return 0 if parsed_count == len(rows) and correct_count == len(rows) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

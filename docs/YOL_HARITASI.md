@@ -4,20 +4,26 @@ Bu belge takvim değil **bağımlılık sırası**dır. Tarih yerine görev, gö
 çıktı ve bitti koşulu esastır. Bir görev "başlandı" diye değil, bitti koşulu
 gösterilebildiği için kapanır. Dayandığı kararlar:
 [mimari kararlar](MIMARI_KARARLAR.md), [çıkarılan dersler](DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md),
-[veri ve dosya yapısı](VERI_DOSYA_YAPISI.md).
+[veri ve dosya yapısı](VERI_DOSYA_YAPISI.md). Uygulamaya başlanacak dar kritik
+yol [tek script seçen uçtan uca MVP planında](TEK_SCRIPT_MVP_PLANI.md) M00–M12
+olarak tanımlanmıştır. Bu dar Q01→Q02 borusu ve mini UI geçmeden bilimsel
+benchmark kolunun kalan işleri aktif kritik yola alınmaz.
 
 Teslim sınırı değişmedi (21 Eylül 00.00 TSİ); bu belge o sınırı günlere bölmez,
 işleri sıraya koyar. Hangi görevin hangi gün yapılacağı ekibin günlük kararıdır.
 
 ## Durum tespiti
 
-Repoda gerçekten çalışan: raw ingestion (BDDK aylık + EVDS), SHA-256'lı ve
-anahtarsız manifest, `contracts/` şemaları, faz muhafızı (`orchestration/phases.py`),
-16 geçen test. Ürün kodu yaklaşık 1000 satır; planlama belgeleri 2200 satırın üzerinde.
+Repoda gerçekten çalışan: raw ingestion (BDDK aylık + EVDS), kaynak parser'ları,
+SHA-256'lı ve anahtarsız manifest, `contracts/` şemaları, faz muhafızı
+(`orchestration/phases.py`), 39 geçen test ve `data/handoff/day1/` altında 66 aylık
+gözden geçirilmiş konut veri paketi.
 
-Yazılmamış: normalization, catalog, lakehouse, primitives, recipes, validation,
-evidence, llm, tools, web, ui. `data/raw/` boş — **henüz tek satır gerçek veri
-çekilmedi**.
+Henüz ürün borusu olarak yazılmamış: snapshot publisher, çalışan katalog,
+lakehouse, primitives/recipes, veri precondition doğrulayıcısı, evidence/artifact
+yazıcısı, LLM selector, registry dispatch, web ve UI. Handoff dışındaki yerel
+`data/raw/` içeriği Git'e girmez; temiz clone ilk MVP'de sürümlü handoff paketini
+kullanacaktır.
 
 Bu tablo planı tek bir şeye zorlar: önce bir soruyu uçtan uca çalıştır, sonra
 genişlet. Katman katman tamamlamak (önce tüm normalization, sonra tüm lakehouse)
@@ -81,7 +87,7 @@ zorlama varsayımı yapılmasın.
 
 | ID | Görev | Çıktı | Bitti koşulu | Bağımlılık |
 |---|---|---|---|---|
-| A01 | Primitive kayıt defteri sözleşmesi | `contracts/` içine `PrimitiveSpec`; ad ve parametre şeması listesi | İsimler **dondurulmuş** ve ekibe ilan edilmiş; `PlanStep.operation` yalnız bu listeden gelebiliyor | V06 |
+| A01 | Tool/script kayıt defteri sözleşmesi | Public `ToolName`; exact `ScriptRef`; ayrı `ToolResult`/`ScriptResult`; Pydantic parametre şemaları ve tipli `input_requirements` | Ad alanları ayrılmış; boş faz ve geçersiz kind/audience reddediliyor; katalog durumu, birim, stok/akım, frekans, toplulaştırma, fiyat bazı ve lineage yürütmeden önce doğrulanıyor; `PlanStep.script_ref` yalnız exact kayıtlı sürüme gidebiliyor | V06 |
 | A02 | Primitives v1 | `filter_period`, `align`, `resample`, `deflate`, `growth`, `join_left` | Her primitive birim testli; `deflate` baz ayını ve endeksi çıktıda taşıyor; `resample` haftalık→aylık politikayı (takvim ayı ortalaması) açıkça kaydediyor | A01, V05 |
 | A03 | Plan derleyici ve yürütücü | `lakehouse/` DuckDB compiler + kısıtlı executor | Yalnız kayıtlı kimliklerden parametreli sorgu derleniyor; serbest SQL yolu yok; süre/bellek sınırı ve dar dosya erişimi uygulanıyor | A02 |
 | A04 | Artifact ve tablo sürümü | `contracts/` içine artifact/tablo sürüm tipi + `data/artifacts/<id>/vNNNN/` yazıcısı | `table.parquet`, `plan.json`, `metadata.json`, `evidence.json` birlikte yazılıyor; yayımlanan v1 bir daha değişmiyor | A03 |
@@ -101,7 +107,7 @@ yazılırsa iki paket birbirini bekler.
 | P02 | Planner | `llm/planner.py` → `AnalysisPlan` | Model yalnız katalog kimliği, izinli işlem adı ve tipli parametre üretiyor; SQL, dosya yolu veya Python üretemiyor; belirsizlikte `clarification_needed` dolduruyor | P01, A01, V07 |
 | P03 | Plan doğrulayıcı | `validation/plan.py` → `ValidatedPlanRef` | Yapısal, semantik (stok/akım, birim, frekans, izinli dönüşüm) ve yetki kontrolleri ayrı raporlanıyor; doğrulanan nesne hash'li referansla yürütülüyor | P02, A03 |
 | P04 | LangGraph orkestrasyon döngüsü | `orchestration/graph.py` + mevcut faz politikası | LangGraph `StateGraph`, conditional edge, checkpoint ve interrupt ile akışı yürütüyor; mevcut faz muhafızı node/tool yetkilerini uyguluyor; **doğrulama başarısızlığında geri dönüş / yeniden planlama yolu var**; tekrar sayısı sınırlı; her deneme yeni `ExecutionAttempt` | P03 |
-| P05 | Tool registry | `tools/` tipli kayıt + dispatch | Her araç `ToolRequest`/`ToolResult` zarfıyla çağrılıyor; faz dışı araç Python tarafında reddediliyor; büyük tablo modele gönderilmiyor | P04 |
+| P05 | Tool/script registry | `tools/` tipli kayıt + exact-version dispatch; `docs/SCRIPT_REGISTRY_PLANI.md` standardı | Agent yalnız altı public tool'u görüyor; iç scriptler `ScriptResult` döndürüyor; parametre ve veri precondition'ları handler öncesi doğrulanıyor; kanonik JSON exportu Windows/Linux'ta byte olarak aynı | P04 |
 | P06 | Anlatıcı | `llm/narrator.py` | Yalnız `ReportedClaim` ve `VerifiedValue` referanslarıyla metin üretiyor; kendi sayısını yazamıyor; tolerans dışı sayı metinde geçerse çıktı reddediliyor | K01 |
 
 ## K — Doğrulama ve kanıt
@@ -138,7 +144,7 @@ olarak kaydedilir ve aynı kanıt zincirinden geçer.
 
 | ID | Görev | Çıktı | Bitti koşulu | Bağımlılık |
 |---|---|---|---|---|
-| T01 | Kabul seti | 12 senaryo + çalıştırıcı | 1 çok adımlı konut akışı, 2 veri/semantik sorusu, 4 URL formatı, 3 analitik araç, 2 belirsizlik/erişim hatası; kaynak, hesap ve tablo koruma bu senaryoların iç kontrolü | K03, U03 |
+| T01 | Kabul seti | 20 soruluk v1 seti + çalıştırıcı | `tests/fixtures/agent_questions_v1.json` içindeki sorular BDDK aylık/haftalık/FinTürk, EVDS, çok turlu konut akışı, 4 URL formatı, analitik araçlar ve belirsizlik sınırlarını kapsıyor; kaynak, hesap ve tablo koruma her senaryonun iç kontrolü | K03, U03 |
 | T02 | Temiz kurulum | Sıfırdan kurulum yolu + sürüm dondurma | Boş makinede aynı snapshot ile aynı sonuç üretiliyor | T01 |
 | T03 | Kapsam raporu | `docs/KAPSAM.md` | Alınan / alınamayan / kaynakta olmayan veri ayrı etiketlerle; eksikler gizlenmiyor | V02, V08, D04 |
 | T04 | Demo provası | Demo akışı notu + yedek snapshot | Canlı akış internetsiz de gösterilebilecek biçimde açıkça etiketli yedeğe sahip | T02, T03 |
@@ -181,8 +187,9 @@ Bunlar yeni görev değil, yukarıdaki görevlerin içinde kapanacak eksiklerdir
 
 - Artifact/tablo sürümü için tip yok; `AnalysisRunState` yalnız `active_artifact_id`
   taşıyor. Tablo sürekliliği zorunlu gereksinim olduğuna göre bu tip A04'te eklenir.
-- Primitive ve recipe kayıt defteri için sözleşme yok; `PlanStep.operation` bugün
-  serbest string. A01 bunu kapatır.
+- Public tool ile iç script ad alanı ve exact `ScriptRef` ayrıldı; discriminated
+  spec union, `input_requirements`, registry dispatch ve kanonik export A01/P05
+  içinde hâlâ uygulanmalıdır.
 - URL'den çıkarılan kayıt için tip yok; W02–W04 ortak bir çıkarım tipi üretmeli,
   aksi halde üç ayrı biçim çıkar.
 - `phases.py` yalnız ileri tek adım geçişe izin veriyor; mimari karar ise sınırlı

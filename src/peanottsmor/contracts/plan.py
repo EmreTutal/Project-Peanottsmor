@@ -13,14 +13,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .script import ScriptRef
+
 
 class PlanStep(BaseModel):
-    """One allowed operation. `operation` must exist in the primitive registry."""
+    """One exact, versioned script invocation in the validated plan."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     step_id: str
-    operation: str = Field(description="Registered primitive name, e.g. 'resample'")
+    script_ref: ScriptRef
     inputs: list[str] = Field(
         default_factory=list,
         description="series_id values or earlier step_id values",
@@ -35,8 +37,9 @@ class AnalysisPlan(BaseModel):
 
     intent: str = Field(description="Short restatement of the user's question")
     analysis_family: str = Field(description="Registered family, e.g. 'compare_series'")
-    recipe_id: str | None = Field(
-        default=None, description="Registered recipe version, e.g. housing_causal_screen_v1"
+    recipe_ref: ScriptRef | None = Field(
+        default=None,
+        description="Exact registered recipe selected for this analysis, when applicable.",
     )
 
     series_ids: list[str] = Field(description="Must all exist in the catalog revision")
@@ -82,7 +85,7 @@ class ValidatedPlanRef(BaseModel):
     validated_plan_id: str
     run_id: str
     plan_hash: str
-    recipe_version: str | None
+    registry_revision: str
     policy_version: str
     resolution_ref: SeriesResolutionRef
 

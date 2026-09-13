@@ -8,20 +8,20 @@ doğrulamayı Python yapar.**
 | Modül | Sorumluluk | Durum |
 |---|---|---|
 | `contracts/` | Modül sınırını geçen her nesnenin şeması. Ekibin ortak dili. | **Yazıldı** |
-| `config/` | Ayar ve yol çözümü; mutlak yol başka hiçbir yerde bulunmaz | Boş |
+| `config/` | Ayar ve yol çözümü; mutlak yol başka hiçbir yerde bulunmaz | **MVP ayarları yazıldı** |
 | `ingestion/` | BDDK/EVDS erişimi, ham dosya saklama, çekim manifestleri | **Çalışıyor** |
-| `normalization/` | Ham bayt → `Observation`; tip, tarih, birim ve kalite | Boş |
+| `normalization/` | Ham bayt → `Observation`; tip, tarih, birim ve kalite | **Kaynak parser'ları yazıldı** |
 | `catalog/` | Seri kataloğu derleme, deterministik arama, offline domain graph | Boş |
 | `lakehouse/` | Snapshot yayımlama, DuckDB görünümleri, read-only executor | Boş |
 | `analytics/primitives/` | `filter_period`, `resample`, `align`, `deflate`, `growth` | Boş |
-| `analytics/recipes/` | Sürümlü recipe paketleri; model seçer, yazmaz | Boş |
-| `validation/` | Semantik, plan, yöntem ve sonuç doğrulayıcıları | Boş |
-| `evidence/` | Kanıt defteri; her bulguyu veri/dönüşüm/yönteme bağlar | Boş |
-| `orchestration/` | Faz durum makinesi, izinli aksiyonlar, completion politikası | **Faz muhafızı yazıldı** |
-| `llm/` | Sağlayıcı adapter'ı (MIA), planner, narrator, context compiler | Boş |
+| `analytics/recipes/` | Sürümlü recipe paketleri; model seçer, yazmaz | **Q01/Q02 yazıldı** |
+| `validation/` | Semantik, plan, yöntem ve sonuç doğrulayıcıları | **Dar MVP veri kapısı yazıldı** |
+| `evidence/` | Kanıt defteri; her bulguyu veri/dönüşüm/yönteme bağlar | **MVP artifact store yazıldı** |
+| `orchestration/` | Faz durum makinesi, izinli aksiyonlar, completion politikası | **Faz muhafızı + single-pass runner yazıldı** |
+| `llm/` | Sağlayıcı adapter'ı (MIA), planner, narrator, context compiler | **MIA selector yazıldı; canlı probe anahtar bekliyor** |
 | `tools/` | Tipli tool registry; modelin görebildiği tek yüzey | Boş |
 | `web/` | URL indirme, format çıkarımı, OCR/vision, web araması | Boş |
-| `ui/` | Soru, tablo, grafik, kanıt paneli | Boş |
+| `ui/` | Soru, tablo, grafik, kanıt paneli | **Mini Streamlit ekranı yazıldı** |
 
 Eski `agent/` paketi kaldırıldı; sorumlulukları bilinçli olarak üçe bölündü:
 akış kontrolü `orchestration/`, model erişimi `llm/`, araç yüzeyi `tools/`.

@@ -1,8 +1,8 @@
-"""Phase guard: which tools may run when, and when a run may finish.
+"""Phase guard: which actions may run when, and when a run may finish.
 
 Two rules live here and nowhere else:
 
-1. A tool existing is not the same as a tool being usable. `allowed_tools` is
+1. An action existing is not the same as it being usable. `allowed_actions` is
    checked in Python before dispatch, so a model that asks for `run_recipe`
    during grounding is refused rather than obeyed.
 2. Completion is a runtime decision. `completion_blockers` returns the reasons a
@@ -12,11 +12,11 @@ Two rules live here and nowhere else:
 
 from __future__ import annotations
 
-from ..contracts import AnalysisRunState, AssertionStatus, Phase, ToolName
+from ..contracts import ActionName, AnalysisRunState, AssertionStatus, Phase
 from ..contracts.evidence import AnalysisAssertion, Finding
 
-#: Tools each phase may dispatch. Anything absent is protocol-disabled.
-ALLOWED_TOOLS: dict[Phase, frozenset[ToolName]] = {
+#: Public tools and internal orchestrator actions allowed in each phase.
+ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
     Phase.CLASSIFY: frozenset(),
     Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search", "web_url"}),
     Phase.METHOD_GROUNDING: frozenset({"resolve_series", "inspect_artifact"}),
@@ -46,15 +46,16 @@ class PhaseViolation(RuntimeError):
     """Raised when a dispatch or transition breaks the protocol."""
 
 
-def is_tool_allowed(phase: Phase, tool_name: ToolName) -> bool:
-    """Return whether `tool_name` may be dispatched during `phase`."""
-    return tool_name in ALLOWED_TOOLS[phase]
+def is_action_allowed(phase: Phase, action_name: ActionName) -> bool:
+    """Return whether an internal action or public tool may run in `phase`."""
+    return action_name in ALLOWED_ACTIONS[phase]
 
-def require_tool_allowed(phase: Phase, tool_name: ToolName) -> None:
-    """Raise unless `tool_name` is permitted in `phase`."""
-    if not is_tool_allowed(phase, tool_name):
+
+def require_action_allowed(phase: Phase, action_name: ActionName) -> None:
+    """Raise unless `action_name` is permitted in `phase`."""
+    if not is_action_allowed(phase, action_name):
         raise PhaseViolation(
-            f"{tool_name!r} aracı {phase.value!r} fazında kullanılamaz"
+            f"{action_name!r} aksiyonu {phase.value!r} fazında kullanılamaz"
         )
 
 

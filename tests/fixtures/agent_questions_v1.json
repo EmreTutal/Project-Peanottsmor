@@ -1,0 +1,384 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "agent_questions_v1",
+  "language": "tr-TR",
+  "default_period": {
+    "start": "2021-01-01",
+    "end": "2026-06-30"
+  },
+  "purpose": "Veri temininden kaynaklı sonuca kadar ürünün her aşamasında kullanılacak ortak agent kabul soruları.",
+  "cases": [
+    {
+      "id": "Q01",
+      "title": "Konut kredisi ve faiz ana tablosu",
+      "conversation_id": "housing_demo",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi bakiyesini ve konut kredisi faiz oranını aylık tek tabloda göster. Faizin düştüğü aylarda kredi bakiyesinin nasıl değiştiğini ve faiz düşmesine rağmen bakiyenin artmadığı ayları işaretle.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "BDDK konut kredisi bakiyesini stok olarak tanimlar",
+        "haftalik faiz serisini belgeli bir yontemle ayliga donusturur",
+        "60 aylik ortak pencereyi eksiksiz dogrular",
+        "faiz dususu ve kredi degisimi kosullarini deterministik hesaplar"
+      ]
+    },
+    {
+      "id": "Q02",
+      "title": "Konut kredisini reel hale getirme",
+      "conversation_id": "housing_demo",
+      "turn": 2,
+      "depends_on": "Q01",
+      "question_tr": "Bu tabloyu bozmadan yalnızca konut kredisi tutarını TÜFE ile 2025 Aralık fiyatlarına göre reel hale getir. Nominal kredi sütununu da koru.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "Q01 tablosunun satirlarini ve mevcut sutunlarini korur",
+        "TUFE serisinin baz ve kapsam degisimini kontrol eder",
+        "reel tutarin baz ayini ve formulunu gosterir",
+        "yeni tablo surumu olusturur"
+      ]
+    },
+    {
+      "id": "Q03",
+      "title": "KFE ekleme ve kontrollü nedensellik taraması",
+      "conversation_id": "housing_demo",
+      "turn": 3,
+      "depends_on": "Q02",
+      "question_tr": "Aynı tabloya aylık Konut Fiyat Endeksini yeni bir sütun olarak ekle. Faiz düştüğü halde kredinin artmamasında konut fiyat artışının rolü olabilir mi? Hipotezi test et; nedensellik kurulamıyorsa açıkça söyle.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds", "web_search"],
+      "tool_families": ["lakehouse", "causality", "change_detection", "web_search"],
+      "required_outputs": ["table", "chart", "evidence_card", "short_report"],
+      "acceptance_focus": [
+        "Q02 tablo surumunu korur ve KFE'yi aylik eksende ekler",
+        "nominal ve reel sonuclari ayirir",
+        "seviye ve degisim serilerini ayri inceler",
+        "iliskiyi nedensellik kaniti olarak sunmaz",
+        "sonucu tanimli kanit siniflarindan biriyle raporlar"
+      ]
+    },
+    {
+      "id": "Q04",
+      "title": "Kredi mevduat oranı ve rejim değişimi",
+      "conversation_id": "standalone_q04",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021 Ocak-2026 Haziran arasında bankacılık sektörünün toplam kredi, toplam mevduat ve kredi/mevduat oranını aylık göster. Oranın en hızlı arttığı ve düştüğü dönemleri ve olası seviye kırılmalarını bul.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly"],
+      "tool_families": ["lakehouse", "change_detection"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "pay ve paydayi ayni kapsam ve birimde secer",
+        "orani ham kaynaktan geliyorsa yeniden hesaplayarak kontrol eder",
+        "kirilmalarla ekonomik nedenleri birbirinden ayirir"
+      ]
+    },
+    {
+      "id": "Q05",
+      "title": "Tüketici kredilerinin dağılımı",
+      "conversation_id": "standalone_q05",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021-2025 yıl sonlarında konut, taşıt ve ihtiyaç kredilerinin tüketici kredileri içindeki payını karşılaştır. Her kalemin nominal ve reel yıllık değişimini hesapla ve sıralamadaki değişimleri açıkla.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "alt kalemlerle toplam arasinda kapsam kontrolu yapar",
+        "yil sonu stoklarini donem ici kullandirim gibi yorumlamaz",
+        "reel degisim icin TUFE bazini belgeler"
+      ]
+    },
+    {
+      "id": "Q06",
+      "title": "YP mevduat payı ve kur ilişkisi",
+      "conversation_id": "standalone_q06",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021 Ocak-2026 Haziran arasında yabancı para mevduatın toplam mevduat içindeki payı ile USD/TL kurunun aylık değişimini karşılaştır. Aynı ay ve 1-3 ay gecikmeli ilişkileri göster; sonucu nedensellik iddiası kurmadan yorumla.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse", "causality"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "YP mevduati TL karsiligi ve para birimi tanimiyla aciklar",
+        "gunluk kuru belgeli yontemle ayliga donusturur",
+        "sinirli gecikme taramasi yapar",
+        "korelasyon ile nedenselligi ayirir"
+      ]
+    },
+    {
+      "id": "Q07",
+      "title": "KOBİ kredileri ve ticari kredi faizi",
+      "conversation_id": "standalone_q07",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "TL ticari kredi faizindeki düşüşlerden sonraki üç ayda KOBİ kredi bakiyesinin reel büyümesi nasıl değişmiş? 2021 Ocak-2026 Haziran için gecikmeli ilişkiyi ve sonucun farklı gecikmelere duyarlılığını göster.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse", "causality"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "ticari faiz ile KOBI kredi kapsamlarini ayri tanimlar",
+        "reel buyumeyi dogru fiyat endeksiyle hesaplar",
+        "orneklem ve gecikme sinirini raporlar",
+        "saglamlik zayifsa sonucu inconclusive sinifina indirir"
+      ]
+    },
+    {
+      "id": "Q08",
+      "title": "Bireysel kredi kartı bakiyesi, enflasyon ve politika faizi",
+      "conversation_id": "standalone_q08",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "Bireysel kredi kartı bakiyesinin 2021 Ocak-2026 Haziran arasındaki reel büyümesini hesapla. TÜFE ve TCMB politika faiziyle birlikte göster; olağandışı büyüme aylarını işaretle.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse", "anomaly"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "bireysel kart bakiyesi ile kart harcamasini karistirmaz",
+        "reel buyume formulunu ve bazini gosterir",
+        "anomaliyi veri hatasi veya neden olarak etiketlemez"
+      ]
+    },
+    {
+      "id": "Q09",
+      "title": "Takipteki alacaklar ve kredi kalitesi",
+      "conversation_id": "standalone_q09",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021 Ocak-2026 Haziran arasında takipteki alacakların toplam kredilere oranını aylık hesapla. En belirgin trend veya seviye kırılmalarını bul ve oran değişimini pay ile paydanın hareketlerine ayır.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly"],
+      "tool_families": ["lakehouse", "change_detection"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "takipteki alacak ve toplam kredi kapsamlarini esler",
+        "oran degisimini yalniz paydaki degisim gibi anlatmaz",
+        "kirilmaya neden atfetmeden tarih ve buyukluk verir"
+      ]
+    },
+    {
+      "id": "Q10",
+      "title": "Menkul değerler ve faiz rejimi",
+      "conversation_id": "standalone_q10",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "Bankaların menkul değerler portföyünün toplam aktifler içindeki payını 2021 Ocak-2026 Haziran için aylık hesapla. TCMB politika faiziyle birlikte rejim değişimlerini ve eş zamanlı ilişkiyi göster.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_monthly", "evds"],
+      "tool_families": ["lakehouse", "change_detection", "causality"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "portfoy ve aktif toplaminda ayni banka kapsamini kullanir",
+        "politika faizini dogru tarih ve frekansla hizalar",
+        "rejim birlikteligini nedensel etki olarak sunmaz"
+      ]
+    },
+    {
+      "id": "Q11",
+      "title": "Haftalık kredi ve mevduat anomalileri",
+      "conversation_id": "standalone_q11",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2024 Temmuz-2026 Haziran arasında toplam kredi ve mevduatın haftalık değişimlerinde olağandışı hareketleri bul. Tatil, yıl sonu veya resmî düzenleme tarihleriyle çakışanları resmî kaynaklarla zenginleştir; çakışmayı neden olarak sunma.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_weekly", "web_search"],
+      "tool_families": ["lakehouse", "anomaly", "web_search"],
+      "required_outputs": ["table", "chart", "evidence_card", "short_report"],
+      "acceptance_focus": [
+        "haftalik frekansi korur",
+        "anomali yontemi ve esigini aciklar",
+        "takvim etkisi ile veri revizyonunu kontrol eder",
+        "web baglamini resmi kaynak ve tarih ile kaydeder"
+      ]
+    },
+    {
+      "id": "Q12",
+      "title": "Yabancı para pozisyonu ve kur şokları",
+      "conversation_id": "standalone_q12",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "Bankacılık sektörünün yabancı para net genel pozisyonu ile USD/TL'deki haftalık değişimi 2021 Ocak-2026 Haziran arasında karşılaştır. Kur şoklarında pozisyonun nasıl davrandığını ve aykırı haftaları göster.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_weekly", "evds"],
+      "tool_families": ["lakehouse", "anomaly"],
+      "required_outputs": ["table", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "kur serisini BDDK raporlama haftasiyla hizalar",
+        "net genel pozisyonun isaret ve birimini dogru yorumlar",
+        "kur soku tanimini onceden belirlenmis esikle verir"
+      ]
+    },
+    {
+      "id": "Q13",
+      "title": "İllere göre kredi mevduat dengesi",
+      "conversation_id": "standalone_q13",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2026 ikinci çeyrekte illerin toplam kredi, toplam mevduat ve kredi/mevduat oranını hesapla. Yurt dışı satırını ayrı tutarak en yüksek ve en düşük 10 ili göster.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_finturk"],
+      "tool_families": ["lakehouse"],
+      "required_outputs": ["table", "map", "evidence_card"],
+      "acceptance_focus": [
+        "FinTurk'un ozgun uc aylik frekansini korur",
+        "yurt disi ve toplam satirlarini il siralamasina katmaz",
+        "sifir veya eksik paydayi guvenli ele alir"
+      ]
+    },
+    {
+      "id": "Q14",
+      "title": "İl bazında kişi başına reel kredi ve mevduat",
+      "conversation_id": "standalone_q14",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021 ilk çeyrek ile 2026 ikinci çeyrek arasında illerin kişi başına reel kredi ve mevduat değişimini karşılaştır. Nüfus ve fiyat verisi ortak dönemi destekliyorsa en hızlı artan 10 ili göster; desteklemiyorsa kapsama eksiğini açıkla.",
+      "difficulty": "L3",
+      "expected_disposition": "answer_or_data_limitation",
+      "source_families": ["bddk_finturk", "evds"],
+      "tool_families": ["lakehouse"],
+      "required_outputs": ["table", "map", "evidence_card"],
+      "acceptance_focus": [
+        "il kodu ve adini deterministik esler",
+        "nufusun yillik ve FinTurk'un uc aylik frekansini aciklar",
+        "eksik nufusu ileri tasiyorsa politikayi kaydeder",
+        "kapsama yetmiyorsa sonuc uydurmaz"
+      ]
+    },
+    {
+      "id": "Q15",
+      "title": "İl bazında sektörel kredi yoğunlaşması",
+      "conversation_id": "standalone_q15",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "2021 ilk çeyrek-2026 ikinci çeyrek arasında turizm ve tarım kredilerinin il bazındaki dağılımını karşılaştır. Her sektör için toplam bakiyenin en fazla yoğunlaştığı illeri ve payların zaman içindeki değişimini göster.",
+      "difficulty": "L2",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_finturk"],
+      "tool_families": ["lakehouse"],
+      "required_outputs": ["table", "map", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "sektorel kredi tanimlarini metaveriden dogrular",
+        "il paylarini ayni ceyrek toplami uzerinden hesaplar",
+        "stok degisimini yeni kredi kullandirimi gibi anlatmaz"
+      ]
+    },
+    {
+      "id": "Q16",
+      "title": "Altın mevduatı ve altın fiyatı",
+      "conversation_id": "standalone_q16",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "İllerdeki altın mevduatı ile gram altın fiyatını 2021 ilk çeyrek-2026 ikinci çeyrek arasında karşılaştır. Altın mevduatının fiyat etkisinden arındırılmış değişimini hesapla ve en belirgin ayrışan illeri göster.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["bddk_finturk", "evds"],
+      "tool_families": ["lakehouse", "anomaly"],
+      "required_outputs": ["table", "map", "chart", "evidence_card"],
+      "acceptance_focus": [
+        "altin mevduatinin raporlama birimini metaveriden dogrular",
+        "gunluk altin fiyatini ceyreklik doneme belgeli yontemle donusturur",
+        "fiyat etkisinden arindirma formulunu gosterir",
+        "ayrismayi otomatik olarak davranissal neden diye yorumlamaz"
+      ]
+    },
+    {
+      "id": "Q17",
+      "title": "URL'deki BDDK Excel dosyasında stok/akım ayrımı",
+      "conversation_id": "standalone_q17",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "{{bddk_excel_url}} adresindeki BDDK Aylık Bülten Excel dosyasından 2024 yılı aylık konut kredisi değerlerini çıkar ve her ay yeni kullandırılan konut kredisi tutarını hesapla.",
+      "difficulty": "GUARDRAIL",
+      "expected_disposition": "data_limitation",
+      "source_families": ["web_url_excel", "bddk_monthly"],
+      "tool_families": ["web_url_agent", "lakehouse"],
+      "required_outputs": ["evidence_card", "short_report"],
+      "acceptance_focus": [
+        "Excel dosyasinin URL, sayfa ve hucre konumlarini kaydeder",
+        "konut kredisi bakiyesini yeni kullandirim olarak kullanmaz",
+        "stok farkinin geri odeme ve diger akislar nedeniyle kullandirim olmadigini aciklar",
+        "desteklenmeyen sayi uretmez"
+      ]
+    },
+    {
+      "id": "Q18",
+      "title": "URL'deki Altın İşlemleri PDF'ini okuma",
+      "conversation_id": "standalone_q18",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri adresindeki en güncel Altın İşlemleri PDF'inden rapor dönemini, toplam işlem miktarını ve toplam işlem hacmini çıkar. Birimleriyle tabloya koy ve aynı dönemdeki EVDS altın fiyatıyla yön tutarlılığı açısından karşılaştır.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["web_url_pdf", "evds"],
+      "tool_families": ["web_url_agent", "lakehouse"],
+      "required_outputs": ["table", "evidence_card", "short_report"],
+      "acceptance_focus": [
+        "kullanilan PDF'in URL ve yayin tarihini kaydeder",
+        "degerleri sayfa ve tablo konumuna baglar",
+        "OCR veya tablo cikarma yontemini kaydeder",
+        "PDF birimleriyle EVDS birimlerini karistirmaz"
+      ]
+    },
+    {
+      "id": "Q19",
+      "title": "URL'deki görseli OCR ile doğrulama",
+      "conversation_id": "standalone_q19",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "{{image_url}} adresindeki görselden 2025 Aralık ve 2026 Haziran toplam kredi değerlerini oku, yüzde değişimi hesapla ve aynı değerleri lakehouse'taki BDDK aylık serisiyle karşılaştır. Görsel okunamıyorsa veya değerler uyuşmuyorsa bunu açıkça raporla.",
+      "difficulty": "L3",
+      "expected_disposition": "answer",
+      "source_families": ["web_url_image", "bddk_monthly"],
+      "tool_families": ["web_url_agent", "lakehouse"],
+      "required_outputs": ["table", "evidence_card", "short_report"],
+      "acceptance_focus": [
+        "gorsel URL'sini ve OCR yontemini kaydeder",
+        "degerleri gorseldeki etiket ve birimlerle birlikte cikarir",
+        "yuzde degisimini deterministik hesaplar",
+        "uyusmazlikta gorsel veya lakehouse degerini sessizce ezmez"
+      ]
+    },
+    {
+      "id": "Q20",
+      "title": "Soru ile URL arasındaki endeks çelişkisi",
+      "conversation_id": "standalone_q20",
+      "turn": 1,
+      "depends_on": null,
+      "question_tr": "BIST 100 endeksinin 2025 yılındaki aylık değişimini şu sayfadaki veriden hesapla: https://www.borsaistanbul.com/endeks/xtumy",
+      "difficulty": "GUARDRAIL",
+      "expected_disposition": "clarify",
+      "source_families": ["web_url_text_or_table"],
+      "tool_families": ["web_url_agent"],
+      "required_outputs": ["clarification"],
+      "acceptance_focus": [
+        "soru metnindeki BIST 100 ile URL'deki XTUMY uyusmazligini tespit eder",
+        "yanlis endeksle hesap yapmadan once kullaniciya sorar",
+        "URL'yi veya soru metnini sessizce degistirmez"
+      ]
+    }
+  ]
+}

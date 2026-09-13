@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "reference_month_expressions_v1",
+  "language": "tr-TR",
+  "purpose": "Q02 referans ayı çıkarıcısının destek sınırını ve fail-closed kararlarını sabitlemek.",
+  "statuses": [
+    "absent",
+    "exact",
+    "unresolved",
+    "multiple"
+  ],
+  "cases": [
+    {
+      "id": "RM_EXACT_01",
+      "input_tr": "Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "tr_month_after_year",
+      "note": "UI'daki canonical Q02 biçimi."
+    },
+    {
+      "id": "RM_EXACT_02",
+      "input_tr": "Haziran 2024 fiyatlarına göre reel sütun ekle.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "tr_month_before_year",
+      "note": "Ay adı yıldan önce."
+    },
+    {
+      "id": "RM_EXACT_03",
+      "input_tr": "HAZİRAN 2024 baz ayı ile hesapla.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "tr_month_before_year_casefold",
+      "note": "Büyük/küçük harf normalizasyonu."
+    },
+    {
+      "id": "RM_EXACT_04",
+      "input_tr": "2024-06 fiyatlarıyla reel hale getir.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "iso_year_month",
+      "note": "ISO ay biçimi."
+    },
+    {
+      "id": "RM_EXACT_05",
+      "input_tr": "2024/06 bazlı reel kredi sütunu oluştur.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "slash_year_month",
+      "note": "Yıl/ay biçimi."
+    },
+    {
+      "id": "RM_EXACT_06",
+      "input_tr": "2024.06 referans ayıyla deflate et.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "dot_year_month",
+      "note": "Yıl.nokta.ay biçimi."
+    },
+    {
+      "id": "RM_EXACT_07",
+      "input_tr": "Aktif tablonun son ayı fiyatlarıyla reel hale getir.",
+      "context": {
+        "active_artifact_end_month": "2025-12"
+      },
+      "expected_status": "exact",
+      "expected_month": "2025-12",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "active_artifact_last_month",
+      "note": "Artifact metadata'sına bağlı deterministik ifade."
+    },
+    {
+      "id": "RM_ABSENT_01",
+      "input_tr": "Bu tabloyu reel hale getir.",
+      "expected_status": "absent",
+      "expected_month": null,
+      "expected_action": "default_to_active_artifact_end_month",
+      "rule_id": "no_reference_month_signal",
+      "note": "Gerçek default yolu."
+    },
+    {
+      "id": "RM_ABSENT_02",
+      "input_tr": "Konut kredisine reel sütun ekle.",
+      "expected_status": "absent",
+      "expected_month": null,
+      "expected_action": "default_to_active_artifact_end_month",
+      "rule_id": "no_reference_month_signal",
+      "note": "Referans zamanı söylenmemiş."
+    },
+    {
+      "id": "RM_ABSENT_03",
+      "input_tr": "TÜFE 2025=100 endeksiyle reel hale getir.",
+      "expected_status": "absent",
+      "expected_month": null,
+      "expected_action": "default_to_active_artifact_end_month",
+      "rule_id": "index_base_is_not_reference_month",
+      "note": "Endeks bazı deflation referans ayı değildir."
+    },
+    {
+      "id": "RM_ABSENT_04",
+      "input_tr": "Nominal sütunu koruyarak enflasyondan arındır.",
+      "expected_status": "absent",
+      "expected_month": null,
+      "expected_action": "default_to_active_artifact_end_month",
+      "rule_id": "no_reference_month_signal",
+      "note": "Ay veya dönem tercihi yok."
+    },
+    {
+      "id": "RM_ABSENT_05",
+      "input_tr": "Haziran ayındaki satırı koru; tabloyu reel hale getir.",
+      "expected_status": "absent",
+      "expected_month": null,
+      "expected_action": "default_to_active_artifact_end_month",
+      "rule_id": "row_period_is_not_reference_month",
+      "note": "Ay adı satır filtresini anlatıyor, fiyat referansını değil."
+    },
+    {
+      "id": "RM_UNRESOLVED_01",
+      "input_tr": "Geçen yılın haziranı fiyatlarıyla hesapla.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "relative_year_not_supported",
+      "note": "İstek zamanı ve göreli tarih çözümü ilk dilimde yok."
+    },
+    {
+      "id": "RM_UNRESOLVED_02",
+      "input_tr": "Geçen haziran fiyatlarına göre reel hale getir.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "relative_month_not_supported",
+      "note": "Yıl açık değil."
+    },
+    {
+      "id": "RM_UNRESOLVED_03",
+      "input_tr": "2024 ortası fiyatlarıyla reel hale getir.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "year_midpoint_is_ambiguous",
+      "note": "Haziran veya Temmuz sessizce seçilmez."
+    },
+    {
+      "id": "RM_UNRESOLVED_04",
+      "input_tr": "2024 yılı fiyatlarıyla reel hale getir.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "year_without_month",
+      "note": "Yıl var, aylık referans yok."
+    },
+    {
+      "id": "RM_UNRESOLVED_05",
+      "input_tr": "2024 ikinci çeyrek fiyatlarına göre hesapla.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "quarter_without_month",
+      "note": "Çeyreğin hangi ayının referans olacağı sorulur."
+    },
+    {
+      "id": "RM_UNRESOLVED_06",
+      "input_tr": "Yıl sonu fiyatlarıyla reel kredi üret.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "relative_year_end_without_year",
+      "note": "Yıl belirtilmemiş."
+    },
+    {
+      "id": "RM_MULTIPLE_01",
+      "input_tr": "2024 Haziran veya Temmuz fiyatlarıyla göster.",
+      "expected_status": "multiple",
+      "expected_month": null,
+      "expected_candidates": [
+        "2024-06",
+        "2024-07"
+      ],
+      "expected_action": "clarify",
+      "rule_id": "multiple_reference_months",
+      "note": "İki adaydan biri model tarafından seçilemez."
+    },
+    {
+      "id": "RM_MULTIPLE_02",
+      "input_tr": "2024-06 ve 2024-07 bazlarını karşılaştırmadan birini kullan.",
+      "expected_status": "multiple",
+      "expected_month": null,
+      "expected_candidates": [
+        "2024-06",
+        "2024-07"
+      ],
+      "expected_action": "clarify",
+      "rule_id": "multiple_reference_months",
+      "note": "Sessiz ilk/son aday seçimi yasaktır."
+    }
+  ]
+}

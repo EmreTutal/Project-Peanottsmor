@@ -9,12 +9,12 @@ from .common import (
     AssertionStatus,
     CumulationType,
     EvidenceGrade,
+    ExecutionStatus,
     Frequency,
     MeasureType,
     PriceBasis,
     QualityStatus,
     Source,
-    ToolStatus,
     TrustLevel,
 )
 from .evidence import (
@@ -25,6 +25,18 @@ from .evidence import (
     ReportedClaim,
     VerifiedValue,
 )
+from .execution import ExecutionResult
+from .mvp import (
+    ActiveArtifactRef,
+    AnswerResponse,
+    ArtifactRef,
+    ExecuteSelection,
+    QuestionRequest,
+    RecipePayload,
+    SelectionDecision,
+    SelectionEnvelope,
+    UnsupportedSelection,
+)
 from .observation import Observation
 from .plan import (
     AnalysisPlan,
@@ -34,19 +46,26 @@ from .plan import (
     ValidatedPlanRef,
 )
 from .run import AnalysisRunState, ExecutionAttempt, Phase, RunOutcome
-from .tool import ToolName, ToolRequest, ToolResult
+from .script import ScriptRef, ScriptResult
+from .tool import ActionName, InternalActionName, ToolName, ToolRequest, ToolResult
 
 __all__ = [
     "AnalysisAssertion",
     "AnalysisPlan",
     "AnalysisRequirement",
     "AnalysisRunState",
+    "ActiveArtifactRef",
     "AssertionStatus",
+    "AnswerResponse",
+    "ArtifactRef",
     "CumulationType",
     "EvidenceBinding",
     "EvidenceGrade",
+    "ExecutionStatus",
+    "ExecutionResult",
     "ExecutionAttempt",
     "ExecutionRef",
+    "ExecuteSelection",
     "Finding",
     "Frequency",
     "MeasureType",
@@ -55,17 +74,25 @@ __all__ = [
     "PlanStep",
     "PriceBasis",
     "QualityStatus",
+    "QuestionRequest",
     "ReportedClaim",
     "RunOutcome",
+    "RecipePayload",
+    "ScriptRef",
+    "ScriptResult",
     "SeriesCandidate",
     "SeriesMeta",
     "SeriesResolutionRef",
+    "SelectionDecision",
+    "SelectionEnvelope",
     "Source",
+    "ActionName",
+    "InternalActionName",
     "ToolName",
     "ToolRequest",
     "ToolResult",
-    "ToolStatus",
     "TrustLevel",
+    "UnsupportedSelection",
     "ValidatedPlanRef",
     "VerifiedValue",
 ]

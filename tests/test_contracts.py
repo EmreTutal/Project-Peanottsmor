@@ -18,15 +18,21 @@ from peanottsmor.contracts import (
     AssertionStatus,
     EvidenceBinding,
     EvidenceGrade,
+    ExecutionStatus,
     Finding,
     Phase,
+    PlanStep,
     ReportedClaim,
+    ScriptRef,
+    ScriptResult,
+    ToolRequest,
+    ToolResult,
     VerifiedValue,
 )
 from peanottsmor.orchestration.phases import (
     PhaseViolation,
     completion_blockers,
-    require_tool_allowed,
+    require_action_allowed,
     require_valid_transition,
 )
 
@@ -91,14 +97,18 @@ class PlanContractTests(unittest.TestCase):
         self.assertEqual(plan.requested_output, ["table"])
         self.assertIsNotNone(plan.clarification_needed)
 
+    def test_plan_step_requires_exact_script_version(self) -> None:
+        with self.assertRaises(pydantic.ValidationError):
+            PlanStep(step_id="s1", script_ref={"script_id": "resample"})
+
 
 class PhaseGuardTests(unittest.TestCase):
     def test_recipe_cannot_run_during_grounding(self) -> None:
         with self.assertRaises(PhaseViolation):
-            require_tool_allowed(Phase.SERIES_GROUNDING, "run_recipe")
+            require_action_allowed(Phase.SERIES_GROUNDING, "run_recipe")
 
     def test_resolver_is_allowed_during_grounding(self) -> None:
-        require_tool_allowed(Phase.SERIES_GROUNDING, "resolve_series")
+        require_action_allowed(Phase.SERIES_GROUNDING, "resolve_series")
 
     def test_phases_cannot_be_skipped(self) -> None:
         with self.assertRaises(PhaseViolation):
@@ -107,6 +117,31 @@ class PhaseGuardTests(unittest.TestCase):
     def test_phases_cannot_run_backwards(self) -> None:
         with self.assertRaises(PhaseViolation):
             require_valid_transition(Phase.SYNTHESIS, Phase.CLASSIFY)
+
+
+class ToolAndScriptNamespaceTests(unittest.TestCase):
+    def test_internal_script_name_cannot_enter_public_tool_request(self) -> None:
+        with self.assertRaises(pydantic.ValidationError):
+            ToolRequest(
+                tool_name="deflate",
+                plan_step_id="s1",
+                run_id="run-1",
+            )
+
+    def test_internal_script_name_cannot_enter_public_tool_result(self) -> None:
+        with self.assertRaises(pydantic.ValidationError):
+            ToolResult(status=ExecutionStatus.OK, tool_name="deflate")
+
+    def test_internal_script_result_uses_exact_versioned_reference(self) -> None:
+        result = ScriptResult(
+            status=ExecutionStatus.OK,
+            script_ref=ScriptRef(script_id="deflate", version="1.0.0"),
+        )
+        self.assertEqual(result.script_ref.script_id, "deflate")
+
+    def test_script_reference_requires_semantic_version(self) -> None:
+        with self.assertRaises(pydantic.ValidationError):
+            ScriptRef(script_id="deflate", version="latest")
 
 
 class CompletionPolicyTests(unittest.TestCase):

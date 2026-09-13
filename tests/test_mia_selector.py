@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from peanottsmor.config import Settings
+from peanottsmor.contracts import ExecuteSelection, QuestionRequest
+from peanottsmor.llm import MiaSelector, SelectorError, parse_selection
+from peanottsmor.scripts.registry import build_registry
+
+
+def _valid_selection_json() -> str:
+    return json.dumps(
+        {
+            "selection": {
+                "decision": "execute",
+                "script_ref": {
+                    "script_id": "analyze_housing_credit_rate",
+                    "version": "1.0.0",
+                },
+                "arguments": {
+                    "start_month": "2021-01",
+                    "end_month": "2025-12",
+                },
+            }
+        }
+    )
+
+
+class FakeCompletions:
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        message = SimpleNamespace(content=_valid_selection_json(), tool_calls=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+def test_parse_selection_requires_exact_object_envelope() -> None:
+    decision = parse_selection(_valid_selection_json())
+    assert isinstance(decision, ExecuteSelection)
+    with pytest.raises(SelectorError) as invalid_json:
+        parse_selection(f"```json\n{_valid_selection_json()}\n```")
+    assert invalid_json.value.repairable_format is True
+    with pytest.raises(SelectorError) as invalid_schema:
+        parse_selection('{"selection":{"decision":"execute"}}')
+    assert invalid_schema.value.repairable_format is False
+
+
+def test_guided_json_mode_sends_vllm_schema_in_extra_body() -> None:
+    completions = FakeCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    settings = Settings(
+        repo_root=Path.cwd(),
+        mia_api_key="test-only",
+        selection_mode="guided_json",
+    )
+    selector = MiaSelector(settings, client=client)
+    outcome = selector.select(
+        QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster"),
+        build_registry().descriptors(),
+        None,
+    )
+    assert isinstance(outcome.decision, ExecuteSelection)
+    assert "guided_json" in completions.calls[0]["extra_body"]
+
+
+def test_selection_request_disables_qwen_thinking() -> None:
+    """MIA bills Qwen3 reasoning tokens against max_tokens and starves the answer."""
+
+    completions = FakeCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    settings = Settings(
+        repo_root=Path.cwd(),
+        mia_api_key="test-only",
+        selection_mode="json_prompt",
+    )
+    selector = MiaSelector(settings, client=client)
+    selector.select(
+        QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster"),
+        build_registry().descriptors(),
+        None,
+    )
+    thinking = completions.calls[0]["extra_body"]["chat_template_kwargs"]
+    assert thinking == {"enable_thinking": False}
+
+
+def test_guided_json_mode_keeps_thinking_disabled() -> None:
+    completions = FakeCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    settings = Settings(
+        repo_root=Path.cwd(),
+        mia_api_key="test-only",
+        selection_mode="guided_json",
+    )
+    MiaSelector(settings, client=client).select(
+        QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster"),
+        build_registry().descriptors(),
+        None,
+    )
+    extra_body = completions.calls[0]["extra_body"]
+    assert extra_body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "guided_json" in extra_body
+
+
+def test_default_selection_mode_is_the_only_served_mode() -> None:
+    """json_schema and tool calling returned nothing from MIA on 2026-09-13."""
+
+    assert Settings(repo_root=Path.cwd(), mia_api_key=None).selection_mode == "json_prompt"
