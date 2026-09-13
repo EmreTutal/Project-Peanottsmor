@@ -1,692 +1,385 @@
 # L3 çok adımlı orkestrasyon ve state/hafıza planı
 
-Durum: **uygulama öncesi karar belgesi — 14 Eylül 2026**.
+Durum: **daraltılmış uygulama kararı — 14 Eylül 2026, revizyon 2**.
 
-Bu aşama, çalışan Q01→Q02 tek geçişli boruyu kontrollü bir L3 analiz akışına dönüştürür. Hedef serbestçe araç çağıran bir agent yapmak değildir. Hedef; soruyu gereksinimlere ayıran, yalnız kayıtlı ve sürümlü script'leri çalıştıran, her adımın yeterliliğini makinece doğrulayan, gerekirse bir sonraki script'e geçen veya kullanıcıdan tek bir net bilgi isteyen, yeniden başlatılabilir bir orkestratör kurmaktır.
+Bu plan çalışan kod, ölçülmüş model sınırları ve teslim süresi üzerine kuruludur. Q01/Q02 backend'i ve M00 selector probe'u bulunur; bunlar M11 arayüz kabulü ile M12 canlı uçtan uca smoke'un tamamlandığı anlamına gelmez. L3 geliştirmesi W0 kapısından sonra başlar.
 
-İlk L3 dikey dilimin kabul senaryoları şunlardır:
+İlk teslimin zorunlu kapsamı Q01/Q02 uyumluluğu, kalıcı session/run state, event journal, property verifier'lar ve Q20 netleştirme/resume'dur. Q03 gerçek çok script'li analitik dilimdir; ayrı bir süre ve kesme kapısına tabidir. Q03 kesilirse teslim “state ve netleştirme katmanı tamamlandı” olarak adlandırılır; analitik çok adımlı L3 tamamlandı denmez.
 
-- Q01 tek script ile tamamlanır; gereksiz ikinci adım çalışmaz.
-- Q02 yeni process açıldığında dahi session'daki aktif Q01 artifact'ını bulur ve doğru sürümü devam ettirir.
-- Q03 birden fazla analitik adım kullanır; durağan olmayan seviye ilişkisi güvenli değilse dönüşüm/alternatif analiz adımına geçer ve nedensellik iddiası üretmez.
-- Q20 soru ile URL'deki endeks uyuşmazlığını script çalıştırmadan önce saptar, netleştirici soru sorar ve cevaptan sonra aynı run'ı kaldığı yerden sürdürür.
-- Q01–Q20 fixture'ının tamamında sistem ya kanıtlı cevap, ya netleştirme, ya da açık veri/yöntem kısıtı üretir; desteklenmeyen bir sonucu tamamlanmış göstermez.
+## 1. Değişmeyen temel karar: runtime doğruluk otoritesidir
 
-## 1. Temel karar: LLM doğruluk otoritesi değildir
+LLM'nin kendi seçtiği script'in sayılarını okuyup “doğru” demesi bağımsız doğrulama değildir. M00'da parse 50/50, routing ve argüman doğruluğu 48/50 ölçüldü. Üç bağımsız kararın her biri %96 doğru olsa birlikte doğru olma olasılığı yaklaşık %88,5'tir. Gerçek hatalar korelasyonlu olabilir; bu hesap bir güvenilirlik tahmini değil, karar sayısını azaltma gerekçesidir.
 
-LLM'nin kendi seçtiği script'i ve o script'in ürettiği sayıları tekrar okuyup “doğru” demesi bağımsız doğrulama sayılmaz. Özellikle MIA üzerinde selector için düşünme modu kapalıdır; canlı ölçümde JSON parse başarısı 50/50 olsa da routing ve argüman doğruluğu 48/50'dir. Çok adımlı akışta her karar için aynı başarı oranına güvenmek bileşik hatayı büyütür. Örneğin bağımsız üç model kararının her biri %96 doğruysa üçünün birlikte doğru olma olasılığı yaklaşık %88,5'tir.
-
-Bu nedenle yetki üçe ayrılır:
-
-| Sorumluluk | Yetkili bileşen | LLM'nin rolü |
+| Sorumluluk | Yetkili bileşen | LLM'nin sınırı |
 |---|---|---|
-| Kullanıcının ne istediğini anlamak | Yapılandırılmış planner + sözleşme doğrulayıcı | Gereksinim ve aday plan önerir |
-| Veri, hesap ve yöntem doğruluğunu denetlemek | Deterministik verifier'lar ve runtime politikası | Sonuç özetindeki eksikleri sınıflandırabilir; `passed` üretemez |
-| Devam eylemini seçmek | Önce deterministik karar tablosu, gerekirse sınırlı recovery planner | Runtime'ın verdiği kapalı adaylar arasından seçim yapar |
-| Cevapta hangi iddiaların bulunacağını belirlemek | Requirement→assertion→verified value→claim zinciri | Doğrulanmış claim kimliklerini sıralayabilir |
-| Bir run'ın tamamlandığını ilan etmek | `completion_policy` | Tamamlandı diyemez; yalnız öneri verir |
+| Soruyu kayıtlı recipe ile eşlemek | Mevcut selector + parametre/constraint doğrulayıcı | Bir recipe ve argüman önerir |
+| Çok adımlı planı kurmak | Kodda kayıtlı recipe plan şablonu | Serbest DAG, script adı veya sürüm üretemez |
+| Veri, hesap ve yöntem kontrolü | Property verifier'lar + katalog politikası | `passed` üretemez |
+| Başka script'e geçmek | Failure code→tek remediation eşlemesi | Recovery LLM çağrısı yok |
+| Netleştirme yanıtını bağlamak | Typed choice + saklanan pending state | Tercih uyduramaz |
+| Sayıları ve iddiaları yayımlamak | Verified value/claim renderer + completion policy | Yeni sayı veya daha güçlü evidence grade üretemez |
+| Run'ı tamamlamak | Runtime | Modelin “bitti” demesi etkisizdir |
 
-Sistem gerçek dünyanın mutlak doğruluğunu kanıtlayamaz. Güvence sınırı açık olmalıdır: kullanılan snapshot'ın bütünlüğünü, katalog semantiğini, hesap sözleşmesini, yöntem varsayımlarını, gereksinim kapsamını ve kaynağa bağlanmayı doğrular. Kaynağın kendisindeki yanlışlık veya tanımlanamayan nedensel etki, uygun uyarı ve evidence grade ile sınırlandırılır.
+Sistem kaynak verisinin mutlak doğruluğunu veya nedensel bir iddianın gerçekliğini kanıtlamaz. Doğrulama sınırı snapshot bütünlüğü, gözden geçirilmiş veri semantiği, bağımsız sonuç özellikleri, gereksinim kapsamı ve evidence bağıdır.
 
-## 2. Doğruluğun altı ayrı boyutu
+## 2. W0 — önce mevcut MVP'yi kapat
 
-“Script hata vermedi” tamamlanma ölçütü değildir. Her run aşağıdaki altı kapıdan geçer:
+[Tek script MVP planındaki M11/M12](TEK_SCRIPT_MVP_PLANI.md#12-uygulama-sırası-ve-bitti-koşulları) bu aşamanın önkoşuludur. M00 probe'u model seçimini ölçer; artifact yazımı, UI gösterimi ve Q01→Q02 devamını kanıtlamaz.
 
-| Boyut | Örnek kontrol | Kontrol tipi | Başarısızlık sonucu |
-|---|---|---|---|
-| Niyet doğruluğu | Dönem, seri, coğrafya, nominal/reel tercih ve istenen çıktı açık mı? | Şema + domain çıkarımı + gerekirse LLM coverage review | Netleştirme veya plan reddi |
-| Veri semantiği | Stok/akım, birim, frekans, fiyat bazı ve seri durumu uyumlu mu? | Katalog ve `input_requirements` | Alternatif dönüşüm, veri kısıtı veya netleştirme |
-| Hesap doğruluğu | Formül, satır anahtarı, tolerans, referans ayı ve kolon koruma kuralları sağlanıyor mu? | Bağımsız verifier fonksiyonları | Adım başarısız; sonuç claim'e dönüşmez |
-| Yöntem uygunluğu | Örneklem yeterli mi, seviye ilişkisi sahte regresyon riski taşıyor mu, gecikme aralığı geçerli mi? | Yöntem assertion'ları | Başka script, daha zayıf evidence grade veya inconclusive |
-| Kapsam yeterliliği | Her zorunlu kullanıcı gereksinimi en az bir doğrulanmış claim ile karşılanmış mı? | Requirement ledger + completion policy | Replan, netleştirme veya inconclusive |
-| Kanıt/provenance | Her sayı snapshot, kaynak konumu, dönüşüm zinciri ve script sürümüne bağlı mı? | Evidence binding ve hash kontrolü | Sentez bloke edilir |
+14 Eylül repo incelemesinde:
 
-Runtime kontrol sonucu yalnız `passed` veya `failed` değildir. `warning` cevapta zorunlu caveat üretir; `not_testable` hiçbir zaman `passed` kabul edilmez; `not_applicable` ise neden uygulanmadığıyla kaydedilir.
+- `ui/app.py` içindeki `if __name__ == "__main__": main()` düzeltmesi çalışma ağacında bulunuyor; HEAD sürümünde yok.
+- README ve UI üzerinde L3 planından bağımsız yerel değişiklikler var.
+- `streamlit` kurulu; `statsmodels` ve `scipy` kurulu değil.
+- M12'nin kabul maddelerini kapatan ayrı bir uçtan uca smoke kaydı bulunmuyor. Bu nedenle M12 tamamlandı sayılmıyor.
 
-## 3. Önerilen kontrollü state graph
+W0 işi:
 
-Mevcut `PHASE_ORDER` yalnız ileri giden tek çizgidir. Netleştirmeden devam etme ve doğrulama sonrası sınırlı replan için yeterli değildir. Yerine izinli komşulukları açıkça tanımlayan bir transition graph gelmelidir. Serbest geri dönüş yoktur; her geri besleme yeni bir plan revizyonu ve event üretir.
+1. Mevcut UI düzeltmesini gözden geçir, commit edilen sürümün boş sayfa açmadığını görsel olarak doğrula.
+2. Gerçek MIA ile CLI ve UI üzerinden Q01→Q02 çalıştır; Q02'de açıkça `2024-06` iste.
+3. Q01'in 60 satır/32 faiz düşüşü/4 istisna sonucunu, nominal uyarısını, tabloyu, iki ayrı birimli grafiği ve kaynakları kontrol et.
+4. Q02'nin seçilen ayını, nominal kolon korunumunu, parent/v2 lineage'ını kontrol et. Model ayı yanlış çıkarırsa smoke'u başarılı sayma; bilinen Q02V16 hatasını kaydet.
+5. Aktif artifact'sız Q02 ve ilgisiz soru için script çalışmadığını doğrula.
+6. `docs/analysis/MVP_LIVE_SMOKE.md` içine commit, tarih, model/mode, seçilen exact script, argümanlar, artifact hash'leri ve kabul sonuçlarını yaz; anahtar ve ham model cevabı yazma.
+
+**Bitti koşulu:** M11/M12 kabul tablosunun bütün mandatory maddeleri gözlenmiş ve kayıtlıdır. **Süre sınırı: yarım gün.** Başarısızsa yeni L3 kodu eklemek yerine mevcut boru düzeltilir; takvim otomatik sıkıştırılmaz.
+
+## 3. Doğruluk kapıları ve verifier bağımsızlığı
+
+| Kapı | Kontrol | Başarısızlık |
+|---|---|---|
+| Niyet/constraint | Dönem, seri, açık referans ayı, istenen çıktı ve URL entity'si | Netleştirme veya plan reddi |
+| Veri semantiği | Birim, stok/akım, frekans, nominal/reel, seri status ve coverage | Remediation veya veri kısıtı |
+| Sonuç özellikleri | Satır anahtarı, kolon korunumu, sınır değer, işaret ve ölçek invariant'ları | Sonuç claim'e dönüşmez |
+| Yöntem politikası | İzinli dönüşüm, sabit gecikme aralığı, örneklem ve claim grade | Daha zayıf sonuç veya inconclusive |
+| Kapsam | Her mandatory requirement claim veya açık limitation ile bağlanmış mı? | Completion bloke edilir |
+| Evidence | Snapshot, kaynak, dönüşüm, sürüm ve hash bağları | Sentez bloke edilir |
+
+### Verifier yazma kuralı
+
+**Runtime verifier hesabı tekrarlamaz; sonucun sağlaması gereken bağımsız özellikleri kontrol eder.** Recipe'nin hesap helper'ını import edip aynı formülle beklenen sonucu üretmek bağımsız kontrol sayılmaz. Ayrı dosya veya ayrı yazar olmak tek başına bağımsızlık garantisi değildir.
+
+Q02 property kontrolleri:
+
+- **Runtime:** aynı satır anahtarları, sıra ve bütün eski kolon/hücreler korunur.
+- **Runtime:** referans ayda reel=nominal olur; bütün nominal/TÜFE girdileri pozitifse çıktı pozitif ve finite olur.
+- **Runtime:** `index_base` ile `deflation_reference_month` farklı metadata alanlarıdır ve kullanılan ay istekle eşleşir.
+- **Sentetik/metamorphic test:** sabit nominal tutarda daha yüksek dönem fiyat endeksi daha düşük reel tutar üretir.
+- **Sentetik/metamorphic test:** aynı fiyat endeksi tüm aylarda varsa reel ve nominal eşittir.
+- **Sentetik/metamorphic test:** TÜFE endeksinin bütün değerlerini aynı pozitif katsayıyla ölçeklemek reel sonucu değiştirmez.
+
+Property'ler tek başına ekonomik formülün doğruluğunu kanıtlamaz. Kavramsal kontrol için production kodundan üretilmeyen, elde hesaplanmış küçük bir **reference fixture** ve gözden geçirilmiş matematik tanımı zorunludur. Örnek: nominal=100, dönem TÜFE=50, referans TÜFE=100 için reel=200. Bu oracle recipe'nin helper'ını kullanmaz. Ters TÜFE oranı, nominal kolonun ezilmesi ve yanlış referans ayı gibi kasıtlı hatalar testte yakalanmalıdır.
+
+`AssertionStatus.NOT_TESTABLE` hiçbir zaman passed kabul edilmez. Warning mandatory caveat üretir. Assertion'ı hangi property/reference kuralının desteklediği `verifier_id`, `method_version` ve evidence içinde kayıtlıdır.
+
+## 4. Dar state graph ve bütçeler
+
+Mevcut doğrusal `PHASE_ORDER` yerine açık adjacency tablosu kullanılır. Geçiş yetkisi runtime'dadır; script ve model `phase` değiştiremez.
 
 ```mermaid
 flowchart TD
-    A[RECEIVE_TURN] --> B[CLASSIFY_AND_EXTRACT]
-    B -->|material ambiguity| W[WAITING_FOR_USER]
-    W -->|clarification reply| B
-    B -->|intent grounded| G[CONTEXT_GROUNDING]
-    G --> P[PLAN]
-    P --> V[PLAN_VALIDATION]
-    V -->|invalid and user can resolve| W
-    V -->|invalid and no feasible route| I[INCONCLUSIVE]
-    V -->|validated plan ref| E[EXECUTE_STEP]
+    A[RECEIVE_TURN] --> C[CONSTRAINT_AND_CONTEXT_CHECK]
+    C -->|user choice required| W[WAITING_FOR_USER]
+    W -->|typed reply, same run| C
+    C -->|grounded| L[SELECT_RECIPE_ONCE]
+    L --> P[COMPILE_REGISTERED_PLAN]
+    P --> V[VALIDATE_PLAN]
+    V -->|valid| E[EXECUTE_STEP]
+    V -->|cannot validate| I[INCONCLUSIVE]
     E --> R[VERIFY_STEP]
-    R --> D{DECIDE}
+    R --> D{DECIDE_IN_CODE}
     D -->|next validated step| E
-    D -->|one eligible remediation| P2[REPLAN]
-    D -->|several eligible routes| C[RECOVERY_DECISION]
-    C --> P2
-    P2 --> V
+    D -->|one registered remediation| M[APPLY_REMEDIATION]
+    M --> V
     D -->|user choice required| W
     D -->|mandatory gap cannot close| I
-    D -->|all mandatory requirements covered| EB[EVIDENCE_BINDING]
-    EB --> S[SYNTHESIS]
+    D -->|requirements and evidence complete| S[RENDER_VERIFIED_CLAIMS]
     S --> F[COMPLETED]
 ```
 
-İzinli geçiş tablosu kodda tek kaynak olur. `phase` alanını doğrudan değiştiren hiçbir handler bulunmaz; orchestrator yalnız `transition(command, expected_revision)` üzerinden ilerler.
-
-### Döngü bütçeleri
-
-İlk L3 dilimi için sabit bütçe:
+Q20 conflict kontrolü selector'dan önce yapılabilir. Netleştirme seçeneği saklanan constraint'i çözer; resume sırasında yeni model çağrısı gerekmez. İlk dilimde desteklenen soru tiplerine ait constraint kuralları dardır; genel doğal dil parser'ı yazılmaz. Çıkarım güvenilir değilse netleştirme sorulur.
 
 ```text
 max_script_executions = 4
-max_plan_revisions = 2          # ilk plan + en fazla bir replan
-max_planner_calls = 2           # ilk plan + koşullu recovery
+max_plan_revisions = 2             # ilk plan + kodla tek remediation revizyonu
+max_selector_logical_calls = 1
+max_selector_transport_attempts = 2 # aşağıdaki allowlist için ilk + tek retry
 max_clarification_rounds = 1
 max_same_execution_fingerprint = 1
-max_infrastructure_retries = 0  # ilk dilimde retry yok
-max_runtime_seconds = 45        # kullanıcı bekleme süresi hariç
+max_script_retries = 0
+max_runtime_seconds = 45           # kullanıcı bekleme süresi hariç
 ```
 
-`execution_fingerprint = sha256(script_ref + canonical_arguments + input_artifact_hashes)` olur. Aynı fingerprint ikinci kez çalıştırılamaz. Böylece model aynı script'i aynı veriyle tekrar önererek görünmez döngü kuramaz. Bütçe dolduğunda sonuç `inconclusive` olur ve hangi kapının kapanmadığı kullanıcıya gösterilir.
+`execution_fingerprint = sha256(script_ref + canonical_arguments + input_artifact_hashes)`. Aynı fingerprint **aynı run içinde** ikinci kez script çalıştıramaz; başka bir kullanıcının veya daha sonraki bağımsız run'ın aynı analizi çalıştırmasını engellemez. Transport retry script yürütmeden önce olur ve bu muhafızı gevşetmez. Bütçe dolunca typed `inconclusive` ve kapanmayan kapı gösterilir.
 
-## 4. Her adımdan sonra nasıl karar verilecek?
+### Selector için tek transport retry
 
-Script, kendi sonucuna başarı notu vermez. Script immutable artifact ve küçük bir execution digest üretir. Ayrı verifier registry'si, `ScriptSpec` içinde bildirilen kontrolleri çalıştırır. Verifier çıktıları bir `VerificationReport` altında toplanır.
+Retry allowlist'i bağlantı hatası, timeout ve HTTP `502/503/504` ile sınırlıdır. İstemci `max_retries=0` kalır; tek retry adapter tarafından görünür biçimde uygulanır. Her attempt için 15 saniye timeout, retry öncesi 500 ms bekleme ve toplam run deadline kullanılır. Aynı prompt/schema/settings ile ikinci transport attempt yapılır; `SelectorTransportRetried` event'i ve warning kaydedilir.
 
-Karar sırası değişmez:
+Şunlar retry değildir: yanlış recipe, yanlış tarih/baz ayı, invalid JSON/schema, HTTP 200 boş choices, `unsupported`, 400/401/403 veya veri önkoşulu hatası. `selector_unavailable` genel error code'u tek başına retry izni vermez; alttaki typed neden allowlist'te olmalıdır. İkinci attempt de başarısızsa run hata ile biter.
 
-1. Çıktı JSON Schema ve artifact hash kontrolü.
-2. Script'e özgü hesap invariant'ları.
-3. Veri/katalog semantik kontrolleri.
-4. Yöntem varsayımı kontrolleri.
-5. Requirement coverage kontrolü.
-6. Evidence binding kontrolü.
-7. Runtime karar tablosu.
+**Q01V21 anlamsal non-determinizm örneğidir; transport retry bunun çözümü değildir.** Bu risk constraint doğrulaması, fail-closed davranış ve demo öncesi ifade varyantı testleriyle görünür kalır. Yanlış cevabı tekrar sorup doğru çıkana kadar çalıştırmak yasaktır.
 
-Karar tablosu:
+## 5. Failure code→tek remediation
 
-| Durum | Sonraki eylem |
+İlk dilimde recovery decision LLM, ikinci planner prompt'u ve semantik critic yoktur. Decision tablosu kodda:
+
+| Durum | Eylem |
 |---|---|
-| Bütün mandatory kontroller geçti, planda çalışmamış adım var | Sıradaki doğrulanmış adımı çalıştır |
-| Bütün mandatory kontroller geçti, bütün gereksinimler claim'e bağlı | Senteze geç |
-| Mandatory kontrol başarısız ve failure code için tek uygun remediation script'i var | Yeni plan revizyonuna bu adımı ekle, tekrar doğrula |
-| Mandatory kontrol başarısız ve birden fazla uygun remediation var | LLM yalnız runtime'ın verdiği adaylar arasından birini seçer; seçim yeniden doğrulanır |
-| Eksik bilgi kullanıcının tercihine bağlı ve sonucu maddi değiştiriyor | Tek, somut netleştirici soru sor |
-| Veri/yöntem nedeniyle kontrol `not_testable` ve kayıtlı çözüm yok | `inconclusive` veya `data_limitation` |
-| Yalnız warning var | Claim grade'i düşür, caveat ekle ve devam et |
-| Script/LLM geçici teknik hata verdi | İlk dilimde hata ile bitir; semantic replan yapma |
+| Mandatory kontroller geçti, planın sıradaki adımı var | Sıradaki adım |
+| Mandatory kontroller geçti, kapsam/evidence tamam | Render ve complete |
+| Remediable policy failure, tek uygun kayıt var | Kodla plan v2 oluştur, validate et |
+| Maddi kullanıcı tercihi eksik/çelişkili | Tek somut clarification |
+| Blocking failed/not_testable, kayıtlı çözüm yok | Inconclusive/data limitation |
+| Yalnız warning | Caveat ve daha zayıf grade ile devam |
 
-Alternatif script seçimi serbest metinden yapılmaz. Verifier bir `failure_code` üretir; registry bu code için izinli remediation yeteneklerini listeler. Örnek:
+İlk analitik remediation kaydı:
 
 ```text
-series_nonstationary
-  -> transform_log_difference@1.0.0
-  -> transform_first_difference@1.0.0
-
-source_value_mismatch
-  -> compare_source_values@1.0.0
-
-missing_active_artifact
-  -> kullanıcıdan hangi tabloyu kullanacağını sor
+level_analysis_requires_growth_transform
+  -> transform_real_credit_hpi@1.0.0
+     method = log_difference
 ```
 
-İki dönüşüm de teknik olarak uygunsa recovery planner'a yalnız bu iki exact `ScriptRef`, verifier özeti ve kalan requirement kimlikleri verilir. Model yeni script adı, sürüm, SQL, dosya yolu veya veri serisi üretemez.
+İlk dilimde her failure code için **en fazla bir** otomatik remediation vardır. Çoklu aday kaydı açılışta reddedilir. Registry exact `ScriptRef`, input compatibility, cycle ve lifecycle kontrollerini yapar. Birinci fark, çoklu recovery seçimi ve modelle replan MVP sonrasıdır.
 
-## 5. Gerekli sözleşmeler
+`series_nonstationary` adı yalnız gerçek bir istatistiksel test varsa kullanılmalıdır. Sabit domain politikasını test sonucu gibi göstermemek için ilk dilimin code'u `level_analysis_requires_growth_transform` olur.
 
-Mevcut `AnalysisRequirement`, `AnalysisAssertion`, `VerifiedValue`, `EvidenceBinding`, `Finding`, `ValidatedPlanRef` ve `ExecutionAttempt` iyi bir başlangıçtır. Aşağıdaki v2 sözleşmeleri bunları tamamlar.
+Remediation geçmişteki failed assertion'ı silmez. Yeni `VerificationReport`, hangi eski `report_id/check_id` blocker'ını hangi script ve assertion ile çözdüğünü `resolves` alanında taşır. Completion policy bütün tarihsel failure'ları değil, **çözülmemiş blocking assertion** kümesini değerlendirir. Bir blocker ancak kayıtlı remediation başarıyla çalışıp aynı requirement için gerekli property'leri passed yaptığında kapanır; warning veya model yorumu blocker kapatamaz.
 
-### 5.1 Soru analizi ve requirement ledger
+## 6. Sözleşmeler: mevcut tipleri genişlet, yeni plan dili kurma
 
-```python
-class QuestionAnalysis(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+Mevcut `AnalysisPlan`, `ValidatedPlanRef`, `AnalysisRequirement`, `AnalysisAssertion`, `VerifiedValue`, `Finding` ve `ExecutionAttempt` yeniden kullanılır. Selector mevcut `execute|unsupported` sözleşmesini sürdürür. Seçilen recipe'nin kodda kayıtlı plan şablonu `AnalysisPlan` üretir; LLM serbest step listesi yazmaz. Q01/Q02 birer adımlı, Q03 ise remediation ile üç adıma çıkan kontrollü bir iskelettir; iç devam script'leri planner'a açılmaz.
 
-    intent_tr: str
-    requirements: tuple[AnalysisRequirement, ...] = Field(min_length=1)
-    requested_outputs: tuple[OutputKind, ...]
-    referenced_artifact_role: Literal["none", "active", "explicit"]
-    extracted_constraints: dict[str, JsonScalar]
-    ambiguities: tuple[Ambiguity, ...] = ()
+Ayrı bir `WorkflowName` ad alanı eklenmez. Q03 için modelin seçtiği başlangıç kaydı `diagnose_real_credit_hpi@1.0.0` olur. Plan template registry bu exact başlangıç `ScriptRef`'ini `diagnose -> lagged_association` iskeletine bağlar. Diagnostic policy blocker üretince tek remediation transformer araya girer ve plan v2, association input'unu transformer artifact'ına yeniden bağlar. Q01/Q02 başlangıç kayıtları tek adımlı identity template kullanır. Çalışan her adım gerçek `ScriptResult` döndürür; public `ToolName` alanına iç script adı girmez.
 
-
-class Ambiguity(BaseModel):
-    ambiguity_id: str
-    field_name: str
-    reason_code: Literal[
-        "missing_period",
-        "conflicting_entity",
-        "unclear_measure",
-        "missing_reference_month",
-        "missing_active_artifact",
-    ]
-    material: bool
-    choices: tuple[ClarificationChoice, ...] = ()
-```
-
-`AnalysisRequirement` içine `kind`, `expected_artifact_kind` ve `acceptance_check_ids` eklenir. Kullanıcının metninden çıkarılan zorunlu bir öğe sessizce plandan düşemez. Domain policy de bazı gereksinimleri ekleyebilir; örneğin nominal TL zaman karşılaştırmasına “fiyat bazı uyarısı” ve nedensellik sorusuna “identification kontrolü”.
-
-### 5.2 Sürümlü plan
+### Plan ve verification ekleri
 
 ```python
 class PlanStepV2(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
     step_id: str
     script_ref: ScriptRef
     input_bindings: tuple[InputBinding, ...]
     arguments: dict[str, JsonValue]
-    satisfies_requirement_ids: tuple[str, ...] = Field(min_length=1)
-    verifier_ids: tuple[str, ...] = Field(min_length=1)
-
-
-class AnalysisPlanV2(BaseModel):
-    run_id: str
-    plan_version: int = Field(ge=1)
-    parent_plan_version: int | None = None
-    intent_tr: str
     requirement_ids: tuple[str, ...] = Field(min_length=1)
-    steps: tuple[PlanStepV2, ...] = Field(min_length=1, max_length=4)
-    assumptions: tuple[str, ...] = ()
-```
-
-Plan validator exact script sürümünü, argüman şemasını, input/output bağlarını, artifact lineage'ını, phase iznini, veri önkoşullarını, DAG sırasını ve bütün requirement referanslarını kontrol eder. Çalıştırıcı yalnız `ValidatedPlanRef` kabul eder. Replan önceki planı değiştirmez; `plan_version=2` ve `parent_plan_version=1` üretir.
-
-### 5.3 Verification report
-
-```python
-class VerificationCheck(BaseModel):
-    check_id: str
-    requirement_id: str | None
-    verifier_id: str
-    status: AssertionStatus
-    severity: Literal["blocking", "warning"]
-    failure_code: str | None = None
-    observed: JsonScalar | None = None
-    expected_rule: str
-    evidence_refs: tuple[str, ...] = ()
+    verifier_ids: tuple[str, ...] = Field(min_length=1)
 
 
 class VerificationReport(BaseModel):
     report_id: str
     run_id: str
     attempt_id: str
-    checks: tuple[VerificationCheck, ...] = Field(min_length=1)
+    assertions: tuple[AnalysisAssertion, ...] = Field(min_length=1)
+    resolves: tuple[ResolvedBlocker, ...] = ()
     covered_requirement_ids: tuple[str, ...]
     blocking_failure_codes: tuple[str, ...]
-    eligible_remediations: tuple[ScriptRef, ...]
+    remediation_ref: ScriptRef | None
     safe_to_continue: bool
     safe_to_synthesize: bool
 ```
 
-`safe_to_continue` ve `safe_to_synthesize` alanlarını LLM değil `VerificationReport` factory'si hesaplar. Modelden gelen bu alanlar kabul edilmez.
+Bool alanları factory/policy hesaplar; modelden alınmaz. Plan v2 `plan_version`, `parent_plan_version`, snapshot/registry/policy revision taşır. Validation capability token'ı yalnız doğrulanan exact plan için geçerlidir.
 
-### 5.4 Sonraki eylem union'ı
+Registry'ye dar `input_requirements`, `output_contract`, `verifier_ids` ve tek `failure_remediation` eklenir. Empty phase/verifier listesi reddedilir; kind↔audience uyumu ve yalnız güncel stable sürümü planner'a gösterme kuralı korunur.
 
-```python
-NextAction = Annotated[
-    ExecutePlannedStep
-    | RequestPlanRevision
-    | AskClarification
-    | SynthesizeVerifiedClaims
-    | FinishInconclusive,
-    Field(discriminator="action"),
-]
-```
-
-Her varyant kapalı alanlara sahiptir. `RequestPlanRevision` yalnız `report_id`, kalan requirement kimlikleri ve runtime tarafından oluşturulmuş candidate `ScriptRef` listesini taşıyabilir. `AskClarification` tek bir `ClarificationRequest` üretir.
-
-### 5.5 Netleştirme ve resume
+### Clarification
 
 ```python
 class ClarificationRequest(BaseModel):
     clarification_id: str
     run_id: str
-    question_tr: str
     reason_code: str
-    resolves_fields: tuple[str, ...] = Field(min_length=1)
-    choices: tuple[ClarificationChoice, ...] = ()
+    question_tr: str
+    resolves_field: str
+    choices: tuple[ClarificationChoice, ...] = Field(min_length=2, max_length=3)
     resume_token: str
 
 
 class ClarificationAnswer(BaseModel):
     clarification_id: str
     resume_token: str
-    selected_choice_id: str | None = None
-    free_text_tr: str | None = None
+    selected_choice_id: str
 ```
 
-Resume token tahmin edilebilir sıra numarası değildir. Token'ın hash'i state store'da tutulur; bir kez kullanılır. Yanıt aynı `run_id` altında event olarak eklenir. Yeni bir soru olarak yorumlanıp bütün bağlam baştan kurulmaz.
+İlk UI typed seçenekler kullanır. Serbest metin yanıtını yeniden LLM ile yorumlama bu dilimde yoktur. Token rastgele, hash olarak saklanan ve tek kullanımlı bir capability'dir. Yanıt aynı run'a eklenir; yeni run yaratılmaz. “Yeni soru başlat” pending run'ı açıkça superseded olarak kapatır.
 
-## 6. Script registry v2
+## 7. Kalıcı state ve event journal
 
-Her `ScriptSpec` seçim açıklamasına ek olarak doğrulanabilir çalışma sözleşmesi taşımalıdır:
+Dört ayrı bellek:
 
-```python
-class ScriptSpecV2(BaseModel):
-    script_ref: ScriptRef
-    name_tr: str
-    description_tr: str
-    lifecycle: Literal["experimental", "stable", "deprecated"]
-    audience: Literal["planner", "internal"]
-    allowed_phases: tuple[Phase, ...] = Field(min_length=1)
+| Katman | İçerik |
+|---|---|
+| Session | Aktif artifact ref, pending run, son tamamlanan run, açık kullanıcı seçimleri |
+| Run | Phase/outcome, plan ref, current step, attempt/report ID'leri, revisions ve budget |
+| Artifact | Büyük tablo, evidence, plan ve verification JSON; immutable ID/hash/lineage |
+| Event journal | Her state geçişinin typed, append-only kaydı |
 
-    parameters_schema: dict[str, object]
-    input_requirements: tuple[InputRequirement, ...] = Field(min_length=1)
-    output_contract: OutputContract
-    verifier_ids: tuple[str, ...] = Field(min_length=1)
-    satisfies_requirement_kinds: tuple[str, ...] = Field(min_length=1)
-    failure_remediations: dict[str, tuple[ScriptRef, ...]] = {}
-```
+Session/run state büyük tablo, tam transcript veya chain-of-thought taşımaz. Model bağlamı bunlardan derlenen küçük metadata görünümüdür. Kullanıcı seçimi confirmed fact olabilir; model tahmini olamaz. Inconclusive run session'ın son iyi artifact'ını ezmez.
 
-Kurallar:
-
-- `kind` ve `audience` uyumu registry açılışında doğrulanır.
-- Planner yalnız `stable + audience=planner` kayıtları görür.
-- Eski sürümler replay için registry'de kalabilir; yeni planlara yalnız açıkça işaretlenmiş güncel stable sürüm gösterilir.
-- `input_requirements` birim, frekans, measure type, price basis, kalite durumu, artifact producer ve gerekli kolonları makinece ifade eder.
-- `output_contract` satır anahtarı, korunacak kolonlar, üretilen alanlar, birimler ve zorunlu evidence tiplerini tanımlar.
-- Verifier kimliği olmayan script L3 planında çalışamaz.
-- `failure_remediations` yalnız registry'de bulunan exact sürümlere işaret eder ve başlangıçta cycle kontrolünden geçer.
-
-Script sonucu tam tabloyu state'e veya LLM prompt'una taşımaz. `ScriptResult` küçük digest, artifact/evidence kimlikleri ve typed error code taşır. Assertions ve verified values ayrı artifact'lardır.
-
-## 7. State ve hafıza katmanları
-
-Tek bir “memory” nesnesi yerine dört ayrı katman kullanılmalıdır.
-
-### 7.1 Session state
-
-Konuşmalar arası devamlılık için küçük ve kalıcı durum:
-
-```python
-class SessionState(BaseModel):
-    session_id: str
-    revision: int
-    active_artifact: ActiveArtifactRef | None = None
-    pending_run_id: str | None = None
-    last_completed_run_id: str | None = None
-    confirmed_facts: tuple[ConfirmedFact, ...] = ()
-    updated_at_utc: str
-```
-
-`confirmed_facts` yalnız kullanıcının açıkça verdiği veya seçtiği değerleri içerir: örneğin “BIST 100 kullan” ya da “referans ay 2024-06”. LLM tahmini session gerçeği olarak kaydedilmez. Aktif artifact sadece yeni sonuç güvenli biçimde tamamlandığında güncellenir; inconclusive run son iyi artifact'ı ezmez.
-
-### 7.2 Run state
-
-Bir kullanıcı amacı için süreç durumu:
-
-```python
-class AnalysisRunStateV2(BaseModel):
-    run_id: str
-    session_id: str
-    revision: int
-    phase: Phase
-    outcome: RunOutcome
-    original_turn_id: str
-    question_analysis_ref: str | None
-    active_plan_ref: str | None
-    current_step_id: str | None
-    attempt_ids: tuple[str, ...]
-    verification_report_ids: tuple[str, ...]
-    pending_clarification_id: str | None
-    catalog_revision: str | None
-    registry_revision: str | None
-    snapshot_ids: tuple[str, ...]
-    budget: RunBudget
-```
-
-Burada mesaj geçmişi, büyük tablo veya serbest chain-of-thought tutulmaz. State LLM prompt'u değildir; `ContextCompiler` her model çağrısı için gereken dar görünümü üretir.
-
-### 7.3 Artifact memory
-
-Tablo, chart, evidence, plan, verification report ve verified claim paketleri immutable artifact olarak kalır. Run state yalnız ID/hash taşır. Her türe `producer`, `parent`, `schema_version`, `created_at`, `sha256`, `snapshot_ids` ve `registry_revision` eklenir. Q02/Q03 lineage'ı bu katmandan çözülür.
-
-### 7.4 Event journal
-
-Her geçiş append-only event üretir:
+Depo: `runtime/state/orchestrator.sqlite3`; sonuçlar mevcut filesystem artifact store'da. İlk implementation üç tabloyla sınırlıdır:
 
 ```text
-RunCreated
-QuestionAnalyzed
-ClarificationRequested
-ClarificationAnswered
-ContextGrounded
-PlanProposed
-PlanValidated
-StepStarted
-StepCompleted
-VerificationRecorded
-PlanRevisionRequested
-ClaimsBound
-RunCompleted | RunInconclusive | RunFailed
-SessionArtifactActivated
+sessions(session_id, revision, state_json)
+runs(run_id, session_id, revision, state_json)
+events(event_id, run_id, sequence, command_id, event_type, payload_json, created_at_utc)
 ```
 
-Event; `event_id`, `run_id`, `sequence`, `expected_revision`, `event_type`, typed payload, UTC zaman, actor (`runtime|model|user|script`) ve payload hash taşır. Aynı command/idempotency key yeniden gelirse ikinci artifact veya event üretilmez.
+Clarification ve idempotency bilgisi typed state/event içinde tutulur; ayrı repository ailesi kurulmaz. `(run_id, sequence)` ve `command_id` için UNIQUE constraint vardır. Tek SQLite transaction'da event append + expected revision kontrolü + snapshot update yapılır. Beklenen revision farklıysa komut reddedilir. Bu basit optimistic lock korunur; dağıtık lock/queue eklenmez.
 
-### Kalıcılık seçimi
+Temel event'ler: `RunCreated`, `RecipeSelected`, `PlanValidated`, `StepStarted`, `StepCompleted`, `VerificationRecorded`, `RemediationApplied`, `ClarificationRequested`, `ClarificationAnswered`, `SelectorTransportRetried`, `RunCompleted|RunInconclusive|RunFailed`, `SessionArtifactActivated`.
 
-Hackathon dilimi için metadata/state deposu **SQLite**, büyük artifact deposu mevcut filesystem olur:
+Event journal resume ve inceleme için zorunludur. Genel event replay framework'ü teslim kapsamı değildir. Run snapshot'ı authoritative process state'tir; completed step'in artifact hash'i doğrulanıp tekrar çalıştırılmaz. Process step sırasında ölürse, sonucu belirsiz attempt otomatik tekrar yürütülmez; ilk dilimde `interrupted`/failed olarak görünür kapanır. Pending clarification ve adımlar arası checkpoint'ten resume desteklenir.
 
-```text
-runtime/state/orchestrator.sqlite3
-data/artifacts/<artifact_id>/vNNNN/...
-```
+## 8. Q03: deterministik yöntem politikası ve pinlenmiş demo yolu
 
-SQLite tabloları: `sessions`, `runs`, `events`, `clarifications`, `idempotency_keys`. Plan ve verification payload'ları artifact store'da kanonik JSON olarak kalabilir. State güncellemesi `UPDATE ... WHERE revision = expected_revision` ile optimistic lock kullanır. Testler aynı repository arayüzünü in-memory SQLite ile çalıştırır. Daha sonra Postgres'e geçiş bu arayüzün arkasında yapılır.
+Q03'ün canonical sorusu Q02 tablosunu koruma, KFE ekleme ve konut fiyatlarının rolünü kontrollü inceleme ister. İlk dilim bu sorunun **betimsel ilişki alt kümesini** karşılar; nedensel identification, web enrichment, change-point ve p-değeriyle hipotez kanıtı kapsam dışıdır. Cevap “nedensellik tanımlanamadı” demelidir; genel Q03 hedefi tamamen karşılandı diye raporlanmaz.
 
-## 8. LLM çağrı stratejisi
+ADF/KPSS ile branch seçimi ilk dilimde yoktur. Küçük örneklemde test gücü düşüktür; aynı input ve aynı implementation ile test normalde deterministiktir, fakat sınırda sonucu yöntem/versiyon seçimine bağlamak demo ve yorum açısından kırılgandır.
 
-Model çağrısı sayısı az tutulur; script çıktısından sonra otomatik “bir daha düşün” çağrısı yapılmaz.
+Sabit politika `housing_growth_policy@1.0.0`:
 
-### Normal başarılı akış
+1. Aktif Q02 artifact'ının 2021-01–2025-12 kapsamı, real kolon metadata'sı ve lineage'ı doğrulanır.
+2. Aynı 60 aylık KFE eklenir; nominal/reel kredi ve bütün eski kolonlar korunur. Seviye tablosu betimsel gösterilebilir.
+3. Reel kredi stoku ile KFE seviyeleri üzerinden ilişki claim'i yayımlanmaz. Bunlar trend riski taşıyan stock/index serileri olduğundan `level_analysis_requires_growth_transform` politikası tetiklenir. Bu bir durağanlık testi sonucu değildir.
+4. İki seri pozitif ve finite ise tek remediation `100 * (log(x_t) - log(x_t-1))` uygulanır. Pozitiflik sağlanmıyorsa birinci fark otomatik seçilmez; inconclusive olur.
+5. İlk ayın dönüşüm değeri NULL olur; orijinal 60 satırlı tablo korunur, analitik örneklem 59 satırdır.
+6. Sabit gecikmeler `0,1,2,3` raporlanır; sonuç güçlü olsun diye gecikme aralığı değiştirilmez. Minimum paired observation 48'dir.
+7. Tanım açık olur: lag `k`, KFE büyümesi `t-k` ile reel kredi büyümesi `t` ilişkisini ölçer. İzinli çıktı Pearson ilişki katsayısı, n ve tarih aralığıdır; p-değeri, Granger ve causal coefficient yoktur.
+8. Evidence grade en fazla `weak_association`; hesap uygulanamazsa `inconclusive` olur.
 
-1. **Planner çağrısı:** `QuestionAnalysis + AnalysisPlanV2` üretir.
-2. Runtime planı ve bütün script sonuçlarını doğrular.
-3. **Sentez:** İlk dilimde deterministic claim renderer kullanılır. İstenirse LLM yalnız claim kimliklerini sıralar; yeni sayı yazamaz.
-
-### Yetersiz sonuç akışı
-
-- Tek deterministik remediation varsa model çağrılmaz.
-- Birden fazla geçerli remediation varsa bir **recovery decision** çağrısı yapılır.
-- Kullanıcı tercihi gerekiyorsa model cevap uydurmaz; `ClarificationRequest` oluşturulur.
-
-### Modelin göreceği doğrulama özeti
-
-LLM tam tablo veya ham verifier log'u görmez:
-
-```json
-{
-  "remaining_requirements": ["R3"],
-  "blocking_failures": [
-    {
-      "code": "series_nonstationary",
-      "rule": "level association cannot be reported",
-      "evidence_ref": "verification:vr_12/check_4"
-    }
-  ],
-  "allowed_candidates": [
-    "transform_log_difference@1.0.0",
-    "transform_first_difference@1.0.0"
-  ],
-  "budget_remaining": {"scripts": 2, "replans": 1}
-}
-```
-
-Çıktı yalnız aday kimliği ve argümanlarıdır. Runtime exact schema, input compatibility ve cycle kontrolünü tekrar çalıştırır. MIA'nın `json_schema`, tool calling ve `guided_json` yöntemlerinin şema garantisi vermediği ölçüldüğü için bütün cevaplar Pydantic ile fail-closed doğrulanır. Parse hatası ile anlamsal hata aynı mekanizmayla onarılmaz.
-
-### Semantik critic'in sınırı
-
-İsteğe bağlı bir `CoverageReview` çağrısı şu soruya yardımcı olabilir: “Kullanıcının metninde requirement ledger'a hiç alınmamış bir talep var mı?” Bu reviewer yalnız `missing_requirement_candidate` üretebilir. Sayı, method pass veya completion onayı üretemez. Aynı model kullanıldığı için görüşü bağımsız kanıt sayılmaz; aday eksikliği runtime doğrulayıp plan revizyonuna veya netleştirmeye çevirir.
-
-## 9. Claim-safe sentez
-
-Kullanıcı cevabı doğrudan script'in serbest metninden veya LLM'nin yeniden hesapladığı sayılardan oluşmamalıdır.
-
-1. Verifier geçen sayıları `VerifiedValue` olarak kaydeder.
-2. Her `ReportedClaim`, bir requirement, evidence ve kullanılan verified value kimliklerine bağlanır.
-3. `completion_policy`, zorunlu requirement kapsamını ve source/evidence bağlarını denetler.
-4. Renderer değerleri ID üzerinden yerleştirir; LLM yalnız claim sırası ve önceden tanımlı caveat kodlarını seçebilir.
-5. Warning ve `not_testable` bilgisi kullanıcı cevabından çıkarılamaz.
-
-Örneğin Q03 için renderer “en yüksek ilişki X gecikmede” cümlesini yalnız `selected_lag` ve `association_value` verified values mevcutsa kurar. `evidence_grade=weak_association` ise “neden oldu” kalıbı sözlük düzeyinde yasaktır. Bu kontrol yalnız prompt talimatına bırakılmaz.
-
-## 10. Dikey dilim akışları
-
-### Q01 — gereksiz döngü yok
-
-```text
-planner -> analyze_housing_credit_rate@1.0.0
-execute -> verifier(row count, dates, unit, formula, nominal warning, evidence)
-all mandatory pass -> bind claims -> complete
-```
-
-Beklenti: bir planner çağrısı, bir script, sıfır replan, sıfır netleştirme.
-
-### Q02 — session ve artifact hafızası
-
-```text
-new turn(session_id) -> active_artifact=v1 yüklenir
-planner -> deflate_housing_credit@1.0.0
-validator -> producer/parent/period/reference-month checks
-execute -> v2
-verifier -> old columns preserved, row keys equal, base month real=nominal
-complete -> session.active_artifact=v2
-```
-
-Explicit baz ay soruda bulunup planner argümanında yoksa runtime bunu sessiz varsayım olarak kabul etmez. `explicit_constraint_unbound` kontrolü netleştirme veya plan düzeltmesi üretir. Bu, canlı MIA ölçümündeki Q02V16 hatasının warning ile geçmesinden daha güvenli L3 davranışıdır.
-
-### Q03 — gerçek çok adımlı analiz
-
-Önerilen ilk bilimsel zincir:
+Üç iç script, tek yeni modülde bulunabilir:
 
 ```text
 diagnose_real_credit_hpi@1.0.0
-  -> verify positivity, alignment, missing months, stationarity/trend risk
-  -> level relation unsafe ise registered remediation
-
+  -> append KFE + validate + policy failure
 transform_real_credit_hpi@1.0.0
-  -> log fark veya birinci fark; seçimin kuralı evidence'a yazılır
-  -> verify finite values, expected row loss, transformed unit
-
+  -> log_difference only
 lagged_association@1.0.0
-  -> fixed lag window and sample-size rule
-  -> verify assumption diagnostics and claim grade
-
-bind claims -> “association, not causality” report
+  -> fixed 0..3 lag table
 ```
 
-İlk verifier seviye analizini güvenli bulursa gereksiz transform çalışmaz; bulmazsa runtime kayıtlı remediation'a geçer. Her iki yol da test fixture'ında bulunur. Q03'ün başarısı belirli bir istatistiksel sonuç çıkarması değil, yöntem varsayımlarına göre doğru yolu seçmesi ve iddia seviyesini aşmamasıdır.
+Bağımlılık: mevcut Polars ve Python `math` yeterlidir. `statsmodels/scipy` kurulumu bu yolun önkoşulu değildir. İstatistiksel testler eklendiğinde `[analysis]` extra kurulum/import kapısı ve yeni method version ayrı iş olacaktır.
 
-### Q20 — netleştirme ve resume
+### Gerçek veri fixture pin'i
 
-```text
-question analysis -> requested=BIST100, URL entity=XTUMY
-ambiguity/conflict check -> blocking
-ClarificationRequest: “BIST 100'ü mü, URL'deki XTUMY endeksini mi kullanalım?”
-WAITING_FOR_USER; zero script executions
-user choice + resume token -> same run
-plan revision -> validate -> execute or data limitation
-```
-
-User yanıtı gelmeden URL veya soru metni sessizce tercih edilmez.
-
-## 11. 20 soruluk fixture'ın L3 rolü
-
-Fixture yalnız nihai sayı testi değildir. Her soru için beklenen orchestration trace tanımlanmalıdır:
+14 Eylül doğrudan dosya kontrolü:
 
 ```json
 {
-  "id": "Q20",
-  "expected_terminal_or_pause": "clarification_required",
-  "required_script_ids": [],
-  "forbidden_script_ids": ["query_index_series"],
-  "max_script_executions": 0,
-  "required_failure_or_question_codes": ["conflicting_entity"],
-  "required_claim_policies": []
+  "dataset_sha256": "27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5",
+  "period": ["2021-01", "2025-12"],
+  "rows": 60,
+  "positive_credit_cpi_hpi": true,
+  "policy_version": "housing_growth_policy@1.0.0",
+  "expected_failure_code": "level_analysis_requires_growth_transform",
+  "expected_remediation": "transform_real_credit_hpi@1.0.0",
+  "expected_method": "log_difference",
+  "transformed_observations": 59,
+  "paired_observations_by_lag": {"0": 59, "1": 58, "2": 57, "3": 56}
 }
 ```
 
-Test sınıfları:
+Fixture gerçek recipe sayıları üretildiğinde bağımsız review ile katsayı özetlerini de pinler. Dataset/policy hash değişirse fixture otomatik regenerate edilmez; bilinçli review gerekir. Demo script'i özel sonuç hard-code etmez; aynı production politika ve pinlenmiş snapshot kullanılır.
 
-- **Happy path:** Q01 tek adım, Q02 lineage devamı.
-- **Multi-step:** Q03'te verifier sonucuna göre iki farklı branch.
-- **Clarification:** Q20 ve aktif artifact'ı olmayan follow-up.
-- **Data limitation:** Q14/Q17 gibi veri veya stok/akım tanımı sonucu desteklemiyorsa sayı üretmeme.
-- **Cross-source:** Q19'da uyuşmazlığı saklamama.
-- **Causal language:** Q03/Q04/Q10/Q11/Q16'da evidence grade'den güçlü iddia üretmeme.
-- **Fault injection:** bozuk hash, eksik kolon, modelin kayıt dışı script'i, yanlış sürüm, duplicate event, restart ve bütçe aşımı.
+## 9. Q20 ve Q02 netleştirme/resume
 
-Kabul metrikleri:
-
-| Ölçüm | Kapı |
-|---|---|
-| Invalid plan veya failed mandatory assertion sonrası script/claim sızıntısı | 0 |
-| Kaynaksız veya unknown verified value kullanan claim | 0 |
-| Q20'de kullanıcı cevabı öncesi script çağrısı | 0 |
-| Aynı execution fingerprint'in ikinci kez çalışması | 0 |
-| Restart sonrası pending clarification ve aktif artifact kurtarma | %100 |
-| Q01/Q02 mevcut regression testleri | Tamamı geçer |
-| Q03 iki branch orchestration testleri | Tamamı geçer |
-| Q01–Q20 için doğru disposition/trace class | 20/20 |
-| Bütçe aşımında güvenli terminal durum | %100 `inconclusive`, hiçbir sonsuz döngü yok |
-
-Model routing metriği ayrıca raporlanır, fakat ana güvenlik metriği “yanlış completion”dır. Routing yanlışı validator tarafından yakalanıp clarify/inconclusive'a dönerse kullanıcı deneyimi zayıflar; doğruluk kapısı yine korunur.
-
-## 12. API ve UI davranışı
-
-Tek endpoint/komut çağrısının mutlaka terminal cevap döndürmesi beklenmez:
-
-```python
-OrchestratorResponse = Annotated[
-    CompletedAnswer
-    | ClarificationNeeded
-    | InconclusiveAnswer
-    | FailedRun,
-    Field(discriminator="status"),
-]
-```
-
-Önerilen girişler:
+### Q20
 
 ```text
-POST /sessions/{session_id}/turns
-POST /runs/{run_id}/clarifications/{clarification_id}/answer
-GET  /runs/{run_id}
-GET  /runs/{run_id}/trace
+requested=BIST100, URL entity=XTUMY
+-> blocking conflicting_entity
+-> “BIST 100'ü mü, URL'deki XTUMY endeksini mi kullanalım?”
+-> WAITING_FOR_USER, zero scripts
+-> process restart
+-> typed choice + token -> same run, confirmed entity
+-> validate available capability
+-> first slice: index data fetch yoksa explicit data_limitation
 ```
 
-Streamlit ilk dilimde aynı servis fonksiyonlarını çağırır. Ekranda şu bilgiler görünür:
+Netleştirme sonrası veri hattı yokken başarılı endeks hesabı varmış gibi davranılmaz. En güçlü demo anı conflict'in doğru saptanması, session kaybolmadan seçim alınması ve aynı run'ın doğru kısıtla devam etmesidir.
 
-- aktif artifact ve sürümü,
-- çalışmakta olan/adımı tamamlayan script adı,
-- netleştirme sorusu ve seçenekler,
-- “neden başka adıma geçti?” açıklaması için failure code'un Türkçe karşılığı,
-- verified sonuç, uyarılar, kaynaklar ve kısa lineage,
-- debug modu açıksa plan/verification trace; normal kullanıcıya chain-of-thought gösterilmez.
+### Q02 explicit constraint
 
-## 13. Uygulama sırası ve kritik yol
+Soruda açık referans ayı olup model `base_month=null` ya da farklı ay döndürürse `explicit_constraint_unbound` blocking olur. Dar ay çıkarıcısı iki farklı aday bulursa yine netleştirme gerekir. Warning ile varsayılana düşmek L3 completion yolu değildir.
 
-Planın uygulama kapsamı beş iş paketidir. Genel graph framework veya dağıtık queue ilk dilime eklenmez.
+Kullanıcı ay söylememişse mevcut deterministik “aktif tablonun son ayı” default'u geçerlidir ve evidence/cevapta gösterilir. Böylece gerçek default ile çıkarım hatası birbirine karışmaz. Typed netleştirme seçimi parametreye server tarafından bağlanır; ikinci selector çağrısı yapılmaz.
 
-### W1 — Contract ve transition kernel
+## 10. Sentez ve UI; REST yok
 
-- `SessionState`, `AnalysisRunStateV2`, `QuestionAnalysis`, `AnalysisPlanV2`, `VerificationReport`, `NextAction` ve clarification sözleşmeleri.
-- Mevcut doğrusal `require_valid_transition` yerine adjacency tabanlı graph.
-- Run budget ve execution fingerprint cycle guard.
-- Contract/transition unit testleri.
+`submit_turn(session_id, request, command_id)` ve `answer_clarification(run_id, answer, command_id)` doğrudan Python servis fonksiyonlarıdır. Streamlit bunları çağırır. İlk teslimde HTTP server veya REST endpoint yazılmaz.
 
-**Bitti koşulu:** sahte event'lerle happy path, clarify-resume, one-replan ve inconclusive yolları deterministik geçer; yasak geçişler reddedilir.
+Response union: completed, clarification_required, inconclusive veya failed. Render için mevcut deterministik recipe metinleri/claim şablonları genişletilir; ikinci anlatıcı LLM ve CoverageReview yoktur.
 
-### W2 — Durable state ve event journal
+Claim kapısı: mandatory property'ler geçti, claim requirement'e bağlı, değerler `VerifiedValue` içinde, source/snapshot/transform/script version evidence'a bağlı. Warning/caveat renderer tarafından zorunlu eklenir. Grade'den güçlü nedensellik dili şablonda bulunamaz. UI mevcut form/tablo/grafiklerini korur; yalnız persistent session ID, clarification seçenekleri ve kısa step trace eklenir. Genel sohbet arayüzü yeniden yazılmaz.
 
-- `StateRepository` arayüzü ve SQLite adapter.
-- Atomic event append + state snapshot + optimistic revision.
-- Idempotency key, pending clarification ve session active artifact işlemleri.
-- Process restart testleri.
+## 11. Test kapsamı ve dürüst kabul ölçütleri
 
-**Bitti koşulu:** Q01 artifact pointer'ı ve bekleyen Q20 netleştirmesi yeni Python process'inde aynı kimliklerle yüklenir; duplicate komut ikinci event/artifact üretmez.
+Canonical Q01–Q20 fixture'ı ürünün hedefidir; veri hattı olmayan 16 soruyu limitation'a döndürmek onların tam kabul testini geçmiş sayılmaz. Ayrı orchestration fixture'ı mevcut implementation coverage'ını taşır.
 
-### W3 — Verification ve karar politikası
+İlk detailed trace'lar yalnız Q01, Q02, Q03 alt kümesi ve Q20 için yazılır. Kalan sorular için tek bir capability/disposition smoke tablosu bulunur; eksik veri/yetenek görünürdür. Q03 kesilirse Q03 satırı `not_implemented` kalır, test atlanarak başarı ilan edilmez.
 
-- Verifier registry, ortak schema/hash/evidence kontrolleri.
-- Script-specific verifier manifest'i.
-- Requirement coverage ve completion policy v2.
-- Failure code→remediation resolver.
-- Fake script'lerle fail→alternate script ve fail→clarify entegrasyon testleri.
+Zorunlu küçük test seti:
 
-**Bitti koşulu:** LLM `completed` dese bile failed mandatory assertion varken synthesis'e geçilemez.
+- Q01 tek script; Q02 aynı artifact lineage ve kalıcı session.
+- Q02 açık ay uyuşmazlığı completion'ı bloke eder.
+- Q20 clarification, restart, aynı run'a resume; önce sıfır script.
+- Failed/not_testable assertion completion'ı bloke eder.
+- Bozuk artifact hash ve kayıt dışı/yanlış sürüm çalışmaz.
+- Aynı command ikinci event/artifact üretmez; revision conflict reddedilir.
+- Aynı execution fingerprint ve budget aşımı güvenli kapanır.
+- Transport ilk hata→başarı, iki hata→failed; semantic error→sıfır retry.
 
-### W4 — Gerçek L3 dikey dilim
+Q03 açılırsa ayrıca pinned gerçek veri yolu, positive olmayan input→inconclusive, preservation ve lag sample-size property testleri zorunludur. Q02 reference/property testleri ters deflation gibi kontrollü hataları yakalamalıdır.
 
-- Q01/Q02'yi yeni orchestrator adapter'ı üzerinden geriye uyumlu çalıştırma.
-- Q02 explicit constraint doğrulaması.
-- Q03 diagnostic/transform/lagged association zinciri ve verifier'ları.
-- Q20 entity conflict netleştirmesi ve resume.
-- Claim-safe renderer.
+Kabul: sıfır unsafe completion, sıfır kaynaksız claim, sıfır kullanıcı cevabı öncesi Q20 script'i, %100 pending clarification/active artifact restart recovery ve bütün Q01/Q02 regression'ları. Model parse/routing başarısı ayrı ölçülür; transport retry semantik başarı oranıymış gibi raporlanmaz.
 
-**Bitti koşulu:** Q01, Q02, Q03 ve Q20 gerçek veri/fixture ile beklenen trace'i üretir; Q03 causal claim üretmez.
+## 12. İş paketleri, süre payı ve kesme kuralları
 
-### W5 — Eval, UI ve ekip devri
+Takvim bir teslim garantisi değildir. Tek geliştirici için mevcut kod yeniden kullanılarak yaklaşık **4–5 net kişi-gün** zorunlu çekirdek, Q03 için ek **1–1,5 kişi-gün** gerekir. Gerçek W0 sonucuna göre scope kesilir; 20 Eylül yeni özellik günü değildir.
 
-- Q01–Q20 için `expected_trace` fixture alanları.
-- Fault-injection ve restart suite.
-- MIA planner/recovery paraphrase probe'u; model kararları ile runtime yakalama oranlarını ayrı raporlama.
-- Streamlit session/resume/trace ekranı.
-- Registry export ve schema drift kapısı.
+| Paket | İçerik | Süre sınırı | Bitti koşulu |
+|---|---|---|---|
+| W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün | Commit edilen UI ve canlı pipeline kabul kaydı |
+| W1 | Mevcut contracts/phase guard genişletme, plan şablonları, budget/fingerprint | 1 gün | Fake happy/clarify/remediation/blocked yolları |
+| W2 | Tek SQLite repository, atomic event+snapshot, session/pending state | 1 gün | Restart, duplicate command, revision conflict testleri |
+| W3 | Q01/Q02 property verifier, constraint gate, Q20 seçenek/resume, renderer | 1–1,5 gün | Zorunlu çekirdek ve gerçek Q20 demo yolu |
+| W4 | Tek engine'e geçiş; Q03 yalnız zaman kapısı açıksa | 0,5 gün + Q03 1–1,5 gün | Eski execution yolu silinmiş; açılan Q03 testleri geçer |
+| W5 | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
 
-**Bitti koşulu:** yukarıdaki kabul metrikleri CI'da geçer ve ekip `git pull` sonrası aynı eval komutuyla sonucu üretebilir.
+Kesme kuralları:
 
-### Önerilen takvim
+- W0 başarısızken W1 başlamaz.
+- 17 Eylül sonunda W1–W3 kabulü yoksa Q03 kapsamdan çıkar.
+- 18 Eylül 18:00'de Q03 pinned data/property/trace kabulü yoksa Q03 demo menüsünden çıkar; Q20 ve journal korunur.
+- 19–20 Eylül yalnız canlı prova, hata düzeltme ve devirdir; recovery LLM, REST, genel critic veya ek veri hattı eklenmez.
+- Minimum demo Q01→Q02 ve Q20 restart/resume'dur. Gerçek analitik multi-script demo yalnız Q03 kabulü geçerse eklenir.
 
-| Tarih | Çıktı |
-|---|---|
-| 14–15 Eylül | W1 ve W2 |
-| 16 Eylül | W3 |
-| 17–18 Eylül | W4 |
-| 19 Eylül | W5 ve demo provası |
-| 20 Eylül | Yalnız hata düzeltme ve kanıt paketi |
+## 13. Dosyalar ve single_pass kaldırma tetiği
 
-Q04–Q19 için yeni veri ingestion bu kritik yola alınmaz. Bu soruların fixture trace'ları doğru `data_limitation`, `clarification` veya desteklenen branch davranışını test eder. Q03 tamamlandıktan sonra yeni yetenekler aynı verifier/remediation sözleşmesine eklenir.
-
-## 14. Önerilen dosya yerleşimi
+Yeni modül sayısını düşük tut:
 
 ```text
-src/peanottsmor/
-  contracts/
-    orchestration.py
-    verification.py
-    session.py
-  orchestration/
-    graph.py
-    engine.py
-    decisions.py
-    completion.py
-    context.py
-  state/
-    repository.py
-    sqlite.py
-    events.py
-  verification/
-    registry.py
-    common.py
-    housing.py
-    time_series.py
-  synthesis/
-    claims.py
-    renderer.py
-  analytics/recipes/
-    diagnose_real_credit_hpi.py
-    transform_real_credit_hpi.py
-    lagged_association.py
-
-tests/
-  fixtures/orchestration_traces_v1.json
-  test_orchestration_graph.py
-  test_state_repository.py
-  test_verification_policy.py
-  test_l3_q03.py
-  test_l3_q20_clarification.py
+contracts/orchestration.py       # session, clarification, verification ekleri
+orchestration/engine.py          # graph, karar tablosu, plan derleme
+orchestration/state.py           # SQLite repository + event journal
+orchestration/phases.py          # mevcut dosya; adjacency/budget guard
+validation/results.py           # ortak ve Q01/Q02 property verifier'lar
+evidence/claims.py               # verified claim renderer
+analytics/recipes/housing_hypothesis.py  # Q03 açılırsa üç handler
 ```
 
-`single_pass.py` ilk etapta silinmez. Yeni engine hazır olana kadar Q01/Q02 regression referansı olarak kalır; sonra bir compatibility adapter üzerinden yeni graph'a yönlendirilir.
+Mevcut selector/registry/artifact store genişletilir; ikinci provider adapter'ı, recovery planner, REST ve ayrı replay sistemi yoktur.
 
-## 15. Başlangıçta sabitlenecek kararlar
+**Silme tetiği:** W4 entegrasyon commit'inde public `answer_question()` adapter'ı yeni engine'e yönlendirilir ve `single_pass.py` aynı commit'te silinir. Q03 kesilse bile bu geçiş yapılır. CLI/UI yalnız bu giriş noktasını kullanır; feature flag ile iki execution yolu taşınmaz. Mevcut Q01/Q02 testleri yeni engine'e taşınır. W4 kabulü `src` ve test import'larında `single_pass` referansı kalmamasını ve tek executor olmasını içerir. Önceki davranışın referansı Git geçmişi ve regression fixture'larıdır.
 
-Uygulama sırasında yeniden plan tartışmasına dönmemek için ilk dilimde şu kararlar sabittir:
+## 14. İlk teslimden açıkça çıkarılanlar
 
-- Runtime completion otoritesidir; model yalnız öneri üretir.
-- Session ve run state SQLite'ta, büyük sonuçlar filesystem artifact store'da tutulur.
-- Event journal append-only, state snapshot revision kontrollüdür.
-- İlk L3 kapsamı Q01/Q02 uyumluluğu + Q03 multi-step + Q20 clarification'dır.
-- En fazla bir replan ve bir clarification round vardır.
-- Aynı script+argüman+input fingerprint tekrar çalışmaz.
-- Deterministik tek remediation varsa LLM çağrılmaz.
-- Her L3 script'inin output contract'ı ve en az bir verifier'ı olmak zorundadır.
-- `not_testable`, `passed` değildir; kaynak/claim bağı olmayan cevap tamamlanamaz.
-- Kullanıcı cevabı beklenirken run aynı kimlikle saklanır ve resume edilir.
-- Modelin gizli reasoning'ine, serbest SQL/Python üretimine veya kendi cevabını onaylamasına güvenilmez.
+- Recovery decision LLM ve ikinci planner prompt'u.
+- CoverageReview/semantik critic.
+- REST server/endpoint'leri.
+- ADF/KPSS, Granger, p-değeri, change-point ve nedensel identification.
+- Çoklu remediation, otomatik birinci fark alternatifi, script retry.
+- Q04–Q19 yeni ingestion/parser/web hatları ve bütün 20 sorunun tam analitik kabulü.
+- Genel event sourcing/replay framework'ü, dağıtık locking/queue ve yeni sohbet UI'si.
 
-Bu sınırlar kurulduğunda L3 değeri “daha uzun agent döngüsü”nden gelmez. Değer; sistemin hangi noktada yeterli kanıtı olduğunu bilmesi, yetersizliği typed bir nedene çevirmesi, yalnız güvenli bir sonraki adımı atması ve konuşma durumunu kaybetmeden kullanıcıya dönebilmesidir.
+Korunan çekirdek: runtime completion otoritesi, property/reference doğrulama, exact ScriptRef, tek remediation, fingerprint guard, `not_testable` davranışı, kalıcı state/event journal ve netleştirme/resume.
