@@ -4,20 +4,25 @@ Bu belge takvim değil **bağımlılık sırası**dır. Tarih yerine görev, gö
 çıktı ve bitti koşulu esastır. Bir görev "başlandı" diye değil, bitti koşulu
 gösterilebildiği için kapanır. Dayandığı kararlar:
 [mimari kararlar](MIMARI_KARARLAR.md), [çıkarılan dersler](DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md),
-[veri ve dosya yapısı](VERI_DOSYA_YAPISI.md).
+[veri ve dosya yapısı](VERI_DOSYA_YAPISI.md). Uygulamaya başlanacak dar kritik
+yol [tek script seçen uçtan uca MVP planında](TEK_SCRIPT_MVP_PLANI.md) M00–M10
+olarak tanımlanmıştır.
 
 Teslim sınırı değişmedi (21 Eylül 00.00 TSİ); bu belge o sınırı günlere bölmez,
 işleri sıraya koyar. Hangi görevin hangi gün yapılacağı ekibin günlük kararıdır.
 
 ## Durum tespiti
 
-Repoda gerçekten çalışan: raw ingestion (BDDK aylık + EVDS), SHA-256'lı ve
-anahtarsız manifest, `contracts/` şemaları, faz muhafızı (`orchestration/phases.py`),
-16 geçen test. Ürün kodu yaklaşık 1000 satır; planlama belgeleri 2200 satırın üzerinde.
+Repoda gerçekten çalışan: raw ingestion (BDDK aylık + EVDS), kaynak parser'ları,
+SHA-256'lı ve anahtarsız manifest, `contracts/` şemaları, faz muhafızı
+(`orchestration/phases.py`), 39 geçen test ve `data/handoff/day1/` altında 66 aylık
+gözden geçirilmiş konut veri paketi.
 
-Yazılmamış: normalization, catalog, lakehouse, primitives, recipes, validation,
-evidence, llm, tools, web, ui. `data/raw/` boş — **henüz tek satır gerçek veri
-çekilmedi**.
+Henüz ürün borusu olarak yazılmamış: snapshot publisher, çalışan katalog,
+lakehouse, primitives/recipes, veri precondition doğrulayıcısı, evidence/artifact
+yazıcısı, LLM selector, registry dispatch, web ve UI. Handoff dışındaki yerel
+`data/raw/` içeriği Git'e girmez; temiz clone ilk MVP'de sürümlü handoff paketini
+kullanacaktır.
 
 Bu tablo planı tek bir şeye zorlar: önce bir soruyu uçtan uca çalıştır, sonra
 genişlet. Katman katman tamamlamak (önce tüm normalization, sonra tüm lakehouse)

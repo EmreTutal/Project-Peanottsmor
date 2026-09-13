@@ -39,5 +39,6 @@ Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri
 - [Koordinasyon planı](HACKATHON_KOORDINASYON_PLANI.md)
 - [20 soruluk agent test seti](docs/ORNEK_AGENT_SORULARI.md)
 - [Script registry ve JSON Schema planı](docs/SCRIPT_REGISTRY_PLANI.md)
+- [Tek script seçen uçtan uca MVP planı](docs/TEK_SCRIPT_MVP_PLANI.md)
 
 Ayrıntılı görev planı yeniden hazırlanacak. Görev sorumlularını ve gözden geçirenleri ekip belirler.
