@@ -542,9 +542,13 @@ AST kontrolü tek başına güvenlik sınırı değildir. Esas sınır kontroll�
 
 Bu kurallarla LangGraph kaldırıldığında yalnız orchestration kabuğu yeniden yazılır; domain çekirdeği ve analitik doğruluk yatırımı kaybedilmez.
 
-### Kabul kararı ve kullanım sınırı
+### Spike ile doğrulanmış kabul kararı ve kullanım sınırı
 
-LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing, retry ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
+LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Bu karar 14 Eylül 2026'da [Q20 interrupt→process restart→resume spike'ı](analysis/LANGGRAPH_Q20_SPIKE.md) ile doğrulandı; `langgraph==1.2.11`, `langgraph-checkpoint==4.2.0` ve `langgraph-checkpoint-sqlite==3.1.1` pinlendi. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
+
+Spike'ta ilk process interrupt'ta tamamen kapandı; ikinci process aynı SQLite dosyası ve `thread_id=run_id` ile `Command(resume=...)` kullanarak aynı `session_id`, aktif artifact, pending clarification ve revision state'ini sürdürdü. Üçüncü process terminal checkpoint'i okudu. Interrupt içeren node resume'da baştan çalıştığı için interrupt öncesinde yan etki yapılmaması gerektiği de gözlendi.
+
+LangGraph domain idempotency journal'ı değildir. `command_id`, expected revision, session→pending run/aktif artifact pointer'ı, execution fingerprint ve completion policy proje kodunda kalır. Checkpointer'ın terminal resume'u no-op yapması kullanıcı komutunun audit/rejection sözleşmesinin yerine geçmez. Ayrıntı ve tekrar komutları L3 planında ve spike raporundadır.
 
 Projede kullanılacak yüzey bilinçli olarak dardır:
 
@@ -1195,10 +1199,12 @@ EvidenceSelection
 tahmin edilmemeli; kullanıcının seçtiği chart point/table range veya son aktif
 artifact server tarafından çözülmelidir.
 
-Checkpoint/branching ise hackathon MVP'sinde tam uygulanmak zorunda değildir.
-Öncelik, her `ExecutionAttempt` ve evidence zincirini immutable tutmaktır. Daha
-sonra "farklı lag ile tekrar dene" için eski state'i ezmek yerine parent attempt'e
-bağlı yeni branch oluşturulabilir.
+Checkpoint/resume artık hackathon MVP'sinde zorunludur; Q20 netleştirme demosu
+process restart sonrasında aynı run'a dönmeyi kabul ölçütü yapmıştır. Bu yüzey
+LangGraph `SqliteSaver` spike'ıyla doğrulandı. Gelişmiş branch/time-travel UI ise
+ertelenmiştir. Her `ExecutionAttempt` ve evidence zinciri yine immutable kalır;
+daha sonra "farklı lag ile tekrar dene" için eski state'i ezmek yerine parent
+attempt'e bağlı yeni branch oluşturulabilir.
 
 ### Somut implementasyon kusurlarından alınan dersler
 
@@ -1307,7 +1313,8 @@ istemek değil, modelin aynı anda taşıdığı karar sayısını azaltmaktır.
 | Context package/hash/truncation kaydı | Uyarla | Hafif ContextCompiler |
 | Evidence alt-bölge seçimi | Uyarla | Tablo/chart follow-up ref |
 | DataLink graph | Uyarla | Curated BDDK/EVDS domain graph |
-| Checkpoint/branch UI | Ertele | Immutable attempt lineage yeterli |
+| Checkpoint + interrupt/resume | Adopt | LangGraph `SqliteSaver`; Q20 process-restart spike'ı geçti |
+| Branch/time-travel UI | Ertele | Immutable attempt lineage ve checkpoint history şimdilik yeterli |
 | 28 datasource adapter'ı | Ertele | Demo için BDDK/EVDS + DuckDB |
 | LLM ile bütün kolonları map etme | Reddet | Curated metadata + aday rerank |
 | LLM tarafından SQL yazılması | Reddet | Typed plan compiler |
@@ -1315,16 +1322,20 @@ istemek değil, modelin aynı anda taşıdığı karar sayısını azaltmaktır.
 
 ### Uygulama sırasına eklenen yeni işler
 
-1. `AnalysisRunState`, fazlar, terminal durumlar ve izinli action tablosunu tanımla.
-2. `AnalysisRequirement`, `AnalysisAssertion`, `ExecutionAttempt`, `VerifiedValue`,
+1. LangGraph+SqliteSaver Q20 spike'ıyla checkpoint/resume kararını doğrula. **14 Eylül'de tamamlandı.**
+2. `AnalysisRunState`, fazlar, terminal durumlar ve izinli action tablosunu tanımla.
+3. Küçük bir `ContextCompiler` ile modele verilen canonical payload'ın hash'ini,
+   seçilen/atılan context parçalarını ve truncation nedenlerini kaydet.
+4. `AnalysisRequirement`, `AnalysisAssertion`, `ExecutionAttempt`, `VerifiedValue`,
    `EvidenceBinding` ve `ReportedClaim` modellerini ekle.
-3. `SeriesResolutionRef` ve `ValidatedPlanRef` capability nesnelerini oluştur.
-4. Recipe execution sonrası validator/evidence zincirini otomatik çalıştır.
-5. Final narrator'ı yalnız commit edilmiş claim ve verified value'larla besle.
-6. Küçük bir `ContextCompiler` ile seçilen/atılan context'i ve hash'leri kaydet.
-7. BDDK/EVDS katalogundan offline domain graph/projection üret.
-8. Eval setine completion rejection, stale capability, claim-value mismatch,
+5. `SeriesResolutionRef` ve `ValidatedPlanRef` capability nesnelerini oluştur.
+6. Recipe execution sonrası validator/evidence zincirini otomatik çalıştır.
+7. Final narrator'ı yalnız commit edilmiş claim ve verified value'larla besle.
+8. BDDK/EVDS katalogundan offline domain graph/projection üret.
+9. Eval setine completion rejection, stale capability, claim-value mismatch,
    semantic fallback ve context truncation senaryoları ekle.
+
+Bu adopt tablosundaki kararlar [L3 çok adımlı orkestrasyon planında](L3_COK_ADIMLI_ORKESTRASYON_PLANI.md) uygulama işlerine bağlanmıştır. Kardeş repoları aynı sorular için yeniden taramak kritik yolda değildir; yeni inceleme ancak mevcut tabloda karşılığı olmayan somut bir blokaj çıkarsa yapılır.
 
 ### Bu inceleme sonrası code review'e eklenen sorular
 
