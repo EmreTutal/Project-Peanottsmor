@@ -12,12 +12,18 @@ from peanottsmor.orchestration import answer_question
 from peanottsmor.scripts.registry import build_registry
 
 
+EXAMPLE_Q01 = (
+    "2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam "
+    "konut kredisi bakiyesini ve konut kredisi faiz oranını aylık göster."
+)
+EXAMPLE_Q02 = "Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir."
+
+
 def main() -> None:
     import streamlit as st
 
-    st.set_page_config(page_title="Peanottsmor", layout="wide")
-    st.title("BDDK + EVDS finansal analiz")
-    st.caption("Her soruda tek recipe seçilir ve hesap Python tarafından yapılır.")
+    st.set_page_config(page_title="peanøttsmør", layout="wide")
+    st.title("peanøttsmør")
 
     try:
         settings = Settings.from_env()
@@ -26,26 +32,49 @@ def main() -> None:
         st.error(str(exc))
         return
 
-    question = st.text_area(
-        "Sorunuz",
-        value=(
-            "2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam "
-            "konut kredisi bakiyesini ve konut kredisi faiz oranını aylık göster."
-        ),
+    with st.form("ask", clear_on_submit=False):
+        question = st.text_input(
+            "Sorunuz",
+            placeholder="Sorunuzu Türkçe yazın...",
+            label_visibility="collapsed",
+        )
+        submitted = st.form_submit_button("Sor", type="primary")
+    st.caption(
+        "Şu an yanıtlanabilen sorular — aynısını veya benzer bir ifadesini yazabilirsiniz. "
+        "Bunların dışındaki sorular script çalıştırılmadan reddedilir."
     )
-    if not st.button("Çalıştır", type="primary"):
-        return
+    st.caption(f"1. {EXAMPLE_Q01}")
+    st.caption(f"2. {EXAMPLE_Q02} (önce 1. soru çalıştırılmalıdır)")
 
     active_data = st.session_state.get("active_artifact")
+    if active_data:
+        st.info(
+            f"Aktif tablo: {active_data['artifact_id']} v{active_data['version']} "
+            "— devam soruları bu tabloyu kullanır."
+        )
+        # Q02 continues the active table, so a fresh first question needs it cleared.
+        if st.button("Yeni tablo başlat"):
+            st.session_state.pop("active_artifact", None)
+            active_data = None
+    else:
+        st.info("Aktif tablo yok. Devam soruları için önce bir tablo üretin.")
+
+    if not submitted or not question.strip():
+        return
+
     active = ActiveArtifactRef.model_validate(active_data) if active_data else None
-    store = ArtifactStore(settings.repo_root)
-    answer = answer_question(
-        QuestionRequest(question_tr=question, active_artifact=active),
-        selector=selector,
-        registry=build_registry(),
-        artifact_store=store,
-        repo_root=settings.repo_root,
-    )
+    with st.spinner("MIA recipe seçiyor ve hesap çalışıyor..."):
+        answer = answer_question(
+            QuestionRequest(question_tr=question, active_artifact=active),
+            selector=selector,
+            registry=build_registry(),
+            artifact_store=ArtifactStore(settings.repo_root),
+            repo_root=settings.repo_root,
+        )
+
+    if answer.selected_script is not None:
+        ref = answer.selected_script
+        st.caption(f"Seçilen script: `{ref.script_id}@{ref.version}`")
     if answer.status is not ExecutionStatus.OK:
         st.error(f"{answer.answer_tr} ({answer.error_code})")
         return
@@ -53,11 +82,16 @@ def main() -> None:
     st.success(answer.answer_tr)
     for warning in answer.warnings_tr:
         st.warning(warning)
-    table_ref = next(item for item in answer.artifacts if item.kind == "table")
+
+    table_ref = next((item for item in answer.artifacts if item.kind == "table"), None)
+    if table_ref is None:
+        st.error("Sonuç tablosu üretilmedi.")
+        return
     st.session_state["active_artifact"] = {
         "artifact_id": table_ref.artifact_id,
         "version": table_ref.version,
     }
+
     frame = pl.read_csv(settings.repo_root / table_ref.relative_path)
     st.dataframe(frame, use_container_width=True)
 
@@ -68,13 +102,24 @@ def main() -> None:
     ]
     if credit_columns:
         st.subheader("Konut kredisi — milyon TL")
+        if len(credit_columns) > 1:
+            st.caption(
+                "Nominal seri enflasyonla birlikte yükselir; reel seri aynı "
+                "dönemin fiyatlarıyla ifade edildiği için gerçek hacmi gösterir."
+            )
         st.line_chart(frame.select("month_start", *credit_columns), x="month_start")
     if "housing_loan_rate_percent" in frame.columns:
         st.subheader("Konut kredisi faizi — yüzde")
+        st.caption("Faiz farklı birimde olduğu için ayrı eksende gösterilir.")
         st.line_chart(
             frame.select("month_start", "housing_loan_rate_percent"), x="month_start"
         )
+
     st.subheader("Kaynaklar")
     for source in answer.sources:
         st.write(source)
 
+
+# `streamlit run` executes this file as __main__; without the call the page stays blank.
+if __name__ == "__main__":
+    main()

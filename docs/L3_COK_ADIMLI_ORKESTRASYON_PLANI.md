@@ -323,6 +323,27 @@ Karar tablosu:
 
 Böylece sessiz default yalnız gerçekten referans-zaman niyeti bulunmayan soruda çalışır. Yüksek recall'lü ayrı sinyal katmanı ay adı, ay-yıl biçimi, `fiyatlarıyla`, `baz/referans ay`, `geçen/son`, `yıl ortası/sonu/başı` ve çeyrek ifadelerini işaretler. Sinyal bulunup kesin `YYYY-MM` üretilemiyorsa durum `unresolved` olur. Dar kapsam dışındaki ifadeler model exact ay üretse bile kabul edilmez.
 
+Ay adı tek başına sinyal sayılmaz; ayırt edici kural yazılıdır. Bir ay adı ancak
+referans-zaman bağlamında geçtiğinde sinyal üretir: `fiyatlarıyla`, `fiyatlarına göre`,
+`baz/referans ay`, `bazlı` ve `deflate` gibi ifadelerle aynı cümlecikte bulunmalıdır.
+Satır filtresi veya başka bir anlamda geçen ay adı (`Haziran ayındaki satırı koru`)
+sinyal üretmez ve durum `absent` olur. Aynı ay adı fiyat bağlamında geçip yıl
+taşımıyorsa (`Haziran fiyatlarıyla`) durum `absent` değil `unresolved` olur. Bu iki
+yönün ikisi de fixture'da karşı örnekle sabitlenir; eşik ayarlayarak testleri geçirmek
+kabul edilmez.
+
+Türkçe büyük/küçük harf normalizasyonu ayrı bir kuraldır. `"HAZİRAN".lower()` Python'da
+`"hazi̇ran"` üretir (araya U+0307 birleşen nokta girer) ve naif küçültme eşleşmez;
+`"HAZIRAN".lower()` ise tesadüfen doğru sonuç verir. Normalizasyon İ→i ve I→ı eşlemesini
+açıkça uygulamalı, iki varyant da fixture'da bulunmalıdır.
+
+Çıkarıcı `exact` üretse bile ay aktif tablonun kapsamı dışında olabilir. Bu durum
+netleştirme değildir: kullanıcıya `data_out_of_range` ile net bir veri sınırı bildirilir.
+Kapsam kontrolü çıkarımdan sonra, karar tablosundan bağımsız çalışır.
+
+Çıkarıcı saf metin fonksiyonu değildir; `aktif tablonun son ayı` gibi artifact'a bağlı
+ifadeler için aktif artifact metadata'sını da alır.
+
 İlk dilimde desteklenen `exact` biçimleri:
 
 | İfade sınıfı | Örnek | Sonuç |
