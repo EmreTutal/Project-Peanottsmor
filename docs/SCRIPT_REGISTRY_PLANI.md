@@ -1,245 +1,367 @@
-# Script kayıt defteri ve JSON Schema planı
+# Tool ve script kayıt defteri planı
 
-Durum: **uygulama planı**. Bu belge, agent veya operatör tarafından doğrudan çalıştırılabilen her yeteneğin nasıl tanımlanacağını ve doğrulanacağını belirler.
+Durum: **revize uygulama planı**. Bu sürüm `ToolName` ile `script_id` ad alanlarını, sonuç zarflarını, sürüm çözümlemeyi, veri önkoşullarını ve deterministik JSON üretimini ayrı sözleşmeler olarak tanımlar.
 
-## 1. “Script” sınırı
+## 1. Kesin kararlar
 
-Her Python fonksiyonunu agent'a açmak doğru değildir. Bu projede **script**, dışarıdan doğrudan çağrılabilen sürümlü bir yetenektir:
+1. `ToolName`, hackathon sunumundaki agent'a açık altı üst seviye yeteneğin kapalı sözlüğüdür: `lakehouse`, `web_search`, `web_url`, `anomaly`, `causality`, `change_detection`.
+2. `script_id`, bu tool'ların altında çalışan primitive, recipe ve operatör komutlarının ayrı ad alanıdır. `deflate`, `resample` ve `lagged_association` birer `ToolName` değildir.
+3. Agent yalnız `ToolSpec` descriptor'larını görür. Primitive'leri doğrudan çağıramaz.
+4. Public tool çağrısı `ToolResult`, iç script çalıştırması `ScriptResult` döndürür.
+5. Planner ve kayıtlı planlar sürümsüz `script_id` taşımaz; tam `ScriptRef {script_id, version}` taşır.
+6. Script giriş uygunluğu yalnız parametre tipiyle sınırlı değildir. Katalog durumu, birim, stok/akım, fiyat bazı, frekans, toplulaştırma kuralı, dönüşüm geçmişi ve asgari gözlem sayısı tipli `input_requirements` ile doğrulanır.
+7. `registry.v1.json` için byte düzeyinde kanonik serileştirme ve `.gitattributes` LF kuralı zorunludur.
 
-| Tür | Örnek | Kayıt zorunlu mu? | Kim görür? |
-|---|---|---:|---|
-| `primitive` | `resample`, `deflate`, `growth` | Evet | Recipe derleyicisi |
-| `recipe` | `housing_causal_screen`, `anomaly` | Evet | Planner ve orchestrator |
-| `tool` | `lakehouse`, `web_url`, `causality` | Evet | Agent |
-| `command` | `bddk-monthly`, `evds`, `first-slice` | Evet | İnsan/CI |
-| İç yardımcı | tarih ayrıştırıcı, hash fonksiyonu | Hayır | Yalnız uygulama kodu |
+## 2. İki ad alanı ve açık eşleme
 
-Bu ayrım registry'nin yüzlerce iç fonksiyonla dolmasını ve modelin gereksiz yetki görmesini önler.
+### Public tool ad alanı
 
-## 2. Tek kaynak ilkesi
+`ToolName` yalnız agent'ın çağırdığı sunum katmanını temsil eder:
 
-Parametre şeması elle JSON olarak yazılmayacak. Her script için Pydantic `Params` modeli tanımlanacak; JSON Schema bu modelden üretilecek.
+```python
+ToolName = Literal[
+    "lakehouse",
+    "web_search",
+    "web_url",
+    "anomaly",
+    "causality",
+    "change_detection",
+]
+```
+
+`resolve_series`, `run_recipe`, `inspect_artifact`, `build_chart` ve `verify` tool adı değildir. Bunlar orkestrasyon aksiyonu veya iç script olur ve faz muhafızında ayrı `ActionName` sözlüğüyle izlenir.
+
+### İç script ad alanı
+
+İç kimlikler scriptin yaptığı işi anlatır:
 
 ```text
-Pydantic Params modeli
-        │
-        ├── runtime input validation
-        ├── agent/tool descriptor
-        ├── UI form generation
-        └── config/scripts/registry.v1.json exportu
+resolve_series
+query_series
+filter_period
+resample
+align
+join_left
+deflate
+growth
+ratio
+detect_anomaly
+detect_change_points
+lagged_association
+verify_result
 ```
 
-Bu sayede tip, zorunlu alan, varsayılan değer ve açıklama tek yerde tutulur. Elle düzenlenen JSON ile Python imzasının zamanla ayrışması engellenir.
+Aynı kavramı anlatan iki kanonik script adı tutulmaz. Public tool adı ile entry script adı farklı olabilir; ilişki `ToolSpec.entry_script_ref` alanında açıkça kaydedilir:
 
-## 3. Her script için zorunlu metadata
+| Public `ToolName` | Kayıtlı entry script | Alt script örnekleri |
+|---|---|---|
+| `lakehouse` | `run_lakehouse_plan@1.0.0` | `query_series`, `filter_period`, `resample`, `align`, `join_left`, `deflate`, `growth`, `ratio` |
+| `web_search` | `run_web_search@1.0.0` | kaynak arama ve belge kaydı |
+| `web_url` | `route_web_url@1.0.0` | `extract_pdf_table`, `extract_spreadsheet`, `extract_image` |
+| `anomaly` | `detect_anomaly@1.0.0` | anomali primitive'leri |
+| `causality` | `lagged_association@1.0.0` | varsayım kontrolleri, gecikme taraması |
+| `change_detection` | `detect_change_points@1.0.0` | kırılma primitive'leri |
 
-`src/peanottsmor/contracts/script.py` altında aşağıdaki sözleşme oluşturulacak:
+`verify_result` ve `build_chart` agent tool'u değildir. Orchestrator bunları sonuç doğrulama ve sentez fazlarında iç aksiyon olarak çağırır.
+
+## 3. Ayrı sonuç zarfları
+
+Ortak alanlar tek taban sözleşmede tutulur; kimlik alanı sınırda ayrılır:
 
 ```python
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field
-
-from .run import Phase
-
-
-class ScriptSpec(BaseModel):
+class ExecutionResult(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    script_id: str = Field(
-        pattern=r"^[a-z][a-z0-9_]*$",
-        description="Kararlı makine kimliği; örnek: resample",
-    )
-    version: str = Field(
-        pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$",
-        description="Semantik sürüm; örnek: 1.0.0",
-    )
-    name_tr: str = Field(min_length=3, description="Arayüzde gösterilen kısa ad")
-    description_tr: str = Field(
-        min_length=20,
-        description="Ne yaptığı, ne yapmadığı ve çıktısının anlamı",
-    )
-    kind: Literal["primitive", "recipe", "tool", "command"] = Field(
-        description="Çalıştırılabilir yeteneğin mimari türü",
-    )
-    audience: Literal["agent", "operator", "internal"] = Field(
-        description="Descriptor'ı görmesine izin verilen çağırıcı",
-    )
-    allowed_phases: list[Phase] = Field(
-        default_factory=list,
-        description="Scriptin çağrılabildiği orchestrator fazları",
-    )
-    timeout_seconds: int = Field(
-        ge=1,
-        le=300,
-        description="Tek çağrı için çalışma süresi sınırı",
-    )
-    parameters_schema: dict[str, object] = Field(
-        description="Params modelinden otomatik üretilen JSON Schema",
-    )
-    result_contract: Literal["ToolResult"] = Field(
-        default="ToolResult",
-        description="Handler sonucunun ortak zarfı",
-    )
-    tags: list[str] = Field(
-        default_factory=list,
-        description="Arama ve descriptor filtreleme etiketleri",
-    )
+    status: ExecutionStatus
+    artifact_ids: list[str] = Field(default_factory=list)
+    summary: dict[str, object] = Field(default_factory=dict)
+    evidence_ids: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    warnings_tr: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    retryable: bool = False
+
+
+class ToolResult(ExecutionResult):
+    tool_name: ToolName
+
+
+class ScriptRef(BaseModel):
+    script_id: str
+    version: str
+
+
+class ScriptResult(ExecutionResult):
+    script_ref: ScriptRef
 ```
 
-`parameters_schema`, script kaydedilirken `Params.model_json_schema(mode="validation")` ile doldurulur. Handler'ın modül veya dosya yolu agent'a verilen descriptor'a eklenmez; callable yalnız Python registry'sinde tutulur.
+Sonuç ilişkisi:
 
-### Zorunlu alan kuralları
+```text
+Agent → ToolRequest(tool_name="causality")
+            │
+            └── lagged_association@1.0.0 → ScriptResult
+                         │
+                         └── public tool adapter → ToolResult(tool_name="causality")
+```
 
-- Varsayılan değeri olmayan `Params` alanları JSON Schema'nın `required` listesine otomatik girer.
-- İsteğe bağlı alanlar açıkça `None` veya varsayılan değer taşır.
-- Bütün modeller `extra="forbid"` kullanır. Tanımsız parametreler çalıştırılmaz.
-- Her parametrede `Field(description=...)` bulunur.
-- Sayılar için uygun `ge`, `gt`, `le` veya `lt`; metin ve listeler için uygun uzunluk sınırı tanımlanır.
-- Serbest `dict`, `Any`, SQL, Python kodu, shell komutu ve modelden gelen dosya yolu agent'a açık script parametresi olamaz.
-- Seçenek kümesi sabitse `Literal` veya enum kullanılır.
-- `artifact_id`, `series_id`, `snapshot_id` gibi alanlar ham yol yerine kayıtlı kimlik alır.
+Bir primitive'in `ToolResult.tool_name` alanına kendisini sığdırması gerekmez. Public adapter, child `ScriptResult` kayıtlarını run trace'e ekler ve kullanıcıya dönecek tek `ToolResult` zarfını üretir.
 
-## 4. Örnek script tanımı
+## 4. Tür ile audience yapısal olarak bağlanır
+
+`kind` ve `audience` iki serbest alan olmayacak. Ayrıştırılmış union kullanılarak geçersiz kombinasyon model seviyesinde imkânsız hale getirilecek:
 
 ```python
-from typing import Literal
+class PrimitiveSpec(ScriptSpecBase):
+    kind: Literal["primitive"] = "primitive"
+    audience: Literal["compiler"] = "compiler"
+    result_contract: Literal["ScriptResult"] = "ScriptResult"
 
-from pydantic import BaseModel, ConfigDict, Field
+
+class RecipeSpec(ScriptSpecBase):
+    kind: Literal["recipe"] = "recipe"
+    audience: Literal["planner"] = "planner"
+    result_contract: Literal["ScriptResult"] = "ScriptResult"
 
 
-class ResampleParams(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+class CommandSpec(ScriptSpecBase):
+    kind: Literal["command"] = "command"
+    audience: Literal["operator"] = "operator"
+    result_contract: Literal["ScriptResult"] = "ScriptResult"
 
-    artifact_id: str = Field(min_length=1, description="Girdi tablo artifact kimliği")
-    version: int = Field(ge=1, description="Girdi artifact sürümü")
-    columns: list[str] = Field(
-        min_length=1,
-        description="Dönüştürülecek kayıtlı sütun adları",
-    )
-    target_frequency: Literal["W", "M", "Q"] = Field(
-        description="Hedef zaman frekansı",
-    )
-    aggregation: Literal["mean", "sum", "last"] = Field(
-        description="Frekans dönüşüm yöntemi",
-    )
+
+class ToolSpec(ExecutableSpecBase):
+    kind: Literal["tool"] = "tool"
+    audience: Literal["agent"] = "agent"
+    tool_name: ToolName
+    entry_script_ref: ScriptRef
+    result_contract: Literal["ToolResult"] = "ToolResult"
+    allowed_phases: tuple[Phase, ...] = Field(min_length=1)
 ```
 
-Üretilen descriptor'ın sadeleştirilmiş JSON karşılığı:
+Registry tipi:
+
+```python
+ExecutableSpec = Annotated[
+    PrimitiveSpec | RecipeSpec | CommandSpec | ToolSpec,
+    Field(discriminator="kind"),
+]
+```
+
+Böylece `kind="primitive", audience="agent"`, boş `allowed_phases` veya primitive üzerinde `result_contract="ToolResult"` parse aşamasında reddedilir.
+
+## 5. Ortak metadata ve parametre şeması
+
+Her dışarıdan çalıştırılabilir tanımda aşağıdaki alanlar bulunur:
+
+```python
+class ExecutableSpecBase(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name_tr: str = Field(min_length=3)
+    description_tr: str = Field(min_length=20)
+    parameters_schema: dict[str, object]
+    lifecycle: Literal["experimental", "stable", "deprecated"]
+    timeout_seconds: int = Field(ge=1, le=300)
+    tags: tuple[str, ...] = ()
+
+
+class ScriptSpecBase(ExecutableSpecBase):
+    script_ref: ScriptRef
+    allowed_phases: tuple[Phase, ...] = Field(min_length=1)
+    input_requirements: tuple[InputRequirement, ...] = ()
+```
+
+Parametre şeması elle JSON olarak yazılmaz. Her script veya tool için Pydantic `Params` modeli tanımlanır; descriptor `Params.model_json_schema(mode="validation")` ile üretilir.
+
+Kurallar:
+
+- Bütün `Params` modelleri `extra="forbid"` kullanır.
+- Varsayılanı olmayan alanlar JSON Schema `required` listesine otomatik girer.
+- Her parametre `Field(description=...)` taşır.
+- Sabit seçenekler `Literal` veya enum olur.
+- Sayı ve listelerde aralık/uzunluk sınırı bulunur.
+- Agent'a açık parametrelerde serbest SQL, Python, shell komutu, `Any`, ham dosya yolu veya kontrolsüz `dict` bulunmaz.
+- Veri girdileri ham yol yerine `artifact_id`, `series_id` veya `snapshot_id` alır.
+
+## 6. Veri önkoşulları
+
+JSON Schema yalnız sözdizimini doğrular. Analizin veri bakımından geçerli olup olmadığını `input_requirements` belirler.
+
+İlk requirement türleri:
+
+| Requirement | Kontrol ettiği alan |
+|---|---|
+| `catalog_status` | `series_registry.csv.status` / gelecekteki `SeriesMeta.status` |
+| `measure_type` | stok, akım, oran, endeks, faiz |
+| `unit` | `TRY_million`, `TRY_thousand`, yüzde, endeks gibi birim ailesi |
+| `frequency` | özgün ve hedef frekans |
+| `aggregation_rule` | `last_observation`, `mean`, `sum`, `as_is` |
+| `price_basis` | nominal, reel veya uygulanamaz |
+| `required_transform` | artifact lineage içinde `deflate` gibi zorunlu dönüşüm |
+| `minimum_observations` | yöntem için asgari ortak gözlem |
+| `minimum_overlap` | iki veya daha fazla girdinin ortak dönemi |
+
+Örnek:
 
 ```json
 {
-  "script_id": "resample",
-  "version": "1.0.0",
-  "name_tr": "Frekans dönüştürme",
-  "description_tr": "Bir tablo sütununu kayıtlı toplulaştırma yöntemiyle haftalık, aylık veya üç aylık frekansa dönüştürür.",
-  "kind": "primitive",
-  "audience": "internal",
-  "allowed_phases": ["recipe_execution"],
-  "timeout_seconds": 30,
-  "parameters_schema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "artifact_id": {
-        "type": "string",
-        "minLength": 1,
-        "description": "Girdi tablo artifact kimliği"
-      },
-      "version": {
-        "type": "integer",
-        "minimum": 1,
-        "description": "Girdi artifact sürümü"
-      },
-      "columns": {
-        "type": "array",
-        "minItems": 1,
-        "items": {"type": "string"},
-        "description": "Dönüştürülecek kayıtlı sütun adları"
-      },
-      "target_frequency": {
-        "enum": ["W", "M", "Q"],
-        "type": "string",
-        "description": "Hedef zaman frekansı"
-      },
-      "aggregation": {
-        "enum": ["mean", "sum", "last"],
-        "type": "string",
-        "description": "Frekans dönüşüm yöntemi"
-      }
+  "script_ref": {"script_id": "growth", "version": "1.0.0"},
+  "input_requirements": [
+    {
+      "kind": "catalog_status",
+      "input": "series_ids[*]",
+      "allowed": ["ready"]
     },
-    "required": [
-      "artifact_id",
-      "version",
-      "columns",
-      "target_frequency",
-      "aggregation"
-    ]
-  },
-  "result_contract": "ToolResult"
+    {
+      "kind": "price_basis",
+      "input": "columns[*]",
+      "when": {"unit_pattern": "^TRY_", "comparison": "over_time"},
+      "allowed": ["real"],
+      "satisfied_by_transform": "deflate"
+    },
+    {
+      "kind": "minimum_observations",
+      "input": "columns[*]",
+      "minimum": 12
+    }
+  ]
 }
 ```
 
-## 5. Registry yapısı
+Global katalog politikası script tarafından gevşetilemez:
 
-Kod yerleşimi:
+- `definition_mismatch`, `needs_definition_check` ve `pending_direct_source` durumları analiz çalıştırmasını engeller.
+- `comparison_only` yalnız açık karşılaştırma/diagnostic akışında kullanılabilir ve kullanıcı iddiasının ana kanıtı olamaz.
+- `insufficient_coverage` istenen pencereyi kapsamazsa `inconclusive` döner; sessiz kırpma yapılmaz.
+- Bilinmeyen veya `to_be_defined` toplulaştırma kuralıyla frekans dönüşümü yapılmaz.
+
+İki doğrulama aşaması vardır:
+
+1. **Registry load:** requirement'ın işaret ettiği parametre yolu JSON Schema'da var mı, değerler tanımlı enumlara uyuyor mu?
+2. **Dispatch:** gerçek `SeriesMeta`, artifact `ColumnSpec` ve lineage requirement'ları karşılıyor mu?
+
+Başarısız precondition handler'ı çalıştırmaz. Sonuç `ScriptResult(status="invalid" | "inconclusive")` olur ve hangi kuralın geçmediği `error_code` ile assertion kaydına bağlanır.
+
+## 7. Tam sürüm çözümleme
+
+```python
+class ScriptRef(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    script_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
+```
+
+Kurallar:
+
+- Planner'a yalnız `lifecycle="stable"` descriptor'lar gönderilir.
+- Planner tam `ScriptRef` üretir. `PlanStep` sürümsüz `operation` yerine `script_ref` taşır.
+- “En güncel stable” seçimi descriptor hazırlanırken bir kez yapılır. Dispatch sırasında dinamik latest çözümlemesi yapılmaz.
+- Validated plan; `registry_revision`, exact `ScriptRef` değerleri ve plan hash'ini taşır.
+- Eski run yeniden oynatılırken kaydedilmiş exact sürümler kullanılır. Sürüm registry'de yoksa başka sürüme sessiz geçilmez.
+- Deprecated sürüm yeni planlara gösterilmez; eski run replay'i için tutulabilir.
+
+## 8. Registry yapısı
 
 ```text
 src/peanottsmor/
   contracts/
-    script.py              # ScriptSpec ve ortak tipler
+    execution.py           # ortak ExecutionResult
+    script.py              # ScriptRef ve ScriptResult
+    tool.py                # altı public ToolName, ToolRequest, ToolResult
+    executable.py          # spec union ve input requirement tipleri
   tools/
-    registry.py            # register, lookup, list ve dispatch
-    export_schema.py       # deterministik JSON exportu
+    registry.py            # register, lookup, filtreleme ve dispatch
+    export_schema.py       # kanonik JSON exportu
   analytics/
     primitives/
-      resample.py          # Params + handler + kayıt
     recipes/
-      housing_causal_screen_v1.py
 config/
   scripts/
-    registry.v1.json       # üretilen, repoda sürümlenen katalog
+    registry.v1.json
+.gitattributes
 ```
 
-Kayıt nesnesi üç parçayı birlikte tutar:
+Python registry kaydı:
 
 ```python
 ScriptDefinition(
-    spec=ScriptSpec(...),
+    spec=PrimitiveSpec(...),
     params_model=ResampleParams,
     handler=resample,
 )
 ```
 
-Registry açılışta aşağıdaki hatalarda uygulamayı durdurur:
+Registry açılışta şunları reddeder:
 
-- aynı `script_id + version` ikinci kez kaydedilmişse;
-- ad veya açıklama boşsa;
-- bir parametrenin açıklaması yoksa;
-- handler asenkron/senkron sözleşmeyle uyuşmuyorsa;
-- agent'a açık parametrelerde yasaklı alan veya tip varsa;
-- izin verilen faz tanımsızsa.
+- tekrar eden `script_id + version` veya `ToolName`;
+- boş faz listesi gereken bir spec;
+- geçersiz kind/audience/result kombinasyonu;
+- eksik ad veya açıklama;
+- açıklamasız parametre;
+- requirement'ın işaret ettiği bilinmeyen parametre yolu;
+- agent yüzeyinde yasaklı parametre tipi;
+- bulunmayan veya stable olmayan `entry_script_ref`;
+- global katalog politikasını gevşeten requirement;
+- handler ve `Params`/result sözleşmesi uyumsuzluğu.
 
-## 6. Çalıştırma akışı
+## 9. Çalıştırma akışı
 
 ```text
 Kullanıcı sorusu
-  → planner: script_id + arguments önerir
-  → phase guard: script bu fazda kullanılabilir mi?
-  → registry lookup: kimlik ve sürüm kayıtlı mı?
+  → tool/recipe adayları aktif faz ve konuya göre filtrelenir
+  → planner tam ScriptRef + arguments içeren plan üretir
+  → phase guard
+  → exact version lookup
   → Params.model_validate(arguments)
+  → input requirements: catalog + artifact schema + lineage
   → handler(validated_params, execution_context)
-  → ToolResult doğrulaması
-  → evidence/completion kontrolleri
+  → ScriptResult doğrulaması
+  → public adapter gerekiyorsa ToolResult üretir
+  → evidence ve completion kontrolleri
 ```
 
-`ToolRequest.arguments` genel zarf olarak kalabilir; dispatch öncesinde ilgili scriptin `Params` modeliyle ikinci kez doğrulanır. Böylece mevcut `ToolRequest` sözleşmesi bozulmadan script bazlı tip güvenliği eklenir.
+`ToolRequest.arguments` public zarf olarak kalır; public tool adapter kendi `Params` modeliyle doğrular. Recipe içindeki her child script de kendi `Params` ve `input_requirements` kontrollerinden geçer.
 
-Planner'a bütün registry verilmez. Orchestrator yalnız aktif fazda izinli ve kullanıcının sorusuyla ilgili küçük bir descriptor listesi gönderir. `command` ve `internal` audience değerleri model bağlamına hiçbir zaman girmez.
+## 10. Byte-deterministik registry exportu
 
-## 7. İlk registry kapsamı
+`config/scripts/registry.v1.json` aşağıdaki tek fonksiyonla yazılır:
 
-20 soruluk kabul setinden çıkan ilk script listesi:
+```python
+payload = canonicalize_registry(registry)
+text = json.dumps(
+    payload,
+    ensure_ascii=False,
+    sort_keys=True,
+    indent=2,
+    allow_nan=False,
+    separators=(",", ": "),
+) + "\n"
+path.write_text(text, encoding="utf-8", newline="\n")
+```
+
+Kanonikleştirme kuralları:
+
+- Registry kayıtları `(namespace, id, semantic_version)` ile sıralanır.
+- Set anlamındaki diziler (`required`, `enum`, `allowed_phases`, `tags`, izin listeleri) sıralanır ve tekilleştirilir.
+- Örnekler, recipe adımları ve kullanıcıya gösterilen sıralı listelerin sırası korunur.
+- Exportta `generated_at`, mutlak yol veya ortamdan gelen dinamik değer bulunmaz.
+- UTF-8, BOM'suz, `ensure_ascii=False`, LF satır sonu ve dosya sonunda tek newline kullanılır.
+- Yazım geçici dosya + atomic replace ile yapılır.
+
+`.gitattributes`:
+
+```gitattributes
+config/scripts/*.json text eol=lf
+config/scripts/*.schema.json text eol=lf
+```
+
+CI aynı exportu geçici dosyaya üretip repodaki dosyayla byte karşılaştırır. Önce newline normalize edip farkı gizlemez.
+
+## 11. İlk kapsam
+
+20 soruluk kabul setinden çıkan script aileleri:
 
 | Grup | İlk scriptler |
 |---|---|
@@ -248,61 +370,58 @@ Planner'a bütün registry verilmez. Orchestrator yalnız aktif fazda izinli ve 
 | Dönüşüm | `deflate`, `growth`, `ratio`, `share`, `lag` |
 | Analiz | `detect_anomaly`, `detect_change_points`, `lagged_association` |
 | İl analizi | `rank_provinces`, `calculate_per_capita`, `calculate_concentration` |
-| Web/URL | `web_search`, `fetch_url`, `extract_pdf_table`, `extract_spreadsheet`, `extract_image` |
+| Web/URL | `run_web_search`, `route_web_url`, `extract_pdf_table`, `extract_spreadsheet`, `extract_image` |
 | Çıktı/kanıt | `build_chart`, `build_evidence_card`, `verify_result` |
 
-Bu liste bir anda uygulanmayacak. Q01-Q03 için gereken dikey dilim önce tamamlanır; sonra Q04-Q20 kapsamına göre registry genişletilir.
+Q01-Q03 için gereken dikey dilim önce tamamlanır. Kalan scriptler Q04-Q20 gereksinimlerine göre eklenir.
 
-## 8. Uygulama sırası
+## 12. Revize uygulama sırası
 
 | Sıra | İş paketi | Çıktı | Bitti koşulu |
 |---:|---|---|---|
-| S01 | Sözleşme | `ScriptSpec`, örnek `Params` modeli | JSON Schema; tip, açıklama ve `required` alanlarını doğru üretiyor |
-| S02 | Registry çekirdeği | `register`, `get`, `list`, `dispatch` | Bilinmeyen script, çift kayıt ve geçersiz parametre deterministik reddediliyor |
-| S03 | Schema exportu | `config/scripts/registry.v1.json` | Aynı koddan her çalıştırmada byte olarak aynı JSON çıkıyor |
-| S04 | Konut dikey dilimi | Q01-Q03 için gereken script tanımları | Üç soru yalnız kayıtlı scriptlerle planlanıp yürütülebiliyor |
-| S05 | Kapsam genişletme | Q04-Q20 scriptleri | Her soru en az bir script/recipe zincirine eşlenmiş |
-| S06 | UI/planner entegrasyonu | Filtrelenmiş public descriptor | Agent yalnız aktif fazdaki agent audience scriptlerini görüyor |
-| S07 | CI kapısı | Registry ve şema testleri | Eksik açıklama, uyumsuz export veya geçersiz örnek PR'ı durduruyor |
+| S00 | Ad alanı ve zarf ayrımı | Public `ToolName`, `ActionName`, `ScriptRef`, `ScriptResult` | Primitive adı `ToolResult.tool_name` alanına ihtiyaç duymuyor; mevcut faz testleri yeni ActionName ile geçiyor |
+| S01 | Spec ve requirement sözleşmeleri | Discriminated spec union + tipli precondition modelleri | Boş faz, geçersiz audience ve unsafe katalog durumu reddediliyor |
+| S02 | Registry çekirdeği | `register`, exact `lookup`, filtreleme, dispatch | Bilinmeyen sürüm, çift kayıt, geçersiz params ve başarısız precondition handler öncesi reddediliyor |
+| S03 | Kanonik export | Exporter + `.gitattributes` + `registry.v1.json` | Linux ve Windows'ta aynı byte çıktısı; çalışma ağacı temiz kalıyor |
+| S04 | Katalog entegrasyonu | `SeriesMeta.status`, aggregation ve lineage kontrolleri | `definition_mismatch` analizde çalışmıyor; nominal TRY zaman karşılaştırması gerekli reel dönüşüm olmadan geçmiyor |
+| S05 | Konut dikey dilimi | Q01-Q03 script ve recipe tanımları | Üç soru exact script sürümleri ve precondition kanıtlarıyla çalışıyor |
+| S06 | Kapsam genişletme | Q04-Q20 scriptleri | Her soru tanımlı tool → recipe → script zincirine eşlenmiş |
+| S07 | Planner/UI entegrasyonu | Filtrelenmiş stable descriptor | Agent yalnız public tool'ları, planner yalnız izinli stable recipe'leri görüyor |
+| S08 | CI kapısı | Schema, export, policy ve mapping testleri | Eksik açıklama, sahte diff, unsafe input veya sürümsüz plan PR'ı durduruyor |
 
 Bağımlılık sırası:
 
 ```text
-S01 → S02 → S03
-        ├── S04 → S06
-        └── S05 ─┘
-S03 + S04 + S05 + S06 → S07
+S00 → S01 → S02 → S03
+             ├── S04 → S05 → S07
+             └──────── S06 ─┘
+S03 + S04 + S05 + S06 + S07 → S08
 ```
 
-## 9. Her yeni script için PR kontrol listesi
+## 13. PR kontrol listesi
 
-- [ ] Kararlı `script_id`, semantik sürüm, Türkçe ad ve açıklama var.
+- [ ] Public tool adı ile iç script adı doğru namespace'te.
+- [ ] Exact `ScriptRef` ve lifecycle tanımlı.
+- [ ] Türkçe ad ve davranış sınırını anlatan açıklama var.
 - [ ] `Params` modeli `extra="forbid"` kullanıyor.
 - [ ] Her parametrenin tipi, açıklaması ve sınırı var.
-- [ ] Zorunlu alanlar varsayılmıyor; JSON Schema `required` listesinde görünüyor.
-- [ ] Geçerli örnek, eksik zorunlu alan, yanlış tip ve bilinmeyen alan testleri var.
-- [ ] Beklenen veri yetersizliğinde exception yerine `ToolResult(status="inconclusive")` dönüyor.
-- [ ] Üretilen her sayısal bulgu evidence kimliğine bağlanıyor.
-- [ ] Script en az bir `Qxx` kabul sorusuna veya açık bir operasyon ihtiyacına eşleniyor.
-- [ ] `registry.v1.json` yeniden üretildi ve diff gözden geçirildi.
+- [ ] JSON Schema `required` ve `additionalProperties=false` alanları doğru.
+- [ ] `allowed_phases` gerekiyorsa boş değil.
+- [ ] Kind/audience/result kombinasyonu yapısal olarak geçerli.
+- [ ] Katalog durumu, birim, stok/akım, frekans ve aggregation önkoşulları tanımlı.
+- [ ] Parasal zaman karşılaştırmasında nominal/reel politika açık.
+- [ ] Geçerli örnek, eksik alan, yanlış tip, bilinmeyen alan ve precondition failure testleri var.
+- [ ] Veri yetersizliğinde `inconclusive`, geçersiz semantikte `invalid` dönüyor.
+- [ ] Sayısal bulgular evidence kimliğine bağlanıyor.
+- [ ] En az bir `Qxx` sorusuna veya açık bir operasyon ihtiyacına eşleniyor.
+- [ ] Kanonik registry exportu güncel ve byte kontrolü geçiyor.
 
-## 10. CI kontrolleri
+## 14. Sürümleme
 
-İlk aşamada dört test yeterlidir:
+- Açıklama veya örnek düzeltmesi patch sürümdür.
+- Geriye uyumlu opsiyonel parametre minor sürümdür.
+- Parametre kaldırma, yeniden adlandırma, tip veya anlam değişikliği major sürümdür.
+- Yeni planlar yalnız stable sürümü görür; deprecated sürüm yalnız replay için kalabilir.
+- Her run `registry_revision`, public tool adı, exact child `ScriptRef` değerleri ve precondition sonuçlarını kaydeder.
 
-1. **Registry bütünlüğü:** kimlikler benzersiz, sürümler geçerli ve açıklamalar dolu.
-2. **Schema bütünlüğü:** her property açıklamalı; gerekli alanlar `required` içinde; `additionalProperties=false`.
-3. **Runtime doğrulaması:** yanlış tip, eksik alan ve bilinmeyen alan handler çalışmadan reddediliyor.
-4. **Kabul seti eşlemesi:** `agent_questions_v1.json` içindeki her soru tanımlı bir script veya recipe zincirine bağlanıyor.
-
-Schema exportu CI'da yeniden üretilir. Çalışma ağacında fark oluşursa PR başarısız olur; geliştirici güncel registry dosyasını commit etmek zorundadır.
-
-## 11. Sürümleme kararı
-
-- Açıklama veya örnek düzeltmesi: patch sürüm.
-- Geriye uyumlu opsiyonel parametre: minor sürüm.
-- Parametre kaldırma, yeniden adlandırma, tip veya anlam değişikliği: major sürüm.
-- Eski sürüm, onu kullanan kayıtlı plan/artifact yeniden üretilebildiği sürece registry'de tutulur.
-- Her analiz çalışması kullandığı `registry_revision` ve script sürümlerini manifest'e yazar.
-
-Bu yapı, isim ve şemayı yalnız dokümantasyon olmaktan çıkarır. Aynı tanım planner bağlamını, runtime doğrulamasını, UI formunu, CI kontrolünü ve yeniden üretim kaydını besler.
+Bu ayrımın ana sonucu şudur: Tool katmanı agent'ın dar yetki yüzeyidir; script registry ise içerideki çalıştırılabilir yapı taşlarını sürüm, veri uygunluğu ve kanıt şartlarıyla yönetir.

@@ -1,2 +1,6 @@
 # Preserve byte-level hashes for the reviewed handoff package on every platform.
 data/handoff/day1/** -text whitespace=-blank-at-eol
+
+# Generated registries are compared byte-for-byte in CI.
+config/scripts/*.json text eol=lf
+config/scripts/*.schema.json text eol=lf

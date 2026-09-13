@@ -294,7 +294,10 @@ Bu ayrım küçük model stratejisinin temelidir. Qwen 8B'den yeni bir ekonometr
   "outcome": "real_housing_credit_balance",
   "candidate_causes": ["housing_price_index", "housing_loan_rate"],
   "time_window": ["2021-01", "2025-12"],
-  "recipe_id": "housing_causal_screen_v1",
+  "recipe_ref": {
+    "script_id": "housing_causal_screen",
+    "version": "1.0.0"
+  },
   "requested_output": ["table", "chart", "evidence_card"]
 }
 ```
@@ -668,7 +671,10 @@ tipli parametre şemasıyla modele açar. Biz bu fikri daha sıkı uygulamalıy�
 
 ```python
 class ToolRequest(BaseModel):
-    tool_name: Literal["resolve_series", "run_recipe", "build_chart"]
+    tool_name: Literal[
+        "lakehouse", "web_search", "web_url",
+        "anomaly", "causality", "change_detection"
+    ]
     arguments: dict
     plan_step_id: str
 
@@ -677,14 +683,20 @@ class ToolResult(BaseModel):
     artifact_ids: list[str]
     summary: dict
     evidence_ids: list[str]
-    warnings: list[str]
+    warnings_tr: list[str]
     retryable: bool = False
+
+class ScriptResult(BaseModel):
+    script_ref: ScriptRef  # exact script_id + version
+    status: Literal["ok", "invalid", "inconclusive", "error"]
+    artifact_ids: list[str]
+    evidence_ids: list[str]
 ```
 
 Uygulama kuralları:
 
-1. Her tool'un Pydantic input ve output şeması bulunur.
-2. Tool düz metin veya büyük markdown blob yerine yapısal sonuç döndürür.
+1. Her public tool ve iç scriptin Pydantic input ve output şeması bulunur.
+2. Public tool `ToolResult`, iç script exact `ScriptRef` taşıyan `ScriptResult` döndürür.
 3. Modelin ürettiği argümanlar yürütmeden önce parse ve validate edilir.
 4. Identifier ve enum değerleri server tarafındaki allowlist'ten gelir.
 5. Tool sonucu hesaplanan değerle birlikte kaynak ve dönüşüm kanıtı taşır.

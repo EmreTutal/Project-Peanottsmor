@@ -2,11 +2,15 @@
 
 Status: **decided** (13 Sept 2026). Read this before building or modifying any tool under `src/peanottsmor/`. Changes to this file go through a PR that pings the whole team.
 
-This file fixes two things: (1) what every tool returns, (2) what a "table" is when it moves between tools. The Pydantic models live in `src/peanottsmor/contracts/`; this document is the human-readable source of truth for their meaning.
+This file fixes three things: (1) the public tool boundary, (2) the internal script boundary, (3) what a "table" is when it moves between executions. The Pydantic models live in `src/peanottsmor/contracts/`; this document is the human-readable source of truth for their meaning.
 
-## 1. What a tool is
+## 1. Public tool and internal script are different boundaries
 
-A tool is a plain Python function with a Pydantic input model and a Pydantic output model. It must be callable and testable without the agent, the LLM, or any framework. Tools never receive raw LLM text; the orchestrator parses and validates arguments before calling.
+A public tool is one of the six agent-visible capabilities from the brief: `lakehouse`, `web_search`, `web_url`, `anomaly`, `causality`, `change_detection`. `ToolName` is closed to those values. A public tool may execute several registered scripts.
+
+An internal script is a versioned primitive, recipe or operator command such as `resample`, `deflate` or `lagged_association`. It is identified by an exact `ScriptRef(script_id, version)`. Internal script names never enter `ToolResult.tool_name`.
+
+Both boundaries have Pydantic input and output models. They must be callable and testable without the agent, the LLM or any framework. Neither receives raw LLM text; the orchestrator parses and validates arguments before dispatch.
 
 Rules that apply to every tool:
 
@@ -16,35 +20,42 @@ Rules that apply to every tool:
 - Tools raise nothing to the orchestrator for expected failures; they return `status="invalid"` or `"error"`. Uncaught exceptions are bugs.
 - Every numeric finding a tool produces is linked to evidence (which series, which version, which transform, which method).
 
-## 2. ToolResult envelope
+## 2. ToolResult and ScriptResult envelopes
 
-Every tool returns exactly this shape.
+The shared result fields live in `ExecutionResult`. Identity is added at the relevant boundary:
 
 ```python
-class ToolResult(BaseModel):
+class ExecutionResult(BaseModel):
     status: Literal["ok", "invalid", "inconclusive", "error"]
-    tool_name: str
-    artifacts: list[ArtifactRef] = []       # tables/charts/reports this call produced
+    artifact_ids: list[str] = []            # tables/charts/reports this call produced
     summary: dict = {}                      # small, LLM-readable; see size rule below
     evidence_ids: list[str] = []
-    warnings: list[str] = []
+    sources: list[str] = []
+    warnings_tr: list[str] = []
     error_code: str | None = None           # machine-readable, only when status != ok
-    message: str | None = None              # one human sentence explaining status
     retryable: bool = False
+
+class ToolResult(ExecutionResult):
+    tool_name: ToolName                     # only the six public names
+
+class ScriptResult(ExecutionResult):
+    script_ref: ScriptRef                   # exact script_id + semantic version
 ```
+
+Public tool adapters combine child `ScriptResult` records into one `ToolResult`. Child results remain in the run trace for replay and evidence. A primitive or recipe never invents a public tool name for its result.
 
 Status semantics:
 
 | status | Meaning | Orchestrator behaviour |
 |---|---|---|
 | `ok` | Ran, produced a result | Continue plan |
-| `invalid` | Input was wrong (unknown id, bad param, unsupported combination) | Give `message` back to planner; at most one plan-repair attempt |
+| `invalid` | Input was wrong (unknown id, bad param, unsupported combination) | Give the structured error and warning summary back to planner; at most one plan-repair attempt |
 | `inconclusive` | Ran correctly but cannot support a claim (too few points, assumption checks failed, ambiguous source) | Continue; narrator must say what could not be established. Never treated as failure |
 | `error` | Unexpected failure (I/O, network, bug) | Retry only if `retryable=True` and retry budget remains; otherwise stop and report |
 
 `summary` rule: it is the only part of the result that enters model context. Keep it under roughly 1 KB. Allowed content: row count, period range, column names with units, a handful of key numbers, method name and parameters. Not allowed: full tables, long lists of rows, raw document text.
 
-`warnings` are for things that are not errors but the user must see: gaps in data, weekly→monthly alignment applied, base month assumed, sample size small, source fetched from cache.
+`warnings_tr` is for things that are not errors but the user must see: gaps in data, weekly→monthly alignment applied, base month assumed, sample size small, source fetched from cache.
 
 ## 3. ArtifactRef and what a table is
 
@@ -124,7 +135,7 @@ class Evidence(BaseModel):
     source: dict | None = None              # for web/URL: {"url":..., "page":..., "cell":..., "fetched_at":...}
 ```
 
-Tools append Evidence records to `evidence.json` in the artifact version they produce and list the ids in `ToolResult.evidence_ids`.
+Tools and scripts append Evidence records to `evidence.json` in the artifact version they produce and list the ids in the relevant result envelope.
 
 ## 6. Per-tool minimum I/O (v1)
 
@@ -135,16 +146,18 @@ Tools append Evidence records to `evidence.json` in the artifact version they pr
 | Web Search | query, date range, max results | list of candidate sources in `summary`, `document` artifacts for fetched pages |
 | Anomaly | `ArtifactRef`, column(s), method, params | new table version with flag columns, findings in `summary`, evidence per flagged period |
 | Change Detection | `ArtifactRef`, column, method, min segment / penalty | breakpoints in `summary`, evidence per breakpoint |
-| Causality | `ArtifactRef`, cause column, effect column, max lag, hypothesis text | verdict in `summary` restricted to `not_testable / inconclusive / weak_association / hypothesis_supported / causal_claim_not_identified`; assumption-check results in `warnings` |
+| Causality | `ArtifactRef`, cause column, effect column, max lag, hypothesis text | verdict in `summary` restricted to `not_testable / inconclusive / weak_association / hypothesis_supported / causal_claim_not_identified`; assumption-check results in `warnings_tr` |
 
-Analytics tools (Anomaly, Change Detection, Causality) share one alignment helper in `analytics/` that brings input columns to a common monthly axis using the `ColumnSpec.semantics` rule (stock/rate → end of period, flow → sum). They do not each reimplement it.
+Analytics tools (Anomaly, Change Detection, Causality) call registered scripts that share one alignment helper in `analytics/`. The helper brings input columns to a common monthly axis using the `ColumnSpec.semantics` rule (stock/rate → end of period, flow → sum). Each script still validates its own input requirements; tools do not silently bypass them.
 
-## 7. Checklist before opening a PR for a tool
+## 7. Checklist before opening a PR for a tool or script
 
-- [ ] Input and output are Pydantic models; output is `ToolResult`.
+- [ ] Public tool output is `ToolResult`; primitive, recipe and command output is `ScriptResult`.
+- [ ] Internal plans and traces use exact `ScriptRef`, never an unversioned id.
 - [ ] Runs from a plain Python test with a synthetic table, no LLM, no framework.
 - [ ] Never mutates an existing artifact version.
 - [ ] `summary` under ~1 KB; no rows dumped into it.
 - [ ] `inconclusive` path exists and is tested.
 - [ ] Every number in `summary` has an Evidence record.
 - [ ] Missing data stays `NULL`; any fill is a warning + transform note.
+- [ ] Catalog status, unit, measure type, frequency, aggregation rule, price basis and required lineage transforms are checked before execution.

@@ -9,6 +9,7 @@ from .common import (
     AssertionStatus,
     CumulationType,
     EvidenceGrade,
+    ExecutionStatus,
     Frequency,
     MeasureType,
     PriceBasis,
@@ -25,6 +26,7 @@ from .evidence import (
     ReportedClaim,
     VerifiedValue,
 )
+from .execution import ExecutionResult
 from .observation import Observation
 from .plan import (
     AnalysisPlan,
@@ -34,7 +36,8 @@ from .plan import (
     ValidatedPlanRef,
 )
 from .run import AnalysisRunState, ExecutionAttempt, Phase, RunOutcome
-from .tool import ToolName, ToolRequest, ToolResult
+from .script import ScriptRef, ScriptResult
+from .tool import ActionName, InternalActionName, ToolName, ToolRequest, ToolResult
 
 __all__ = [
     "AnalysisAssertion",
@@ -45,6 +48,8 @@ __all__ = [
     "CumulationType",
     "EvidenceBinding",
     "EvidenceGrade",
+    "ExecutionStatus",
+    "ExecutionResult",
     "ExecutionAttempt",
     "ExecutionRef",
     "Finding",
@@ -57,10 +62,14 @@ __all__ = [
     "QualityStatus",
     "ReportedClaim",
     "RunOutcome",
+    "ScriptRef",
+    "ScriptResult",
     "SeriesCandidate",
     "SeriesMeta",
     "SeriesResolutionRef",
     "Source",
+    "ActionName",
+    "InternalActionName",
     "ToolName",
     "ToolRequest",
     "ToolResult",

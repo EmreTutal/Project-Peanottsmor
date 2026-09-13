@@ -93,13 +93,17 @@ class AssertionStatus(StrEnum):
     NOT_TESTABLE = "not_testable"
 
 
-class ToolStatus(StrEnum):
-    """Envelope status shared by every tool result."""
+class ExecutionStatus(StrEnum):
+    """Envelope status shared by public tool and internal script results."""
 
     OK = "ok"
     INVALID = "invalid"
     INCONCLUSIVE = "inconclusive"
     ERROR = "error"
+
+
+# Compatibility alias for callers written before the tool/script boundary split.
+ToolStatus = ExecutionStatus
 
 
 class EvidenceGrade(StrEnum):
