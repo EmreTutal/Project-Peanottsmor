@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "data" / "handoff" / "day1"
 DATASET = HANDOFF / "p0_monthly_dataset.csv"
 MANIFEST = HANDOFF / "input_manifest.json"
+CHECKSUMS = HANDOFF / "CHECKSUMS.sha256"
 QUALITY_DIR = HANDOFF / "quality"
 
 EXPECTED_COLUMNS = [
@@ -31,6 +32,15 @@ NUMERIC_COLUMNS = EXPECTED_COLUMNS[2:]
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def read_checksums() -> list[tuple[str, str]]:
+    entries = []
+    for line in CHECKSUMS.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            digest, relative_path = line.split(None, 1)
+            entries.append((digest, relative_path.strip()))
+    return entries
 
 
 def month_sequence(start_year: int, start_month: int, count: int) -> list[str]:
@@ -78,11 +88,21 @@ def main() -> None:
         if values["housing_loans_total_try_million"] > values["consumer_loans_total_try_million"]:
             errors.append(f"housing loans exceed consumer loans at CSV row {row_number}")
 
+    # CHECKSUMS.sha256 covers the versioned package itself. input_manifest.json records the
+    # upstream data/mart artifact of the original run, so its hash is not checked against
+    # these copies.
+    for recorded_hash, relative_path in read_checksums():
+        target = ROOT / relative_path
+        if not target.is_file():
+            errors.append(f"missing package file: {relative_path}")
+            continue
+        if sha256(target) != recorded_hash:
+            errors.append(f"hash mismatch: {relative_path}")
+
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    recorded_hash = manifest["inputs"][0]["sha256"]
+    if manifest["integrity_checks"]["status"] != "pass":
+        errors.append("manifest integrity_checks status is not pass")
     observed_hash = sha256(DATASET)
-    if observed_hash != recorded_hash:
-        errors.append(f"dataset hash mismatch: {observed_hash}")
 
     for quality_path in sorted(QUALITY_DIR.glob("*.json")):
         quality = json.loads(quality_path.read_text(encoding="utf-8"))
