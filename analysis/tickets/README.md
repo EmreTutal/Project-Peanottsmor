@@ -30,3 +30,15 @@ Do not run the sealed benchmark before its fixtures, split manifest, and gold an
 The repository-side Day 1 validator currently reports SHA-256 mismatches for seven handoff
 artifacts after the latest team change. D2-001 owns diagnosis and a deterministic repair. The
 CSV contents must not be edited merely to make stored checksums pass.
+
+## Ownership and external inputs needed
+
+- **Data integrity / reproducibility owner:** take D2-001 and deliver a clean-checkout pass.
+- **Backend / agent-runtime engineer:** take D2-006 now.
+- **Verification / QA engineer:** prepare for D2-007 after D2-006 contracts stabilize.
+- **Independent benchmark steward:** own hidden splits and gold answers for D2-008.
+- **Kloudeks / infrastructure liaison:** provide exact model IDs, quotas, endpoint/auth flow,
+  concurrency, context, latency, and hardware constraints for D2-009; never commit secrets.
+- **Repository maintainer (Emre):** review PR #1 and confirm team ownership.
+
+Current status and handoff detail: `docs/analysis/DAY2_CURRENT_STATUS.md`.
