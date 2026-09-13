@@ -1,0 +1,115 @@
+"""Shared enums and value types used across every contract.
+
+These names are the team's vocabulary. If a concept needs a new value, add it
+here and tell the team; never invent a local spelling in a single module.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class Source(StrEnum):
+    """Institution a series originates from."""
+
+    BDDK = "bddk"
+    EVDS = "evds"
+    WEB = "web"
+
+
+class Frequency(StrEnum):
+    """Native publication frequency of an observation."""
+
+    DAILY = "daily"
+    WEEKLY = "weekly"
+    MONTHLY = "monthly"
+    QUARTERLY = "quarterly"
+    YEARLY = "yearly"
+
+
+class MeasureType(StrEnum):
+    """What a number means. Mixing these up is the project's top failure mode.
+
+    STOCK is an end-of-period balance; summing stocks is always wrong.
+    FLOW is an amount realised during a period; only non-overlapping periods add.
+    """
+
+    STOCK = "stock"
+    FLOW = "flow"
+    RATE = "rate"
+    INDEX = "index"
+    RATIO = "ratio"
+
+
+class CumulationType(StrEnum):
+    """Whether a published value already accumulates earlier periods."""
+
+    NONE = "none"
+    YEAR_TO_DATE = "year_to_date"
+    SINCE_INCEPTION = "since_inception"
+
+
+class PriceBasis(StrEnum):
+    """Nominal vs inflation-adjusted. Never inferred, always carried."""
+
+    NOMINAL = "nominal"
+    REAL = "real"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class TrustLevel(StrEnum):
+    """How a series identity was established (DataFoundry semantic-trust lesson).
+
+    Only AUTHORITATIVE and VERIFIED may execute without user confirmation.
+    INFERRED is an embedding/LLM guess and requires approval; UNKNOWN never runs.
+    """
+
+    AUTHORITATIVE = "authoritative"
+    VERIFIED = "verified"
+    INFERRED = "inferred"
+    UNKNOWN = "unknown"
+
+
+class QualityStatus(StrEnum):
+    """Per-observation quality verdict assigned during normalization."""
+
+    OK = "ok"
+    MISSING = "missing"
+    SUSPECT = "suspect"
+    QUARANTINED = "quarantined"
+
+
+class AssertionStatus(StrEnum):
+    """Outcome of a single check.
+
+    NOT_TESTABLE exists so the system never fabricates PASSED when it could not
+    run the test at all.
+    """
+
+    PASSED = "passed"
+    FAILED = "failed"
+    WARNING = "warning"
+    NOT_APPLICABLE = "not_applicable"
+    NOT_TESTABLE = "not_testable"
+
+
+class ToolStatus(StrEnum):
+    """Envelope status shared by every tool result."""
+
+    OK = "ok"
+    INVALID = "invalid"
+    INCONCLUSIVE = "inconclusive"
+    ERROR = "error"
+
+
+class EvidenceGrade(StrEnum):
+    """Terminal verdict classes for a controlled L3 recipe.
+
+    There is deliberately no `causal_claim_proven`.
+    """
+
+    NOT_TESTABLE = "not_testable"
+    INCONCLUSIVE = "inconclusive"
+    WEAK_ASSOCIATION = "weak_association"
+    HYPOTHESIS_SUPPORTED = "hypothesis_supported"
+    CAUSAL_CLAIM_NOT_IDENTIFIED = "causal_claim_not_identified"

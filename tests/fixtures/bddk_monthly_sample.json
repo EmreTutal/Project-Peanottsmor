@@ -1,0 +1,13 @@
+{
+  "_fixture_note": "SENTETIK ORNEK. Gercek BDDK verisi degildir; sayilar uydurmadir. Yalniz yanit BICIMINI test etmek icindir. Gercek yanit geldiginde bu dosya gercek bir ornekle degistirilmelidir (D01).",
+  "success": true,
+  "Json": {
+    "data": {
+      "rows": [
+        {"id": 1, "cell": ["Sektor", "2021", "8", "281000.11", "1200.22", "282200.33"]},
+        {"id": 2, "cell": ["Sektor", "2021", "9", "285400.50", "1180.00", "286580.50"]},
+        {"id": 3, "cell": ["Sektor", "2021", "10", "290100.00", "", "290100.00"]}
+      ]
+    }
+  }
+}

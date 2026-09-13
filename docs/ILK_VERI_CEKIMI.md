@@ -1,0 +1,90 @@
+# EVDS ve BDDK ilk ham veri çekimi
+
+Tarih: 11 Eylül 2026. Bu akış mevcut `raw → normalized → curated → artifact` mimarisinin ilk basamağını uygular. İlk ürün dilimi yalnız 2021-08–2026-07 arası 60 aylık konut kredisi tablosu ve haftalık konut kredi faizidir. TÜFE ve KFE ilk çekime dahil değildir; slayttaki devam sorularına geçildiğinde eklenir.
+
+## Neden bu dört veri?
+
+| İş ihtiyacı | Kaynak / seri | Raw frekans | Raw katmandan sonraki kural |
+|---|---|---:|---|
+| Konut kredisi bakiyesi | BDDK aylık, `kalemSutun=1534`, Sektör | Aylık | TP, YP ve Toplam korunur; stoktur |
+| Yeni konut kredi faizi | EVDS `TP.KTF12` | Haftalık | Normalized'da haftalık kalır; curated tabloda takvim ayı ortalaması ayrı dönüşüm olarak üretilir |
+| Sonraki adım: konut fiyatı | EVDS `TP.KFE.TR` | Aylık | İlk çekime dahil değil; KFE ekleme devam sorusunda left join edilir |
+| Sonraki adım: fiyat düzeyi | EVDS `TP.FE25.OKTG01` ve tarihsel köprü adayı `TP.FE.OKTG01` | Aylık | İlk çekime dahil değil; reel dönüşüm devam sorusunda kapsam ve baz kontrolüyle alınır |
+
+Seri adları ve kodları 11 Eylül 2026'da EVDS3 katalog sayfalarından doğrulandı. BDDK'nın `1534` sütun kimliği aynı tarihte resmî aylık gelişmiş raporda 60 satır döndürerek kontrol edildi. BDDK web rapor ucu sürümlenmiş kamu API'si sayılmadığından bu kimlik için sözleşme testi ve kaynak değişikliği alarmı gerekir.
+
+## Kurulum
+
+Python 3.11 veya üzeri yeterlidir; ham çekim modülünün haricî paket bağımlılığı yoktur.
+
+```powershell
+cd Project-Peanottsmor
+python -m pip install -e .
+Copy-Item .env.example .env
+```
+
+`.env` otomatik okunmaz. En kolay ve güvenli yol, anahtarı hiçbir dosyaya veya komut satırına yazmadan `first-slice` komutunu çalıştırmaktır. Komut anahtarı ekranda göstermeyen bir istemle sorar. Otomasyon gerekiyorsa anahtarı çalışan kabuğun ortamında tanımlayın:
+
+```powershell
+$env:EVDS_API_KEY = "<yalnızca kendi yerel kabuğunuzda gerçek anahtar>"
+```
+
+Anahtar EVDS profilinden alınır. URL parametresine, config dosyasına, manifest'e veya loga yazılmaz; yalnız `key` HTTP request header'ında gider.
+
+## İlk çekim
+
+Yalnız doğrulanmış BDDK 60 aylık konut kredisi cevabı:
+
+```powershell
+peanottsmor-ingest bddk-monthly --start 2021-08 --end 2026-07
+```
+
+Slayttaki ilk konut örneği için BDDK bakiyesi ve EVDS faiz serisi birlikte:
+
+```powershell
+peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
+```
+
+`EVDS_API_KEY` ortamda yoksa bu komut anahtarı sizden gizli olarak ister. Anahtarı bu sohbete yapıştırmayın.
+
+Tek bir EVDS serisini yeniden çekmek:
+
+```powershell
+peanottsmor-ingest evds `
+  --dataset-id housing_loan_rate_flow_weekly `
+  --series TP.KTF12 `
+  --start 01-08-2021 `
+  --end 31-07-2026
+```
+
+Her başarılı istek yeni bir `ingest_id` üretir. Aynı tarih aralığı yeniden çekilse bile önceki raw dosya değişmez.
+
+## Oluşan dosyalar
+
+```text
+data/raw/bddk/monthly/<ingest_id>/part-0001.json
+data/raw/evds/<ingest_id>/part-0001.json
+data/manifests/ingestion/<ingest_id>.json
+```
+
+Raw dosya HTTP yanıtının birebir byte'larıdır. Manifest; güvenli istek parametreleri, kaynak URL'si, UTC zamanları, HTTP metadata'sı, dosya yolu, boyut ve SHA-256 tutar. EVDS anahtarı tutulmaz. Raw/manifest içerikleri `.gitignore` kapsamındadır.
+
+## İlk kalite kapısı
+
+Normalize işine geçmeden önce:
+
+1. BDDK yanıtı `success=true`, satır sayısı 60, ay anahtarı tekil, `TP + YP = Toplam` farkı yalnız kaynak yuvarlaması sınırında olmalı.
+2. EVDS her seri için beklenen tarih kapsamasını vermeli; `TP.FE25.OKTG01` 60 ayı kapsamıyorsa tarihsel seriyle örtüşme raporu üretilmeli.
+3. Eksik değer sıfıra çevrilmemeli. Ham frekans değiştirilmemeli.
+4. BDDK'dan ilk, orta ve son ay; EVDS'den en az iki gözlem kaynak ekranıyla elle karşılaştırılmalı.
+5. Aynı hash tekrar geldiyse yeni çekim manifest'i korunur, downstream snapshot gereksiz yere yeniden yayımlanmaz.
+
+## Sonraki mimari adım
+
+Bu çekim raw katmanda biter. Sonraki PR'da her kaynak kendi parser'ıyla uzun gözlem şemasına dönüştürülür: `series_id`, `period`, `value`, `unit`, `frequency`, `dimensions`, `source_ref`, `quality_status`. Ardından Parquet snapshot ve DuckDB katalog görünümleri yayımlanır. Reel kredi formülü raw/normalized katmanında değil curated katmanda uygulanır:
+
+```text
+reel_kredi_t = nominal_kredi_t × TUFE_baz_ay / TUFE_t
+```
+
+Faiz serisi bu dönüşümden etkilenmez; KFE eklenirken 60 BDDK satırı left join ile korunur.

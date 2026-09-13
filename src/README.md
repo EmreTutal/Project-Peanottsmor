@@ -1,18 +1,44 @@
 # Uygulama kodu
 
-`peanottsmor/` tek Python uygulamasının paket iskeletidir. Şu anda yalnız paket sınırları oluşturuldu; veri çekme, analiz veya agent uygulaması henüz yoktur.
+`peanottsmor/` tek Python uygulamasının paket iskeletidir. Modül sınırları
+[çıkarılan derslerin](../docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md) talep ettiği
+sorumluluk ayrımlarını birebir yansıtır: **kararı model verir, yürütmeyi ve
+doğrulamayı Python yapar.**
 
-| Modül | Sorumluluk |
-|---|---|
-| `contracts/` | Veri, katalog, işlem planı, araç sonucu ve kanıt için ortak şemalar |
-| `ingestion/` | BDDK/EVDS erişimi, ham dosya saklama, indirme manifestleri |
-| `normalization/` | Ayrıştırılmış gözlemlerin tip, tarih, birim ve kalite normalizasyonu |
-| `lakehouse/` | Katalog erişimi, snapshot/Parquet sorgulama, onaylı join ve veri görünümleri |
-| `analytics/` | Reel dönüşüm, anomali, değişim ve ilişki analizleri; sayısal kontroller |
-| `agent/` | Model bağlantısı, plan doğrulama, araç yürütme ve analiz sürümlerinin yönetimi |
-| `web/` | URL indirme/format çıkarımı, OCR/vision adaptörleri ve web araması |
-| `ui/` | Soru, tablo, grafik, kaynak, durum ve hata sunumu |
+| Modül | Sorumluluk | Durum |
+|---|---|---|
+| `contracts/` | Modül sınırını geçen her nesnenin şeması. Ekibin ortak dili. | **Yazıldı** |
+| `config/` | Ayar ve yol çözümü; mutlak yol başka hiçbir yerde bulunmaz | Boş |
+| `ingestion/` | BDDK/EVDS erişimi, ham dosya saklama, çekim manifestleri | **Çalışıyor** |
+| `normalization/` | Ham bayt → `Observation`; tip, tarih, birim ve kalite | Boş |
+| `catalog/` | Seri kataloğu derleme, deterministik arama, offline domain graph | Boş |
+| `lakehouse/` | Snapshot yayımlama, DuckDB görünümleri, read-only executor | Boş |
+| `analytics/primitives/` | `filter_period`, `resample`, `align`, `deflate`, `growth` | Boş |
+| `analytics/recipes/` | Sürümlü recipe paketleri; model seçer, yazmaz | Boş |
+| `validation/` | Semantik, plan, yöntem ve sonuç doğrulayıcıları | Boş |
+| `evidence/` | Kanıt defteri; her bulguyu veri/dönüşüm/yönteme bağlar | Boş |
+| `orchestration/` | Faz durum makinesi, izinli aksiyonlar, completion politikası | **Faz muhafızı yazıldı** |
+| `llm/` | Sağlayıcı adapter'ı (MIA), planner, narrator, context compiler | Boş |
+| `tools/` | Tipli tool registry; modelin görebildiği tek yüzey | Boş |
+| `web/` | URL indirme, format çıkarımı, OCR/vision, web araması | Boş |
+| `ui/` | Soru, tablo, grafik, kanıt paneli | Boş |
 
-Bunlar ayrı servisler değildir. UI finansal hesaplama veya SQL içermez; agent modelden gelen kodu doğrudan çalıştırmaz. Ortak hesaplama kuralları tek modülde uygulanır.
+Eski `agent/` paketi kaldırıldı; sorumlulukları bilinçli olarak üçe bölündü:
+akış kontrolü `orchestration/`, model erişimi `llm/`, araç yüzeyi `tools/`.
+Bunların tek pakette toplanması, derslerde tekrar tekrar görülen "modele geniş
+yetki verme" hatasının kod düzeyindeki kaynağıydı.
 
-Aynı yolun farklı modüllerde yeniden tanımlanmasını önlemek için veri/çalışma kökleri uygulama geliştirilirken ortak ayar katmanından geçirilecek. Mevcut klasör iskeleti henüz çalışan bir ayar yükleyicisi veya CLI içermez.
+## Değişmez kurallar
+
+1. LLM; SQL, Python, dosya yolu veya fiziksel tablo adı üretmez. Yalnız
+   `AnalysisPlan` doldurur ve doğrulanmış bulguyu anlatır.
+2. Bir tool'un var olması, o anda kullanılabileceği anlamına gelmez. İzin
+   `orchestration/phases.py` içinde, prompt'ta değil, Python'da uygulanır.
+3. Bir çalıştırmanın bittiğine model karar veremez; `completion_blockers()`
+   boş liste dönmeden hiçbir sonuç "tamamlandı" sayılmaz.
+4. Büyük tablolar model bağlamına girmez; model şema, kısa özet ve opak
+   `artifact_id` görür.
+5. Her modül graph/framework olmadan birim test edilebilir kalır.
+
+Bunlar ayrı servis değildir; tek modüler Python uygulamasının mantıksal
+sınırlarıdır. UI hesap yapmaz, `tools/` doğrudan dosya yolu almaz.

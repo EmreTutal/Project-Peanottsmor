@@ -1,11 +1,24 @@
-# DeepAgents tersine mühendisliği ve küçük model mimari dersleri
+# Veri agent sistemleri tersine mühendisliği ve küçük model mimari kararları
 
-Tarih: 12 Eylül 2026
+Son güncelleme: 13 Eylül 2026
 Durum: Mimari karar girdisi; uygulanmış sistem tanımı değildir.
 
 ## Amaç
 
-Bu not, DeepAgents text-to-SQL örneğinin yerel incelemesinden Project-Peanottsmor için çıkan dersleri ve Qwen 8B sınıfı bir modeli yeterli hale getirmek için izlenecek mimari yönü kaydeder. Amaç DeepAgents'i kopyalamak veya serbest SQL üretmek değil; agent, model, tool, planner ve deterministik yürütme sınırlarını netleştirmektir.
+Bu yaşayan not; DeepAgents, LangGraph, DB-GPT, DataFoundry/DataLink ve daha
+sonra incelenecek veri-agent sistemlerinden Project-Peanottsmor için çıkan mimari
+kararları kaydeder. Amaç her repoda aynı agent/tool kavramlarını yeniden anlatmak
+veya bir framework'ü olduğu gibi kopyalamak değildir. Her inceleme yalnız şu
+üç durumda nota yeni madde eklemelidir:
+
+1. Mevcut mimari kararımızı değiştiren yeni bir mekanizma bulunduysa.
+2. Daha önce soyut bıraktığımız karar için somut implementasyon deseni bulunduysa.
+3. Kendi tasarımımızda kaçınmamız gereken yeni bir failure mode görüldüyse.
+
+Tekrarlanan genel prensipler yeni kazanım sayılmaz. Hedef; Qwen 8B sınıfı
+modeli dar ve denetlenebilir bir planner/narrator rolünde yeterli hale getiren,
+domain doğruluğunu ve yürütme yetkisini deterministik katmanlarda tutan kendi
+mimarimizi adım adım keskinleştirmektir.
 
 ## Yerel incelemede doğrulanan DeepAgents akışı
 
@@ -526,19 +539,28 @@ AST kontrolü tek başına güvenlik sınırı değildir. Esas sınır kontroll�
 
 Bu kurallarla LangGraph kaldırıldığında yalnız orchestration kabuğu yeniden yazılır; domain çekirdeği ve analitik doğruluk yatırımı kaybedilmez.
 
-### Kabul kararı ve yeniden açma koşulu
+### Kabul kararı ve kullanım sınırı
 
-Şimdilik LangGraph zorunlu bağımlılık olarak seçilmemelidir. Tek konut dikey dilimiyle kısa bir spike yapılmalı ve mevcut özel orchestrator ile karşılaştırılmalıdır:
+LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing, retry ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
 
-- Akış kodu daha açık ve test edilebilir hale geliyor mu?
-- Devam sorusu ve tablo sürümü checkpoint sonrası doğru korunuyor mu?
-- Süreç yeniden başlatıldığında kaldığı yerden güvenli devam ediyor mu?
-- Belirsizlik ve L3 yetersizlik durumları doğru dala gidiyor mu?
-- Node trace'i demo sırasında anlaşılır biçimde gösterilebiliyor mu?
-- Framework kodu domain kodundan daha büyük hale geliyor mu?
-- Gecikme ve paket karmaşıklığı demo değerine değiyor mu?
+Projede kullanılacak yüzey bilinçli olarak dardır:
 
-Spike başarılıysa tercih, DeepAgents gibi yüksek seviyeli bir agent yerine ham LangGraph üzerinde bize ait sınırlı graph kurmaktır. Başarısızsa aynı state-machine, tipli sözleşme ve idempotent node fikirleri özel orchestrator içinde korunur.
+- `StateGraph` ve tipli, küçük graph state
+- Normal Python fonksiyonlarından oluşan node'lar
+- Conditional edge ve sınırlı yeniden planlama döngüsü
+- Kullanıcıdan açıklama gerektiğinde `interrupt`
+- Süreç devamlılığı için checkpointer
+- Gözlemlenebilirlik için node/run metadata'sı
+
+DeepAgents, hazır ve açık uçlu agent döngüleri, serbest tool seçimi, LangSmith ve yönetilen deployment bu kararın parçası değildir. Kısıt LangGraph kütüphanesine uygulanmış yapay bir engel değildir; graph'ın hangi node ve edge'lerden oluşacağını bizim önceden belirlememiz, modelin yalnız izin verilen kararlarda rol alması ve her tool çağrısının mevcut Python politikalarından geçmesi anlamına gelir.
+
+İlk uygulama tek konut dikey diliminde yapılır ve şu kabul ölçütleriyle doğrulanır:
+
+- Devam sorusu ve tablo sürümü checkpoint sonrası doğru korunur.
+- Süreç yeniden başlatıldığında kaldığı yerden güvenli devam eder.
+- Belirsizlik ve L3 yetersizlik durumları doğru dala gider.
+- Node trace'i demo sırasında anlaşılır biçimde gösterilebilir.
+- Graph adapter'ı ince kalır; domain mantığı node'ların içine taşınmaz.
 
 Mimari sonuç:
 
@@ -853,6 +875,475 @@ Kaynaklar:
 - [DB-GPT agent mimarisi](https://github.com/eosphoros-ai/DB-GPT/blob/main/docs/docs/getting-started/concepts/agents.md)
 - [AWEL açıklaması](https://github.com/eosphoros-ai/DB-GPT/blob/main/docs/docs/awel/awel.md)
 - [CSV data analysis skill](https://github.com/eosphoros-ai/DB-GPT/blob/main/skills/csv-data-analysis/SKILL.md)
+
+## DataFoundry/DataLink tersine mühendisliği: yeni mimari ayrıntılar
+
+Bu bölüm `datagallery-ai/dataagent` deposunun `datafoundry` dalındaki
+`5cf7d36` commit'i üzerinden yapılan kaynak kod incelemesine dayanır. Repo URL'si
+`dataagent` olsa da ana ürünün güncel adı DataFoundry'dir; repo içindeki DataLink
+ise ayrı bir semantic data-map servisidir.
+
+Bu repodan alınacak ders, bir kez daha "tool'ları tiple" veya "SQL'i read-only
+yap" demek değildir. DeepAgents agent/tool döngüsünü, LangGraph kontrol akışını,
+DB-GPT geniş platform ve recipe yüzeyini gösterdi. DataFoundry'nin farklı ve
+değerli katkısı şudur:
+
+> Bir analitik görevin ne zaman ilerleyebileceği, hangi iddianın tamamlandığı ve
+> final cevabın kabul edilip edilmeyeceği prompt'a değil, uygulama tarafındaki
+> yürütülebilir protokole verilebilir.
+
+### 1. Completion yetkisi LLM'den alınabilir
+
+DataFoundry'nin `data-analysis` protokolü aşağıdaki fazları kod olarak tanımlar:
+
+```text
+scope
+  → semantic_grounding
+  → query_planning
+  → execution
+  → validation
+  → synthesis
+```
+
+Her fazın izinli action listesi ve bir sonraki faza geçiş koşulu vardır. Model
+"bitti" dese bile runtime ancak schema, semantic grounding, contract, plan,
+validation, execution ve evidence koşullarının tamamı sağlanırsa `completed`
+döndürür. Eksik durumda hangi recovery action'ın gerekli olduğunu hesaplar.
+
+Project-Peanottsmor'da bunun karşılığı:
+
+```text
+classify
+  → series_grounding
+  → method_grounding
+  → plan_validation
+  → recipe_execution
+  → result_verification
+  → evidence_binding
+  → synthesis
+```
+
+Final cevap üretme yetkisi aşağıdaki invariant'lara bağlanmalıdır:
+
+- Her zorunlu kullanıcı gereksinimi `verified` veya açıkça `inconclusive` olmalı.
+- Kullanılan her seri katalogda var olmalı ve metadata revizyonu sabitlenmeli.
+- Recipe ve parametreleri validator'dan geçmiş olmalı.
+- Zorunlu yöntem varsayımlarının sonucu kayıtlı olmalı.
+- Her sayısal claim bir `VerifiedValue` ve `EvidenceBinding` ile eşleşmeli.
+- `failed` veya `inconclusive` bulgu, anlatıcı tarafından başarıya çevrilememeli.
+
+Bu yaklaşımda `final_answer` normal bir serbest metin adımı değil, protokolün
+izin verdiği terminal action'dır.
+
+### 2. Tool varlığı ile kullanım yetkisi ayrı kavramlardır
+
+DataFoundry tool şemasını run boyunca sabit tutarken aktif protokol ve faza göre
+tool'ları `available` veya `protocol-disabled` yapar. Ayrıca `inspect_schema`
+sonucunda üretilen run-local `schema_id`, sorgu çalıştırmak için capability token
+gibi kullanılır. Yani model datasource kimliğini bilse bile o run'da schema
+incelemeden query çalıştıramaz.
+
+Bizde benzer token'lar gerçek güvenlik ve sıralama garantisi sağlayabilir:
+
+```text
+SeriesResolutionRef
+  series_ids
+  catalog_revision
+  semantic_checks_hash
+  expires_at / run_id
+
+ValidatedPlanRef
+  plan_hash
+  recipe_version
+  policy_version
+  resolution_ref
+
+ExecutionRef
+  validated_plan_ref
+  input_artifact_versions
+```
+
+`run_recipe` ham `series_id` veya modelin tekrar yazdığı planı değil,
+server'ın verdiği `ValidatedPlanRef` almalıdır. Böylece validate edilen plan ile
+çalıştırılan plan arasında TOCTOU/değiştirme boşluğu kalmaz.
+
+### 3. Requirement, assertion, verified value ve claim ayrı tutulmalıdır
+
+DataFoundry kullanıcı talebini doğrudan SQL'e çevirmek yerine dört farklı nesneye
+ayırır:
+
+```text
+AnalysisRequirement
+  kullanıcının cevaplanmasını istediği şey
+
+AnalysisAssertion
+  gereksinimin test edilebilir kabul kriteri
+
+VerifiedValue
+  deterministik kontrol sonucu kullanılmasına izin verilen değer
+
+ReportedClaim
+  anlatıcının evidence'a bağlı final iddiası
+```
+
+Bu ayrım bizim mevcut `Finding`/`Evidence` modelimizi daha kesin hale getirir.
+Bir SQL'in veya recipe'nin başarıyla çalışması, kullanıcı gereksiniminin
+karşılandığı anlamına gelmez. Gereksinim ancak zorunlu assertion'lar geçtiğinde
+ve ilgili evidence bağlandığında tamamlanır.
+
+Konut kredisi örneğinde:
+
+```text
+Requirement R1
+  "Politika faizi konut kredisi büyümesini etkiledi mi?"
+
+Assertions
+  A1: Doğru faiz ve kredi serileri seçildi.
+  A2: Frekans ve zaman aralığı uyumlu.
+  A3: Durağanlık/transform koşulları sağlandı.
+  A4: Lag seçimi kayıtlı kriterle yapıldı.
+  A5: Seçilen testin p-value ve effect estimate'i artifact'ta var.
+  A6: Yöntemin desteklemediği nedensellik dili kullanılmadı.
+
+VerifiedValues
+  selected_lag=2
+  p_value=0.031
+  effect_estimate=-0.84
+
+ReportedClaim
+  "Seçilen spesifikasyonda iki gecikmede istatistiksel öngörü bilgisi var; bu
+  sonuç tek başına yapısal nedensellik kanıtı değildir."
+```
+
+LLM final claim'de `0.031` yerine `0.01` yazarsa claim commit edilmemelidir.
+Metindeki sayılar, isim ve toleransla `VerifiedValue` kaydına eşlenmelidir.
+
+### 4. Validation ve evidence adımları LLM'in hatırlamasına bırakılmamalıdır
+
+DataFoundry'de SQL başarıyla döndüğünde runtime otomatik olarak result validation
+ve evidence binding action'larını çalıştırır. Modelin "şimdi checker'ı
+çağırmalıyım" diye hatırlaması gerekmez.
+
+Bizim recipe runner'ımızda aynı desen uygulanmalıdır:
+
+```text
+execute_recipe(validated_plan_ref)
+  → persist raw result
+  → run structural checks
+  → run data-quality checks
+  → run method-specific checks
+  → extract verified values
+  → bind evidence
+  → emit one governed observation
+```
+
+Bu zincir tek transaction/iş akışı olarak ele alınmalı; aradaki adımlar agent'a
+opsiyonel tool olarak verilmemelidir. Retry yeni bir `ExecutionAttempt` yaratmalı,
+önceki attempt'i sessizce ezmemelidir.
+
+### 5. Semantic katmanın sonucu ikili doğru/yanlış değil, dereceli güvendir
+
+DataFoundry semantic resolution için `authoritative`, `verified`, `inferred` ve
+`unknown` trust seviyeleri taşır. Canlı DataLink erişilemezse cached snapshot'a,
+o da yoksa fiziksel schema'ya döner; fakat fallback ile tamamlanan run'ı
+`completed` yerine `degraded` olarak işaretleyebilir.
+
+BDDK/EVDS resolver için önerilen trust modeli:
+
+| Seviye | Kaynak | Kullanım |
+|---|---|---|
+| `authoritative` | Kurum seri kodu + bizim onaylı metadata kaydımız | Otomatik execution |
+| `verified` | Kurum metadata'sından deterministik eşleştirme | Validator geçerse execution |
+| `inferred` | Embedding/alias/LLM ile bulunan aday | Onay veya ek kontrol gerekir |
+| `unknown` | Yeterli eşleşme yok | Execution yok |
+
+Fallback gizlenmemeli; `semantic_mode`, `catalog_revision`, uyarı ve aday skorları
+run evidence'ında kalmalıdır. Semantic confidence metodolojik confidence ile
+karıştırılmamalıdır: doğru seriyi seçtiğimizden emin olmak, nedensellik
+iddiasından emin olmak değildir.
+
+### 6. Context bir mesaj yığını değil, derlenen ve denetlenebilen artifact'tır
+
+DataFoundry context girdilerini `trust`, `retention`, `priority`, `visibility`,
+`contentHash`, source snapshot ve truncation metadata'sıyla paketler. Model context
+penceresine göre mandatory gruplar korunur, historical/supporting gruplar sabit
+stratejiyle elenir. Modele gösterilen SQL sonucu, kullanıcı activity preview'u ve
+kalıcı artifact farklı projeksiyonlardır.
+
+Bizde `ContextCompiler` şu girdileri ayrı kaynaklar olarak ele almalıdır:
+
+- aktif kullanıcı sorusu ve session intent;
+- aktif `AnalysisRunState`;
+- onaylı seri metadata'sı;
+- recipe contract ve validator bulguları;
+- son attempt'in küçük observation'ı;
+- kullanıcının seçtiği evidence alt bölgesi;
+- eski attempt ve conversation özetleri.
+
+Her derlemede aşağıdakiler kaydedilmelidir:
+
+```text
+context_package_id
+source snapshot/hash'leri
+seçilen ve atılan gruplar
+token/karakter bütçesi
+truncation nedenleri
+model/profile sürümü
+```
+
+Bu yalnız token tasarrufu değil, "model bu iddiayı yazarken ne gördü?" sorusunun
+cevabıdır. Qwen 8B için model büyütmekten daha etkili iyileştirmelerden biri,
+bu derleyicinin gereksiz context'i sistematik biçimde ayıklaması olabilir.
+
+### DataLink'in doğru konumu: query-time oracle değil, offline semantic preprocessing
+
+DataLink'in hattı şöyledir:
+
+```text
+Connector → Extractor → Profiler → Inferrer → LLM Mapper → SQLite Graph
+```
+
+Table/Column gibi fiziksel düğümleri Concept/Entity düğümlerine bağlar; foreign
+key, joinable, semantic synonym, correlation ve distribution similarity gibi
+confidence taşıyan kenarlar üretir. Agent'a bütün graph yerine `datalink_explore`
+ile ilgili alt graph verilir.
+
+Repo içindeki 89 soruluk BIRD çıktısında DataLink ile ve DataLink olmadan genel
+doğruluk aynıdır: `66/89 = %74,2`. Buna karşılık ortalama tool sayısı yaklaşık
+%50, raporlanan token miktarı %33,2 ve süre %59 azalmıştır. Challenging alt
+kümede artış vardır fakat yalnız beş soru olduğu için genellenemez.
+
+Buradan çıkan farklı ders:
+
+> Semantic graph'ın ilk hedefi final doğruluğu sihirli biçimde artırmak değil;
+> modelin arama uzayını, context'ini ve deneme sayısını azaltmak olmalıdır.
+
+Project-Peanottsmor için DataLink'in genel graph'ını query anında kurmak yerine
+ingestion/curation sırasında küçük bir domain graph'ı üretmeliyiz:
+
+```text
+Series --measures--> EconomicConcept
+Series --published_by--> Institution
+Series --has_unit--> Unit
+Series --has_frequency--> Frequency
+Series --compatible_transform--> Transform
+Series --candidate_input_for--> Recipe
+Recipe --requires_check--> MethodAssumption
+Series --supersedes/revises--> SeriesVersion
+```
+
+Model query anında graph'ı keşfetmek yerine, deterministik filtrelerden geçmiş
+3-5 aday ve ilgili komşuluklarla karar verir. BDDK/EVDS kurum metadata'sı ve ekip
+onayı authoritative; embedding ve LLM eşleştirmeleri yalnız inferred edge olur.
+
+### DataLink heuristic'lerinden çıkan domain uyarıları
+
+DataLink'in inferrer'ları kullanışlı aday üretir; fakat finansal/ekonomik anlamı
+garanti etmez:
+
+- `joinable`, top/sample value kümelerinin örtüşmesinden üretilebilir.
+- Cardinality 900'ü aşan alanlar sample güvenilmezliği nedeniyle elenir; gerçek
+  primary/foreign key'ler yüksek cardinality nedeniyle kaçabilir.
+- Sabit synonym grupları `amount`, `value`, `total`, `price`, `cost` gibi ekonomik
+  olarak farklı alanları yakın kabul edebilir.
+- `correlated` kenarı, inferred join üzerinde sample Pearson korelasyonudur;
+  nedensellik veya stabil ilişki kanıtı değildir.
+- Temporal distribution benzerliğinin mevcut MVP hesabı histogram bin sayısına
+  kadar indirgenebilir.
+
+Bu nedenle graph edge'leri üç ayrı sınıfta tutulmalıdır:
+
+1. `authoritative_relation`: kurum metadata'sı veya elle onaylı kural;
+2. `candidate_relation`: lexical, embedding veya istatistiksel heuristic;
+3. `observed_run_relation`: başarılı run'larda birlikte kullanılan seri/recipe.
+
+`candidate_relation` execution yetkisi vermez. `observed_run_relation` da
+kendiliğinden doğruya dönüşmez; yalnız retrieval/reranking sinyalidir. Aksi halde
+agent'ın eski hataları semantic graph'a geri beslenerek kurumsallaşabilir.
+
+### Evidence-first follow-up ve branch dersleri
+
+DataFoundry kullanıcının bir artifact'in tamamı yerine tablo hücrelerini, satır/
+kolon aralığını veya metin parçasını evidence olarak seçip sonraki soruda
+kullanmasına izin verir. Bu, follow-up bağlamını "son mesaj neydi?" seviyesinden
+çıkarır.
+
+Bizim follow-up modeli:
+
+```text
+EvidenceSelection
+  artifact_id
+  artifact_revision
+  selection: rows | columns | cells | text
+  originating_run_id
+  method/series provenance
+```
+
+"Şu dönemdeki düşüş neden oldu?" sorusunda aktif referans, sohbet geçmişinden
+tahmin edilmemeli; kullanıcının seçtiği chart point/table range veya son aktif
+artifact server tarafından çözülmelidir.
+
+Checkpoint/branching ise hackathon MVP'sinde tam uygulanmak zorunda değildir.
+Öncelik, her `ExecutionAttempt` ve evidence zincirini immutable tutmaktır. Daha
+sonra "farklı lag ile tekrar dene" için eski state'i ezmek yerine parent attempt'e
+bağlı yeni branch oluşturulabilir.
+
+### Somut implementasyon kusurlarından alınan dersler
+
+DataFoundry, DB-GPT'den daha katmanlı SQL koruması uygular: comment/string farkını
+gözeten guard, tek statement kontrolü, table allowlist, limit/timeout/masking ve
+PostgreSQL/MySQL read-only transaction birlikte kullanılır. Buna rağmen kaynak
+kodda önemli boşluklar vardır:
+
+- Bazı adapter'larda SQL içinde herhangi bir `LIMIT n` varsa configured maksimum
+  limit tekrar uygulanmaz. Model daha büyük bir limit yazarak policy'yi etkisiz
+  bırakabilir.
+- Table allowlist için tablo adları `FROM|JOIN` regex'iyle çıkarılır. CTE,
+  dialect syntax ve table function'lar için tam bir güvenlik sınırı değildir.
+- SQLite ve DuckDB adapter'ları dosyayı gerçek read-only modda açmaz; string guard'a
+  daha fazla güvenilir. DuckDB `SELECT` içindeki dosya/table function'lar ayrı risk
+  oluşturabilir.
+- Timeout için `Promise.race`, alttaki veritabanı işini mutlaka durdurmaz. SQLite
+  synchronous execution için hard-cancel olmadığı kodda açıkça belirtilir.
+- Semantic SQL validator yalnız PostgreSQL, MySQL ve SQLite parser modlarına
+  indirger; basit `AND` + literal predicate'leri toplar. `OR`, `IN`, `BETWEEN`, cast,
+  subquery ve çok sayıda warehouse dialect'i için kapsamlı ispat değildir.
+- Python/shell network'süz OS sandbox'ynda çalışsa da filesystem read alanı
+  geniştir. "Data Gateway'i bypass etme" kuralının bir kısmı prompt ve credential
+  isolation'a dayanır; yerel veri dosyaları ayrı mount/allowlist ister.
+
+Project-Peanottsmor kararı:
+
+- Runtime limit, modelin planından bağımsız olarak son executor'da uygulanır.
+- SQL/Python metni allowlist'i etkileyemez; kaynaklar opaque ID ile çözülür.
+- DuckDB yalnız bizim açtığımız view'lara erişir; external/file/network
+  function'lar kapalı veya ayrı allowlist'tedir.
+- Timeout yalnız response'u kesmez; worker/process iptal veya öldürme semantiği
+  test edilir.
+- Generic shell ve arbitrary Python agent tool'u olmaz.
+- SQL checker yerine tipli plan compiler kullanılır; gerekirse üretilen SQL
+  savunma amaçlı AST allowlist'ten tekrar geçer.
+
+### L3 assertion kataloğunu genişletme
+
+DataFoundry'nin `non_empty`, `row_count`, `not_null`, `unique`, `equals`, `sum`,
+`ratio`, `comparison` ve `budget_conservation` kontrolleri gerçek bir verifier
+deseni sunar. Biz bunu ekonomik zaman serisi ve controlled L3 recipe'leri için
+genişletmeliyiz:
+
+| Assertion | Amaç |
+|---|---|
+| `frequency_compatible` | Serilerin frekansı veya aggregation kuralı uyumlu mu? |
+| `unit_compatible` | Stok/akım, oran/seviye, nominal/reel karışmıyor mu? |
+| `time_coverage` | Ortak dönem ve minimum gözlem sayısı yeterli mi? |
+| `missing_periods` | Zaman ekseni düzenli mi; imputasyon yapıldıysa kayıtlı mı? |
+| `stationarity` | Recipe'nin istediği durağanlık/transform koşulu geçti mi? |
+| `cointegration` | Seviye ilişkisi kullanılacaksa gerekli koşul sağlandı mı? |
+| `lag_selection` | Lag adayları ve seçim kriteri kayıtlı mı? |
+| `residual_diagnostics` | Otokorelasyon/heteroskedastisite uyarıları var mı? |
+| `pretrend` | Event-study/DiD öncesi trend kontrolü geçti mi? |
+| `placebo` | Placebo sonucu ana iddiayı zayıflatıyor mu? |
+| `stability` | Farklı pencere/spesifikasyonlarda sonuç yönü korunuyor mu? |
+| `causal_language` | Evidence seviyesinden daha güçlü dil kullanılıyor mu? |
+
+Assertion sonucu yalnız boolean olmamalıdır:
+
+```text
+status: passed | failed | warning | not_applicable | not_testable
+observed_value
+threshold/rule
+artifact_ref
+method_version
+explanation_code
+```
+
+Bu sayede sistem test yapamadığı durumda `passed` uydurmak yerine `not_testable`
+diyebilir.
+
+### Qwen 8B için yeni sadeleştirme sonucu
+
+DataFoundry ana modeline routing, tool seçimi, requirement extraction, contract
+grounding, SQL yazma, hata onarımı, Python scripti, evidence commit ve anlatım
+görevlerini birlikte verir. Bu nedenle gelişmiş model ve uzun context ihtiyacı
+doğurması şaşırtıcı değildir.
+
+DataLink'in mapper'ı kolonları 15'li batch'lere böler ve bunun zayıf modellerin
+JSON başarısını iyileştirdiğini kod yorumunda belirtir. Biz bunu daha ileri
+taşımalıyız:
+
+- Semantic mapping'in çoğunu offline ingestion/curation'a taşımak.
+- Runtime'da Qwen'e yalnız filtrelenmiş seri ve recipe adayları vermek.
+- Requirement extraction ve contract grounding'i tek devasa JSON yerine küçük,
+  bağımsız ve retry edilebilir çıktılara bölmek.
+- Her helper call'u tek adım, düşük temperature ve dar output schema ile sınırlamak.
+- Faz geçişi, validation, retry sayısı ve completion'ı Python'a vermek.
+- Qwen'i sayı kopyalamaya zorlamak yerine final claim'leri `VerifiedValue`
+  referanslarıyla render etmek.
+
+Burada 8B modeli yeterli kılacak ana optimizasyon daha fazla chain-of-thought
+istemek değil, modelin aynı anda taşıdığı karar sayısını azaltmaktır.
+
+### Adopt / uyarla / ertele / reddet
+
+| DataFoundry/DataLink deseni | Karar | Bizdeki karşılığı |
+|---|---|---|
+| Phase-level action guards | Adopt | Python protocol/state machine |
+| Runtime completion policy | Adopt | Claim/evidence invariant'ları |
+| Requirement/assertion/claim ayrımı | Adopt | Yeni domain contract'ları |
+| Otomatik validation/evidence binding | Adopt | Recipe runner post-hooks |
+| Semantic trust ve degraded durum | Adopt | SeriesResolver sonucu |
+| Context package/hash/truncation kaydı | Uyarla | Hafif ContextCompiler |
+| Evidence alt-bölge seçimi | Uyarla | Tablo/chart follow-up ref |
+| DataLink graph | Uyarla | Curated BDDK/EVDS domain graph |
+| Checkpoint/branch UI | Ertele | Immutable attempt lineage yeterli |
+| 28 datasource adapter'ı | Ertele | Demo için BDDK/EVDS + DuckDB |
+| LLM ile bütün kolonları map etme | Reddet | Curated metadata + aday rerank |
+| LLM tarafından SQL yazılması | Reddet | Typed plan compiler |
+| Generic execute_command/Python | Reddet | Versioned recipe registry |
+
+### Uygulama sırasına eklenen yeni işler
+
+1. `AnalysisRunState`, fazlar, terminal durumlar ve izinli action tablosunu tanımla.
+2. `AnalysisRequirement`, `AnalysisAssertion`, `ExecutionAttempt`, `VerifiedValue`,
+   `EvidenceBinding` ve `ReportedClaim` modellerini ekle.
+3. `SeriesResolutionRef` ve `ValidatedPlanRef` capability nesnelerini oluştur.
+4. Recipe execution sonrası validator/evidence zincirini otomatik çalıştır.
+5. Final narrator'ı yalnız commit edilmiş claim ve verified value'larla besle.
+6. Küçük bir `ContextCompiler` ile seçilen/atılan context'i ve hash'leri kaydet.
+7. BDDK/EVDS katalogundan offline domain graph/projection üret.
+8. Eval setine completion rejection, stale capability, claim-value mismatch,
+   semantic fallback ve context truncation senaryoları ekle.
+
+### Bu inceleme sonrası code review'e eklenen sorular
+
+- [ ] Final cevabı model mi bitiriyor, yoksa runtime completion invariant'ları var mı?
+- [ ] Tool mevcut olsa bile aktif fazda kullanımı teknik olarak engellenebiliyor mu?
+- [ ] Validate edilen nesne opaque/hash'li referansla mı execute ediliyor?
+- [ ] Her final sayı tam olarak bir `VerifiedValue` ile eşliyor mu?
+- [ ] Retry eski attempt ve evidence'ı ezmeden yeni lineage yaratıyor mu?
+- [ ] Semantic güven ile metodolojik/causal güven ayrı alanlar mı?
+- [ ] Fallback sonucu `degraded`/`inconclusive` olarak görünüyor mu?
+- [ ] Validation ve evidence binding otomatik mi, modelin hatırlamasına mı bağlı?
+- [ ] Context derlemesinde modelin gördüğü exact snapshot yeniden kurulabiliyor mu?
+- [ ] Runtime limiti sorgu/plan içindeki kullanıcı kontrollü limitten bağımsız mı?
+- [ ] Timeout alttaki işi gerçekten durduruyor mu, yalnız cevabı mı kesiyor?
+- [ ] Inferred graph edge'i yanlışlıkla authorization/doğruluk kanıtı oluyor mu?
+- [ ] `correlated` veya `frequently_used` ilişkisi causal bilgi gibi sunuluyor mu?
+
+Kaynaklar:
+
+- [DataFoundry GitHub deposu](https://github.com/datagallery-ai/dataagent)
+- [DataFoundry mimari genel bakış](https://github.com/datagallery-ai/dataagent/blob/datafoundry/docs/en/architecture/overview.md)
+- [DataFoundry güvenlik sınırları](https://github.com/datagallery-ai/dataagent/blob/datafoundry/docs/en/security.md)
+- [DataFoundry agent runtime referansı](https://github.com/datagallery-ai/dataagent/blob/datafoundry/docs/en/reference/agent-runtime.md)
+- [DataLink README ve mimarisi](https://github.com/datagallery-ai/dataagent/blob/datafoundry/services/datalink/README.md)
+- [DataLink BIRD değerlendirme çıktısı](https://github.com/datagallery-ai/dataagent/blob/datafoundry/services/datalink/evaluate/bird/cursor/results/run_20260716_094235_merged_scored.md)
+
+Test notu: Depoda 121 test/spec dosyası ve sınır-bazlı smoke scriptleri
+bulunmaktadır. Yerel clone'da Node/Python bağımlılıkları kurulu değildi;
+çevrimdış `pytest` denemesi cache'de gerekli paketler bulunmadığı için test
+toplamadan durdu. Dolayısıyla bu bölüm kaynak kod, resmî doküman ve repoda
+saklanan benchmark çıktısına dayanır; testlerin yerelde geçtiği iddia edilmez.
 
 ## Küçük model değerlendirmesi
 

@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "source_id": "evds",
+  "catalog_url": "https://evds3.tcmb.gov.tr/tumSeriler",
+  "service_base_url": "https://evds3.tcmb.gov.tr/igmevdsms-dis",
+  "api_key_environment_variable": "EVDS_API_KEY",
+  "api_key_transport": "key request header",
+  "response_format": "json",
+  "decimal_separator": "."
+}
+
