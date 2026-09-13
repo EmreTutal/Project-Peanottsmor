@@ -14,7 +14,7 @@ Bu dosya 2021-01 ile 2026-06 arasında 66 benzersiz aylık gözlem ve dokuz süt
 | `bddk_credit_stocks_monthly.csv` | Her ayın son gözleminden üretilmiş aylık BDDK stokları |
 | `series_registry.csv` | Seri kodu, kaynak, birim, frekans ve dönüşüm sözlüğü |
 | `quality/*.json` | Kaynak ve birleşim kalite kontrolleri |
-| `input_manifest.json` | Kanonik veri hash'i, kapsam ve çalışma ortamı |
+| `input_manifest.json` | Orijinal çalışmanın kaydı: `data/mart/` artifact hash'i, kapsam ve çalışma ortamı |
 | `CHECKSUMS.sha256` | Paket bütünlük değerleri |
 
 ## Kanonik tablo sütunları
@@ -47,5 +47,7 @@ python scripts/validate_day1_handoff.py
 ```
 
 Beklenen sonuç `PASS`, 66 satır ve `2021-01`–`2026-06` kapsamıdır.
+
+Bütünlük kontrolü `CHECKSUMS.sha256` üzerinden yapılır; bu değerler repoda duran paket dosyalarını kapsar. `input_manifest.json` içindeki hash ise paketin kopyalandığı `data/mart/p0_monthly_dataset.csv` artifact'ını belgeler ve orijinal çalışma kaydı olarak değiştirilmeden bırakılmıştır.
 
 Ham kaynak dosyaları bu küçük Git handoff paketine eklenmedi. EVDS anahtarı hiçbir dosyada tutulmaz; yeniden çekim için yerel `EVDS_API_KEY` kullanılır.
