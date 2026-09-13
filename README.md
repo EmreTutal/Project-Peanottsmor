@@ -24,7 +24,8 @@ doğru yönlendirme).
 
 İkinci soru birincinin ürettiği aktif tabloyu genişletir; önce birinci soru
 çalıştırılmalıdır. Aktif tablo yokken sorulursa `missing_context` döner. Ölçüm
-ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md).
+ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
+[Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
 
 BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Mimari ve klasör iskeletine ek olarak BDDK aylık raporu ile EVDS3 serilerini değiştirmeden raw katmana yazan, SHA-256 ve gizli bilgiden arındırılmış manifest üreten ilk ingestion dilimi bulunur. Normalizasyon, Parquet/DuckDB ve uygulama katmanları henüz uygulanmamıştır.

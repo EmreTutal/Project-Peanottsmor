@@ -26,14 +26,14 @@ Sistem kaynak verisinin mutlak doğruluğunu veya nedensel bir iddianın gerçek
 
 [Tek script MVP planındaki M11/M12](TEK_SCRIPT_MVP_PLANI.md#12-uygulama-sırası-ve-bitti-koşulları) bu aşamanın önkoşuludur. M00 probe'u model seçimini ölçer; artifact yazımı, UI gösterimi ve Q01→Q02 devamını kanıtlamaz.
 
-14 Eylül repo incelemesinde:
+W0, 14 Eylül'de `8c92bb6` tabanı üzerinde tamamlandı. [Canlı smoke kaydı](analysis/MVP_LIVE_SMOKE.md) şu kabul kanıtlarını içerir:
 
-- `ui/app.py` içindeki `if __name__ == "__main__": main()` düzeltmesi çalışma ağacında bulunuyor; HEAD sürümünde yok.
-- README ve UI üzerinde L3 planından bağımsız yerel değişiklikler var.
-- `streamlit` kurulu; `statsmodels` ve `scipy` kurulu değil.
-- M12'nin kabul maddelerini kapatan ayrı bir uçtan uca smoke kaydı bulunmuyor. Bu nedenle M12 tamamlandı sayılmıyor.
+- UI giriş noktası, tablo, iki ayrı birimli grafik, uyarı, kaynak ve aktif artifact devamı elle gözlendi.
+- Gerçek MIA ile Q01→Q02 exact script ve argümanları doğru seçildi; Q02 açık `2024-06` kısıtını korudu.
+- Golden 60 satır/32 faiz düşüşü/4 istisna ve Q02 kolon/baz ay/lineage kontrolleri artifact çıktılarından doğrulandı.
+- Aktif artifact'sız Q02 ile ilgisiz soru hiçbir script veya artifact üretmeden reddedildi.
 
-W0 işi:
+Tamamlanan W0 kontrol listesi:
 
 1. Mevcut UI düzeltmesini gözden geçir, commit edilen sürümün boş sayfa açmadığını görsel olarak doğrula.
 2. Gerçek MIA ile CLI ve UI üzerinden Q01→Q02 çalıştır; Q02'de açıkça `2024-06` iste.
@@ -42,7 +42,7 @@ W0 işi:
 5. Aktif artifact'sız Q02 ve ilgisiz soru için script çalışmadığını doğrula.
 6. `docs/analysis/MVP_LIVE_SMOKE.md` içine commit, tarih, model/mode, seçilen exact script, argümanlar, artifact hash'leri ve kabul sonuçlarını yaz; anahtar ve ham model cevabı yazma.
 
-**Bitti koşulu:** M11/M12 kabul tablosunun bütün mandatory maddeleri gözlenmiş ve kayıtlıdır. **Süre sınırı: yarım gün.** Başarısızsa yeni L3 kodu eklemek yerine mevcut boru düzeltilir; takvim otomatik sıkıştırılmaz.
+**Bitti koşulu: geçti.** M11/M12 kabul tablosunun bütün mandatory maddeleri gözlendi ve smoke kaydına yazıldı. W1 başlayabilir.
 
 ## 3. Doğruluk kapıları ve verifier bağımsızlığı
 
@@ -437,7 +437,7 @@ Takvim bir teslim garantisi değildir. LangGraph spike'ı W2'deki özel checkpoi
 
 | Paket | İçerik | Süre sınırı | Bitti koşulu |
 |---|---|---|---|
-| W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün | Commit edilen UI ve canlı pipeline kabul kaydı |
+| W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün, **tamamlandı** | [Canlı smoke PASS](analysis/MVP_LIVE_SMOKE.md) ve commit edilen UI |
 | W-1 | LangGraph+SqliteSaver Q20 interrupt/restart/resume spike | 2 saat, **tamamlandı** | [Spike PASS](analysis/LANGGRAPH_Q20_SPIKE.md), exact sürümler pinli |
 | W1 | Contracts/phase guard, plan şablonları, budget/fingerprint + ContextCompiler | 1 gün | Graph fake yolları ve deterministic context manifest/hash |
 | W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu ve ilk dikey entegrasyon | 0,5 gün | Public `answer_question()` Q01/Q02'yi yeni adapter üzerinden çalıştırır; Q01 checkpoint trace'i kanıtlanır; mevcut Q01/Q02 testleri geçer; temiz clone'da `.[ui,orchestration]` kurulumu ile UI açılır; restart, duplicate command, revision conflict ve node re-entry testleri geçer |
