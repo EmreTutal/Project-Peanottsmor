@@ -1,0 +1,34 @@
+{
+  "run_id": "20260911T224021",
+  "created_at": "2026-09-11T22:40:21.8891318+03:00",
+  "timezone": "Europe/Istanbul",
+  "inputs": [
+    {
+      "path": "data/mart/p0_monthly_dataset.csv",
+      "sha256": "c38d588d6e5b1dabc018a743dded9d7722a2245f4fab33a1d6e5ab3e529ab8d4",
+      "rows": 66,
+      "columns": 9,
+      "first_month": "2021-01",
+      "last_month": "2026-06",
+      "quality_status": "pass"
+    }
+  ],
+  "quality_reports": [
+    "data/quality/p0_monthly_dataset_quality.json",
+    "data/quality/bddk_credit_history_quality.json",
+    "data/quality/evds_p0_quality.json"
+  ],
+  "integrity_checks": {
+    "duplicate_months": 0,
+    "missing_values": 0,
+    "numeric_parse_failures": 0,
+    "status": "pass"
+  },
+  "code_revision": null,
+  "environment": {
+    "python": "3.12.14",
+    "pandas": "3.0.1",
+    "platform": "Windows"
+  },
+  "seed": null
+}

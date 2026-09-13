@@ -1,0 +1,40 @@
+{
+  "inputs": {
+    "bddk": {
+      "path": "data\\mart\\bddk_credit_stocks_monthly.csv",
+      "sha256": "91daae9c58bcd09d1b9e77515483759372b72249a6ccb0fbbcb4d4723390567d"
+    },
+    "evds": {
+      "path": "data\\mart\\evds_p0_monthly.csv",
+      "sha256": "664c8c79069f3ac77e55bc5e230824298d029f99b670ca888e1ef0dd667a31e2"
+    }
+  },
+  "rows": 66,
+  "columns": [
+    "month_start",
+    "bddk_observation_date",
+    "consumer_loans_total_try_million",
+    "housing_loans_total_try_million",
+    "housing_loan_rate_percent",
+    "cpi_2025_100",
+    "housing_price_index",
+    "housing_sales_total_count",
+    "housing_sales_mortgaged_count"
+  ],
+  "first_month": "2021-01",
+  "last_month": "2026-06",
+  "unmatched_months": [],
+  "missing_counts": {
+    "month_start": 0,
+    "bddk_observation_date": 0,
+    "consumer_loans_total_try_million": 0,
+    "housing_loans_total_try_million": 0,
+    "housing_loan_rate_percent": 0,
+    "cpi_2025_100": 0,
+    "housing_price_index": 0,
+    "housing_sales_total_count": 0,
+    "housing_sales_mortgaged_count": 0
+  },
+  "duplicate_months": 0,
+  "status": "pass"
+}

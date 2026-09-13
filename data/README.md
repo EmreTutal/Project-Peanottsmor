@@ -1,6 +1,10 @@
 # Veri alanı
 
-Bu klasör indirilen veriler ve kalıcı analiz çıktıları içindir. Veri henüz çekilmedi; yalnız klasör iskeleti oluşturuldu. İçerikler Git'e eklenmez. Git'te bu açıklama ve boş klasörleri koruyan `.gitkeep` dosyaları bulunur.
+## Sürümlü ekip devri istisnası
+
+`data/handoff/day1/`, Kadir'in ve diğer ekip üyelerinin ilk temiz veri ürününe doğrudan erişebilmesi için sürümlenen küçük ve gözden geçirilmiş bir pakettir. Ana analiz tablosu, onu oluşturan işlenmiş girdiler, kalite raporları ve SHA-256 değerleri birlikte tutulur. Bu istisna ham indirmeleri, anahtarları, logları veya daha sonra üretilecek büyük snapshot'ları kapsamaz.
+
+Bu klasör indirilen veriler ve kalıcı analiz çıktıları içindir. Repo çekim kodunu ve klasör iskeletini içerir; ayrıca 13 Eylül 2026 itibarıyla `handoff/day1/` altında ayrı bir akışta hazırlanmış ilk temiz veri paketi bulunur. Handoff dışındaki gerçek veri içerikleri varsayılan olarak Git'e eklenmez.
 
 | Klasör | İçerik |
 |---|---|

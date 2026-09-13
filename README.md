@@ -2,6 +2,15 @@
 
 BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Mimari ve klasör iskeletine ek olarak BDDK aylık raporu ile EVDS3 serilerini değiştirmeden raw katmana yazan, SHA-256 ve gizli bilgiden arındırılmış manifest üreten ilk ingestion dilimi bulunur. Normalizasyon, Parquet/DuckDB ve uygulama katmanları henüz uygulanmamıştır.
 
+## Güncel ekip devri — 13 Eylül 2026
+
+- [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
+- [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
+- [Gün 1 temiz veri paketi](data/handoff/day1/README.md) — Kadir ve diğer veri tüketicileri için ana dosya: `p0_monthly_dataset.csv`
+- [Gün 2 tasarım kararları](docs/analysis/DAY2_DESIGN_DECISIONS.md)
+- [Hibrit genelleme benchmark tasarımı](docs/analysis/DAY2_HYBRID_BENCHMARK.md)
+- [Yükleme kapsamı ve açık işler](docs/YUKLEME_MANIFESTOSU.md)
+
 ## Dosya yapısı
 
 - [`data/`](data/README.md): ham, normalize ve onaylı veri; katalog, manifest, kalite ve analiz çıktıları.
@@ -22,7 +31,7 @@ peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
 
-Veri ve çalışma dosyaları `.gitignore` ile repo dışında tutulur. Git clone yalnız kod/belge iskeletini getirir; gerçek veri ayrıca temin edilir.
+İndirilen büyük/ham veri ve çalışma dosyaları `.gitignore` ile repo dışında tutulur. Ekip devri için gözden geçirilmiş küçük CSV/JSON paketi `data/handoff/` altında sürümlenir; EVDS anahtarı, ham indirmeler ve geçici dosyalar hiçbir zaman Git'e girmez.
 
 ## Proje planları
 
