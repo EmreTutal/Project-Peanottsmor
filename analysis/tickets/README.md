@@ -10,8 +10,8 @@ D2-D001 through D2-D027. D2-D020 is preserved as superseded by D2-D026.
 
 | Ticket | Workstream | Initial status | Depends on |
 |---|---|---|---|
-| TICKET-D2-001 | Input integrity and provenance | Ready | — |
-| TICKET-D2-002 | Analysis plan, causal graph, feature mart | Blocked | D2-001 |
+| TICKET-D2-001 | Input integrity and provenance | Gate passed | — |
+| TICKET-D2-002 | Analysis plan, causal graph, feature mart | Ready | D2-001 |
 | TICKET-D2-003 | Descriptive evidence and pre-model diagnostics | Blocked | D2-002 |
 | TICKET-D2-004 | Primary model and inference | Blocked | D2-002, D2-003 |
 | TICKET-D2-005 | Robustness, claim audit, report | Blocked | D2-004 |
@@ -22,18 +22,26 @@ D2-D001 through D2-D027. D2-D020 is preserved as superseded by D2-D026.
 
 ## Parallel start
 
-Start D2-001 and D2-006 in parallel. Do not begin fitted housing analysis before D2-001 passes.
-Do not run the sealed benchmark before its fixtures, split manifest, and gold answers are frozen.
+Start D2-002 and D2-006 in parallel. Gate 0 has passed, but the fitted housing model still waits
+for D2-002 and D2-003. Do not run the sealed benchmark before its fixtures, split manifest, and
+gold answers are frozen.
 
-## Current blocker
+## Gate 0 result
 
-The repository-side Day 1 validator currently reports SHA-256 mismatches for seven handoff
-artifacts after the latest team change. D2-001 owns diagnosis and a deterministic repair. The
-CSV contents must not be edited merely to make stored checksums pass.
+The repository validator passes in a fresh checkout synchronized with `origin/main`:
+
+```text
+PASS: 66 rows, 2021-01 through 2026-06, sha256=27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
+```
+
+This hash matches both `CHECKSUMS.sha256` and the L3 Q03 fixture pin. An old checkout may retain
+CRLF-converted bytes; pull the latest branch and use a fresh checkout if the validator still
+reports mismatches. `input_manifest.json` records the original upstream artifact and its
+different hash is intentional. Do not rewrite it to match the packaged dataset.
 
 ## Ownership and external inputs needed
 
-- **Data integrity / reproducibility owner:** take D2-001 and deliver a clean-checkout pass.
+- **Data-analysis owner:** start D2-002 now from the verified Day 1 snapshot.
 - **Backend / agent-runtime engineer:** take D2-006 now.
 - **Verification / QA engineer:** prepare for D2-007 after D2-006 contracts stabilize.
 - **Independent benchmark steward:** own hidden splits and gold answers for D2-008.

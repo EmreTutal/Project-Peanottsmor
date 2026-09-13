@@ -1,11 +1,12 @@
 # TICKET-D2-001: Restore and freeze Day 2 input integrity
 
 ## Status
-Ready
+Gate passed; downstream work unblocked
 
 ## Context
-Gate 0 must pass before any modeling. The canonical workspace quality report says pass, but the
-repository handoff validator currently reports seven checksum mismatches.
+Gate 0 must pass before any modeling. A fresh checkout synchronized with `origin/main` now
+passes the repository validator; the earlier mismatch came from an old Windows checkout whose
+tracked handoff files had CRLF-converted bytes.
 
 ## Objective
 Produce one verified, immutable 66-month input snapshot and a run manifest whose hashes can be
@@ -27,8 +28,10 @@ recomputed identically by a clean checkout.
 - data/quality/p0_monthly_dataset_quality.json
 - data/catalog/series_registry.csv
 - team-repo/data/handoff/day1/
-- Current workspace dataset SHA-256: c38d588d6e5b1dabc018a743dded9d7722a2245f4fab33a1d6e5ab3e529ab8d4
-- Current workspace quality SHA-256: 0c90d2fa8fc356b69ff1194afa55c43a40e7023b96cd68f52971944e8cd746a6
+- Canonical packaged dataset SHA-256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
+- The L3 Q03 `dataset_sha256` pin matches the canonical packaged dataset hash.
+- `input_manifest.json` intentionally records the original upstream `data/mart` artifact hash,
+  not the packaged handoff copy.
 
 ## Implementation contract
 1. Compare repository blobs, checked-out bytes, and canonical workspace artifacts.
@@ -56,10 +59,24 @@ recomputed identically by a clean checkout.
 ## Scientific validation
 Gate 0 is pass/fail. No warning-only override and no manual spreadsheet repair is permitted.
 
+## Verification record
+
+The repository validator was run in a fresh detached checkout after synchronizing this branch
+with `origin/main` and returned:
+
+```text
+PASS: 66 rows, 2021-01 through 2026-06, sha256=27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
+```
+
+The validator checks the nine-column schema, complete ordered month sequence, uniqueness,
+missingness, numeric parsing, positivity, logical bounds, package checksums, manifest integrity
+status, and quality-report statuses. `.gitattributes` now preserves byte identity for
+`data/handoff/day1/**`. Gate 0 therefore passes and D2-002 may begin.
+
 ## Risks and edge cases
-Git line-ending conversion can change byte hashes without changing parsed values. A deterministic
-repository policy must distinguish byte identity from content equivalence and state which one
-the manifest guarantees.
+Git line-ending conversion can change byte hashes without changing parsed values. Anyone seeing
+the old mismatch should pull the latest branch and validate from a fresh checkout rather than
+editing the dataset, checksums, or `input_manifest.json`.
 
 ## Review instructions
 Run the repository handoff validator, recompute hashes independently, and compare the parsed
