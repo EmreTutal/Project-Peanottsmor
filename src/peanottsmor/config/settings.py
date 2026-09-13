@@ -10,6 +10,28 @@ from pathlib import Path
 DEFAULT_MIA_BASE_URL = "https://mia.csp.kloudeks.com/v1"
 DEFAULT_MIA_MODEL = "kkbhackathon2026/Qwen3.8-27B"
 
+# The live selector was measured against MIA on 2026-09-13: response_format
+# json_schema returns an empty choices list and tool calling returns no call, so
+# prompt-only JSON is the only mode this endpoint actually serves.
+DEFAULT_SELECTION_MODE = "json_prompt"
+
+
+def load_dotenv(repo_root: Path) -> None:
+    """Load repo-root .env into the environment without overriding real variables."""
+
+    env_path = repo_root / ".env"
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text(encoding="utf-8-sig").splitlines():
+        entry = line.strip()
+        if not entry or entry.startswith("#") or "=" not in entry:
+            continue
+        name, _, value = entry.partition("=")
+        name = name.strip()
+        value = value.strip().strip('"').strip("'")
+        if name and name not in os.environ:
+            os.environ[name] = value
+
 
 class SettingsError(RuntimeError):
     """Raised when a required runtime setting is absent or invalid."""
@@ -21,13 +43,14 @@ class Settings:
     mia_api_key: str | None
     mia_base_url: str = DEFAULT_MIA_BASE_URL
     mia_model: str = DEFAULT_MIA_MODEL
-    selection_mode: str = "json_schema"
+    selection_mode: str = DEFAULT_SELECTION_MODE
     enable_format_repair: bool = False
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
         root = repo_root or Path(__file__).resolve().parents[3]
-        mode = os.getenv("MIA_SELECTION_MODE", "json_schema")
+        load_dotenv(root)
+        mode = os.getenv("MIA_SELECTION_MODE", DEFAULT_SELECTION_MODE)
         allowed_modes = {"json_schema", "tools", "guided_json", "json_prompt"}
         if mode not in allowed_modes:
             raise SettingsError(

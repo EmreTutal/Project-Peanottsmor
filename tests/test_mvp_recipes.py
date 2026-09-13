@@ -94,3 +94,30 @@ def test_q02_defaults_to_active_tables_last_month_and_preserves_every_cell() -> 
         assert {key: after[key] for key in before} == before
     base_row = q02.table_rows[-1]
     assert base_row[new_column] == float(base_row["housing_loans_total_try_million"])
+
+
+def test_defaulted_base_month_is_surfaced_in_answer_and_warnings() -> None:
+    """The selector can drop a stated month; the fallback must never stay silent."""
+
+    q01 = analyze_housing_credit_rate(
+        HousingCreditRateParams(start_month="2021-01", end_month="2025-12"),
+        ExecutionContext(repo_root=ROOT),
+    )
+    context = ExecutionContext(
+        repo_root=ROOT,
+        active_artifact=ActiveArtifactRef(artifact_id="test", version=1),
+        active_rows=q01.table_rows,
+        active_producer=Q01_SCRIPT_REF,
+    )
+
+    silent = deflate_housing_credit(DeflateHousingCreditParams(), context)
+    assert silent.result.summary["base_month_defaulted"] is True
+    assert silent.result.warnings_tr
+    assert "2025-12" in silent.result.warnings_tr[0]
+    assert "2025-12" in silent.answer_tr
+
+    explicit = deflate_housing_credit(
+        DeflateHousingCreditParams(base_month="2024-06"), context
+    )
+    assert explicit.result.summary["base_month_defaulted"] is False
+    assert explicit.result.warnings_tr == []

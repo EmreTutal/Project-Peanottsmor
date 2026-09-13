@@ -1,0 +1,440 @@
+{
+  "capabilities": {
+    "guided_json": {
+      "elapsed_seconds": 0.598,
+      "parsed_and_correct": true,
+      "request_succeeded": true
+    },
+    "json_prompt": {
+      "elapsed_seconds": 0.603,
+      "parsed_and_correct": true,
+      "request_succeeded": true
+    },
+    "json_schema": {
+      "elapsed_seconds": 1.165,
+      "error_type": "SelectorError",
+      "parsed_and_correct": false,
+      "request_succeeded": false
+    },
+    "tools": {
+      "elapsed_seconds": 0.619,
+      "error_type": "SelectorError",
+      "parsed_and_correct": false,
+      "request_succeeded": false
+    }
+  },
+  "cases": [
+    {
+      "case_id": "Q01V02",
+      "correct": true,
+      "elapsed_seconds": 0.613,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ad94a4c8922529bafc7db38540d0c375101d682b529b212371bb62e197e3340b"
+    },
+    {
+      "case_id": "Q02V06",
+      "correct": true,
+      "elapsed_seconds": 0.492,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "e89808341c9044fa2e7b85fcdf38282c74d70cf17fa4ee9b28b3f204222d9bcf"
+    },
+    {
+      "case_id": "Q01V20",
+      "correct": true,
+      "elapsed_seconds": 0.595,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "5ea4fbdfac50c6a6addc08dd3c1820a8b9c2ae9ba0a6b7d560f50c707a908692"
+    },
+    {
+      "case_id": "Q02V11",
+      "correct": true,
+      "elapsed_seconds": 1.946,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ba653fbf5a46e0fe546df696f392df1227d579365f0dd968aaf98775213853cc"
+    },
+    {
+      "case_id": "Q02V24",
+      "correct": true,
+      "elapsed_seconds": 1.013,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "671e140e7daa4934a1560c36ebd5da56a81d97a43da665cf39c56c59b0f276b9"
+    },
+    {
+      "case_id": "Q02V04",
+      "correct": true,
+      "elapsed_seconds": 0.504,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "dcd557100c946684d05a3e431f4afdb365df2e8aa5d4288dbc2a13b7032be3d8"
+    },
+    {
+      "case_id": "Q02V19",
+      "correct": true,
+      "elapsed_seconds": 0.784,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "c7d2982d54a652a14f34c587ae04cbf1ca930badde453bb7f67eae93a1603085"
+    },
+    {
+      "case_id": "Q01V08",
+      "correct": true,
+      "elapsed_seconds": 0.924,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "bf9d9632e56cf6397441c721e8c084a4e02b0bc6091a7cbb4bb5180d1db103f4"
+    },
+    {
+      "case_id": "Q01V06",
+      "correct": true,
+      "elapsed_seconds": 1.011,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "9fb76bd0a7ae8d11e84cfa43de8675dd943e3917c65a1e13492abe4dc84f5582"
+    },
+    {
+      "case_id": "Q01V05",
+      "correct": true,
+      "elapsed_seconds": 0.595,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "d7a86315983fe62e9778adcd794b2550f899b33ba235a359d04b5780b39314f2"
+    },
+    {
+      "case_id": "Q01V01",
+      "correct": true,
+      "elapsed_seconds": 2.468,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "90b0da576356a095e84201f90aa9a6490b2e3e005bf4621b33d9134854ef77c5"
+    },
+    {
+      "case_id": "Q01V19",
+      "correct": true,
+      "elapsed_seconds": 0.645,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "c92b5621434f2991bdc19877a00014c1ba8b01f8f4510eb1c4a59ad115786723"
+    },
+    {
+      "case_id": "Q02V03",
+      "correct": true,
+      "elapsed_seconds": 1.245,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "b6d8d8e1c2aa12c2637aa4d002a3392187e324c85742bf800173a26408fcac62"
+    },
+    {
+      "case_id": "Q02V20",
+      "correct": true,
+      "elapsed_seconds": 0.6,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "5ecc825cd7803fc2def59234c4ded2eafa63bc83f901231543ca603b01d2ca0e"
+    },
+    {
+      "case_id": "Q01V21",
+      "correct": false,
+      "elapsed_seconds": 1.294,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "5f99a4239828156c1835b64e69cb0d1c5c0eba1a659cd5611c377af32b631f52"
+    },
+    {
+      "case_id": "Q01V18",
+      "correct": true,
+      "elapsed_seconds": 0.624,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ddbc457371ebe90d3e394551c701bfab9763fb1b708aa0bcd6e0f689aa43cb00"
+    },
+    {
+      "case_id": "Q02V22",
+      "correct": true,
+      "elapsed_seconds": 1.968,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "5aa7f0497887427fc4a2bee86b1403aa326a1702918a3df62d0321eebd08fbbd"
+    },
+    {
+      "case_id": "Q02V25",
+      "correct": true,
+      "elapsed_seconds": 0.517,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "39d3fe33fd8f8a9460d61cbb0d7862a05b16018f9c32868a21ed08ba95fae3ac"
+    },
+    {
+      "case_id": "Q01V17",
+      "correct": true,
+      "elapsed_seconds": 0.594,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ea1f7393462f9b4828937bff0d1059b96284718060669de52ecde7e79067dd0f"
+    },
+    {
+      "case_id": "Q01V12",
+      "correct": true,
+      "elapsed_seconds": 1.471,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "35cc854db19f863fc74e993cba6d80b90a988224e89157b82d261a0cc065c971"
+    },
+    {
+      "case_id": "Q02V08",
+      "correct": true,
+      "elapsed_seconds": 1.01,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "2278acb1e63ec4fc01b7f7de2f2b86bab3a8b604b7b4622939ec22c585d32cab"
+    },
+    {
+      "case_id": "Q02V18",
+      "correct": true,
+      "elapsed_seconds": 1.812,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "98cc37eadb13735a4ceb9db53bb4d8b5f4774deb0fadb458cf2f97d36f21e7b8"
+    },
+    {
+      "case_id": "Q01V03",
+      "correct": true,
+      "elapsed_seconds": 1.743,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "fba0322c36b3079954263d92bfee93899a81bc67ee783600648ffafd10b5b9fd"
+    },
+    {
+      "case_id": "Q02V16",
+      "correct": false,
+      "elapsed_seconds": 0.843,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "cb9ab6dcd595aca64067a0d903adfe4fb3483aaa55a4ac0d1add47456cdcc438"
+    },
+    {
+      "case_id": "Q02V12",
+      "correct": true,
+      "elapsed_seconds": 1.598,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "3cbabb939a729a2328050ce097e2ddfee47a2deb33d892b850605ff5363fd166"
+    },
+    {
+      "case_id": "Q01V23",
+      "correct": true,
+      "elapsed_seconds": 3.396,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "7b41fbe90ee8292e486c4fd488a0bfebf46f2b5abb973703f243e00372eb68f4"
+    },
+    {
+      "case_id": "Q02V13",
+      "correct": true,
+      "elapsed_seconds": 0.627,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "675ca252e2837a6b94830f043f844a805c1c974a24403dca3b6de85b33eae9e2"
+    },
+    {
+      "case_id": "Q02V14",
+      "correct": true,
+      "elapsed_seconds": 0.592,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "2e68ccb31f1ce13bb0b27dba8a4a1302a4946ac9966d482e1aa326543f1adbcf"
+    },
+    {
+      "case_id": "Q01V16",
+      "correct": true,
+      "elapsed_seconds": 0.761,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "88c9ef0712af25330c08faaa8b108676ba5f6c1a8f18c716143d6a428b23ad9c"
+    },
+    {
+      "case_id": "Q02V23",
+      "correct": true,
+      "elapsed_seconds": 0.542,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "9283af5e2d721b38849ddf1daf82874926764a5ab90bd469dd016af376d9568f"
+    },
+    {
+      "case_id": "Q02V05",
+      "correct": true,
+      "elapsed_seconds": 0.608,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "61189fc47b817db0445e5a3b1564761331fe57bc622932fcb7f24b7e8510935d"
+    },
+    {
+      "case_id": "Q01V10",
+      "correct": true,
+      "elapsed_seconds": 0.618,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "9580a306176e50dda6de8fed766fe05e4b2ac2af50eff1f3c085e00c944fcffa"
+    },
+    {
+      "case_id": "Q02V09",
+      "correct": true,
+      "elapsed_seconds": 0.501,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "1251b7f2d505b56ba3e93a1de435bca14e3d0733d3cc4fe2ae4043cc1a474533"
+    },
+    {
+      "case_id": "Q02V07",
+      "correct": true,
+      "elapsed_seconds": 0.529,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "4801e01b81d797f7dd8bed0e01f41be39a34c7c579f895fd1e4f39270c48f9c1"
+    },
+    {
+      "case_id": "Q02V17",
+      "correct": true,
+      "elapsed_seconds": 0.599,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "3aafb91c8fe95da012846e61f5e9a0bb9ca0b416c13332317b054eea3fe17756"
+    },
+    {
+      "case_id": "Q01V11",
+      "correct": true,
+      "elapsed_seconds": 0.595,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "887a5a27553c0e0073aa5e498d5c6d911b28f7697489e63dea1e58e79583ec0a"
+    },
+    {
+      "case_id": "Q01V09",
+      "correct": true,
+      "elapsed_seconds": 0.644,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "b35675f4ed1f1f14f9c01aefe7e84f38f86f917a97b183400da70ce4a583be9c"
+    },
+    {
+      "case_id": "Q02V10",
+      "correct": true,
+      "elapsed_seconds": 0.564,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "b29f78a5eefa1951812b825e2b542ff09621eaee1a0e452b3e2a4a471de5dd29"
+    },
+    {
+      "case_id": "Q01V14",
+      "correct": true,
+      "elapsed_seconds": 0.6,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "93e9285c9feaf06c8b2c09388755c3e86f8cc4daf17c98a9f2e2cf376e57cf78"
+    },
+    {
+      "case_id": "Q02V01",
+      "correct": true,
+      "elapsed_seconds": 0.495,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "4db3d4bc96966171940cdd146c713e3aa77bd1643fda21b4db8fc650a3788761"
+    },
+    {
+      "case_id": "Q02V21",
+      "correct": true,
+      "elapsed_seconds": 0.528,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "43322e4a64bf368b1c53ef67513ef69cf71db7eeae812db2eb946a066e051c0b"
+    },
+    {
+      "case_id": "Q01V04",
+      "correct": true,
+      "elapsed_seconds": 0.573,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "fb00acf72ad9eacec54fea8788772d04f24697d56f6984c83df7a61a95b8a053"
+    },
+    {
+      "case_id": "Q01V22",
+      "correct": true,
+      "elapsed_seconds": 0.524,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "81f129b1014c9ea2ea1060d21fe19a8251a2379ff8bf3676708a82c9e3dfd837"
+    },
+    {
+      "case_id": "Q02V02",
+      "correct": true,
+      "elapsed_seconds": 1.0,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ba9c5bcbd14b0b0d69b76e5c0f6d079122a67f52ef2a44a6c8a445d408026ddd"
+    },
+    {
+      "case_id": "Q01V25",
+      "correct": true,
+      "elapsed_seconds": 0.652,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ebd614dcd9bc3fda249a1d9eba48b6d852ed64faf2cd965016a14aeaa38bfcea"
+    },
+    {
+      "case_id": "Q01V24",
+      "correct": true,
+      "elapsed_seconds": 0.606,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "ab2f5e5793a6ad2344852b307693bb5c977ade9faabafa22382bb91323a6496d"
+    },
+    {
+      "case_id": "Q01V15",
+      "correct": true,
+      "elapsed_seconds": 2.682,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "36b6f40ccd1baf7f17799e8979209db8c5ac3b3ad31780a71d2d2cd68361d898"
+    },
+    {
+      "case_id": "Q01V13",
+      "correct": true,
+      "elapsed_seconds": 0.644,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "09c9967dd4c7d419384e18a2c5944224028cf70633c9919f67a4d2f33091f763"
+    },
+    {
+      "case_id": "Q02V15",
+      "correct": true,
+      "elapsed_seconds": 0.508,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "3cb2d83d68add8a3f1f68625758a2c11de34d005fe32ee5f1304e807fbac5532"
+    },
+    {
+      "case_id": "Q01V07",
+      "correct": true,
+      "elapsed_seconds": 2.207,
+      "error_type": null,
+      "parsed": true,
+      "question_sha256": "83e785325605a7d386b712697a39f965b2b256b2c6975ba30278e4b7a0dc23e3"
+    }
+  ],
+  "correct_routing_and_arguments_count": 48,
+  "created_at_utc": "2026-09-13T20:33:37.551265+00:00",
+  "latency_seconds": {
+    "mean": 0.97,
+    "p50": 0.624,
+    "p95": 2.468
+  },
+  "model": "kkbhackathon2026/Qwen3.8-27B",
+  "parse_success_count": 50,
+  "sample_count": 50,
+  "schema_version": "1.0",
+  "selected_mode": "guided_json"
+}

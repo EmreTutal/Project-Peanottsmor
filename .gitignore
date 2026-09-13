@@ -11,6 +11,9 @@
 !/runtime/**/
 !/runtime/**/.gitkeep
 !/runtime/README.md
+# M00 selector measurement is an MVP acceptance artifact; it holds only
+# question hashes, timings and pass/fail flags - no key, prompt or model output.
+!/runtime/logs/mia_selector_probe.json
 
 # Local credentials and environment.
 /.env

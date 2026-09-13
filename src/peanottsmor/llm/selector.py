@@ -136,11 +136,14 @@ class MiaSelector:
         messages: list[dict[str, str]],
         schema: dict[str, object],
     ) -> str:
+        # MIA serves Qwen3 with reasoning on by default; the thinking tokens are
+        # billed against max_tokens and starve the answer, so selection disables it.
         common = {
             "model": self.settings.mia_model,
             "messages": messages,
             "temperature": 0.0,
             "max_tokens": 512,
+            "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
         }
         if mode == "json_schema":
             response = self.client.chat.completions.create(
@@ -175,9 +178,9 @@ class MiaSelector:
                 raise SelectorError("selection_invalid", "MIA returned no tool call")
             return calls[0].function.arguments
         if mode == "guided_json":
-            response = self.client.chat.completions.create(
-                **common, extra_body={"guided_json": schema}
-            )
+            guided = dict(common)
+            guided["extra_body"] = {**common["extra_body"], "guided_json": schema}
+            response = self.client.chat.completions.create(**guided)
             return response.choices[0].message.content or ""
         if mode == "json_prompt":
             response = self.client.chat.completions.create(**common)

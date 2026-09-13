@@ -15,6 +15,19 @@ from .housing_credit_rate import SCRIPT_REF as Q01_SCRIPT_REF
 SCRIPT_REF = ScriptRef(script_id="deflate_housing_credit", version="1.0.0")
 
 
+def defaulted_base_month_warning(base_month: str) -> str:
+    """Warn that no reference month was extracted, so the table's last month was used.
+
+    The selector may silently drop a month the user did state, which would deflate
+    against the wrong prices; surfacing the fallback keeps that visible.
+    """
+
+    return (
+        f"Soruda referans ay saptanamadigi icin aktif tablonun son ayi ({base_month}) "
+        "baz alindi. Baska bir ay istiyorsaniz ayi acikca belirtin."
+    )
+
+
 class DeflateHousingCreditParams(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -47,6 +60,7 @@ def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> Reci
         row["month_start"][:7]: Decimal(row["cpi_2025_100"]) for row in dataset.rows
     }
     active_months = [row["month_start"][:7] for row in context.active_rows]
+    base_month_defaulted = params.base_month is None
     base_month = params.base_month or active_months[-1]
     if base_month not in active_months or base_month not in cpi_by_month:
         raise ScriptExecutionError(
@@ -68,10 +82,15 @@ def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> Reci
         output.append(enriched)
 
     evidence_id = "q02-deflated-housing-credit-v1"
+    warnings_tr = (
+        [defaulted_base_month_warning(base_month)] if base_month_defaulted else []
+    )
     answer = (
         f"Nominal konut kredisi sütunu korunarak {base_month} fiyatlarıyla reel "
         f"konut kredisi sütunu eklendi. {len(output)} aylık satır ve önceki kolonlar korundu."
     )
+    if base_month_defaulted:
+        answer = f"{answer} Referans ay soruda saptanamadı; {base_month} varsayıldı."
     return RecipePayload(
         result=ScriptResult(
             status=ExecutionStatus.OK,
@@ -81,7 +100,9 @@ def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> Reci
                 "base_month": base_month,
                 "cpi_index_base": "2025=100",
                 "real_column": real_column,
+                "base_month_defaulted": base_month_defaulted,
             },
+            warnings_tr=warnings_tr,
             evidence_ids=[evidence_id],
             sources=["https://evds3.tcmb.gov.tr/tumSeriler/2005/bie_tukfiy2025"],
         ),
@@ -93,6 +114,7 @@ def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> Reci
             "dataset_sha256": dataset.dataset_sha256,
             "index_base": "2025=100",
             "deflation_reference_month": base_month,
+            "deflation_reference_month_defaulted": base_month_defaulted,
             "deflation_reference_cpi": float(base_cpi),
             "formula": "nominal_t * CPI_reference_month / CPI_t",
             "parent": context.active_artifact.model_dump(mode="json"),
