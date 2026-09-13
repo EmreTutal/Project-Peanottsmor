@@ -18,11 +18,20 @@ Project-Peanottsmor/
 ├── src/
 │   └── peanottsmor/
 │       ├── contracts/          # Ortak veri/plan/tool/kanıt şemaları
+│       ├── config/             # Ayar ve yol çözümü
 │       ├── ingestion/          # Resmî kaynaklardan çekim
 │       ├── normalization/      # Tip, tarih, birim, kalite
-│       ├── lakehouse/          # Katalog, snapshot, DuckDB sorguları
-│       ├── analytics/          # Hesaplama ve istatistik
-│       ├── agent/              # Model, plan, yürütme, tablo durumu
+│       │   └── parsers/        # Kaynak bazlı ayrıştırıcılar
+│       ├── catalog/            # Seri kataloğu, arama, domain graph
+│       ├── lakehouse/          # Snapshot, DuckDB görünümleri, read-only executor
+│       ├── analytics/
+│       │   ├── primitives/     # İzinli deterministik işlemler
+│       │   └── recipes/        # Sürümlü analiz recipe'leri
+│       ├── validation/         # Semantik, plan, yöntem, sonuç doğrulayıcıları
+│       ├── evidence/           # Kanıt defteri
+│       ├── orchestration/      # Faz makinesi ve completion politikası
+│       ├── llm/                # Sağlayıcı adapter'ı, planner, narrator
+│       ├── tools/              # Tipli tool registry
 │       ├── web/                # URL, format çıkarımı, web arama
 │       └── ui/                 # Soru, tablo, grafik, kaynak ekranı
 ├── scripts/                    # Modülleri çağıran komut girişleri
@@ -45,7 +54,8 @@ Project-Peanottsmor/
 │   ├── manifests/
 │   ├── quality/
 │   ├── quarantine/
-│   └── artifacts/
+│   ├── artifacts/
+│   └── runs/
 └── runtime/                    # İçerikler Git dışında
     ├── db/
     ├── logs/

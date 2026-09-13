@@ -1,0 +1,119 @@
+"""Phase guard: which tools may run when, and when a run may finish.
+
+Two rules live here and nowhere else:
+
+1. A tool existing is not the same as a tool being usable. `allowed_tools` is
+   checked in Python before dispatch, so a model that asks for `run_recipe`
+   during grounding is refused rather than obeyed.
+2. Completion is a runtime decision. `completion_blockers` returns the reasons a
+   run may not finish; an empty list is the only way to reach synthesis. A model
+   saying "done" is not an input to this function.
+"""
+
+from __future__ import annotations
+
+from ..contracts import AnalysisRunState, AssertionStatus, Phase, ToolName
+from ..contracts.evidence import AnalysisAssertion, Finding
+
+#: Tools each phase may dispatch. Anything absent is protocol-disabled.
+ALLOWED_TOOLS: dict[Phase, frozenset[ToolName]] = {
+    Phase.CLASSIFY: frozenset(),
+    Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search", "web_url"}),
+    Phase.METHOD_GROUNDING: frozenset({"resolve_series", "inspect_artifact"}),
+    Phase.PLAN_VALIDATION: frozenset(),
+    Phase.RECIPE_EXECUTION: frozenset(
+        {"run_recipe", "anomaly", "causality", "change_detection", "lakehouse"}
+    ),
+    Phase.RESULT_VERIFICATION: frozenset({"verify", "inspect_artifact"}),
+    Phase.EVIDENCE_BINDING: frozenset({"inspect_artifact"}),
+    Phase.SYNTHESIS: frozenset({"build_chart", "inspect_artifact"}),
+}
+
+#: Phase order used to reject backwards or skipping transitions.
+PHASE_ORDER: tuple[Phase, ...] = (
+    Phase.CLASSIFY,
+    Phase.SERIES_GROUNDING,
+    Phase.METHOD_GROUNDING,
+    Phase.PLAN_VALIDATION,
+    Phase.RECIPE_EXECUTION,
+    Phase.RESULT_VERIFICATION,
+    Phase.EVIDENCE_BINDING,
+    Phase.SYNTHESIS,
+)
+
+
+class PhaseViolation(RuntimeError):
+    """Raised when a dispatch or transition breaks the protocol."""
+
+
+def is_tool_allowed(phase: Phase, tool_name: ToolName) -> bool:
+    """Return whether `tool_name` may be dispatched during `phase`."""
+    return tool_name in ALLOWED_TOOLS[phase]
+
+def require_tool_allowed(phase: Phase, tool_name: ToolName) -> None:
+    """Raise unless `tool_name` is permitted in `phase`."""
+    if not is_tool_allowed(phase, tool_name):
+        raise PhaseViolation(
+            f"{tool_name!r} aracı {phase.value!r} fazında kullanılamaz"
+        )
+
+
+def require_valid_transition(current: Phase, target: Phase) -> None:
+    """Allow only advancing one phase at a time; never skip, never go back."""
+    here, there = PHASE_ORDER.index(current), PHASE_ORDER.index(target)
+    if there != here + 1:
+        raise PhaseViolation(
+            f"Geçersiz faz geçişi: {current.value!r} -> {target.value!r}"
+        )
+
+
+def completion_blockers(
+    state: AnalysisRunState,
+    findings: list[Finding],
+    assertions: list[AnalysisAssertion],
+) -> list[str]:
+    """Return why this run may NOT be reported as completed.
+
+    An empty list means every invariant holds. Any other result must surface to
+    the user as `inconclusive`, `clarification_required` or `degraded` — never as
+    a confident answer.
+    """
+    blockers: list[str] = []
+
+    if state.plan is None:
+        blockers.append("Doğrulanmış bir analiz planı yok")
+    elif state.plan.clarification_needed:
+        blockers.append("Plan kullanıcıya sorulacak açık bir soru içeriyor")
+
+    if not state.catalog_revision:
+        blockers.append("Katalog sürümü sabitlenmemiş")
+    if not state.snapshot_ids:
+        blockers.append("Hangi veri snapshot'ının kullanıldığı kayıtlı değil")
+    if not findings:
+        blockers.append("Hiçbir bulgu üretilmedi")
+
+    for requirement_id in state.requirement_ids:
+        covered = any(
+            claim.requirement_id == requirement_id
+            for finding in findings
+            for claim in finding.claims
+        )
+        if not covered:
+            blockers.append(f"{requirement_id} gereksinimi için bağlanmış iddia yok")
+
+    for assertion in assertions:
+        if assertion.status is AssertionStatus.FAILED:
+            blockers.append(f"{assertion.check_name} kontrolü başarısız")
+
+    for finding in findings:
+        if not finding.evidence.series_ids and not finding.evidence.source_refs:
+            blockers.append(f"{finding.finding_id} bulgusu hiçbir kaynağa bağlı değil")
+        known = {value.value_id for value in finding.verified_values}
+        for claim in finding.claims:
+            unknown = [ref for ref in claim.verified_value_ids if ref not in known]
+            if unknown:
+                blockers.append(
+                    f"{claim.claim_id} iddiası doğrulanmamış değere atıf yapıyor: {unknown}"
+                )
+
+    return blockers

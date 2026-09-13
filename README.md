@@ -1,6 +1,6 @@
 # Project-Peanottsmor
 
-BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje iskeleti. Şu anda mimari belgeler, klasörler ve boş Python paketleri mevcut; veri çekimi ve çalışan uygulama henüz yoktur.
+BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Mimari ve klasör iskeletine ek olarak BDDK aylık raporu ile EVDS3 serilerini değiştirmeden raw katmana yazan, SHA-256 ve gizli bilgiden arındırılmış manifest üreten ilk ingestion dilimi bulunur. Normalizasyon, Parquet/DuckDB ve uygulama katmanları henüz uygulanmamıştır.
 
 ## Dosya yapısı
 
@@ -10,6 +10,15 @@ BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz gelişti
 - [`runtime/`](runtime/README.md): yerel veritabanı, log ve geçici dosyalar.
 - [`scripts/`](scripts/README.md): uygulanacak komut girişleri.
 - [`tests/`](tests/README.md): kritik doğruluk kontrolleri ve küçük test örnekleri.
+
+İlk veri çekiminin seri seçimleri, güvenli anahtar kullanımı ve komutları: [EVDS ve BDDK ilk ham veri çekimi](docs/ILK_VERI_CEKIMI.md).
+
+```powershell
+python -m pip install -e .
+peanottsmor-ingest bddk-monthly --start 2021-08 --end 2026-07
+# EVDS_API_KEY ortamda yoksa komut anahtarı gizli olarak sorar.
+peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
+```
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
 

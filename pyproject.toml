@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "peanottsmor"
+version = "0.1.0"
+description = "Traceable financial data ingestion and analysis for BDDK and EVDS"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "duckdb>=1.0",
+    "pyarrow>=16",
+    "polars>=1.0",
+    "openai>=1.40",
+]
+
+[project.optional-dependencies]
+# Only needed once the L2/L3 analysis tools land; keeps the ingestion path light.
+analysis = [
+    "statsmodels>=0.14",
+    "scipy>=1.13",
+    "ruptures>=1.1",
+]
+dev = [
+    "pytest>=8",
+]
+
+[project.scripts]
+peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
