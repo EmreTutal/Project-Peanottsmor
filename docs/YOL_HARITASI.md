@@ -5,8 +5,9 @@ Bu belge takvim değil **bağımlılık sırası**dır. Tarih yerine görev, gö
 gösterilebildiği için kapanır. Dayandığı kararlar:
 [mimari kararlar](MIMARI_KARARLAR.md), [çıkarılan dersler](DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md),
 [veri ve dosya yapısı](VERI_DOSYA_YAPISI.md). Uygulamaya başlanacak dar kritik
-yol [tek script seçen uçtan uca MVP planında](TEK_SCRIPT_MVP_PLANI.md) M00–M10
-olarak tanımlanmıştır.
+yol [tek script seçen uçtan uca MVP planında](TEK_SCRIPT_MVP_PLANI.md) M00–M12
+olarak tanımlanmıştır. Bu dar Q01→Q02 borusu ve mini UI geçmeden bilimsel
+benchmark kolunun kalan işleri aktif kritik yola alınmaz.
 
 Teslim sınırı değişmedi (21 Eylül 00.00 TSİ); bu belge o sınırı günlere bölmez,
 işleri sıraya koyar. Hangi görevin hangi gün yapılacağı ekibin günlük kararıdır.

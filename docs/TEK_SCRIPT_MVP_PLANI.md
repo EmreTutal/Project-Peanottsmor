@@ -1,15 +1,17 @@
-# Tek script seçen uçtan uca MVP planı
+# Her istekte tek script seçen iki-recipe MVP planı
 
 Durum: **uygulamaya hazır plan** — 13 Eylül 2026.
 
-Bu aşamanın amacı bütün ürün mimarisini kurmak değil, şu borunun gerçek veri ve gerçek modelle kesintisiz aktığını kanıtlamaktır:
+Bu aşamanın amacı bütün ürün mimarisini kurmak değil, şu borunun iki gerçek recipe, gerçek veri ve gerçek modelle kesintisiz aktığını kanıtlamaktır:
 
 ```text
 Türkçe soru → LLM tek recipe seçer → şema doğrulanır → Python recipe çalışır
 → sonuç artifact'ı yazılır → kısa ve kaynaklı cevap döner
 ```
 
-İlk boru testi `tests/fixtures/agent_questions_v1.json` içindeki **Q01'in tablo ve hesap alt kümesidir**. Sistem Q01 dışındaki bir soruyu yanlış recipe ile çalıştırmak yerine `unsupported` döndürür. Döngü, retry, yeniden planlama, devam sorusu, web arama ve ikinci bir anlatıcı LLM çağrısı bu aşamada yoktur.
+İlk boru testi `tests/fixtures/agent_questions_v1.json` içindeki **Q01 ve Q02'nin tablo ve hesap alt kümesidir**. Q01 ilk artifact sürümünü, Q02 aynı artifact'ın nominal kolonlarını koruyan reel kredi sürümünü üretir. Sistem bu iki recipe dışındaki bir soruyu yanlış recipe ile çalıştırmak yerine `unsupported` döndürür. Anlamsal retry, yeniden planlama, web arama ve ikinci bir anlatıcı LLM çağrısı bu aşamada yoktur.
+
+M00 bağlantı ve format deneyi 13 Eylül 2026 itibarıyla **blokeli**: mevcut ortamda `MIA_API_KEY` veya alternatif bir model anahtarı tanımlı değildir. Anahtar ortama verildiği anda diğer işlerden bağımsız çalıştırılmalıdır. [Deney durum kaydı](analysis/MIA_SELECTOR_PROBE.md) henüz sıfır API isteği yapıldığını açıkça gösterir.
 
 ## 1. Bugünkü hazır olma durumu
 
@@ -23,7 +25,7 @@ Türkçe soru → LLM tek recipe seçer → şema doğrulanır → Python recipe
 - Q01–Q20 kabul fixture'ı.
 - `data/handoff/day1/p0_monthly_dataset.csv`: 2021-01–2026-06 arasında 66 tam ay.
 - Q01 için gereken BDDK konut kredisi stoku ile EVDS konut kredisi faizi.
-- TÜFE ve KFE sütunları; bunlar sonraki Q02/Q03 dilimlerini besleyebilir.
+- TÜFE ve KFE sütunları; TÜFE MVP'deki Q02'yi, KFE sonraki Q03 dilimini besler.
 - Veri kalite raporu, seri registry'si ve paket checksum'ları.
 
 ### Eksik parçalar
@@ -34,6 +36,7 @@ Türkçe soru → LLM tek recipe seçer → şema doğrulanır → Python recipe
 - `ScriptSpec`/registry modelleri ve exact-version lookup.
 - LLM seçim çıktısı sözleşmesi.
 - Q01'i deterministik hesaplayan yüksek seviye recipe.
+- Q02'yi deterministik hesaplayan `deflate_housing_credit` recipe'si.
 - Script parametre ve veri önkoşulu doğrulaması.
 - Küçük artifact yazıcısı ve kullanıcıya dönen cevap sözleşmesi.
 - Uçtan uca runner ve CLI komutu.
@@ -44,21 +47,21 @@ Türkçe soru → LLM tek recipe seçer → şema doğrulanır → Python recipe
 | Kapsam | Durum | Eksik olan |
 |---|---|---|
 | Q01 | Veri hazır | Recipe, registry, LLM selector, runner ve çıktı artifact'ı |
-| Q02 | Hesap verisi hazır | Önceki tabloyu referanslama, artifact sürümü ve `deflate` recipe'si |
+| Q02 | Hesap verisi hazır | Önceki tabloyu referanslama, artifact sürümü ve `deflate_housing_credit` recipe'si |
 | Q03 | KFE verisi hazır | Tablo devamı, ilişki yöntemi, varsayım kontrolleri ve kanıt sınıflama |
 | Q04–Q10 | Büyük ölçüde veri yok | Mevduat, toplam kredi/aktif, NPL, KOBİ, kart, YP ve doğrulanmış politika faizi/kur serileri |
 | Q11–Q12 | Kısmen haftalık kredi var | Mevduat, YP pozisyonu, kur, anomali recipe'si ve resmî web bağlamı |
 | Q13–Q16 | Veri yok | FinTürk il/çeyrek verisi, nüfus ve altın fiyatı |
 | Q17–Q20 | Çalışır kaynak hattı yok | URL indirme, Excel/PDF/görsel parser, OCR, sayfa-hücre kanıtı ve soru–URL uyuşmazlık kontrolü |
 
-Sonuç olarak bugünkü veriyle Q01 tam bir boru testi olabilir. Q02 ve Q03 veri temini beklemeden sonraki mimari dilimlerdir. Kalan soruların çoğu için yalnız kod değil, gözden geçirilmiş veri snapshot'ı da gerekir.
+Sonuç olarak bugünkü veriyle Q01 ve Q02 aynı MVP içinde tamamlanabilir. Q03 veri temini beklemeden gelebilecek sonraki analitik dilimdir. Kalan soruların çoğu için yalnız kod değil, gözden geçirilmiş veri snapshot'ı da gerekir.
 
 ## 2. MVP mimari kararları
 
 | Konu | MVP kararı | Gerekçe |
 |---|---|---|
 | Seçim birimi | LLM yalnız yüksek seviye, stable `RecipeSpec` seçer | Primitive seçimi çok adımlı planlama gerektirir |
-| Model çağrısı | Bir çağrı, `temperature=0`, küçük çıktı bütçesi | Boruyu ve yapılandırılmış seçim kabiliyetini ölçmek |
+| Model çağrısı | Normalde bir çağrı, `temperature=0`, küçük çıktı bütçesi | İki recipe arasında seçim ve yapılandırılmış çıktı kabiliyetini ölçmek |
 | Model çıktısı | `execute` veya `unsupported` ayrıştırılmış union'ı | İlgisiz sorunun Q01 recipe'sine zorlanmasını önlemek |
 | Script kimliği | Exact `ScriptRef(script_id, version)` | Dinamik `latest` ve replay belirsizliğini önlemek |
 | Hesap | Tamamı Python recipe içinde | LLM sayı hesaplamaz ve kod/SQL üretmez |
@@ -66,8 +69,9 @@ Sonuç olarak bugünkü veriyle Q01 tam bir boru testi olabilir. Q02 ve Q03 veri
 | Veri okuma | MVP'de gözden geçirilmiş handoff CSV'si | İlk boru için Parquet/DuckDB kurulumunu kritik yoldan çıkarmak |
 | Çıktı | CSV tablo + JSON sonuç/kanıt | 60 satırı model bağlamına veya terminal metnine doldurmamak |
 | Orkestrasyon | Düz Python fonksiyonu | Tek adımda graph veya state machine gerekmiyor |
-| Hata yönetimi | Sınırda yakala, tek hata zarfı döndür, retry yapma | Hata davranışını görünür ve küçük tutmak |
-| Arayüz | Önce CLI | Backend borusunu UI'dan bağımsız doğrulamak |
+| Format onarımı | Yalnız M00 ölçümü gerektirirse tek JSON onarım çağrısı | Anlamsal replan eklemeden küçük model format hatasını azaltmak |
+| Hata yönetimi | Sınırda yakala; anlamsal retry veya script retry yapma | Hata davranışını görünür ve küçük tutmak |
+| Arayüz | CLI'dan hemen sonra sabit mini Streamlit UI | Jüriye soru, tablo, grafik, uyarı ve kaynağı görünür sunmak |
 
 Bu geçici MVP, public `ToolName` yüzeyini kullanmaz. Selector stable recipe descriptor'larını görür ve recipe `ScriptResult` döndürür. Daha sonra aynı runner, public tool adapter'ının altında değişmeden kullanılabilir.
 
@@ -75,9 +79,15 @@ Bu geçici MVP, public `ToolName` yüzeyini kullanmaz. Selector stable recipe de
 
 ```mermaid
 flowchart LR
-    U[QuestionRequest] --> C[Descriptor compiler]
+    U[QuestionRequest<br/>optional active artifact] --> C[Descriptor compiler]
     C --> L[LLM selector<br/>one call]
     L --> P[SelectionDecision parse]
+    P -. format invalid and M00 requires repair .-> F[One JSON-only repair]
+    F --> P2[SelectionDecision parse once]
+    P2 -->|execute| R
+    P2 -->|unsupported| O
+    P2 -->|invalid| O
+    P -->|invalid and repair disabled| O
     P -->|unsupported| O[AnswerResponse]
     P -->|execute| R[Exact registry lookup]
     R --> V[Params + data preconditions]
@@ -87,17 +97,23 @@ flowchart LR
     S --> O
 ```
 
-Akışta hiçbir ok önceki adıma dönmez. Her çalıştırma en fazla bir model çağrısı ve bir script çağrısı yapar.
+Ana akışta hiçbir ok önceki adıma dönmez. Format onarımı M00 kararıyla etkinleşirse en fazla bir ek model çağrısı yapılır; bu çağrı recipe'yi veya argümanların anlamını yeniden planlayamaz. Her istek en fazla bir script çağrısı yapar.
 
 ## 4. Gerekli sözleşmeler
 
 ### Soru ve seçim
 
 ```python
+class ActiveArtifactRef(BaseModel):
+    artifact_id: str
+    version: int = Field(ge=1)
+
+
 class QuestionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question_tr: str = Field(min_length=5, max_length=4000)
+    active_artifact: ActiveArtifactRef | None = None
 
 
 class ExecuteSelection(BaseModel):
@@ -125,7 +141,7 @@ SelectionDecision = Annotated[
 
 ### Recipe parametresi
 
-İlk recipe:
+İki recipe'nin parametreleri:
 
 ```python
 class HousingCreditRateParams(BaseModel):
@@ -133,20 +149,41 @@ class HousingCreditRateParams(BaseModel):
 
     start_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     end_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+class DeflateHousingCreditParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
 ```
 
-Kanonik kayıt:
+Kanonik kayıtlar:
 
 ```json
 {
-  "script_ref": {
-    "script_id": "analyze_housing_credit_rate",
-    "version": "1.0.0"
-  },
-  "name_tr": "Konut kredisi ve faiz değişimi",
-  "description_tr": "Aylık konut kredisi stoku ile konut kredisi faizini aynı dönemde gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
-  "lifecycle": "stable",
-  "audience": "planner"
+  "recipes": [
+    {
+      "script_ref": {
+        "script_id": "analyze_housing_credit_rate",
+        "version": "1.0.0"
+      },
+      "name_tr": "Konut kredisi ve faiz değişimi",
+      "description_tr": "Aylık konut kredisi stoku ile konut kredisi faizini aynı dönemde gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
+      "lifecycle": "stable",
+      "audience": "planner"
+    },
+    {
+      "script_ref": {
+        "script_id": "deflate_housing_credit",
+        "version": "1.0.0"
+      },
+      "name_tr": "Konut kredisini reel hale getirme",
+      "description_tr": "Aktif Q01 tablosundaki nominal konut kredisi kolonunu korur ve seçilen baz ay TÜFE'siyle reel konut kredisi kolonu ekler.",
+      "lifecycle": "stable",
+      "audience": "planner",
+      "requires_active_artifact": true
+    }
+  ]
 }
 ```
 
@@ -157,10 +194,12 @@ Descriptor'a parametre JSON Schema'sı koddan eklenir. Handler veya dosya yolu d
 ```python
 class ArtifactRef(BaseModel):
     artifact_id: str
+    version: int = Field(ge=1)
     kind: Literal["table", "evidence"]
     relative_path: str
     media_type: str
     sha256: str
+    parent: ActiveArtifactRef | None = None
 
 
 class AnswerResponse(BaseModel):
@@ -176,7 +215,9 @@ class AnswerResponse(BaseModel):
 
 `ScriptResult` iç yürütme kaydıdır; `AnswerResponse` CLI veya daha sonraki HTTP/UI katmanına dönen uygulama cevabıdır.
 
-## 5. İlk recipe'nin kesin davranışı
+## 5. İki MVP recipe'sinin kesin davranışı
+
+### Q01 — konut kredisi ve faiz
 
 `analyze_housing_credit_rate@1.0.0` yalnız şu işi yapar:
 
@@ -197,6 +238,7 @@ class AnswerResponse(BaseModel):
 7. Faiz düşüşünü `< 0`, kredi artmamasını `<= 0` ile belirler. Eşitlik ve tolerans kuralı testte sabitlenir.
 8. Tam sonucu artifact CSV'ye; kullanılan seri, birim, dönem, kaynak ve hesap tanımını evidence JSON'a yazar.
 9. Kısa cevabı doğrulanmış sayaçlardan deterministik Türkçe şablonla üretir.
+10. `warnings_tr` alanına zorunlu olarak şu anlamı taşıyan uyarıyı ekler: **“Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır.”**
 
 Q01 için golden beklentiler:
 
@@ -210,7 +252,40 @@ Q01 için golden beklentiler:
 
 Bu sayılar kullanıcıya doğrudan hard-code edilmez; test fixture'ında beklenen değer olarak tutulur ve recipe her çalıştırmada veriden yeniden hesaplar.
 
+### Q02 — reel konut kredisi
+
+`deflate_housing_credit@1.0.0` yalnız Q01 tarafından üretilmiş aktif tablo üzerinde çalışır:
+
+1. `QuestionRequest.active_artifact` zorunludur; LLM artifact kimliği veya yolu üretemez.
+2. Artifact'ın producer kaydı `analyze_housing_credit_rate@1.0.0` olmalıdır.
+3. Q01 tablosundaki satır anahtarları, sırası ve bütün mevcut kolonlar korunur.
+4. Kanonik veri snapshot'ından aynı aylara ait `cpi_2025_100` alınır.
+5. `base_month` aktif tablonun ve TÜFE serisinin kapsamında olmalıdır.
+6. Reel kolon şu formülle hesaplanır:
+
+   ```text
+   housing_loans_real_t = housing_loans_nominal_t × CPI_base_month / CPI_t
+   ```
+
+7. Çıktıya `housing_loans_real_<base_month>_try_million` kolonu eklenir; nominal kolon değiştirilmez.
+8. Aynı `artifact_id` altında `version + 1` yazılır ve `parent` Q01 sürümünü gösterir.
+9. Metadata; TÜFE seri kimliğini, baz ayı, formülü ve nominal/reel birimleri taşır.
+10. Cevap, nominal kolonun korunduğunu ve reel kolonun hangi ay fiyatlarıyla ifade edildiğini açıkça söyler.
+
+Q02 için golden kontroller sayı listesinden önce yapısaldır: Q01 ile aynı 60 ay, aynı satır sırası, Q01 kolonlarının birebir korunması, tek yeni reel kolon ve baz ayda reel=nominal eşitliği. Reel değerlerin golden özeti recipe uygulanırken ayrı fixture'a yazılır ve gözden geçirilir.
+
 ## 6. Veri önkoşulları
+
+M04 genel katalog altyapısı değildir. Yalnız iki recipe'nin güvenli çalışması için dar bir `DatasetRequirement` uygular:
+
+```python
+class DatasetRequirement(BaseModel):
+    dataset_id: Literal["housing_first_slice"]
+    required_columns: tuple[str, ...] = Field(min_length=1)
+    required_series: tuple[str, ...] = Field(min_length=1)
+    require_quality_pass: bool = True
+    require_checksum_match: bool = True
+```
 
 Handler çağrılmadan önce aşağıdakiler kontrol edilir:
 
@@ -223,16 +298,20 @@ Handler çağrılmadan önce aşağıdakiler kontrol edilir:
 - Dönemde eksik veya tekrar eden ay yok.
 - Gerekli kolonlar sayısal ve eksiksiz.
 - Başlangıç ayı bitiş ayından sonra değil.
+- Q02 için aktif artifact producer'ı, parent sürümü, TÜFE kapsamı ve baz ayı geçerli.
 
 Önkoşul geçmezse recipe çalışmaz. Dönem/kapsam sorunu `invalid`, veri kalite veya bütünlük sorunu `error` olarak döner.
 
-`SeriesMeta` şu an `series_registry.csv` içindeki bütün alanları taşımıyor. MVP'den önce `status`, `aggregation_rule` ve özgün/hedef frekans ayrımı eklenmeli ya da dar bir `DatasetRequirement` modeliyle açıkça doğrulanmalıdır. CSV satırını kontrol etmeden yalnız kolon adına güvenmek kabul edilmez.
+`SeriesMeta` şu an `series_registry.csv` içindeki bütün alanları taşımıyor. MVP bu tipi genişletmez; dar `DatasetRequirement` ile CSV registry satırlarını doğrudan doğrular. Genel `SeriesMeta.status`, `aggregation_rule` ve özgün/hedef frekans tasarımı MVP sonrasıdır. M04 bu sınırın dışına taşarsa durdurulur; genel katalog refactor'ına dönüşmez.
+
+M04 için en fazla iki saatlik uygulama slotu ayrılır. Checksum, kalite ve tam CSV kontrolleri mevcut `scripts/validate_day1_handoff.py` mantığından yeniden kullanılır; uygulama açılışında bir kez çalışır ve hash değişene kadar tekrar edilmez. Her istekte yalnız parametre/kapsam ve Q02 aktif-artifact kontrolleri yapılır. Zorunlu veri güvenliği kontrolleri atlanmaz; yeni genel doğrulama altyapısı bu slota eklenmez.
 
 ## 7. LLM selector
 
 Model yalnız şunları görür:
 
 - Türkçe kullanıcı sorusu.
+- Server'ın doğruladığı aktif tablo metadata'sı: var/yok, producer, dönem ve kolon adları; artifact kimliği veya yolu modele verilmez.
 - Stable recipe descriptor listesi.
 - Her recipe için exact kimlik, ad, açıklama ve parametre JSON Schema'sı.
 - `execute`/`unsupported` çıktı şeması.
@@ -246,7 +325,12 @@ Model şunları görmez ve üretemez:
 - API anahtarı.
 - Veri satırları veya cevap sayıları.
 
-İlk prompt kuralı: soru recipe açıklamasıyla açıkça eşleşmiyorsa `unsupported`; eksik tarih veya “bu tablo” gibi önceki bağlama ihtiyaç varsa `missing_context`.
+İlk prompt kuralları:
+
+- Q01 biçimindeki tarihli konut kredisi/faiz sorusu `analyze_housing_credit_rate` seçer.
+- Aktif Q01 artifact'ı varken “bu tabloyu” reel hale getirme sorusu `deflate_housing_credit` seçer.
+- Q02 sorusu aktif artifact olmadan gelirse `missing_context` döner.
+- Soru iki recipe açıklamasıyla açıkça eşleşmiyorsa `unsupported` döner.
 
 MIA için kullanılacak varsayılanlar:
 
@@ -256,13 +340,25 @@ MIA_MODEL=kkbhackathon2026/Qwen3.8-27B
 MIA_API_KEY=<environment only>
 ```
 
-MIA rehberi chat completions uyumluluğunu belgeliyor; `json_schema`/tool calling desteğini belgelemiyor. İlk teknik deneme bunu ölçer:
+MIA rehberi chat completions uyumluluğunu belgeliyor; `json_schema`/tool calling desteğini belgelemiyor. M00, config katmanını beklemeden küçük bağımsız bir scriptle bugün yapılır. Anahtar eksikliği şu an tek blokajdır.
 
-1. Destekleniyorsa native structured output kullanılır.
-2. Desteklenmiyorsa modelden yalnız JSON istenir ve cevap bir kez Pydantic ile parse edilir.
-3. Parse başarısızsa retry veya JSON düzeltme çağrısı yapılmaz; `selection_invalid` döner.
+M00 protokolü:
 
-Ham model cevabı debug loguna yazılabilir ancak kullanıcıya gösterilmez; gizli muhakeme veya anahtar loglanmaz.
+1. Önce bir `json_schema` isteği ve bir tool-calling isteği gönder; HTTP durumunu ve cevabın şeklini kaydet.
+2. Çalışan en sıkı yöntemi seç; ikisi de desteklenmiyorsa “yalnız JSON” prompt'una geç.
+3. Aynı sabit iki descriptor ile toplam 50 çağrı yap: 25 Q01 ve aktif artifact metadata'sı bulunan 25 Q02. Sıralamayı sabit seed ile karıştır.
+4. Her çağrı için parse başarısı, doğru script, doğru exact version, doğru argümanlar ve süreyi kaydet.
+5. Ham kullanıcı metni veya model cevabı yerine yalnız hash ve ölçümleri rapora yaz.
+
+Karar kapısı:
+
+- 50/50 parse ve 50/50 doğru routing: tek çağrı kuralı korunur.
+- En az bir format/parse hatası, fakat parse edilebilen cevapların tamamında semantik doğruluk: yalnız geçersiz cevabı JSON şemasına dönüştüren **tek deterministik format onarım çağrısı** etkinleştirilir.
+- Yanlış recipe, yanlış sürüm veya yanlış anlamlı argüman: format onarımı uygulanmaz; prompt/descriptor düzeltilir ve M00 yeniden ölçülür.
+
+Format onarımı seçilirse sadece geçersiz ham çıktı ile `SelectionDecision` şemasını alır; kullanıcı sorusunu veya recipe descriptor'larını almaz. Başarılı onarım diagnostics'e `selection_format_repaired`, `warnings_tr` içine “Modelin seçim çıktısı bir kez JSON biçimine onarıldı.” kaydı ekler. İkinci parse da geçmezse `selection_invalid` döner.
+
+Ham model cevabı diske veya kullanıcı çıktısına yazılmaz. Onarım açıksa yalnız process belleğinde ikinci çağrıya aktarılır; ölçüm ve debug kaydı hash, hata sınıfı, süre ve token kullanımından oluşur. Gizli muhakeme veya anahtar loglanmaz.
 
 ## 8. Registry ve dispatch
 
@@ -274,7 +370,12 @@ REGISTRY: dict[tuple[str, str], RegisteredScript] = {
         spec=...,
         params_model=HousingCreditRateParams,
         handler=analyze_housing_credit_rate,
-    )
+    ),
+    ("deflate_housing_credit", "1.0.0"): RegisteredScript(
+        spec=...,
+        params_model=DeflateHousingCreditParams,
+        handler=deflate_housing_credit,
+    ),
 }
 ```
 
@@ -284,18 +385,24 @@ Dispatch sırası değişmez:
 2. Exact `(script_id, version)` aranır.
 3. Kayıt `stable` ve planner-visible mı kontrol edilir.
 4. `arguments`, kaydın `params_model` modeliyle parse edilir.
-5. Veri önkoşulları çalışır.
-6. Handler yalnız doğrulanmış Params nesnesiyle çağrılır.
-7. Dönüş `ScriptResult` olarak doğrulanır.
+5. Recipe aktif artifact istiyorsa server tarafındaki `QuestionRequest` referansı bağlanır; modelden artifact kimliği alınmaz.
+6. Dar veri önkoşulları çalışır.
+7. Handler yalnız doğrulanmış Params ve execution context nesnesiyle çağrılır.
+8. Dönüş `ScriptResult` olarak doğrulanır.
 
 LLM'nin registry'de bulunmayan isim, `latest`, eski sürüm veya fazla parametre üretmesi çalıştırma başlatmaz.
 
 ## 9. Artifact ve cevap düzeni
 
-Her başarılı çalışma yeni ve immutable bir dizin üretir:
+Q01 yeni bir artifact oluşturur; Q02 aynı artifact'ın yeni immutable sürümünü üretir:
 
 ```text
-data/artifacts/<run_id>/v0001/
+data/artifacts/<artifact_id>/v0001/
+  selection.json
+  table.csv
+  evidence.json
+  result.json
+data/artifacts/<artifact_id>/v0002/
   selection.json
   table.csv
   evidence.json
@@ -307,6 +414,8 @@ data/artifacts/<run_id>/v0001/
 - `evidence.json`: kaynak dosya hash'i, seri kimlikleri, semantik, kolon ve formüller.
 - `result.json`: `AnswerResponse`.
 
+Her soru yeni `run_id` alır. Q01'in oluşturduğu `artifact_id` Q02'de sabit kalır; yalnız sürüm artar. Böylece çalışma kimliği ile tablo kimliği birbirine karışmaz.
+
 Yazımlar önce `runtime/tmp/` altında tamamlanır, sonra hedefe atomic taşınır. Başarısız koşuda yarım artifact yayımlanmaz. JSON UTF-8, LF, sıralı anahtar ve tek final newline ile yazılır.
 
 Örnek başarılı CLI cevabı:
@@ -316,7 +425,8 @@ Kullanılan script: analyze_housing_credit_rate@1.0.0
 Durum: ok
 2021-01–2025-12 döneminde 60 ay incelendi. Faiz 32 ayda düştü;
 bu ayların 4'ünde konut kredisi stoku artmadı.
-Tablo: data/artifacts/<run_id>/v0001/table.csv
+Uyarı: Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır.
+Tablo: data/artifacts/<artifact_id>/v0001/table.csv
 ```
 
 ## 10. Minimal hata sözleşmesi
@@ -324,9 +434,9 @@ Tablo: data/artifacts/<run_id>/v0001/table.csv
 | Hata | `error_code` | Davranış |
 |---|---|---|
 | LLM timeout/erişim | `selector_unavailable` | Script çalışmaz, retry yok |
-| LLM çıktısı parse edilemedi | `selection_invalid` | Script çalışmaz, ham içerik kullanıcıya verilmez |
+| LLM çıktısı parse edilemedi | `selection_invalid` | M00 etkinleştirdiyse bir format onarımı; aksi halde script çalışmaz |
 | Eşleşen recipe yok | `unsupported_question` | Normal ve açıklanabilir cevap |
-| Önceki tablo gerekiyor | `missing_context` | Devam sorusu desteğinin henüz olmadığını söyler |
+| Önceki tablo gerekiyor | `missing_context` | Q02 için aktif Q01 tablosu gerektiğini söyler |
 | Script/version registry'de yok | `script_not_registered` | Script çalışmaz |
 | Parametre şeması geçersiz | `arguments_invalid` | Script çalışmaz |
 | Veri dönemini kapsamıyor | `data_out_of_range` | Script çalışmaz |
@@ -350,6 +460,7 @@ src/peanottsmor/
     prompts.py
   analytics/recipes/
     housing_credit_rate.py
+    deflate_housing_credit.py
   validation/
     data_preconditions.py
   evidence/
@@ -357,6 +468,10 @@ src/peanottsmor/
   orchestration/
     single_pass.py
   cli.py
+  ui.py
+
+scripts/
+  probe_mia_structured_output.py
 
 config/scripts/
   registry.v1.json
@@ -365,84 +480,99 @@ config/scripts/
 tests/
   fixtures/
     q01_expected.json
+    q02_expected.json
   test_script_registry.py
   test_housing_credit_rate_recipe.py
+  test_deflate_housing_credit_recipe.py
   test_single_pass.py
   test_cli.py
 ```
 
 `scripts/` burada import edilebilir uygulama modülüdür; repo kökündeki `scripts/` ise yalnız komut/operasyon yardımcıları olarak kalır.
 
+Mini UI için Streamlit seçilir ve ayrı `ui` optional dependency grubunda tutulur. Ekran yalnız beş parça taşır: soru alanı, çalıştır düğmesi, kısa cevap/uyarı, sonuç tablosu ve aynı x eksenini kullanan iki ayrı çizgi grafik. Kredi stoku ile faiz farklı birimlerde olduğundan aynı y eksenine bindirilmez. Q01 tamamlanınca `ActiveArtifactRef` yalnız Streamlit session state'te tutulur; Q02 isteğine server tarafında eklenir. Kullanıcı veya LLM artifact yolu yazamaz.
+
 ## 12. Uygulama sırası ve bitti koşulları
 
 | ID | İş | Çıktı | Bitti koşulu |
 |---|---|---|---|
-| M00 | MIA bağlantı denemesi | Küçük yerel smoke komutu ve karar notu | Model kimliği çalışıyor; native schema desteği var/yok ölçülmüş; anahtar loglanmıyor |
+| M00 | MIA format/routing deneyi | `probe_mia_structured_output.py` + ölçüm JSON'u | 50 çağrıda parse, routing ve p50/p95 ölçülmüş; onarım kararı yazılmış; anahtar loglanmıyor |
 | M01 | Config | `settings.py`, `.env.example` | Eksik `MIA_API_KEY` anlaşılır hata; varsayılan endpoint/model doğru |
 | M02 | MVP sözleşmeleri | `QuestionRequest`, `SelectionDecision`, `ArtifactRef`, `AnswerResponse` | Extra alanlar ve geçersiz discriminator reddediliyor |
-| M03 | Script spec/registry | `RegisteredScript`, deterministic descriptor/export | Exact lookup çalışıyor; duplicate, latest ve boş faz reddediliyor |
-| M04 | Veri precondition'ları | Q01 dataset doğrulayıcısı | Checksum, quality, seri semantiği, kolon, dönem, duplicate ve null testleri var |
-| M05 | Q01 recipe | `analyze_housing_credit_rate@1.0.0` | Golden 60 satır, 32 faiz düşüşü, 4 istisna ve doğru ay listesi üretiliyor |
-| M06 | Artifact writer | Atomic CSV/JSON yazıcı | Başarılı koşu dört dosya üretir; başarısız koşu yarım artifact bırakmaz |
-| M07 | LLM selector | Tek çağrılı seçim adapter'ı | Fake client ile execute, unsupported, invalid JSON ve timeout yolları geçiyor |
-| M08 | Single-pass runner | `answer_question()` | Bir model ve en fazla bir script çağrısı; bütün sonuçlar `AnswerResponse` |
-| M09 | CLI | `peanottsmor ask --question ...` | Q01 terminalden gerçek veriye kadar çalışıyor; exit code'lar tanımlı |
-| M10 | Canlı smoke ve devir | Komut örneği, log ve README | Gerçek MIA çağrısıyla Q01 başarılı; ekip clone/pull sonrası aynı komutu çalıştırabiliyor |
+| M03 | Script spec/registry | İki `RegisteredScript`, deterministic descriptor/export | Exact lookup çalışıyor; duplicate, latest ve boş faz reddediliyor; MVP composition kontrolü iki gerekli recipe'yi arıyor |
+| M04 | Dar veri precondition'ları | `DatasetRequirement` tabanlı Q01/Q02 doğrulayıcı | Checksum, quality, kolon/seri semantiği, dönem ve active-artifact kontrolleri var; genel catalog refactor'ı yok |
+| M05 | Artifact writer | Atomic ve sürümlü CSV/JSON yazıcı | Q01 `v0001`, Q02 aynı artifact altında `v0002` üretir; başarısız koşu yarım artifact bırakmaz |
+| M06 | Q01 recipe | `analyze_housing_credit_rate@1.0.0` | Golden 60 satır, 32 faiz düşüşü, 4 istisna, doğru ay listesi ve zorunlu nominal uyarı üretiliyor |
+| M07 | Q02 recipe | `deflate_housing_credit@1.0.0` | Q01 kolonları korunuyor; tek reel kolon ekleniyor; baz ayda reel=nominal; parent/version doğru |
+| M08 | LLM selector | Ölçüme göre tek çağrılı veya tek format-onarımlı adapter | Fake client ile iki doğru seçim, missing context, unsupported, invalid JSON, repair ve timeout yolları geçiyor |
+| M09 | Single-pass runner | `answer_question()` | Bir istekte en fazla bir script; yalnız ölçüm izin verirse ikinci format çağrısı; bütün sonuçlar `AnswerResponse` |
+| M10 | CLI | `peanottsmor ask --question ...` | Q01 ve aktif artifact ile Q02 terminalden gerçek veriye kadar çalışıyor |
+| M11 | Zorunlu mini UI | Streamlit soru alanı, tablo, iki hizalı çizgi grafik, uyarı/kaynak alanı | Q01 sorulur; Q02 aktif tabloyla sürdürülür; nominal uyarı görünür; iki seri farklı birimleriyle yanıltmadan çizilir |
+| M12 | Canlı smoke ve devir | Komut/UI örneği, ölçüm logu ve README | Gerçek MIA ile Q01→Q02 doğru seçilir; ekip clone/pull sonrası aynı demoyu çalıştırabilir |
 
-Bağımlılık sırası: `M00 → M01 → M07`; `M02 → M03 → M04 → M05 → M06`; bu iki kol `M08`'de birleşir, ardından `M09 → M10` gelir.
+Bağımlılık sırası: `M00 → M01 → M08`; `M02 → M03 → M04 → M05 → M06 → M07`; bu iki kol `M09`'da birleşir, ardından `M10 → M11 → M12` gelir. M11 için **backend kabulü M10'dan hemen sonra sabit yarım günlük slot** ayrılır; başka analitik özellik bu slotun önüne alınmaz.
 
 ## 13. Test planı
 
 ### Model gerektirmeyen testler
 
-- Registry aynı koddan byte olarak aynı descriptor JSON'unu üretir.
-- Q01 parametre şeması tarih dışındaki veya fazla alanı reddeder.
+- Registry aynı koddan byte olarak aynı iki-descriptor JSON'unu üretir.
+- MVP composition kontrolü iki gerekli stable planner recipe'den biri yoksa hata verir; bu generic registry tipinin evrensel bir kısıtı değildir.
+- Q01/Q02 parametre şemaları tarih dışındaki veya fazla alanı reddeder.
 - Q01 recipe golden sonucu üretir.
+- Q01 sonucu zorunlu nominal TL uyarısını taşır.
+- Q02 recipe Q01'in bütün hücrelerini korur, yalnız reel kolonu ekler ve yeni sürüm üretir.
+- Q02 aktif artifact olmadan çalışmaz; LLM artifact kimliği üretemez.
 - Girdi CSV'sinde eksik ay, duplicate, yanlış kolon, bozuk checksum ve yanlış seri statüsü ayrı ayrı reddedilir.
 - Artifact yazımı atomic ve tekrarlanan run kimliğine karşı güvenlidir.
-- Fake selector ile doğru script çalışır.
+- Fake selector ile Q01 ve Q02 doğru scriptleri çalıştırır.
 - Fake selector'ın uydurduğu script/version/parametre çalışmaz.
 - `unsupported` kararında handler çağrı sayısı sıfırdır.
-- Handler exception'ında yalnız bir çağrı yapılır ve `execution_failed` döner.
+- Format onarımı kapalıyken bozuk JSON doğrudan `selection_invalid` döner.
+- Format onarımı açıkken yalnız parse hatasında bir kez çalışır ve `warnings_tr` kaydı ekler.
+- Yanlış recipe seçimi format onarımını tetiklemez.
+- Handler exception'ında yalnız bir script çağrısı yapılır ve `execution_failed` döner.
 
 ### Canlı model testi
 
-Canlı test varsayılan `pytest` paketinin parçası olmaz. `MIA_API_KEY` bulunan ortamda açıkça çağrılır ve şunları kaydeder:
+Canlı test varsayılan `pytest` paketinin parçası olmaz. `MIA_API_KEY` bulunan ortamda M00 için 50 kez, final smoke için Q01→Q02 akışıyla açıkça çağrılır ve şunları kaydeder:
 
 - model kimliği;
 - toplam süre;
-- parse başarısı;
+- ilk-atış ve varsa onarım sonrası parse başarısı;
 - seçilen exact script;
 - çıkarılan tarihler;
 - nihai durum.
 
-Q01'in yanı sıra ilgisiz bir kontrol sorusu gönderilir ve `unsupported` beklenir. Böylece yalnız tek descriptor bulunduğu için modelin her soruyu çalıştırma eğilimi görünür olur.
+Q01, aktif artifact'lı Q02, aktif artifact'sız Q02 ve ilgisiz bir kontrol sorusu kullanılır. Böylece iki recipe arasındaki seçim, devam bağlamı ve gereksiz çalıştırmayı reddetme ayrı ayrı görünür olur.
 
 ## 14. Borunun çalıştığını kabul etme ölçütü
 
 MVP ancak aşağıdakilerin tamamı sağlanınca tamamdır:
 
 1. Temiz clone/pull ve kurulumdan sonra tek komut çalışır.
-2. Gerçek MIA modeli Q01 için exact `analyze_housing_credit_rate@1.0.0` seçer.
-3. LLM yalnız seçim ve tarih argümanlarını üretir; hiçbir sayı hesaplamaz.
-4. Recipe gözden geçirilmiş gerçek CSV'den 60 satır üretir.
-5. Golden sayaçlar ve dört istisna ayı eşleşir.
-6. Sonuç tablo, kanıt ve kaynak hash'iyle birlikte yazılır.
-7. CLI kısa Türkçe cevap ve artifact yolunu döndürür.
-8. İlgisiz soru script çalıştırmadan `unsupported` olur.
-9. Bozuk model çıktısı veya veri önkoşulu tek ve anlaşılır hata cevabı üretir.
-10. Otomatik testlerin hiçbiri ağ veya gerçek API anahtarı gerektirmez.
+2. Registry'de en az iki stable planner recipe vardır.
+3. Gerçek MIA modeli Q01 için exact `analyze_housing_credit_rate@1.0.0`, aktif Q01 artifact'lı Q02 için exact `deflate_housing_credit@1.0.0` seçer.
+4. LLM yalnız seçim ve tarih/baz ay argümanlarını üretir; hiçbir sayı veya artifact kimliği üretmez.
+5. Q01 recipe gözden geçirilmiş gerçek CSV'den 60 satır üretir; golden sayaçlar ve dört istisna ayı eşleşir.
+6. Q01 cevabı değerlerin nominal ve enflasyondan arındırılmamış olduğunu görünür söyler.
+7. Q02, Q01 tablosunu değiştirmeden reel kolonlu `v0002` üretir ve baz ay kontrolü geçer.
+8. Sonuç tablolar, kanıt ve kaynak hash'iyle birlikte yazılır.
+9. CLI kısa Türkçe cevap ve artifact yolunu döndürür.
+10. Mini UI soru, tablo, iki hizalı çizgi grafik, nominal uyarı ve kaynakları gösterir.
+11. İlgisiz soru script çalıştırmadan `unsupported`; bağlamsız Q02 `missing_context` olur.
+12. M00'ın 50 çağrılık ölçümü ve format-onarım kararı repoda kayıtlıdır.
+13. Bozuk model çıktısı veya veri önkoşulu tek ve anlaşılır hata cevabı üretir.
+14. Otomatik testlerin hiçbiri ağ veya gerçek API anahtarı gerektirmez.
 
-Bu kabul, Q01'in tablo/grafik/kanıt kartı dahil bütün ürün deneyiminin bittiği anlamına gelmez. Kanıtlanan şey modelden gerçek veriye ve tekrar kullanıcı cevabına giden temel borudur.
+Bu kabul Q01→Q02 demo akışını ve gerçek script seçimini kapsar. Gelişmiş grafik, serbest devam sorusu veya diğer soru ailelerinin bittiği anlamına gelmez.
 
 ## 15. MVP sonrasındaki en kısa genişleme yolu
 
-1. Q02: `deflate_housing_credit@1.0.0`, artifact referansı ve immutable `v0002`.
-2. Q03: KFE left join, kontrollü ilişki recipe'si ve kanıt sınıfları.
-3. İkinci bağımsız stable recipe: modelin gerçek çoklu-script seçim başarısını ölçmek.
-4. Handoff CSV girişini curated Parquet snapshot ve DuckDB görünümüyle değiştirmek.
-5. Public `ToolName` adapter'ını runner'ın üstüne eklemek.
-6. UI ve grafik üretimi.
-7. Q04–Q20 için veri ve recipe kapsamını kabul fixture sırasıyla genişletmek.
+1. Q03: KFE left join, kontrollü ilişki recipe'si ve kanıt sınıfları.
+2. Handoff CSV girişini curated Parquet snapshot ve DuckDB görünümüyle değiştirmek.
+3. Public `ToolName` adapter'ını runner'ın üstüne eklemek.
+4. UI'ı kanıt kartı ve indirilebilir artifact'larla geliştirmek.
+5. Q04–Q20 için veri ve recipe kapsamını kabul fixture sırasıyla genişletmek.
 
-LangGraph, retry/replan döngüsü, oturum belleği, çoklu tool yürütme, web/OCR ve gelişmiş narrator ancak bu tek geçişli boru ölçülüp stabil olduktan sonra eklenir.
+LangGraph, retry/replan döngüsü, genel oturum belleği, çoklu tool yürütme, web/OCR ve gelişmiş narrator ancak bu tek geçişli boru ölçülüp stabil olduktan sonra eklenir.

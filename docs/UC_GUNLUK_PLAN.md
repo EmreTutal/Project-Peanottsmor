@@ -2,6 +2,10 @@
 
 Durum tarihi: 13 Eylül 2026. Bu plan, veri sorumluluğundaki ilk üç günlük işi ekip deposuna devreder; tüm Hackathon takviminin yerine geçmez.
 
+## Öncelik kararı
+
+Teslim edilecek aktif iş, [tek-script MVP planındaki](TEK_SCRIPT_MVP_PLANI.md) Q01→Q02 tek geçişli ürün borusudur. Aşağıdaki bilimsel/nedensel benchmark çalışmasının tamamlanmış karar kayıtları korunur; kalan modelleme ve genelleme işleri MVP'nin M12 kapısı geçilene kadar **MVP sonrası** durumundadır. İki kol aynı anda aktif kritik yol sayılmaz.
+
 ## Gün 1 — Veri temini ve temizleme — tamamlandı
 
 Amaç: konut finansmanı senaryosu için kaynak tanımları açık, aylık ve analiz edilebilir bir ilk veri ürünü hazırlamak.
@@ -16,7 +20,7 @@ Teslimler:
 
 Ana çıktı: `data/handoff/day1/p0_monthly_dataset.csv`.
 
-## Gün 2 — Bilimsel tasarım ve doğrulanabilir analiz — devam ediyor
+## Gün 2 — Bilimsel tasarım ve doğrulanabilir analiz — MVP sonrası beklemede
 
 Amaç: konut verisini, sonuç odaklı bir demo örneği olmanın yanında farklı tablosal veri setlerinde de çalışacak genel LLM analiz sisteminin bilimsel benchmark'ı haline getirmek.
 
@@ -26,7 +30,7 @@ Amaç: konut verisini, sonuç odaklı bir demo örneği olmanın yanında farkl�
 - Üç domain, altı veri seti ve on beş vakalık hibrit Track A/Track B benchmark yapısı onaylandı.
 - Konut benchmark'ının birincil sorusu, faiz değişimi ile sonraki ipotekli satışlar arasındaki gecikmeli ve düzeltilmiş ilişki olarak seçildi.
 
-Kalan kapılar:
+MVP sonrasında yeniden açılacak kapılar:
 
 1. Etki ufku/estimand, dönüşümler ve lag kurallarını seçmek.
 2. Nedensel grafik, değişken rolleri ve adjustment setini kilitlemek.
@@ -34,20 +38,20 @@ Kalan kapılar:
 4. Karar setini açık kullanıcı onayıyla kilitlemek.
 5. Feature mart, dönüşüm defteri, betimsel bulgular, model sonuçları, diagnostics, robustness ve claim audit'i üretmek.
 
-İlerleme notu: karar tasarımı yaklaşık üçte iki düzeyinde; Day 2'nin tüm bilimsel çıktı paketi ise modelleme başlamadığı için yaklaşık üçte bir düzeyindedir. Resmî `to-ticket` dönüşümü tasarım kilidinden sonra yapılacaktır.
+İlerleme notu: karar tasarımı yaklaşık üçte iki düzeyinde; Day 2'nin tüm bilimsel çıktı paketi ise modelleme başlamadığı için yaklaşık üçte bir düzeyindedir. Bu oranlar tamamlanma taahhüdü değildir. Resmî `to-ticket` dönüşümü M12 sonrasında ve tasarım kilidinden sonra yapılacaktır.
 
-## Gün 3 — Sistem entegrasyonu, benchmark ve ekip devri — planlandı
+## Gün 3 — Q01→Q02 ürün borusu ve ekip devri — aktif öncelik
 
-Amaç: kilitli bilimsel sözleşmeyi genel LLM akışına bağlamak ve doğruluk kanıtı olan çalışır bir demo üretmek.
+Amaç: iki stable recipe arasında gerçek LLM seçimi yapan, gerçek veriyi çalıştıran ve tablo/grafik/uyarı gösteren dar fakat çalışır bir demo üretmek.
 
 Planlanan teslimler:
 
-- Tipli tool sözleşmeleri, kontrollü Python fallback ve evidence ledger bağlantısı.
-- Konut vakasının development smoke testi; kaynaktan hesaplamaya ve iddiaya kadar izlenebilir sonuç.
-- Retail/commerce ve energy/public-services veri adaylarıyla domain bağımsızlığı kontrolü.
-- Benchmark steward tarafından mühürlenmiş vakalar, altın cevaplar ve hash manifesti.
-- Hata kategorileri, kritik-sıfır release kapısı, gecikme ölçümü ve ilk demo provası.
-- Repo kurulum/çalıştırma notları, bilinen sınırlamalar ve ekip gözden geçirme kaydı.
+- MIA structured-output/tool-calling deneyi ve 50 çağrılık parse/routing ölçümü.
+- `analyze_housing_credit_rate@1.0.0` ve `deflate_housing_credit@1.0.0` recipe'leri.
+- Exact-version registry, dar `DatasetRequirement`, tek geçişli selector/runner ve artifact sürümü.
+- Q01'de zorunlu nominal TL uyarısı; Q02'de nominal kolon koruması ve 2025-12 bazlı reel kolon.
+- CLI ardından sabit yarım günlük Streamlit ekranı: soru, tablo, iki hizalı grafik, uyarı ve kaynak.
+- Fake LLM testleri, gerçek MIA smoke testi, kurulum/çalıştırma notları ve ekip devri.
 
 ## Değişmez çalışma kuralları
 
