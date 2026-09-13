@@ -539,19 +539,28 @@ AST kontrolü tek başına güvenlik sınırı değildir. Esas sınır kontroll�
 
 Bu kurallarla LangGraph kaldırıldığında yalnız orchestration kabuğu yeniden yazılır; domain çekirdeği ve analitik doğruluk yatırımı kaybedilmez.
 
-### Kabul kararı ve yeniden açma koşulu
+### Kabul kararı ve kullanım sınırı
 
-Şimdilik LangGraph zorunlu bağımlılık olarak seçilmemelidir. Tek konut dikey dilimiyle kısa bir spike yapılmalı ve mevcut özel orchestrator ile karşılaştırılmalıdır:
+LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing, retry ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
 
-- Akış kodu daha açık ve test edilebilir hale geliyor mu?
-- Devam sorusu ve tablo sürümü checkpoint sonrası doğru korunuyor mu?
-- Süreç yeniden başlatıldığında kaldığı yerden güvenli devam ediyor mu?
-- Belirsizlik ve L3 yetersizlik durumları doğru dala gidiyor mu?
-- Node trace'i demo sırasında anlaşılır biçimde gösterilebiliyor mu?
-- Framework kodu domain kodundan daha büyük hale geliyor mu?
-- Gecikme ve paket karmaşıklığı demo değerine değiyor mu?
+Projede kullanılacak yüzey bilinçli olarak dardır:
 
-Spike başarılıysa tercih, DeepAgents gibi yüksek seviyeli bir agent yerine ham LangGraph üzerinde bize ait sınırlı graph kurmaktır. Başarısızsa aynı state-machine, tipli sözleşme ve idempotent node fikirleri özel orchestrator içinde korunur.
+- `StateGraph` ve tipli, küçük graph state
+- Normal Python fonksiyonlarından oluşan node'lar
+- Conditional edge ve sınırlı yeniden planlama döngüsü
+- Kullanıcıdan açıklama gerektiğinde `interrupt`
+- Süreç devamlılığı için checkpointer
+- Gözlemlenebilirlik için node/run metadata'sı
+
+DeepAgents, hazır ve açık uçlu agent döngüleri, serbest tool seçimi, LangSmith ve yönetilen deployment bu kararın parçası değildir. Kısıt LangGraph kütüphanesine uygulanmış yapay bir engel değildir; graph'ın hangi node ve edge'lerden oluşacağını bizim önceden belirlememiz, modelin yalnız izin verilen kararlarda rol alması ve her tool çağrısının mevcut Python politikalarından geçmesi anlamına gelir.
+
+İlk uygulama tek konut dikey diliminde yapılır ve şu kabul ölçütleriyle doğrulanır:
+
+- Devam sorusu ve tablo sürümü checkpoint sonrası doğru korunur.
+- Süreç yeniden başlatıldığında kaldığı yerden güvenli devam eder.
+- Belirsizlik ve L3 yetersizlik durumları doğru dala gider.
+- Node trace'i demo sırasında anlaşılır biçimde gösterilebilir.
+- Graph adapter'ı ince kalır; domain mantığı node'ların içine taşınmaz.
 
 Mimari sonuç:
 
