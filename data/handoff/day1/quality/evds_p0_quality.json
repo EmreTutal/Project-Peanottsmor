@@ -1,0 +1,34 @@
+{
+  "source_file": "data\\raw\\evds\\20260911_evds_p0_web.csv",
+  "source_url": "https://evds3.tcmb.gov.tr/tumSeriler/450501/bie_kt100h",
+  "series_codes": {
+    "housing_loan_rate_percent": "TP.KTF12",
+    "cpi_2025_100": "TP.TUKFIY2025.GENEL",
+    "housing_price_index": "TP.KFE.TR",
+    "housing_sales_total_count": "TP.AKONUTSAT1.KTRTOPLAM",
+    "housing_sales_mortgaged_count": "TP.AKONUTSAT2.KTRTOPLAM"
+  },
+  "rows": 66,
+  "first_month": "2021-01",
+  "last_month": "2026-06",
+  "missing_months": [],
+  "extra_months": [],
+  "duplicate_months": [],
+  "missing_counts": {
+    "month_start": 0,
+    "housing_loan_rate_percent": 0,
+    "cpi_2025_100": 0,
+    "housing_price_index": 0,
+    "housing_sales_total_count": 0,
+    "housing_sales_mortgaged_count": 0
+  },
+  "nonpositive_counts": {
+    "housing_loan_rate_percent": 0,
+    "cpi_2025_100": 0,
+    "housing_price_index": 0,
+    "housing_sales_total_count": 0,
+    "housing_sales_mortgaged_count": 0
+  },
+  "mortgaged_sales_above_total_count": 0,
+  "status": "pass"
+}

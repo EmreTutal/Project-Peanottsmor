@@ -1,0 +1,28 @@
+{
+  "source_file": "data\\raw\\bddk\\20260911T211828_HaftalikBulten_GelismisGosterim.xls",
+  "source_definition": {
+    "consumer_loans": "Tüketici Kredileri (4+5+6), kredi kartları hariç",
+    "housing_loans": "a) Konut",
+    "unit": "Milyon TL",
+    "party": "Sektör",
+    "currency_column": "Toplam (TL)"
+  },
+  "weekly_rows": 286,
+  "monthly_rows": 66,
+  "first_observation": "2021-01-08",
+  "last_observation": "2026-06-26",
+  "first_month": "2021-01",
+  "last_month": "2026-06",
+  "duplicate_dates": [],
+  "missing_counts": {
+    "observation_date": 0,
+    "consumer_loans_total_try_million": 0,
+    "housing_loans_total_try_million": 0
+  },
+  "nonpositive_counts": {
+    "consumer_loans_total_try_million": 0,
+    "housing_loans_total_try_million": 0
+  },
+  "housing_above_consumer_count": 0,
+  "status": "pass"
+}

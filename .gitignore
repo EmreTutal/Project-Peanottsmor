@@ -3,6 +3,8 @@
 !/data/**/
 !/data/**/.gitkeep
 !/data/README.md
+# Small, reviewed handoff packages are intentionally versioned for team access.
+!/data/handoff/**
 
 # Local databases, logs and temporary files.
 /runtime/**
