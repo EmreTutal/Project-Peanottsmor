@@ -29,5 +29,6 @@ Veri ve çalışma dosyaları `.gitignore` ile repo dışında tutulur. Git clon
 - [Mimari karar taslağı](docs/MIMARI_KARARLAR.md)
 - [Koordinasyon planı](HACKATHON_KOORDINASYON_PLANI.md)
 - [20 soruluk agent test seti](docs/ORNEK_AGENT_SORULARI.md)
+- [Script registry ve JSON Schema planı](docs/SCRIPT_REGISTRY_PLANI.md)
 
 Ayrıntılı görev planı yeniden hazırlanacak. Görev sorumlularını ve gözden geçirenleri ekip belirler.

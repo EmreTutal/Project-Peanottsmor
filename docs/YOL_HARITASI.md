@@ -81,7 +81,7 @@ zorlama varsayımı yapılmasın.
 
 | ID | Görev | Çıktı | Bitti koşulu | Bağımlılık |
 |---|---|---|---|---|
-| A01 | Primitive kayıt defteri sözleşmesi | `contracts/` içine `PrimitiveSpec`; ad ve parametre şeması listesi | İsimler **dondurulmuş** ve ekibe ilan edilmiş; `PlanStep.operation` yalnız bu listeden gelebiliyor | V06 |
+| A01 | Script kayıt defteri sözleşmesi | `contracts/` içine `ScriptSpec`; Pydantic parametre modellerinden üretilen ad, açıklama ve JSON Schema kataloğu | İsimler **dondurulmuş** ve ekibe ilan edilmiş; her dışa açık scriptin tipleri ve zorunlu alanları doğrulanıyor; `PlanStep.operation` yalnız bu listeden gelebiliyor | V06 |
 | A02 | Primitives v1 | `filter_period`, `align`, `resample`, `deflate`, `growth`, `join_left` | Her primitive birim testli; `deflate` baz ayını ve endeksi çıktıda taşıyor; `resample` haftalık→aylık politikayı (takvim ayı ortalaması) açıkça kaydediyor | A01, V05 |
 | A03 | Plan derleyici ve yürütücü | `lakehouse/` DuckDB compiler + kısıtlı executor | Yalnız kayıtlı kimliklerden parametreli sorgu derleniyor; serbest SQL yolu yok; süre/bellek sınırı ve dar dosya erişimi uygulanıyor | A02 |
 | A04 | Artifact ve tablo sürümü | `contracts/` içine artifact/tablo sürüm tipi + `data/artifacts/<id>/vNNNN/` yazıcısı | `table.parquet`, `plan.json`, `metadata.json`, `evidence.json` birlikte yazılıyor; yayımlanan v1 bir daha değişmiyor | A03 |
@@ -101,7 +101,7 @@ yazılırsa iki paket birbirini bekler.
 | P02 | Planner | `llm/planner.py` → `AnalysisPlan` | Model yalnız katalog kimliği, izinli işlem adı ve tipli parametre üretiyor; SQL, dosya yolu veya Python üretemiyor; belirsizlikte `clarification_needed` dolduruyor | P01, A01, V07 |
 | P03 | Plan doğrulayıcı | `validation/plan.py` → `ValidatedPlanRef` | Yapısal, semantik (stok/akım, birim, frekans, izinli dönüşüm) ve yetki kontrolleri ayrı raporlanıyor; doğrulanan nesne hash'li referansla yürütülüyor | P02, A03 |
 | P04 | LangGraph orkestrasyon döngüsü | `orchestration/graph.py` + mevcut faz politikası | LangGraph `StateGraph`, conditional edge, checkpoint ve interrupt ile akışı yürütüyor; mevcut faz muhafızı node/tool yetkilerini uyguluyor; **doğrulama başarısızlığında geri dönüş / yeniden planlama yolu var**; tekrar sayısı sınırlı; her deneme yeni `ExecutionAttempt` | P03 |
-| P05 | Tool registry | `tools/` tipli kayıt + dispatch | Her araç `ToolRequest`/`ToolResult` zarfıyla çağrılıyor; faz dışı araç Python tarafında reddediliyor; büyük tablo modele gönderilmiyor | P04 |
+| P05 | Tool registry | `tools/` tipli kayıt + dispatch; `docs/SCRIPT_REGISTRY_PLANI.md` standardı | Her araç script bazlı `Params` modeliyle doğrulanıp `ToolRequest`/`ToolResult` zarfıyla çağrılıyor; faz dışı araç Python tarafında reddediliyor; büyük tablo modele gönderilmiyor | P04 |
 | P06 | Anlatıcı | `llm/narrator.py` | Yalnız `ReportedClaim` ve `VerifiedValue` referanslarıyla metin üretiyor; kendi sayısını yazamıyor; tolerans dışı sayı metinde geçerse çıktı reddediliyor | K01 |
 
 ## K — Doğrulama ve kanıt
