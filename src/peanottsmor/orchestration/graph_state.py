@@ -45,6 +45,18 @@ class ScriptPointer(BaseModel):
     version: str = Field(min_length=1)
 
 
+class PendingClarificationPointer(BaseModel):
+    """Small resumable question stored in the checkpoint, without its token."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    clarification_id: str = Field(min_length=1)
+    reason_code: str = Field(min_length=1)
+    question_tr: str = Field(min_length=1)
+    choice_ids: tuple[str, ...] = Field(min_length=1)
+    resume_token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class RunStateModel(BaseModel):
     """One run, as identifiers.
 
@@ -77,6 +89,9 @@ class RunStateModel(BaseModel):
 
     input_artifact: ArtifactPointer | None = None
     produced_artifact: ArtifactPointer | None = None
+    verification_report_id: str | None = None
+    pending_clarification: PendingClarificationPointer | None = None
+    confirmed_facts: dict[str, object] | None = None
     error_code: str | None = None
 
 
@@ -101,6 +116,9 @@ class OrchestratorGraphState(TypedDict, total=False):
     step_id: str | None
     input_artifact: dict[str, object] | None
     produced_artifact: dict[str, object] | None
+    verification_report_id: str | None
+    pending_clarification: dict[str, object] | None
+    confirmed_facts: dict[str, object] | None
     error_code: str | None
 
 

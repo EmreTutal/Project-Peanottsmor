@@ -22,13 +22,14 @@ from pathlib import Path
 
 from peanottsmor.contracts import (
     ActiveArtifactRef,
+    ClarificationAnswer,
     ExecuteSelection,
     QuestionRequest,
     ScriptRef,
 )
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.llm import SelectorOutcome
-from peanottsmor.orchestration.langgraph_adapter import run_question
+from peanottsmor.orchestration.langgraph_adapter import answer_clarification, run_question
 from peanottsmor.orchestration.state_store import OrchestratorStateStore
 from peanottsmor.scripts.registry import build_registry
 
@@ -99,6 +100,8 @@ def run(args: argparse.Namespace) -> int:
         run_id=answer.run_id,
         status=answer.status.value,
         error_code=answer.error_code,
+        session_revision=answer.session_revision,
+        clarification=(answer.clarification.model_dump(mode="json") if answer.clarification else None),
         selected_script=(
             answer.selected_script.model_dump(mode="json")
             if answer.selected_script is not None
@@ -113,6 +116,20 @@ def run(args: argparse.Namespace) -> int:
             for ref in answer.artifacts
         ],
     )
+    return 0
+
+
+def resume(args: argparse.Namespace) -> int:
+    answer = answer_clarification(
+        ClarificationAnswer(
+            clarification_id=args.clarification_id,
+            resume_token=args.resume_token,
+            selected_choice_id=args.choice,
+        ),
+        run_id=args.run_id, session_id=args.session_id, command_id=args.command_id,
+        repo_root=ROOT, database_path=args.database, expected_revision=args.expected_revision,
+    )
+    _emit("resume_complete", **answer.model_dump(mode="json"))
     return 0
 
 
@@ -136,7 +153,7 @@ def inspect(args: argparse.Namespace) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("run", "inspect"))
+    parser.add_argument("mode", choices=("run", "resume", "inspect"))
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--artifacts", type=Path)
     parser.add_argument("--run-id")
@@ -148,12 +165,15 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--artifact-id")
     parser.add_argument("--artifact-version", type=int)
     parser.add_argument("--expected-revision", type=int)
+    parser.add_argument("--clarification-id")
+    parser.add_argument("--resume-token")
+    parser.add_argument("--choice")
     return parser
 
 
 def main() -> int:
     args = _parser().parse_args()
-    return run(args) if args.mode == "run" else inspect(args)
+    return {"run": run, "resume": resume, "inspect": inspect}[args.mode](args)
 
 
 if __name__ == "__main__":

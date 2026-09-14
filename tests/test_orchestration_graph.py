@@ -127,6 +127,7 @@ def test_a_second_process_continues_the_table_the_first_one_made(workspace) -> N
     first = _run_q01(workspace)
     assert first["status"] == "ok"
     assert first["selector_calls"] == 1
+    assert first["session_revision"] == 1
     table_v1 = _table(first)
 
     second = workspace.run(
@@ -142,6 +143,7 @@ def test_a_second_process_continues_the_table_the_first_one_made(workspace) -> N
     table_v2 = _table(second)
 
     assert second["status"] == "ok"
+    assert second["session_revision"] == 2
     assert second["selected_script"]["script_id"] == Q02_SCRIPT
     assert table_v2["artifact_id"] == table_v1["artifact_id"]
     assert (table_v1["version"], table_v2["version"]) == (1, 2)
@@ -219,6 +221,7 @@ def test_a_command_from_a_stale_screen_is_refused(workspace) -> None:
     assert stale["error_code"] == "revision_conflict"
     assert stale["artifacts"] == []
     assert stale["selector_calls"] == 0
+    assert stale["session_revision"] == 1
 
     session = workspace.inspect(run_id="run_q01", session_id="sess_1")["session"]
     assert session["revision"] == 1
@@ -338,3 +341,38 @@ def test_the_same_selection_produces_a_stable_execution_fingerprint(workspace) -
     # Same script, same arguments, same inputs: one fingerprint, which is what
     # makes a repeated execution detectable rather than merely slow.
     assert len(fingerprints) == 1
+
+
+def test_product_q20_resumes_in_another_process_and_preserves_the_active_table(workspace) -> None:
+    first = _run_q01(workspace)
+    table = _table(first)
+    asked = workspace.run(
+        run_id="run_q20", session_id="sess_1", command_id="cmd_q20",
+        question=("BIST 100 endeksinin aylık değişimini hesapla: "
+                  "https://www.borsaistanbul.com/endeks/xtumy"),
+        expected_revision=1,
+    )
+    assert asked["selector_calls"] == 0 and asked["artifacts"] == []
+    assert asked["error_code"] == "clarification_required"
+    assert asked["session_revision"] == 2
+    clarification = asked["clarification"]
+    resumed = _call(
+        "resume", "--database", str(workspace.database),
+        "--run-id", "run_q20", "--session-id", "sess_1", "--command-id", "cmd_q20_answer",
+        "--clarification-id", clarification["clarification_id"],
+        "--resume-token", clarification["resume_token"], "--choice", "bist100",
+        "--expected-revision", "2",
+    )
+    assert asked["process_id"] != resumed["process_id"]
+    assert resumed["run_id"] == "run_q20"
+    assert resumed["error_code"] == "data_limitation" and resumed["artifacts"] == []
+    assert resumed["session_revision"] == 3
+    inspected = workspace.inspect(run_id="run_q20", session_id="sess_1")
+    assert inspected["final"]["phase"] == "inconclusive"
+    assert inspected["final"]["confirmed_facts"] == {"entity": "bist100"}
+    assert inspected["final"]["selection"] is None
+    assert inspected["final"]["input_artifact"] == {
+        "artifact_id": table["artifact_id"], "version": table["version"],
+    }
+    assert inspected["session"]["active_artifact"] == inspected["final"]["input_artifact"]
+    assert inspected["session"]["pending_run_id"] is None

@@ -10,10 +10,16 @@ from collections.abc import MutableMapping
 import polars as pl
 
 from peanottsmor.config import Settings, SettingsError
-from peanottsmor.contracts import ActiveArtifactRef, ExecutionStatus, QuestionRequest
+from peanottsmor.contracts import (
+    ActiveArtifactRef,
+    ClarificationAnswer,
+    ClarificationView,
+    ExecutionStatus,
+    QuestionRequest,
+)
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.llm import MiaSelector
-from peanottsmor.orchestration import answer_question
+from peanottsmor.orchestration import answer_clarification, answer_question
 from peanottsmor.scripts.registry import build_registry
 
 
@@ -46,6 +52,13 @@ def _command_id(question: str, active_data: dict | None, session_id: str) -> str
     return f"cmd_{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]}"
 
 
+def _clarification_command_id(
+    clarification_id: str, choice_id: str, session_id: str, revision: int
+) -> str:
+    payload = f"{session_id}:{revision}:{clarification_id}:{choice_id}"
+    return f"cmd_{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]}"
+
+
 def main() -> None:
     import streamlit as st
 
@@ -57,6 +70,54 @@ def main() -> None:
         selector = MiaSelector(settings)
     except SettingsError as exc:
         st.error(str(exc))
+        return
+
+    session_id = _session_id(st.session_state)
+    session_revision = int(st.session_state.setdefault("session_revision", 0))
+
+    pending_data = st.session_state.get("pending_clarification")
+    if pending_data:
+        pending = ClarificationView.model_validate(pending_data)
+        st.warning(pending.question_tr)
+        columns = st.columns(len(pending.choices))
+        selected = next(
+            (
+                choice
+                for column, choice in zip(columns, pending.choices)
+                if column.button(choice.label_tr, key=f"clarify_{choice.choice_id}")
+            ),
+            None,
+        )
+        if selected is None:
+            st.caption("Hesap, seçiminiz gelene kadar duraklatıldı.")
+            return
+        with st.spinner("Netleştirme kaydediliyor..."):
+            resumed = answer_clarification(
+                ClarificationAnswer(
+                    clarification_id=pending.clarification_id,
+                    resume_token=pending.resume_token,
+                    selected_choice_id=selected.choice_id,
+                ),
+                run_id=str(st.session_state["pending_run_id"]),
+                session_id=session_id,
+                command_id=_clarification_command_id(
+                    pending.clarification_id,
+                    selected.choice_id,
+                    session_id,
+                    session_revision,
+                ),
+                repo_root=settings.repo_root,
+                expected_revision=session_revision,
+            )
+        if resumed.session_revision is not None:
+            st.session_state["session_revision"] = resumed.session_revision
+        if resumed.error_code != "clarification_invalid":
+            st.session_state.pop("pending_clarification", None)
+            st.session_state.pop("pending_run_id", None)
+        if resumed.status is ExecutionStatus.OK:
+            st.success(resumed.answer_tr)
+        else:
+            st.error(f"{resumed.answer_tr} ({resumed.error_code})")
         return
 
     with st.form("ask", clear_on_submit=False):
@@ -90,7 +151,6 @@ def main() -> None:
         return
 
     active = ActiveArtifactRef.model_validate(active_data) if active_data else None
-    session_id = _session_id(st.session_state)
     with st.spinner("MIA recipe seçiyor ve hesap çalışıyor..."):
         answer = answer_question(
             QuestionRequest(question_tr=question, active_artifact=active),
@@ -100,7 +160,17 @@ def main() -> None:
             repo_root=settings.repo_root,
             session_id=session_id,
             command_id=_command_id(question, active_data, session_id),
+            expected_revision=session_revision,
         )
+
+    if answer.session_revision is not None:
+        st.session_state["session_revision"] = answer.session_revision
+    if answer.clarification is not None:
+        st.session_state["pending_clarification"] = answer.clarification.model_dump(
+            mode="json"
+        )
+        st.session_state["pending_run_id"] = answer.run_id
+        st.rerun()
 
     if answer.selected_script is not None:
         ref = answer.selected_script

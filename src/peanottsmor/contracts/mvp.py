@@ -69,6 +69,31 @@ class ArtifactRef(BaseModel):
     parent: ActiveArtifactRef | None = None
 
 
+class ClarificationOption(BaseModel):
+    """One server-defined choice shown by the product surface."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    choice_id: str = Field(min_length=1)
+    label_tr: str = Field(min_length=1)
+
+
+class ClarificationView(BaseModel):
+    """Public, resumable view of a pending clarification.
+
+    The graph persists only the token hash. The opaque token is returned to the
+    caller and must be supplied with the selected choice on resume.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    clarification_id: str = Field(min_length=1)
+    question_tr: str = Field(min_length=1)
+    reason_code: str = Field(min_length=1)
+    choices: tuple[ClarificationOption, ...] = Field(min_length=1)
+    resume_token: str = Field(min_length=16)
+
+
 class AnswerResponse(BaseModel):
     """Application response returned by CLI and, later, the UI."""
 
@@ -82,6 +107,9 @@ class AnswerResponse(BaseModel):
     sources: list[str] = Field(default_factory=list)
     warnings_tr: list[str] = Field(default_factory=list)
     error_code: str | None = None
+    #: Domain revision the next UI command must send as `expected_revision`.
+    session_revision: int | None = Field(default=None, ge=0)
+    clarification: ClarificationView | None = None
 
 
 CellValue = str | float | int | bool | None
@@ -96,4 +124,3 @@ class RecipePayload(BaseModel):
     answer_tr: str
     table_rows: list[dict[str, CellValue]]
     evidence: dict[str, object]
-

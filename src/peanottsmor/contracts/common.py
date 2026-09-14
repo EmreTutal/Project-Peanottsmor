@@ -109,6 +109,7 @@ class EvidenceGrade(StrEnum):
     There is deliberately no `causal_claim_proven`.
     """
 
+    DESCRIPTIVE = "descriptive"
     NOT_TESTABLE = "not_testable"
     INCONCLUSIVE = "inconclusive"
     WEAK_ASSOCIATION = "weak_association"

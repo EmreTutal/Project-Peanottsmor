@@ -1,4 +1,4 @@
-"""Single model decision, single script execution, no semantic retry loop.
+"""Shared execution helpers and the public answer-question adapter.
 
 The work is split into three steps — load the active table, ask the model to
 select a recipe, run it and publish — so that the W2 graph nodes can call the
@@ -18,6 +18,7 @@ from ..contracts import (
     ExecuteSelection,
     ExecutionStatus,
     QuestionRequest,
+    RecipePayload,
     UnsupportedSelection,
 )
 from ..evidence import ArtifactStore, ArtifactStoreError, LoadedArtifact
@@ -39,13 +40,16 @@ class RunFailure(RuntimeError):
         self.answer_tr = answer_tr
 
 
-def failure_response(run_id: str, failure: RunFailure) -> AnswerResponse:
+def failure_response(
+    run_id: str, failure: RunFailure, *, session_revision: int | None = None
+) -> AnswerResponse:
     """Render a failure as the response both the CLI and the graph return."""
     return AnswerResponse(
         run_id=run_id,
         status=failure.status,
         error_code=failure.error_code,
         answer_tr=failure.answer_tr,
+        session_revision=session_revision,
     )
 
 
@@ -122,7 +126,7 @@ def run_selection(
     return outcome
 
 
-def execute_and_publish(
+def execute_recipe(
     *,
     run_id: str,
     selection: ExecuteSelection,
@@ -130,10 +134,14 @@ def execute_and_publish(
     request: QuestionRequest,
     active: LoadedArtifact | None,
     registry: ScriptRegistry,
-    artifact_store: ArtifactStore,
     repo_root: Path,
-) -> AnswerResponse:
-    """Run the selected recipe and publish its immutable artifact version."""
+) -> RecipePayload:
+    """Run one validated recipe but do not publish it yet.
+
+    The graph holds this payload in memory until independent verification has
+    passed. This separation prevents a failed result from becoming an active
+    artifact merely because the handler returned successfully.
+    """
     try:
         registered = registry.lookup(selection.script_ref)
         if registered.spec.requires_active_artifact and active is None:
@@ -153,6 +161,44 @@ def execute_and_publish(
                 update={"warnings_tr": [*payload.result.warnings_tr, *warnings_tr]}
             )
             payload = payload.model_copy(update={"result": result})
+        return payload
+    except RegistryError as exc:
+        raise RunFailure(
+            status=ExecutionStatus.INVALID,
+            error_code="script_not_registered",
+            answer_tr="Seçilen script kayıtlı değil.",
+        ) from exc
+    except ValidationError as exc:
+        raise RunFailure(
+            status=ExecutionStatus.INVALID,
+            error_code="arguments_invalid",
+            answer_tr="Seçilen script parametreleri geçerli değil.",
+        ) from exc
+    except (DatasetValidationError, ScriptExecutionError) as exc:
+        raise RunFailure(
+            status=(
+                ExecutionStatus.ERROR
+                if exc.error_code in {"data_precondition_failed", "execution_failed"}
+                else ExecutionStatus.INVALID
+            ),
+            error_code=exc.error_code,
+            answer_tr=str(exc),
+        ) from exc
+
+
+def publish_recipe_payload(
+    *,
+    run_id: str,
+    selection: ExecuteSelection,
+    payload: RecipePayload,
+    request: QuestionRequest,
+    registry: ScriptRegistry,
+    artifact_store: ArtifactStore,
+) -> AnswerResponse:
+    """Publish a payload after the caller has authorised synthesis."""
+
+    try:
+        registered = registry.lookup(selection.script_ref)
         return artifact_store.publish(
             run_id=run_id,
             selection=selection,
@@ -169,13 +215,7 @@ def execute_and_publish(
             error_code="script_not_registered",
             answer_tr="Seçilen script kayıtlı değil.",
         ) from exc
-    except ValidationError as exc:
-        raise RunFailure(
-            status=ExecutionStatus.INVALID,
-            error_code="arguments_invalid",
-            answer_tr="Seçilen script parametreleri geçerli değil.",
-        ) from exc
-    except (DatasetValidationError, ScriptExecutionError, ArtifactStoreError) as exc:
+    except ArtifactStoreError as exc:
         raise RunFailure(
             status=(
                 ExecutionStatus.ERROR

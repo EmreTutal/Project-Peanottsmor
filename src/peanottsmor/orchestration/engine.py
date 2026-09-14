@@ -110,6 +110,8 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "deflate.row_keys_preserved",
             "deflate.base_month_identity",
             "deflate.reference_month_matches_request",
+            "deflate.real_vs_nominal_direction",
+            "deflate.index_base",
             "common.evidence_binding",
         ),
     ),

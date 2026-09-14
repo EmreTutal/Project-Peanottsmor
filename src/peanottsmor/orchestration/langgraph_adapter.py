@@ -20,6 +20,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import secrets
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,20 +29,29 @@ from typing import Any
 
 from ..contracts import (
     AnswerResponse,
+    ClarificationAnswer,
+    ClarificationOption,
+    ClarificationView,
     ExecuteSelection,
     ExecutionStatus,
     Phase,
     QuestionRequest,
+    RecipePayload,
     execution_fingerprint,
 )
-from ..evidence import ArtifactStore, LoadedArtifact
+from ..evidence import (
+    ArtifactStore, LoadedArtifact, UnsafeSynthesis, add_required_caveats,
+    render_verified_payload,
+)
 from ..llm import Selector, selection_output_schema
 from ..scripts.registry import ScriptRegistry
 from .context import compile_selection_context
-from .engine import PlanCompilationError, compile_plan
+from .constraints import extract_reference_month, reference_month_error_code
+from .engine import CompiledPlan, PlanCompilationError, compile_plan
 from .graph_state import (
     ArtifactPointer,
     OrchestratorGraphState,
+    PendingClarificationPointer,
     RunStateModel,
     ScriptPointer,
     advance,
@@ -50,12 +61,14 @@ from .graph_state import (
 from .single_pass import (
     RunFailure,
     active_metadata,
-    execute_and_publish,
+    execute_recipe,
     failure_response,
     load_active_artifact,
+    publish_recipe_payload,
     run_selection,
 )
 from .state_store import OrchestratorStateStore, RevisionConflict
+from ..verification import VerifierRegistryError, verify_recipe_payload
 
 
 STRICT_MSGPACK_ENV = "LANGGRAPH_STRICT_MSGPACK"
@@ -115,6 +128,9 @@ class _RunCarrier:
     selection: ExecuteSelection | None = None
     warnings_tr: tuple[str, ...] = ()
     answer: AnswerResponse | None = None
+    payload: RecipePayload | None = None
+    plan: CompiledPlan | None = None
+    requested_reference_month: str | None = None
     failure: RunFailure | None = None
 
 
@@ -167,6 +183,43 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
 
         carrier.selection = outcome.decision
         carrier.warnings_tr = tuple(outcome.warnings_tr)
+        if outcome.decision.script_ref.script_id == "deflate_housing_credit":
+            metadata = active_metadata(carrier.active) or {}
+            extraction = extract_reference_month(
+                deps.request.question_tr,
+                active_artifact_end_month=(
+                    str(metadata["end_month"]) if metadata.get("end_month") else None
+                ),
+            )
+            mismatch = reference_month_error_code(
+                extraction, outcome.decision.arguments.get("base_month")
+            )
+            if mismatch:
+                failure = RunFailure(
+                    status=ExecutionStatus.INVALID,
+                    error_code=mismatch,
+                    answer_tr=(
+                        "Referans ayı tek bir ay olarak netleştirmeden hesap yapılamaz."
+                        if extraction.status in {"unresolved", "multiple"}
+                        else "Modelin referans ayı, sorudaki açık kısıtla uyuşmuyor."
+                    ),
+                )
+                carrier.failure = failure
+                return _stop(current, failure)
+            carrier.requested_reference_month = extraction.month
+            if (
+                extraction.month is not None
+                and carrier.active is not None
+                and extraction.month
+                not in {row.get("month_start", "")[:7] for row in carrier.active.rows}
+            ):
+                failure = RunFailure(
+                    status=ExecutionStatus.INVALID,
+                    error_code="data_out_of_range",
+                    answer_tr="İstenen referans ayı aktif tablonun kapsamında değil.",
+                )
+                carrier.failure = failure
+                return _stop(current, failure)
         compiled = compile_selection_context(
             run_id=current.run_id,
             node_name="select_recipe",
@@ -225,6 +278,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             carrier.failure = failure
             return _stop(current, failure)
 
+        carrier.plan = plan
         return to_graph_state(
             advance(
                 current,
@@ -244,48 +298,105 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             _input_identities(deps.request),
         )
         try:
-            answer = execute_and_publish(
+            payload = execute_recipe(
                 run_id=current.run_id,
                 selection=selection,
                 warnings_tr=carrier.warnings_tr,
                 request=deps.request,
                 active=carrier.active,
                 registry=deps.registry,
-                artifact_store=deps.artifact_store,
                 repo_root=deps.repo_root,
             )
         except RunFailure as failure:
             carrier.failure = failure
             return _stop(current, failure)
 
-        carrier.answer = answer
-        table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+        carrier.payload = payload
         return to_graph_state(
             current.model_copy(
                 update={
                     "execution_fingerprint": fingerprint,
-                    "produced_artifact": (
-                        ArtifactPointer(
-                            artifact_id=table.artifact_id, version=table.version
-                        )
-                        if table is not None
-                        else None
-                    ),
                 }
             )
         )
 
     def finish(state: OrchestratorGraphState) -> OrchestratorGraphState:
-        # Verification, evidence binding and synthesis are walked as phases here
-        # and given real content in W3; the MVP recipes verify themselves.
-        current = from_graph_state(state)
-        for target in (
-            Phase.RESULT_VERIFICATION,
-            Phase.EVIDENCE_BINDING,
-            Phase.SYNTHESIS,
+        current = advance(from_graph_state(state), Phase.RESULT_VERIFICATION)
+        selection, payload, plan = carrier.selection, carrier.payload, carrier.plan
+        assert selection is not None and payload is not None and plan is not None
+        step = plan.steps[0]
+        try:
+            payload = add_required_caveats(payload)
+            report = verify_recipe_payload(
+                run_id=current.run_id,
+                script_ref=selection.script_ref,
+                arguments=dict(selection.arguments),
+                payload=payload,
+                verifier_ids=step.verifier_ids,
+                requirement_ids=step.satisfies_requirement_ids,
+                parent_rows=(
+                    tuple(dict(row) for row in carrier.active.rows)
+                    if carrier.active is not None
+                    else None
+                ),
+                requested_reference_month=carrier.requested_reference_month,
+            )
+        except (VerifierRegistryError, UnsafeSynthesis) as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.ERROR,
+                error_code="verifier_not_registered",
+                answer_tr=str(exc),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        current = current.model_copy(
+            update={"verification_report_id": report.report_id}
+        )
+        if not report.safe_to_synthesize:
+            failure = RunFailure(
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code=report.blocking_failure_codes[0],
+                answer_tr="Sonuç bağımsız doğrulama kontrollerini geçmedi; yayımlanmadı.",
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        current = advance(current, Phase.EVIDENCE_BINDING)
+        try:
+            verified_payload = render_verified_payload(payload, report)
+        except UnsafeSynthesis as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code="claim_rendering_blocked",
+                answer_tr=str(exc),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+        current = advance(current, Phase.SYNTHESIS)
+        try:
+            answer = publish_recipe_payload(
+                run_id=current.run_id,
+                selection=selection,
+                payload=verified_payload,
+                request=deps.request,
+                registry=deps.registry,
+                artifact_store=deps.artifact_store,
+            )
+        except RunFailure as failure:
+            carrier.failure = failure
+            return _stop(current, failure)
+        carrier.answer = answer
+        table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+        current = advance(
+            current,
             Phase.COMPLETED,
-        ):
-            current = advance(current, target)
+            produced_artifact=(
+                ArtifactPointer(artifact_id=table.artifact_id, version=table.version)
+                if table is not None
+                else None
+            ),
+        )
         return to_graph_state(current)
 
     return select_recipe, validate_plan, execute_step, finish
@@ -346,6 +457,155 @@ def _published_answer(
     )
 
 
+Q20_CLARIFICATION_ID = "clarify_q20_entity"
+Q20_QUESTION_TR = "BIST 100'ü mü, URL'deki XTUMY endeksini mi kullanalım?"
+Q20_CHOICES = (
+    ClarificationOption(choice_id="bist100", label_tr="BIST 100"),
+    ClarificationOption(choice_id="xtumy", label_tr="URL'deki XTUMY"),
+)
+
+
+def _is_q20_entity_conflict(question_tr: str) -> bool:
+    """Detect the pinned BIST 100/XTUMY conflict without fetching the URL."""
+
+    lowered = question_tr.casefold()
+    return bool(
+        re.search(r"\bbist\s*100\b", lowered)
+        and re.search(r"(?:/|\b)xtumy\b", lowered)
+    )
+
+
+def _q20_answer(
+    *, run_id: str, entity: str, session_revision: int | None
+) -> AnswerResponse:
+    label = "BIST 100" if entity == "bist100" else "XTUMY"
+    return AnswerResponse(
+        run_id=run_id,
+        status=ExecutionStatus.INCONCLUSIVE,
+        answer_tr=(
+            f"{label} seçimi kaydedildi. Bu endeks için kayıtlı veri hattı "
+            "olmadığından hesap yapılmadı."
+        ),
+        sources=["https://www.borsaistanbul.com/endeks/xtumy"],
+        warnings_tr=["Soru ile URL farklı endeksleri işaret ediyordu; seçim sessizce yapılmadı."],
+        error_code="data_limitation",
+        session_revision=session_revision,
+    )
+
+
+def _build_q20_graph(checkpointer):
+    """Build the no-script clarification graph proven by the W-1 spike."""
+
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import interrupt
+
+    def await_clarification(
+        state: OrchestratorGraphState,
+    ) -> OrchestratorGraphState:
+        current = from_graph_state(state)
+        pending = current.pending_clarification
+        if pending is None:
+            raise ValueError("Bekleyen netleştirme bulunamadı")
+        raw = interrupt(
+            {
+                "clarification_id": pending.clarification_id,
+                "reason_code": pending.reason_code,
+                "question_tr": pending.question_tr,
+                "choice_ids": list(pending.choice_ids),
+            }
+        )
+        answer = ClarificationAnswer.model_validate(raw)
+        if answer.clarification_id != pending.clarification_id:
+            raise ValueError("Netleştirme kimliği bekleyen soruyla uyuşmuyor")
+        if answer.selected_choice_id not in pending.choice_ids:
+            raise ValueError("Netleştirme seçeneği kayıtlı değil")
+        token_hash = hashlib.sha256(answer.resume_token.encode("utf-8")).hexdigest()
+        if not secrets.compare_digest(token_hash, pending.resume_token_sha256):
+            raise ValueError("Netleştirme devam anahtarı geçerli değil")
+        return to_graph_state(
+            advance(
+                current,
+                Phase.INCONCLUSIVE,
+                pending_clarification=None,
+                confirmed_facts={"entity": answer.selected_choice_id},
+                error_code="data_limitation",
+            )
+        )
+
+    builder = StateGraph(OrchestratorGraphState)
+    builder.add_node("await_clarification", await_clarification)
+    builder.add_edge(START, "await_clarification")
+    builder.add_edge("await_clarification", END)
+    return builder.compile(checkpointer=checkpointer)
+
+
+def _start_q20_clarification(
+    *,
+    identity: str,
+    session: str,
+    command: str,
+    hashed_question: str,
+    reservation: Any,
+    store: OrchestratorStateStore,
+    database: Path,
+) -> AnswerResponse:
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    resume_token = secrets.token_urlsafe(32)
+    before = store.read_session(session)
+    pending = PendingClarificationPointer(
+        clarification_id=Q20_CLARIFICATION_ID,
+        reason_code="conflicting_entity",
+        question_tr=Q20_QUESTION_TR,
+        choice_ids=tuple(choice.choice_id for choice in Q20_CHOICES),
+        resume_token_sha256=hashlib.sha256(resume_token.encode("utf-8")).hexdigest(),
+    )
+    initial = RunStateModel(
+        run_id=identity,
+        session_id=session,
+        command_id=command,
+        domain_revision=reservation.session_revision,
+        phase=Phase.WAITING_FOR_USER,
+        question_sha256=hashed_question,
+        pending_clarification=pending,
+        input_artifact=(
+            ArtifactPointer.model_validate(before.active_artifact)
+            if before.active_artifact else None
+        ),
+    )
+    try:
+        with SqliteSaver.from_conn_string(str(database)) as saver:
+            graph = _build_q20_graph(saver)
+            graph.invoke(
+                to_graph_state(initial),
+                config={"configurable": {"thread_id": identity}},
+            )
+        updated = store.apply_command(
+            command,
+            active_artifact=before.active_artifact,
+            pending_run_id=identity,
+            last_run_id=before.last_run_id,
+        )
+    except Exception:
+        store.fail_command(command)
+        raise
+    return AnswerResponse(
+        run_id=identity,
+        status=ExecutionStatus.INCONCLUSIVE,
+        answer_tr=Q20_QUESTION_TR,
+        warnings_tr=["Herhangi bir script çalıştırılmadan önce endeks çelişkisi çözümlenmeli."],
+        error_code="clarification_required",
+        session_revision=updated.revision,
+        clarification=ClarificationView(
+            clarification_id=Q20_CLARIFICATION_ID,
+            question_tr=Q20_QUESTION_TR,
+            reason_code="conflicting_entity",
+            choices=Q20_CHOICES,
+            resume_token=resume_token,
+        ),
+    )
+
+
 def _replay(
     artifact_store: ArtifactStore, database: Path, reservation: Any
 ) -> AnswerResponse:
@@ -362,13 +622,27 @@ def _replay(
     with SqliteSaver.from_conn_string(str(database)) as saver:
         snapshot = saver.get({"configurable": {"thread_id": reservation.run_id}})
     state = from_graph_state(snapshot["channel_values"]) if snapshot else None
-    if state is None or state.produced_artifact is None:
+    if state is None:
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="duplicate_command",
-            answer_tr="Bu istek zaten gönderildi ve bir tablo üretmedi.",
+            answer_tr="Bu isteğin kayıtlı sonucu okunamadı.",
         )
-    return _published_answer(artifact_store, state.produced_artifact)
+    if state.produced_artifact is None:
+        entity = (state.confirmed_facts or {}).get("entity")
+        if state.error_code == "data_limitation" and isinstance(entity, str):
+            return _q20_answer(
+                run_id=state.run_id,
+                entity=entity,
+                session_revision=reservation.applied_revision,
+            )
+        raise RunFailure(
+            status=ExecutionStatus.INCONCLUSIVE,
+            error_code="clarification_already_pending",
+            answer_tr="Bu istek için bir netleştirme cevabı bekleniyor.",
+        )
+    answer = _published_answer(artifact_store, state.produced_artifact)
+    return answer.model_copy(update={"session_revision": reservation.applied_revision})
 
 
 def run_question(
@@ -437,13 +711,29 @@ def run_question(
                 error_code=conflict.error_code,
                 answer_tr="Ekrandaki tablo güncelliğini yitirdi; sayfayı yenileyin.",
             ),
+            session_revision=conflict.actual,
         )
 
     if reservation.is_replay:
         try:
             return _replay(artifact_store, database, reservation)
         except RunFailure as failure:
-            return failure_response(reservation.run_id, failure)
+            return failure_response(
+                reservation.run_id,
+                failure,
+                session_revision=reservation.applied_revision,
+            )
+
+    if _is_q20_entity_conflict(request.question_tr):
+        return _start_q20_clarification(
+            identity=identity,
+            session=session,
+            command=command,
+            hashed_question=hashed_question,
+            reservation=reservation,
+            store=store,
+            database=database,
+        )
 
     deps = RunDependencies(
         request=request,
@@ -480,12 +770,14 @@ def run_question(
             error_code="execution_failed",
             answer_tr="Script çalıştırılırken beklenmeyen bir hata oluştu.",
         )
-        return failure_response(identity, failure)
+        return failure_response(
+            identity, failure, session_revision=reservation.session_revision
+        )
 
     produced = next(
         (ref for ref in carrier.answer.artifacts if ref.kind == "table"), None
     )
-    store.apply_command(
+    updated_session = store.apply_command(
         command,
         active_artifact=(
             {"artifact_id": produced.artifact_id, "version": produced.version}
@@ -495,4 +787,186 @@ def run_question(
         pending_run_id=None,
         last_run_id=identity,
     )
-    return carrier.answer
+    return carrier.answer.model_copy(
+        update={"session_revision": updated_session.revision}
+    )
+
+
+def _clarification_rejection(
+    answer: ClarificationAnswer, *, database: Path, run_id: str
+) -> str | None:
+    """Return why this answer may not be accepted, or `None` if it may.
+
+    Reads the pending question straight from the checkpoint rather than
+    trusting anything the caller supplied alongside the answer.
+    """
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    with SqliteSaver.from_conn_string(str(database)) as saver:
+        snapshot = saver.get({"configurable": {"thread_id": run_id}})
+    # An interrupted checkpoint also carries LangGraph's own channels, so the
+    # strict state model is given only the fields it declares.
+    stored = snapshot["channel_values"] if snapshot else {}
+    state = {
+        key: value for key, value in stored.items() if key in RunStateModel.model_fields
+    }
+    pending = from_graph_state(state).pending_clarification if state else None
+    if pending is None:
+        return "Bekleyen netleştirme bulunamadı"
+    if answer.clarification_id != pending.clarification_id:
+        return "Netleştirme kimliği bekleyen soruyla uyuşmuyor"
+    if answer.selected_choice_id not in pending.choice_ids:
+        return "Netleştirme seçeneği kayıtlı değil"
+    token_hash = hashlib.sha256(answer.resume_token.encode("utf-8")).hexdigest()
+    if not secrets.compare_digest(token_hash, pending.resume_token_sha256):
+        return "Netleştirme devam anahtarı geçerli değil"
+    return None
+
+
+def answer_clarification(
+    answer: ClarificationAnswer,
+    *,
+    run_id: str,
+    session_id: str,
+    command_id: str,
+    repo_root: Path,
+    expected_revision: int | None = None,
+    database_path: Path | None = None,
+) -> AnswerResponse:
+    """Resume one pending Q20 clarification without another model call."""
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+    from langgraph.types import Command
+
+    database = database_path or repo_root / DATABASE_RELATIVE_PATH
+    store = OrchestratorStateStore(database)
+    store.initialise()
+    payload_hash = hashlib.sha256(
+        json.dumps(
+            answer.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    try:
+        reservation = store.reserve_command(
+            command_id=command_id,
+            session_id=session_id,
+            run_id=run_id,
+            event_type="answer_clarification",
+            payload_hash=payload_hash,
+            expected_revision=expected_revision,
+        )
+    except RevisionConflict as conflict:
+        return failure_response(
+            run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code=conflict.error_code,
+                answer_tr="Netleştirme eski bir oturum sürümüne ait; sayfayı yenileyin.",
+            ),
+            session_revision=conflict.actual,
+        )
+
+    if reservation.is_replay:
+        with SqliteSaver.from_conn_string(str(database)) as saver:
+            snapshot = saver.get({"configurable": {"thread_id": reservation.run_id}})
+        state = from_graph_state(snapshot["channel_values"]) if snapshot else None
+        entity = (state.confirmed_facts or {}).get("entity") if state else None
+        if isinstance(entity, str) and state.error_code == "data_limitation":
+            return _q20_answer(
+                run_id=reservation.run_id,
+                entity=entity,
+                session_revision=reservation.applied_revision,
+            )
+        return failure_response(
+            reservation.run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="duplicate_command",
+                answer_tr="Bu netleştirme cevabı zaten gönderildi.",
+            ),
+            session_revision=reservation.applied_revision,
+        )
+
+    current_session = store.read_session(session_id)
+    if current_session.pending_run_id != run_id:
+        store.fail_command(command_id)
+        return failure_response(
+            run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="clarification_not_pending",
+                answer_tr="Bu oturumda cevap bekleyen netleştirme bulunamadı.",
+            ),
+            session_revision=current_session.revision,
+        )
+
+    # Check the capability before touching the graph. A resume value that
+    # reaches LangGraph is persisted with the task even when the node then
+    # rejects it, and the next resume replays that stored value instead of the
+    # new one — so one mistyped token would make the question unanswerable for
+    # good. Validating here keeps a bad answer out of the checkpoint entirely;
+    # the node keeps its own checks as a second line of defence.
+    rejection = _clarification_rejection(answer, database=database, run_id=run_id)
+    if rejection is not None:
+        store.fail_command(command_id)
+        return failure_response(
+            run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="clarification_invalid",
+                answer_tr=rejection,
+            ),
+            session_revision=current_session.revision,
+        )
+
+    try:
+        with SqliteSaver.from_conn_string(str(database)) as saver:
+            graph = _build_q20_graph(saver)
+            final_raw = graph.invoke(
+                Command(resume=answer.model_dump(mode="json")),
+                config={"configurable": {"thread_id": run_id}},
+            )
+        final = from_graph_state(final_raw)
+        entity = (final.confirmed_facts or {}).get("entity")
+        if final.error_code != "data_limitation" or not isinstance(entity, str):
+            raise ValueError("Netleştirme terminal veri sınırı durumuna ulaşmadı")
+    except ValueError as exc:
+        store.fail_command(command_id)
+        return failure_response(
+            run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="clarification_invalid",
+                answer_tr=str(exc),
+            ),
+            session_revision=current_session.revision,
+        )
+    except Exception:
+        store.fail_command(command_id)
+        raise
+
+    try:
+        updated = store.apply_command(
+            command_id,
+            active_artifact=current_session.active_artifact,
+            pending_run_id=None,
+            last_run_id=run_id,
+        )
+    except RevisionConflict as conflict:
+        store.fail_command(command_id)
+        return failure_response(
+            run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code=conflict.error_code,
+                answer_tr="Netleştirme sırasında oturum değişti; sayfayı yenileyin.",
+            ),
+            session_revision=conflict.actual,
+        )
+    return _q20_answer(
+        run_id=run_id, entity=entity, session_revision=updated.revision
+    )

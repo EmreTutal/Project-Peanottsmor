@@ -22,11 +22,40 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .common import AssertionStatus
-from .mvp import ActiveArtifactRef
+from .evidence import VerifiedValue
+from .mvp import ActiveArtifactRef, RecipePayload
 from .script import ScriptRef
 
 
 JsonScalar = str | int | float | bool | None
+
+
+def verification_subject_sha256(payload: RecipePayload) -> str:
+    """Bind verification to the material result, excluding renderer-owned prose.
+
+    Recipe answer text and warnings are not evidence for a claim. The renderer
+    replaces that text and supplies mandatory caveats. Its attached metadata is
+    excluded so rendering the same verified payload twice remains idempotent.
+    """
+
+    renderer_fields = {"verification", "claims", "verified_values", "renderer_version", "grade"}
+    material = {
+        "script_ref": payload.result.script_ref.model_dump(mode="json"),
+        "status": payload.result.status.value,
+        "summary": payload.result.summary,
+        "table_rows": payload.table_rows,
+        "evidence": {
+            key: value for key, value in payload.evidence.items()
+            if key not in renderer_fields
+        },
+        "evidence_ids": payload.result.evidence_ids,
+        "sources": payload.result.sources,
+    }
+    encoded = json.dumps(
+        material, ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 #: Verdict fields the runtime computes; supplying one is refused.
 _DERIVED_VERDICT_FIELDS = (
@@ -252,6 +281,9 @@ class VerificationReport(BaseModel):
     checks: tuple[VerificationCheck, ...] = Field(min_length=1)
     covered_requirement_ids: tuple[str, ...] = ()
     eligible_remediations: tuple[ScriptRef, ...] = ()
+    script_ref: ScriptRef | None = None
+    subject_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    verified_values: tuple[VerifiedValue, ...] = ()
     blocking_failure_codes: tuple[str, ...] = ()
     safe_to_continue: bool = False
     safe_to_synthesize: bool = False

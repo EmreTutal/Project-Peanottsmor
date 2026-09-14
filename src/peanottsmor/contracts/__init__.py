@@ -30,6 +30,8 @@ from .mvp import (
     ActiveArtifactRef,
     AnswerResponse,
     ArtifactRef,
+    ClarificationOption,
+    ClarificationView,
     ExecuteSelection,
     QuestionRequest,
     RecipePayload,
@@ -62,6 +64,7 @@ from .orchestration import (
     VerificationCheck,
     VerificationReport,
     execution_fingerprint,
+    verification_subject_sha256,
 )
 from .run import (
     TERMINAL_PHASES,
@@ -82,6 +85,8 @@ __all__ = [
     "AssertionStatus",
     "AnswerResponse",
     "ArtifactRef",
+    "ClarificationOption",
+    "ClarificationView",
     "CumulationType",
     "EvidenceBinding",
     "EvidenceGrade",
@@ -110,6 +115,7 @@ __all__ = [
     "VerificationCheck",
     "VerificationReport",
     "execution_fingerprint",
+    "verification_subject_sha256",
     "Phase",
     "TERMINAL_PHASES",
     "PlanStep",
