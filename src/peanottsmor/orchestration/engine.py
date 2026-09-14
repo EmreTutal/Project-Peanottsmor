@@ -115,6 +115,17 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.evidence_binding",
         ),
     ),
+    "change_point": PlanTemplate(
+        script_ref=ScriptRef(script_id="change_point", version="1.0.0"),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_change_points",),
+        verifier_ids=(
+            "change_point.recompute",
+            "change_point.parent_columns_unchanged",
+            "change_point.regime_column_wellformed",
+            "common.evidence_binding",
+        ),
+    ),
 }
 
 

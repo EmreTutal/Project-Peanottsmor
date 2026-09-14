@@ -9,6 +9,10 @@ from ..contracts import (
     AssertionStatus, EvidenceGrade, ExecutionStatus, RecipePayload, ReportedClaim,
     VerificationReport, VerifiedValue, verification_subject_sha256,
 )
+from .analytics_claims import (
+    ANALYTICS_SCRIPT_IDS, CHANGE_POINT_REQUIRED_VERIFIERS, CHANGE_POINT_REQUIREMENT_ID,
+    render_change_point,
+)
 
 
 RENDERER_VERSION = "q01_q02@1.0.0"
@@ -63,10 +67,13 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     """
 
     script_id = payload.result.script_ref.script_id
-    required = [GRADE_CAVEATS[EvidenceGrade.DESCRIPTIVE]]
+    grade = EvidenceGrade.DESCRIPTIVE
+    if script_id in ANALYTICS_SCRIPT_IDS and payload.result.status is ExecutionStatus.INCONCLUSIVE:
+        grade = EvidenceGrade.INCONCLUSIVE
+    required = [GRADE_CAVEATS[grade]]
     if script_id == "analyze_housing_credit_rate":
         required.insert(0, NOMINAL_CAVEAT_TR)
-    elif script_id != "deflate_housing_credit":
+    elif script_id != "deflate_housing_credit" and script_id not in ANALYTICS_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -159,7 +166,15 @@ def render_verified_payload(
     """Build Q01/Q02 text from VerifiedValue records; never pass recipe prose."""
 
     script = payload.result.script_ref
-    if payload.result.status is not ExecutionStatus.OK or payload.result.error_code:
+    # An analytics tool that ran and found nothing defensible is a finding;
+    # for the two MVP recipes anything but `ok` still cannot become a claim.
+    inconclusive_finding = (
+        script.script_id in ANALYTICS_SCRIPT_IDS
+        and payload.result.status is ExecutionStatus.INCONCLUSIVE
+    )
+    if (
+        payload.result.status is not ExecutionStatus.OK and not inconclusive_finding
+    ) or payload.result.error_code:
         raise UnsafeSynthesis("Başarılı olmayan recipe sonucu claim olarak yayımlanamaz")
     grade = EvidenceGrade.DESCRIPTIVE
     if script.version != "1.0.0":
@@ -216,6 +231,18 @@ def render_verified_payload(
                 f"Referans ay belirtilmediği için aktif tablonun son ayı ({base}) baz alındı."
             )
             answer += f" Referans ay belirtilmedi; aktif tablonun son ayı ({base}) kullanıldı."
+    elif script.script_id == "change_point":
+        requirement_id = CHANGE_POINT_REQUIREMENT_ID
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers=set(CHANGE_POINT_REQUIRED_VERIFIERS),
+        )
+        try:
+            answer, used_names, caveats, grade = render_change_point(
+                values, payload.result, GRADE_CAVEATS
+            )
+        except ValueError as exc:
+            raise UnsafeSynthesis(str(exc)) from exc
     else:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
 
