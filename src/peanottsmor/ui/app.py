@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import uuid
+from collections.abc import MutableMapping
+
 import polars as pl
 
 from peanottsmor.config import Settings, SettingsError
@@ -17,6 +22,28 @@ EXAMPLE_Q01 = (
     "konut kredisi bakiyesini ve konut kredisi faiz oranını aylık göster."
 )
 EXAMPLE_Q02 = "Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir."
+
+
+def _session_id(session_state: MutableMapping[str, object]) -> str:
+    """One id per browser session, so the run history belongs to somebody."""
+    if "session_id" not in session_state:
+        session_state["session_id"] = f"session_{uuid.uuid4().hex}"
+    return str(session_state["session_id"])
+
+
+def _command_id(question: str, active_data: dict | None, session_id: str) -> str:
+    """Derive the command from what was asked, so a double submit runs once.
+
+    Two clicks on the same question against the same table are the same command:
+    the second one is answered from the first run instead of spending another
+    model call and publishing a second artifact version.
+    """
+    payload = json.dumps(
+        {"session": session_id, "question": question.strip(), "active": active_data},
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return f"cmd_{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]}"
 
 
 def main() -> None:
@@ -63,6 +90,7 @@ def main() -> None:
         return
 
     active = ActiveArtifactRef.model_validate(active_data) if active_data else None
+    session_id = _session_id(st.session_state)
     with st.spinner("MIA recipe seçiyor ve hesap çalışıyor..."):
         answer = answer_question(
             QuestionRequest(question_tr=question, active_artifact=active),
@@ -70,6 +98,8 @@ def main() -> None:
             registry=build_registry(),
             artifact_store=ArtifactStore(settings.repo_root),
             repo_root=settings.repo_root,
+            session_id=session_id,
+            command_id=_command_id(question, active_data, session_id),
         )
 
     if answer.selected_script is not None:

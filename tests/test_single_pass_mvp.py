@@ -30,6 +30,11 @@ class FixedSelector:
         return self.outcomes.pop(0)
 
 
+def _database(directory: str) -> Path:
+    """Keep every test's checkpoints and command rows inside its own directory."""
+    return Path(directory) / "orchestrator.sqlite3"
+
+
 def _store(directory: str) -> ArtifactStore:
     root = Path(directory)
     return ArtifactStore(
@@ -72,6 +77,7 @@ def test_q01_then_q02_runs_one_script_per_question_and_versions_same_artifact() 
             registry=build_registry(),
             artifact_store=store,
             repo_root=ROOT,
+            database_path=_database(directory),
             run_id="run_q01",
         )
         table_v1 = next(item for item in q01.artifacts if item.kind == "table")
@@ -86,6 +92,7 @@ def test_q01_then_q02_runs_one_script_per_question_and_versions_same_artifact() 
             registry=build_registry(),
             artifact_store=store,
             repo_root=ROOT,
+            database_path=_database(directory),
             run_id="run_q02",
         )
         table_v2 = next(item for item in q02.artifacts if item.kind == "table")
@@ -112,6 +119,7 @@ def test_unsupported_selection_does_not_publish_an_artifact() -> None:
             registry=build_registry(),
             artifact_store=store,
             repo_root=ROOT,
+            database_path=_database(directory),
         )
         assert answer.error_code == "unsupported_question"
         assert answer.artifacts == []
@@ -139,6 +147,7 @@ def test_q02_selection_without_active_artifact_is_rejected_before_handler() -> N
             registry=build_registry(),
             artifact_store=_store(directory),
             repo_root=ROOT,
+            database_path=_database(directory),
         )
         assert answer.error_code == "missing_context"
         assert answer.artifacts == []

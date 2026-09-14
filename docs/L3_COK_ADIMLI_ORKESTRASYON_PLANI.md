@@ -440,8 +440,8 @@ Takvim bir teslim garantisi değildir. LangGraph spike'ı W2'deki özel checkpoi
 | W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün, **tamamlandı** | [Canlı smoke PASS](analysis/MVP_LIVE_SMOKE.md) ve commit edilen UI |
 | W-1 | LangGraph+SqliteSaver Q20 interrupt/restart/resume spike | 2 saat, **tamamlandı** | [Spike PASS](analysis/LANGGRAPH_Q20_SPIKE.md), exact sürümler pinli |
 | W1 | Contracts/phase guard, plan şablonları, budget/fingerprint + ContextCompiler | 1 gün | Graph fake yolları ve deterministic context manifest/hash |
-| W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu ve ilk dikey entegrasyon | 0,5 gün | Public `answer_question()` Q01/Q02'yi yeni adapter üzerinden çalıştırır; Q01 checkpoint trace'i kanıtlanır; mevcut Q01/Q02 testleri geçer; temiz clone'da `.[ui,orchestration]` kurulumu ile UI açılır; restart, duplicate command, revision conflict ve node re-entry testleri geçer |
-| W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer | 1–1,5 gün | Bütün ay sınıfları ve gerçek Q20 demo yolu |
+| W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu ve ilk dikey entegrasyon | 0,5 gün, **tamamlandı** | [Graph acceptance PASS](analysis/W2_GRAPH_ACCEPTANCE.md): public `answer_question()` Q01/Q02'yi yeni adapter üzerinden çalıştırır; Q01 checkpoint trace'i kanıtlanır; mevcut Q01/Q02 testleri geçer; temiz clone'da `.[ui,orchestration]` kurulumu ile UI açılır; restart, duplicate command, revision conflict ve node re-entry testleri geçer |
+| W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer ve UI revision bağı | 1–1,5 gün | Bütün ay sınıfları ve gerçek Q20 demo yolu; `AnswerResponse` güncel session revision'ını taşır, UI sonraki komutta `expected_revision` gönderir ve bayat sekme görünür `revision_conflict` alır |
 | W4 | Tek engine'e geçiş; Q03 yalnız zaman kapısı açıksa | 0,5 gün + Q03 1–1,5 gün | Eski execution yolu silinmiş; açılan Q03 testleri geçer |
 | W5 | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
 
