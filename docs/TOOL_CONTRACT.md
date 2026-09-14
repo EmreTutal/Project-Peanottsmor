@@ -173,7 +173,7 @@ agent-visible capabilities, they carry no `ToolResult`, and they never appear in
 | `verify` | run the property verifiers bound by the plan | built (`verification/`) |
 | `build_chart` | render a chart artifact | partial — the UI draws fixed charts |
 | `inspect_artifact` | let the runtime read a produced table's shape before choosing the next step | built (`evidence/projection.py` + `orchestration/inspection.py`) |
-| `resolve_series` | bind a phrase to an exact registered `series_id`, or refuse | planned |
+| `resolve_series` | bind a phrase to an exact registered `series_id`, or refuse | built (`catalog/`) |
 
 ### `inspect_artifact`
 
@@ -201,20 +201,47 @@ allowed in the four reasoning phases.
 
 ### `resolve_series`
 
-Returns `verdict: exact | ambiguous | none` plus candidates carrying `series_id`, name, source,
-`unit`, `stock_or_flow`, `aggregation_rule`, coverage and `status` from `series_registry.csv`.
-`ambiguous` routes into the existing clarification machinery; `none` ends as
-`unsupported_question`.
+Returns a `SeriesResolution`: a verdict plus candidates carrying `series_id`, name, source,
+`unit`, `measure_type`, coverage, `score`, `why_matched` and `status`. The phrase itself is never
+carried — only `phrase_sha256` — so a resolution can be logged without writing the user's question
+anywhere.
 
 **A series whose `status` is not `ready` may not be bound to a claim, and the model cannot
 override that.** The registry already carries the reason this matters:
 `evds.consumer_loans_and_cards.total` is marked `definition_mismatch` because it includes
-credit-card balances. Answering a "consumer loans" question with it would produce a number that
-is sourced and wrong — worse than no answer.
+credit-card balances. Answering a "consumer loans" question with it would produce a number that is
+sourced and wrong — worse than no answer, because it survives review.
 
-This needs one new verifier, `common.series_binding`: every series behind a published claim is
-registered, `ready`, and covers the requested period. Today `common.evidence_binding` checks
-that *some* series id is present; it does not check that the series fits the question.
+**Four verdicts, not three.** The design above said `exact | ambiguous | none`; implementing it
+made a fourth necessary. `none` means nothing matched; `blocked` means the best match is
+registered and a reviewer ruled it out, or it does not cover the requested months. Collapsing the
+second into the first turns a reviewed refusal into a shrug — the user is told "no such series"
+when the honest answer is "this series exists and here is why it may not answer you". `ambiguous`
+still routes into the clarification machinery; `none` still ends as `unsupported_question`.
+
+Matching is deterministic and consults no model, so a resolution replays from two CSV files.
+`data/handoff/day1/series_registry.csv` stays owned by whoever reviews the data; the phrases a
+question might use are ours and live in `data/catalog/series_aliases.csv`, stored pre-folded
+(lowercase, Turkish diacritics removed — a test asserts every alias equals `fold(alias)`).
+An alias must match in full: "ipotekli konut satisi" does not fire on "konut satisi", or the
+narrower series could never beat the broader one. A name-overlap fallback scores half, and needs
+two shared words, so one generic word ("konut") grounds nothing and yields `none`. Ties are never
+broken in code — two equally good *usable* candidates produce `ambiguous`. A blocked sibling does
+not create ambiguity, but it stays in `candidates` so the trace shows what was set aside.
+
+`CatalogStatus` is deliberately not `TrustLevel`. Trust is about the source — EVDS is
+authoritative whatever we do with it. Status is about fitness for our use, and the two come apart
+exactly in the case above. An unrecognised status stops the load rather than defaulting to
+usable.
+
+The new verifier `common.series_binding` closes the gap `common.evidence_binding` leaves: every
+series behind a published claim is registered, `ready`, and covers the months the table actually
+spans. Absent `series_ids` is `NOT_TESTABLE`, never passed. It is now in both plan templates, so
+Q01 runs 6 checks and Q02 runs 8.
+
+Tests (`tests/test_series_resolution.py`, 26): the loader will not soften a reviewed status,
+`blocked` stays distinct from `none`, ties are asked rather than broken, and the verifier goes red
+on a rejected series, an unregistered id and a coverage shortfall.
 
 ## 5d. "Plan steps" means operator composition, not a query language (14 Sept 2026)
 

@@ -171,6 +171,7 @@ def render_verified_payload(
             required_verifiers={
                 "housing.row_count", "housing.month_keys", "housing.rate_counters",
                 "housing.nominal_warning", "common.evidence_binding",
+                "common.series_binding",
             },
         )
         start, end = _month(values, "start_month"), _month(values, "end_month")
@@ -195,6 +196,7 @@ def render_verified_payload(
                 "deflate.columns_preserved", "deflate.row_keys_preserved",
                 "deflate.base_month_identity", "deflate.reference_month_matches_request",
                 "deflate.index_base", "common.evidence_binding",
+                "common.series_binding",
             },
         )
         base = _month(values, "base_month")

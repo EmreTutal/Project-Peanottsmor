@@ -4,7 +4,7 @@ Everything crossing a module boundary is one of these types. If two people need
 to agree on a field, it belongs in this package and nowhere else.
 """
 
-from .catalog import SeriesCandidate, SeriesMeta
+from .catalog import CatalogStatus, SeriesCandidate, SeriesMeta, SeriesResolution
 from .common import (
     AssertionStatus,
     CumulationType,
@@ -127,8 +127,10 @@ __all__ = [
     "RecipePayload",
     "ScriptRef",
     "ScriptResult",
+    "CatalogStatus",
     "SeriesCandidate",
     "SeriesMeta",
+    "SeriesResolution",
     "SeriesResolutionRef",
     "SelectionDecision",
     "SelectionEnvelope",
