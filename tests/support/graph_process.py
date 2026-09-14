@@ -29,7 +29,10 @@ from peanottsmor.contracts import (
 )
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.llm import SelectorOutcome
-from peanottsmor.orchestration.langgraph_adapter import answer_clarification, run_question
+from peanottsmor.orchestration.langgraph_adapter import (
+    answer_clarification,
+    answer_question,
+)
 from peanottsmor.orchestration.state_store import OrchestratorStateStore
 from peanottsmor.scripts.registry import build_registry
 
@@ -82,7 +85,7 @@ def run(args: argparse.Namespace) -> int:
     store = ArtifactStore(
         ROOT, artifact_root=args.artifacts, temp_root=args.artifacts / "tmp"
     )
-    answer = run_question(
+    answer = answer_question(
         QuestionRequest(question_tr=args.question, active_artifact=_active(args)),
         selector=selector,
         registry=build_registry(),

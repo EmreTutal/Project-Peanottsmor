@@ -1,4 +1,4 @@
-"""Contracts for the single-pass Q01/Q02 product slice."""
+"""Contracts for the Q01/Q02 product slice."""
 
 from __future__ import annotations
 

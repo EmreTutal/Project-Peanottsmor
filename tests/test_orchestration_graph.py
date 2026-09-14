@@ -269,7 +269,7 @@ def test_a_finished_run_is_not_re_entered(workspace) -> None:
 
 def test_an_invented_script_stops_without_publishing(workspace) -> None:
     # A name nobody registered is a question the system does not support. The
-    # single-pass path reported `script_not_registered` here, because the
+    # earlier execution path reported `script_not_registered` here, because the
     # registry lookup happened first; plan compilation now separates the two
     # cases, and a wrong version of a real script keeps that older code.
     refused = workspace.run(
