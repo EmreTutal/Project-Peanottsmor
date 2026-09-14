@@ -125,7 +125,11 @@ class ManifestDescribesSourcesTests(unittest.TestCase):
         ]
         self.assertEqual(
             named,
-            ["analyze_housing_credit_rate@1.0.0", "deflate_housing_credit@1.0.0"],
+            [
+                "analyze_housing_credit_rate@1.0.0",
+                "change_point@1.0.0",
+                "deflate_housing_credit@1.0.0",
+            ],
         )
 
     def test_an_absent_active_table_is_still_recorded(self) -> None:

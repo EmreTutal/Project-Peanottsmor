@@ -26,6 +26,7 @@ def test_registry_has_two_exact_stable_recipes_and_deterministic_export() -> Non
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
         "analyze_housing_credit_rate",
+        "change_point",
         "deflate_housing_credit",
     ]
     with tempfile.TemporaryDirectory() as directory:
