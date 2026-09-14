@@ -1,0 +1,396 @@
+"""Run the locked question set end to end and report what actually happened.
+
+Narrow on purpose. Four questions is not a sample, so nothing here averages a
+score: each case either reaches its expected disposition or it does not, and the
+report names which. A pass rate over four cases would invite reading noise as
+signal.
+
+Two axes are kept apart, because the plan requires it and because conflating
+them is the standard way an agent demo overstates itself:
+
+* **routing** — did the model return a parseable decision naming a registered
+  script? Only measurable against a live model, so fixture runs report it as
+  not measured rather than as a hundred percent.
+* **semantic** — did the run end where the question said it should?
+
+The locked set comes from the question fixture's own `scope` field. There is no
+second list here to drift out of step with it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from peanottsmor.contracts import (  # noqa: E402
+    ActiveArtifactRef,
+    ClarificationAnswer,
+    ExecuteSelection,
+    ExecutionStatus,
+    QuestionRequest,
+    ScriptRef,
+)
+from peanottsmor.evidence import ArtifactStore  # noqa: E402
+from peanottsmor.llm import SelectorOutcome  # noqa: E402
+from peanottsmor.orchestration import (  # noqa: E402
+    answer_clarification,
+    answer_question,
+)
+from peanottsmor.scripts.registry import build_registry  # noqa: E402
+
+QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
+DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
+
+#: What a fixture run should decide for each case that reaches the selector.
+#: Q20 never does — the contradiction is settled before any model call — and
+#: Q21 has no registered recipe yet, which the report states as its own result.
+FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
+    "Q01": (
+        "analyze_housing_credit_rate",
+        {"start_month": "2021-01", "end_month": "2025-12"},
+    ),
+    "Q02": ("deflate_housing_credit", {"base_month": "2025-12"}),
+}
+
+#: Cases whose answer continues the table an earlier case produced.
+CONTINUES: dict[str, str] = {"Q02": "Q01"}
+
+
+class _FixtureSelector:
+    """Returns one prepared decision. Complains if asked for another."""
+
+    def __init__(self, decision: SelectorOutcome | None) -> None:
+        self._decision = decision
+        self.calls = 0
+
+    def select(self, request, descriptors, active_metadata):
+        self.calls += 1
+        if self._decision is None:
+            raise AssertionError("bu vaka için hazırlanmış bir seçim yok")
+        return self._decision
+
+
+@dataclass
+class CaseOutcome:
+    case_id: str
+    expected: str
+    observed: str
+    semantic_ok: bool
+    routing: str
+    error_code: str | None
+    duration_ms: int
+    note: str = ""
+
+    def as_json(self, question_sha256: str) -> dict[str, object]:
+        return {
+            "case_id": self.case_id,
+            "question_sha256": question_sha256,
+            "expected": self.expected,
+            "observed": self.observed,
+            "semantic_ok": self.semantic_ok,
+            "routing": self.routing,
+            "error_code": self.error_code,
+            "duration_ms": self.duration_ms,
+            "note": self.note,
+        }
+
+
+def locked_cases() -> list[dict]:
+    suite = json.loads(QUESTION_FIXTURE.read_text(encoding="utf-8"))
+    return [case for case in suite["cases"] if case.get("scope") == "locked_v1"]
+
+
+def _question_sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _decision(case_id: str) -> SelectorOutcome | None:
+    entry = FIXTURE_DECISIONS.get(case_id)
+    if entry is None:
+        return None
+    script_id, arguments = entry
+    return SelectorOutcome(
+        ExecuteSelection(
+            decision="execute",
+            script_ref=ScriptRef(script_id=script_id, version="1.0.0"),
+            arguments=arguments,
+        )
+    )
+
+
+def _observed_disposition(answer) -> str:
+    if answer.status is ExecutionStatus.OK and not answer.error_code:
+        return "answer"
+    if answer.error_code == "clarification_required":
+        return "clarify"
+    if answer.error_code == "data_limitation":
+        return "data_limitation"
+    return f"error:{answer.error_code}"
+
+
+def _routing_verdict(live: bool, answer) -> str:
+    """Say whether the model's decision was usable, or that we did not measure.
+
+    A fixture run hands the runtime a decision we wrote, so calling that a
+    routing success would be measuring our own test data.
+    """
+    if not live:
+        return "not_measured"
+    if answer.error_code == "selector_unavailable":
+        return "transport_error"
+    if answer.error_code in {
+        "selection_invalid",
+        "unsupported_question",
+        "script_not_registered",
+        "arguments_invalid",
+    }:
+        return "failed"
+    return "ok"
+
+
+def _run_clarification_case(
+    case: dict, *, selector, store: ArtifactStore, database: Path, live: bool
+) -> CaseOutcome:
+    """Q20: ask first, then stop on a stated data limitation."""
+    started = time.perf_counter()
+    asked = answer_question(
+        QuestionRequest(question_tr=case["question_tr"]),
+        selector=selector,
+        registry=build_registry(),
+        artifact_store=store,
+        repo_root=ROOT,
+        run_id=f"eval_{case['id']}",
+        session_id=f"eval_session_{case['id']}",
+        command_id=f"eval_ask_{case['id']}",
+        database_path=database,
+    )
+    if asked.clarification is None:
+        return CaseOutcome(
+            case_id=case["id"],
+            expected=case["expected_disposition"],
+            observed=_observed_disposition(asked),
+            semantic_ok=False,
+            routing=_routing_verdict(live, asked),
+            error_code=asked.error_code,
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            note="netleştirme sorulmadı",
+        )
+
+    resumed = answer_clarification(
+        ClarificationAnswer(
+            clarification_id=asked.clarification.clarification_id,
+            resume_token=asked.clarification.resume_token,
+            selected_choice_id=asked.clarification.choices[0].choice_id,
+        ),
+        run_id=asked.run_id,
+        session_id=f"eval_session_{case['id']}",
+        command_id=f"eval_answer_{case['id']}",
+        repo_root=ROOT,
+        database_path=database,
+    )
+    observed = (
+        "clarify_then_data_limitation"
+        if _observed_disposition(resumed) == "data_limitation"
+        else _observed_disposition(resumed)
+    )
+    return CaseOutcome(
+        case_id=case["id"],
+        expected=case["expected_disposition"],
+        observed=observed,
+        semantic_ok=observed == case["expected_disposition"],
+        # The contradiction is read from the question text, so no decision was
+        # ever asked of the model. Reporting routing as "ok" here would claim a
+        # measurement that never happened.
+        routing="not_measured",
+        error_code=resumed.error_code,
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        note="seçim sonrası kayıtlı veri hattı yok",
+    )
+
+
+def run_case(
+    case: dict,
+    *,
+    selector_factory,
+    store: ArtifactStore,
+    database: Path,
+    live: bool,
+    produced: dict[str, ActiveArtifactRef],
+) -> CaseOutcome:
+    case_id = case["id"]
+    expected = case["expected_disposition"]
+
+    if "clarification" in case["required_outputs"]:
+        return _run_clarification_case(
+            case,
+            selector=selector_factory(case_id),
+            store=store,
+            database=database,
+            live=live,
+        )
+
+    # A locked question with no registered recipe is not a wrong answer; it is
+    # work that has not been done, and the report says so in its own words.
+    # This holds in live mode too: sending it to the model would spend quota to
+    # be told what the registry already knows, and the honest `unsupported`
+    # reply would then be scored as a routing failure.
+    if case_id not in FIXTURE_DECISIONS:
+        return CaseOutcome(
+            case_id=case_id,
+            expected=expected,
+            observed="not_implemented",
+            semantic_ok=False,
+            routing="not_measured",
+            error_code=None,
+            duration_ms=0,
+            note="kilitli kapsamda ama kayıtlı recipe yok",
+        )
+
+    parent = produced.get(CONTINUES.get(case_id, ""))
+    started = time.perf_counter()
+    answer = answer_question(
+        QuestionRequest(question_tr=case["question_tr"], active_artifact=parent),
+        selector=selector_factory(case_id),
+        registry=build_registry(),
+        artifact_store=store,
+        repo_root=ROOT,
+        run_id=f"eval_{case_id}",
+        session_id="eval_session",
+        command_id=f"eval_{case_id}",
+        database_path=database,
+    )
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    observed = _observed_disposition(answer)
+
+    table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+    if table is not None:
+        produced[case_id] = ActiveArtifactRef(
+            artifact_id=table.artifact_id, version=table.version
+        )
+    return CaseOutcome(
+        case_id=case_id,
+        expected=expected,
+        observed=observed,
+        semantic_ok=observed == expected,
+        routing=_routing_verdict(live, answer),
+        error_code=answer.error_code,
+        duration_ms=duration_ms,
+    )
+
+
+def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
+    """Run every locked case in fixture order and return the report."""
+
+    store = ArtifactStore(
+        ROOT, artifact_root=workspace / "artifacts", temp_root=workspace / "tmp"
+    )
+    database = workspace / "orchestrator.sqlite3"
+
+    if live:
+        from peanottsmor.config import Settings
+        from peanottsmor.llm import MiaSelector
+
+        live_selector = MiaSelector(Settings.from_env())
+
+        def selector_factory(case_id: str):
+            return live_selector
+
+    else:
+
+        def selector_factory(case_id: str):
+            return _FixtureSelector(_decision(case_id))
+
+    produced: dict[str, ActiveArtifactRef] = {}
+    cases = locked_cases()
+    outcomes = [
+        run_case(
+            case,
+            selector_factory=selector_factory,
+            store=store,
+            database=database,
+            live=live,
+            produced=produced,
+        )
+        for case in cases
+    ]
+
+    by_id = {case["id"]: case for case in cases}
+    return {
+        "suite_id": "agent_questions_v1",
+        "mode": "live" if live else "fixture",
+        "locked_case_count": len(cases),
+        "semantic_passed": sum(1 for outcome in outcomes if outcome.semantic_ok),
+        "not_implemented": [
+            outcome.case_id
+            for outcome in outcomes
+            if outcome.observed == "not_implemented"
+        ],
+        # Routing is only meaningful against a real model; saying so beats
+        # printing a number that measures our own fixture.
+        "routing_measured": live,
+        "cases": [
+            outcome.as_json(_question_sha256(by_id[outcome.case_id]["question_tr"]))
+            for outcome in outcomes
+        ],
+    }
+
+
+def _print_summary(report: dict[str, object]) -> None:
+    cases: list[dict] = report["cases"]  # type: ignore[assignment]
+    print(f"mod: {report['mode']} | kilitli vaka: {report['locked_case_count']}")
+    for case in cases:
+        mark = "OK  " if case["semantic_ok"] else "FAIL"
+        note = f"  ({case['note']})" if case["note"] else ""
+        print(
+            f"  {mark} {case['case_id']}: beklenen={case['expected']} "
+            f"gözlenen={case['observed']} routing={case['routing']} "
+            f"{case['duration_ms']}ms{note}"
+        )
+    print(
+        f"semantik geçen: {report['semantic_passed']}/{report['locked_case_count']}"
+        + ("" if report["routing_measured"] else " | routing ölçülmedi (fixture)")
+    )
+    missing: list[str] = report["not_implemented"]  # type: ignore[assignment]
+    if missing:
+        print("uygulanmamış: " + ", ".join(missing))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--selector", choices=("fixture", "live"), default="fixture")
+    parser.add_argument("--out", type=Path, default=DEFAULT_REPORT)
+    args = parser.parse_args()
+
+    temp_root = ROOT / "runtime" / "tmp"
+    temp_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="narrow_eval_", dir=temp_root) as directory:
+        report = run_eval(live=args.selector == "live", workspace=Path(directory))
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    _print_summary(report)
+    print(f"rapor: {args.out}")
+    # Not-implemented cases are a scope fact, not a regression, so they do not
+    # fail the run; a case that reached the wrong disposition does.
+    cases: list[dict] = report["cases"]  # type: ignore[assignment]
+    regressions = [
+        case
+        for case in cases
+        if not case["semantic_ok"] and case["observed"] != "not_implemented"
+    ]
+    return 1 if regressions else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

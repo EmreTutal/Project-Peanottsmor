@@ -12,6 +12,7 @@ import polars as pl
 from peanottsmor.config import Settings, SettingsError
 from peanottsmor.contracts import (
     ActiveArtifactRef,
+    AnswerResponse,
     ClarificationAnswer,
     ClarificationView,
     ExecutionStatus,
@@ -20,7 +21,10 @@ from peanottsmor.contracts import (
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.llm import MiaSelector
 from peanottsmor.orchestration import answer_clarification, answer_question
+from peanottsmor.orchestration.langgraph_adapter import DATABASE_RELATIVE_PATH
+from peanottsmor.orchestration.trace import TraceUnavailable, build_run_trace
 from peanottsmor.scripts.registry import build_registry
+from peanottsmor.ui.trace_view import trace_lines
 
 
 EXAMPLE_Q01 = (
@@ -59,10 +63,102 @@ def _clarification_command_id(
     return f"cmd_{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]}"
 
 
+def _render_trace(repo_root, table_ref) -> None:
+    """Show how the answer was produced, straight from the run's own record.
+
+    Read failures are reported rather than hidden: a missing trace says
+    something about the run, and silently showing nothing would suggest the
+    answer simply had no history.
+    """
+
+    import streamlit as st
+
+    try:
+        trace = build_run_trace(
+            artifact_store=ArtifactStore(repo_root),
+            artifact=ActiveArtifactRef(
+                artifact_id=table_ref.artifact_id, version=table_ref.version
+            ),
+            database_path=repo_root / DATABASE_RELATIVE_PATH,
+        )
+    except TraceUnavailable as exc:
+        # The exception already names what could not be read.
+        st.caption(str(exc))
+        return
+    with st.expander("Bu cevap nasıl üretildi"):
+        for line in trace_lines(trace):
+            st.caption(line)
+
+
+def _render_debug_panel() -> None:
+    """Show what this build can actually answer, marked plainly as debug.
+
+    The recipe list is read from the registry rather than written out here. A
+    hand-kept list would keep claiming a question is answerable after its recipe
+    was renamed or removed, which is the opposite of what a debug panel is for.
+    """
+
+    import streamlit as st
+
+    # A regular container styled as a side panel has no Streamlit sidebar
+    # toggle or separately remembered collapse state.
+    side = st.container(key="debug_side_panel")
+    side.error("🐞 DEBUG MODU — bu panel geliştirme içindir, demo akışının parçası değildir.")
+    side.markdown("### Yanıtlanabilen sorular")
+    side.caption(
+        "Aynısını veya benzer bir ifadesini yazabilirsiniz. Bunların dışındaki "
+        "sorular script çalıştırılmadan reddedilir."
+    )
+    side.markdown(f"**1.** {EXAMPLE_Q01}")
+    side.markdown(f"**2.** {EXAMPLE_Q02}")
+    side.caption("2. soru için önce 1. sorunun tablosu üretilmiş olmalıdır.")
+
+    side.markdown("### Kayıtlı recipe'ler")
+    for spec in build_registry().descriptors():
+        ref = spec.script_ref
+        needs = " · aktif tablo gerekir" if spec.requires_active_artifact else ""
+        side.markdown(f"- `{ref.script_id}@{ref.version}`{needs}")
+
+    side.markdown("### Oturum")
+    side.caption(f"session_id: `{_session_id(st.session_state)}`")
+    side.caption(f"revision: `{st.session_state.get('session_revision')}`")
+    active = st.session_state.get("active_artifact")
+    side.caption(
+        f"aktif tablo: `{active['artifact_id']} v{active['version']}`"
+        if active
+        else "aktif tablo: yok"
+    )
+
+
 def main() -> None:
     import streamlit as st
 
-    st.set_page_config(page_title="peanøttsmør", layout="wide")
+    debug_open = bool(st.session_state.get("debug_panel", False))
+    st.set_page_config(
+        page_title="peanøttsmør",
+        layout="wide",
+        initial_sidebar_state="collapsed",
+    )
+    st.markdown(
+        "<style>"
+        '[data-testid="stSidebar"], '
+        '[data-testid="stSidebarCollapseButton"], '
+        '[data-testid="stSidebarCollapsedControl"], '
+        '[data-testid="collapsedControl"] { display: none !important; }'
+        '.st-key-debug_side_panel {'
+        'position: fixed; top: 0; bottom: 0; left: 0; '
+        'width: min(300px, 40vw); height: 100dvh; overflow-y: auto; '
+        'padding: 4.75rem 1.25rem 1.25rem; z-index: 100; '
+        'background: var(--secondary-background-color, #262730); '
+        'border-right: 1px solid rgba(128, 128, 128, 0.2);'
+        '}'
+        '[data-testid="stMain"] {'
+        f'margin-left: {"min(300px, 40vw)" if debug_open else "0"}; '
+        f'width: {"calc(100% - min(300px, 40vw))" if debug_open else "100%"}; '
+        'min-width: 0; }'
+        "</style>",
+        unsafe_allow_html=True,
+    )
     st.title("peanøttsmør")
 
     try:
@@ -127,12 +223,12 @@ def main() -> None:
             label_visibility="collapsed",
         )
         submitted = st.form_submit_button("Sor", type="primary")
-    st.caption(
-        "Şu an yanıtlanabilen sorular — aynısını veya benzer bir ifadesini yazabilirsiniz. "
-        "Bunların dışındaki sorular script çalıştırılmadan reddedilir."
-    )
-    st.caption(f"1. {EXAMPLE_Q01}")
-    st.caption(f"2. {EXAMPLE_Q02} (önce 1. soru çalıştırılmalıdır)")
+    if st.button("🐞 Debug: yanıtlanabilen sorular", key="toggle_debug_panel"):
+        opened = not st.session_state.get("debug_panel", False)
+        st.session_state["debug_panel"] = opened
+        st.rerun()
+    if st.session_state.get("debug_panel"):
+        _render_debug_panel()
 
     active_data = st.session_state.get("active_artifact")
     if active_data:
@@ -148,6 +244,7 @@ def main() -> None:
         st.info("Aktif tablo yok. Devam soruları için önce bir tablo üretin.")
 
     if not submitted or not question.strip():
+        _render_stored_answer(settings)
         return
 
     active = ActiveArtifactRef.model_validate(active_data) if active_data else None
@@ -172,6 +269,42 @@ def main() -> None:
         st.session_state["pending_run_id"] = answer.run_id
         st.rerun()
 
+    st.session_state["last_answer"] = answer.model_dump(mode="json")
+    produced = next((item for item in answer.artifacts if item.kind == "table"), None)
+    if produced is not None:
+        st.session_state["active_artifact"] = {
+            "artifact_id": produced.artifact_id,
+            "version": produced.version,
+        }
+
+    _render_answer(settings, answer)
+
+
+def _render_stored_answer(settings) -> None:
+    """Redraw the last answer, so any other button press does not erase it.
+
+    Streamlit reruns the whole script on every interaction. Drawing the result
+    only inside the submitting run meant that opening the debug panel — or
+    clearing the active table — wiped the answer off the page and left the
+    reader with no way back except reloading.
+    """
+
+    import streamlit as st
+
+    stored = st.session_state.get("last_answer")
+    if stored is None:
+        return
+    if st.button("Yeni soru", key="clear_last_answer"):
+        st.session_state.pop("last_answer", None)
+        st.rerun()
+    _render_answer(settings, AnswerResponse.model_validate(stored))
+
+
+def _render_answer(settings, answer: AnswerResponse) -> None:
+    """Draw one answer: verdict, warnings, trace, table, charts, sources."""
+
+    import streamlit as st
+
     if answer.selected_script is not None:
         ref = answer.selected_script
         st.caption(f"Seçilen script: `{ref.script_id}@{ref.version}`")
@@ -187,10 +320,7 @@ def main() -> None:
     if table_ref is None:
         st.error("Sonuç tablosu üretilmedi.")
         return
-    st.session_state["active_artifact"] = {
-        "artifact_id": table_ref.artifact_id,
-        "version": table_ref.version,
-    }
+    _render_trace(settings.repo_root, table_ref)
 
     frame = pl.read_csv(settings.repo_root / table_ref.relative_path)
     st.dataframe(frame, use_container_width=True)

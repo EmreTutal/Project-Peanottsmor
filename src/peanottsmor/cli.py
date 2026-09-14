@@ -1,4 +1,4 @@
-"""CLI entry point for the live single-pass MVP."""
+"""CLI entry point for the live Q01/Q02 MVP."""
 
 from __future__ import annotations
 

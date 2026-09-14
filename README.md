@@ -89,5 +89,6 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 - [Script registry ve JSON Schema planı](docs/SCRIPT_REGISTRY_PLANI.md)
 - [Tek script seçen uçtan uca MVP planı](docs/TEK_SCRIPT_MVP_PLANI.md)
 - [L3 çok adımlı orkestrasyon ve state/hafıza planı](docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md)
+- [Güvenlik ve guardrail katmanı uygulama planı](docs/GUVENLIK_GUARDRAIL_PLANI.md) — validasyon, whitelist, prompt injection, kaynak bütçeleri, oturum izolasyonu ve güvenli hata yönetimi için iş paketleri ve kabul kapıları.
 
 Ayrıntılı görev planı yeniden hazırlanacak. Görev sorumlularını ve gözden geçirenleri ekip belirler.

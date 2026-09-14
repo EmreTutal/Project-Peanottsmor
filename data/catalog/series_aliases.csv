@@ -1,0 +1,42 @@
+# Phrases a question may use for a registered series. Ours, not the handoff's:
+# data/handoff/day1/series_registry.csv stays untouched so the data team owns it.
+#
+# Aliases are stored already folded - lowercase, Turkish diacritics removed,
+# no punctuation - because that is the form the resolver compares against. A row
+# that is not folded simply never matches, which a test asserts.
+#
+# Blocked series carry aliases too, and deliberately. Without them a question
+# about credit cards resolves to "no such series" instead of naming the series
+# that exists and the reviewed reason it may not answer.
+series_id,alias
+evds.housing_loan_rate,konut kredisi faizi
+evds.housing_loan_rate,konut kredi faiz orani
+evds.housing_loan_rate,konut faizi
+evds.housing_loan_rate,mortgage faizi
+evds.cpi,tufe
+evds.cpi,tuketici fiyat endeksi
+evds.cpi,enflasyon endeksi
+evds.housing_price_index,konut fiyat endeksi
+evds.housing_price_index,konut fiyatlari
+evds.housing_sales.total,konut satisi
+evds.housing_sales.total,toplam konut satisi
+evds.housing_sales.total,konut satislari
+evds.housing_sales.mortgaged,ipotekli konut satisi
+evds.housing_sales.mortgaged,ipotekli satis
+evds.housing_sales.mortgaged,mortgage satisi
+bddk.housing_loans.total,konut kredisi
+bddk.housing_loans.total,konut kredileri
+bddk.housing_loans.total,konut kredisi stoku
+bddk.consumer_loans.total,tuketici kredisi
+bddk.consumer_loans.total,tuketici kredileri
+evds.consumer_loans_and_cards.total,tuketici kredileri ve kredi kartlari
+evds.consumer_loans_and_cards.total,bireysel kredi karti
+evds.consumer_loans_and_cards.total,kredi karti bakiyesi
+evds.vehicle_loans.total,tasit kredisi
+evds.vehicle_loans.total,arac kredisi
+evds.personal_loans.total,ihtiyac kredisi
+evds.policy_rate.reference,politika faizi
+evds.policy_rate.reference,merkez bankasi faizi
+evds.policy_rate.reference,tcmb faizi
+evds.housing_loans.total,evds konut kredisi
+bddk.housing_loans.try,konut kredisi tl

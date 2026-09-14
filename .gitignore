@@ -5,6 +5,9 @@
 !/data/README.md
 # Small, reviewed handoff packages are intentionally versioned for team access.
 !/data/handoff/**
+# The alias vocabulary is source, not downloaded data: without it a fresh
+# clone resolves fewer phrases than this one and nothing says so.
+!/data/catalog/series_aliases.csv
 
 # Local databases, logs and temporary files.
 /runtime/**

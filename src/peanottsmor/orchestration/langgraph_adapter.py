@@ -9,8 +9,7 @@ in the `orchestration` extra, and importing it at module level would make a base
 install fail at `import peanottsmor.orchestration`.
 
 The graph is deliberately thin. It owns routing, phases and the checkpoint; the
-work is done by the same functions the single-pass path calls, so there is one
-executor and not two. Two things never enter the checkpoint: the raw question
+work is done by the functions in `execution`, which is the only executor. Two things never enter the checkpoint: the raw question
 (only its hash) and the loaded table — `_RunCarrier` holds those in memory for
 the duration of the call.
 """
@@ -58,7 +57,7 @@ from .graph_state import (
     from_graph_state,
     to_graph_state,
 )
-from .single_pass import (
+from .execution import (
     RunFailure,
     active_metadata,
     execute_recipe,
@@ -87,7 +86,7 @@ configure_langgraph_runtime()
 DATABASE_RELATIVE_PATH = Path("runtime") / "state" / "orchestrator.sqlite3"
 
 #: Plan compilation refuses in terms the runtime already has answers for; the
-#: user-facing wording matches the single-pass path exactly.
+#: user-facing wording is fixed here so every refusal reads the same.
 _PLAN_FAILURES: dict[str, tuple[str, str]] = {
     "unsupported_question": (
         "unsupported_question",
@@ -645,7 +644,7 @@ def _replay(
     return answer.model_copy(update={"session_revision": reservation.applied_revision})
 
 
-def run_question(
+def answer_question(
     request: QuestionRequest,
     *,
     selector: Selector,

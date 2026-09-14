@@ -6,6 +6,9 @@ picks from candidates produced here; it can never mint an identifier.
 
 from __future__ import annotations
 
+from enum import Enum
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .common import (
@@ -16,6 +19,29 @@ from .common import (
     Source,
     TrustLevel,
 )
+
+
+class CatalogStatus(str, Enum):
+    """Whether a reviewed series may stand behind a published number.
+
+    This is not `TrustLevel`. Trust is about the source: EVDS is authoritative
+    whatever we do with it. Status is about fitness for *our* use, and the two
+    come apart. `evds.consumer_loans_and_cards.total` is an authoritative series
+    that must never answer a consumer-loans question, because it includes credit
+    card balances — sourced and wrong is worse than no answer.
+    """
+
+    READY = "ready"
+    COMPARISON_ONLY = "comparison_only"
+    DEFINITION_MISMATCH = "definition_mismatch"
+    INSUFFICIENT_COVERAGE = "insufficient_coverage"
+    NEEDS_DEFINITION_CHECK = "needs_definition_check"
+    PENDING_DIRECT_SOURCE = "pending_direct_source"
+
+    @property
+    def usable(self) -> bool:
+        """Only `ready` may be bound to a claim. The model cannot override it."""
+        return self is CatalogStatus.READY
 
 
 class SeriesMeta(BaseModel):
@@ -43,6 +69,15 @@ class SeriesMeta(BaseModel):
     coverage_start: str | None = Field(default=None, description="ISO period, e.g. 2021-08")
     coverage_end: str | None = None
 
+    status: CatalogStatus = Field(
+        default=CatalogStatus.READY,
+        description="Fitness for use; only `ready` may back a published number",
+    )
+    aggregation_rule: str = Field(
+        default="as_is",
+        description="How this series reaches the target frequency; not the model's choice",
+    )
+
     allowed_transforms: list[str] = Field(
         default_factory=list,
         description="Primitive names this series may legally pass through",
@@ -67,4 +102,30 @@ class SeriesCandidate(BaseModel):
     coverage_end: str | None = None
     score: float = Field(description="Retrieval score; NOT a probability of correctness")
     trust: TrustLevel
+    status: CatalogStatus = CatalogStatus.READY
     why_matched: str = Field(default="", description="Which filter/alias produced this hit")
+
+
+class SeriesResolution(BaseModel):
+    """What `resolve_series` concluded about one phrase.
+
+    Four verdicts, not three. `none` and `blocked` are kept apart because they
+    lead to different honest answers: "no such series" versus "the series exists
+    and here is why it may not be used". Collapsing the second into the first
+    would turn a reviewed refusal into a shrug.
+
+    The phrase itself is never carried — only its hash — so a resolution can be
+    logged without writing the user's question anywhere.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    verdict: Literal["exact", "ambiguous", "blocked", "none"]
+    phrase_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    candidates: tuple[SeriesCandidate, ...] = ()
+    reason_tr: str = ""
+
+    @property
+    def series_id(self) -> str | None:
+        """The resolved id, and only when exactly one survived every rule."""
+        return self.candidates[0].series_id if self.verdict == "exact" else None

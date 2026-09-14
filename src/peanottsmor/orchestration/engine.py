@@ -99,6 +99,7 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "housing.rate_counters",
             "housing.nominal_warning",
             "common.evidence_binding",
+            "common.series_binding",
         ),
     ),
     "deflate_housing_credit": PlanTemplate(
@@ -113,6 +114,7 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "deflate.real_vs_nominal_direction",
             "deflate.index_base",
             "common.evidence_binding",
+            "common.series_binding",
         ),
     ),
 }

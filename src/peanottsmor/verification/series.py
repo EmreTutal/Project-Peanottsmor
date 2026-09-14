@@ -1,0 +1,109 @@
+"""Does the series behind this number actually fit the question it answered?
+
+`common.evidence_binding` already asks whether *some* series id is attached. It
+cannot ask whether that series was the right one, and the difference is where
+the expensive mistakes live: `evds.consumer_loans_and_cards.total` is a real,
+authoritative, correctly-hashed series that includes credit card balances, so a
+consumer-loans answer built on it passes evidence binding and is still wrong.
+
+So this check goes back to the reviewed registry and asks three things of every
+series a published result leans on: it is registered, its status is `ready`, and
+its coverage contains the months the table actually spans. Nothing about the
+arithmetic — only about whether this series was allowed to be here.
+
+The catalog is read from the registry rather than passed in by the recipe, for
+the same reason no verifier imports a recipe's helpers: a check that took the
+recipe's word for which series were usable would agree with it by construction.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from ..contracts import SeriesMeta
+from ..contracts.orchestration import VerificationCheck
+from .base import VerificationInput, Verifier, failed, month_key, not_testable, passed
+
+VERIFIER_ID = "common.series_binding"
+RULE = (
+    "Yayimlanan sonucun dayandigi her seri kayitli, durumu ready ve tablonun "
+    "kapsadigi aylari iceriyor olmali"
+)
+FAILURE_CODE = "series_binding_rejected"
+
+#: `.../src/peanottsmor/verification/series.py` -> repository root.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+@lru_cache(maxsize=1)
+def default_catalog() -> tuple[SeriesMeta, ...]:
+    from ..catalog import load_catalog
+
+    return load_catalog(_REPO_ROOT)
+
+
+def _table_months(data: VerificationInput) -> tuple[str, str] | None:
+    try:
+        months = sorted(month_key(row) for row in data.table_rows)
+    except ValueError:
+        return None
+    return (months[0], months[-1]) if months else None
+
+
+def build_series_binding(catalog: tuple[SeriesMeta, ...]) -> Verifier:
+    """Bind the check to one catalog. Tests supply their own."""
+
+    known = {series.series_id: series for series in catalog}
+
+    def verify(data: VerificationInput) -> VerificationCheck:
+        raw = data.evidence.get("series_ids")
+        if not isinstance(raw, (list, tuple)) or not raw:
+            # Nothing to check is not the same as nothing being wrong: the
+            # result claims no series at all, so this cannot vouch for it.
+            return not_testable(
+                VERIFIER_ID,
+                RULE,
+                failure_code=FAILURE_CODE,
+                observed="kanitta series_ids yok",
+            )
+
+        span = _table_months(data)
+        problems: list[str] = []
+        for series_id in (str(item) for item in raw):
+            series = known.get(series_id)
+            if series is None:
+                problems.append(f"{series_id}: kayitli degil")
+                continue
+            if not series.status.usable:
+                note = f" ({series.notes[0]})" if series.notes else ""
+                problems.append(f"{series_id}: durum {series.status.value}{note}")
+                continue
+            if span is None:
+                continue
+            start, end = span
+            if series.coverage_start is None or series.coverage_end is None:
+                problems.append(f"{series_id}: kapsam kayitli degil")
+            elif series.coverage_start > start or series.coverage_end < end:
+                problems.append(
+                    f"{series_id}: kapsam {series.coverage_start}..{series.coverage_end}, "
+                    f"tablo {start}..{end}"
+                )
+
+        if problems:
+            return failed(
+                VERIFIER_ID,
+                RULE,
+                failure_code=FAILURE_CODE,
+                observed="; ".join(problems),
+            )
+        span_text = f"{span[0]}..{span[1]}" if span else "ay araligi okunamadi"
+        return passed(VERIFIER_ID, RULE, observed=f"{len(raw)} seri, {span_text}")
+
+    return verify
+
+
+def verify_series_binding(data: VerificationInput) -> VerificationCheck:
+    """The registered verifier, bound to the repository's own catalog."""
+
+    return build_series_binding(default_catalog())(data)

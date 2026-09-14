@@ -26,6 +26,7 @@ from .deflate import (
     verify_reference_month_matches_request,
     verify_row_keys_preserved,
 )
+from .series import VERIFIER_ID as SERIES_ID, verify_series_binding
 from .housing import (
     MONTH_KEYS_ID,
     NOMINAL_WARNING_ID,
@@ -44,6 +45,7 @@ class VerifierRegistryError(RuntimeError):
 
 VERIFIERS: dict[str, Verifier] = {
     EVIDENCE_ID: verify_evidence_binding,
+    SERIES_ID: verify_series_binding,
     ROW_COUNT_ID: verify_row_count,
     MONTH_KEYS_ID: verify_month_keys,
     RATE_COUNTERS_ID: verify_rate_counters,

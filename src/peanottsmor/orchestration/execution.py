@@ -1,10 +1,13 @@
-"""Shared execution helpers and the public answer-question adapter.
+"""Recipe execution: load the table, choose, run, publish.
 
-The work is split into three steps — load the active table, ask the model to
-select a recipe, run it and publish — so that the W2 graph nodes can call the
-same code rather than growing a second copy of it. Failures travel as
-`RunFailure`, which carries the exact status and error code the caller reports;
-mapping them in one place is what keeps the graph path and this path identical.
+These are the steps a run takes once a question has been accepted, factored out
+so the graph nodes call them rather than growing their own copy. Nothing here
+knows about LangGraph, checkpoints or sessions; the adapter supplies those and
+decides when each step runs.
+
+Failures travel as `RunFailure`, carrying the exact status and error code the
+caller reports. Mapping them in one place is what keeps every entry point
+answering a broken run the same way.
 """
 
 from __future__ import annotations
@@ -231,45 +234,3 @@ def publish_recipe_payload(
             error_code="execution_failed",
             answer_tr="Script çalıştırılırken beklenmeyen bir hata oluştu.",
         ) from exc
-
-
-def answer_question(
-    request: QuestionRequest,
-    *,
-    selector: Selector,
-    registry: ScriptRegistry,
-    artifact_store: ArtifactStore,
-    repo_root: Path,
-    run_id: str | None = None,
-    session_id: str | None = None,
-    command_id: str | None = None,
-    expected_revision: int | None = None,
-    database_path: Path | None = None,
-) -> AnswerResponse:
-    """Run one question. The public entry point for the CLI and the UI.
-
-    The work happens on the orchestrator graph, which owns phases, checkpointing
-    and once-only command handling. This function stays because it is the entry
-    point everything else already calls; it is deleted in W4, when the helpers
-    above move into the graph nodes.
-
-    The import is local: LangGraph ships in the `orchestration` extra, and
-    importing it at module scope would break a base install of the package.
-    """
-
-    # Imported here rather than at module scope because the adapter imports the
-    # helpers in this module.
-    from .langgraph_adapter import run_question
-
-    return run_question(
-        request,
-        selector=selector,
-        registry=registry,
-        artifact_store=artifact_store,
-        repo_root=repo_root,
-        run_id=run_id,
-        session_id=session_id,
-        command_id=command_id,
-        expected_revision=expected_revision,
-        database_path=database_path,
-    )
