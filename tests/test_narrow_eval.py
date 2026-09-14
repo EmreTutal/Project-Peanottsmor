@@ -1,0 +1,132 @@
+"""The eval must measure the product, not itself.
+
+Two ways a small eval goes wrong, and one test for each. It can drift from the
+scope decision — running a list of its own rather than the questions the fixture
+marks as locked. And it can flatter itself: a fixture run hands the runtime a
+decision we wrote, so reporting that as routing success would be scoring our own
+test data.
+
+The third thing checked here is that missing work reads as missing work. Q21 is
+locked but has no recipe; reporting it as a wrong answer would hide a scope fact
+inside a quality number.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "run_narrow_eval.py"
+FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
+
+pytest.importorskip("langgraph")
+pytest.importorskip("langgraph.checkpoint.sqlite")
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("narrow_eval", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    # Registered before execution: `@dataclass` resolves string annotations
+    # through `sys.modules`, and a module missing from it fails to build one.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class NarrowEvalTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = _module()
+        temp_root = ROOT / "runtime" / "tmp"
+        temp_root.mkdir(parents=True, exist_ok=True)
+        cls._directory = tempfile.TemporaryDirectory(
+            prefix="narrow_eval_test_", dir=temp_root
+        )
+        cls.report = cls.module.run_eval(live=False, workspace=Path(cls._directory.name))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._directory.cleanup()
+
+    def _case(self, case_id: str) -> dict:
+        return next(case for case in self.report["cases"] if case["case_id"] == case_id)
+
+
+class ScopeComesFromTheLockTests(NarrowEvalTests):
+    def test_the_eval_runs_exactly_the_locked_questions(self) -> None:
+        lock = json.loads(FIXTURE.read_text(encoding="utf-8"))["scope_lock"]
+        self.assertEqual(
+            [case["case_id"] for case in self.report["cases"]], lock["locked_ids"]
+        )
+
+    def test_a_gated_or_excluded_question_is_never_run(self) -> None:
+        suite = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        excluded = {
+            case["id"] for case in suite["cases"] if case["scope"] != "locked_v1"
+        }
+        ran = {case["case_id"] for case in self.report["cases"]}
+        self.assertFalse(ran & excluded)
+
+
+class MeasuresTheProductTests(NarrowEvalTests):
+    def test_the_two_answering_questions_reach_their_answer(self) -> None:
+        for case_id in ("Q01", "Q02"):
+            with self.subTest(case=case_id):
+                case = self._case(case_id)
+                self.assertTrue(case["semantic_ok"], case)
+                self.assertEqual(case["observed"], "answer")
+
+    def test_the_clarification_question_asks_and_then_stops(self) -> None:
+        case = self._case("Q20")
+        self.assertTrue(case["semantic_ok"], case)
+        self.assertEqual(case["observed"], "clarify_then_data_limitation")
+        # Asking alone is not success; the run must also refuse to compute.
+        self.assertEqual(case["error_code"], "data_limitation")
+
+    def test_the_continuation_builds_on_the_first_table(self) -> None:
+        # Q02 is only meaningful if it ran against what Q01 produced.
+        self.assertEqual(self.module.CONTINUES["Q02"], "Q01")
+        self.assertTrue(self._case("Q02")["semantic_ok"])
+
+
+class DoesNotFlatterItselfTests(NarrowEvalTests):
+    def test_a_fixture_run_does_not_claim_to_have_measured_routing(self) -> None:
+        self.assertFalse(self.report["routing_measured"])
+        for case in self.report["cases"]:
+            self.assertEqual(case["routing"], "not_measured", case["case_id"])
+
+    def test_missing_work_is_reported_as_missing_rather_than_wrong(self) -> None:
+        case = self._case("Q21")
+        self.assertEqual(case["observed"], "not_implemented")
+        self.assertFalse(case["semantic_ok"])
+        self.assertIn("Q21", self.report["not_implemented"])
+        self.assertIn("recipe", case["note"])
+
+    def test_no_score_is_averaged_over_four_questions(self) -> None:
+        # A rate over this few cases would invite reading noise as signal, so
+        # the report counts and names instead.
+        self.assertNotIn("pass_rate", self.report)
+        self.assertEqual(self.report["semantic_passed"], 3)
+        self.assertEqual(self.report["locked_case_count"], 4)
+
+
+class ReportKeepsNoQuestionTextTests(NarrowEvalTests):
+    def test_each_case_is_identified_by_hash(self) -> None:
+        for case in self.report["cases"]:
+            self.assertRegex(case["question_sha256"], r"^[0-9a-f]{64}$")
+
+    def test_the_report_carries_no_prompt_or_model_output(self) -> None:
+        serialized = json.dumps(self.report, ensure_ascii=False)
+        suite = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        for case in suite["cases"]:
+            if case["scope"] == "locked_v1":
+                self.assertNotIn(case["question_tr"], serialized)
