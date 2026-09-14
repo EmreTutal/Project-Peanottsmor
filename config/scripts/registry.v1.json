@@ -43,6 +43,91 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği tarihleri bulur. Neden belirtmez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Kırılma noktası tespiti",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "description": "Aktif tablodaki tek bir sayısal sütunun adı.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Month"
+          },
+          "min_segment_months": {
+            "default": 6,
+            "maximum": 24,
+            "minimum": 3,
+            "title": "Min Segment Months",
+            "type": "integer"
+          },
+          "penalty": {
+            "default": 5.0,
+            "description": "PELT cezası; standartlaştırılmış seriye uygulanır.",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Penalty",
+            "type": "number"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Month"
+          },
+          "transform": {
+            "default": "auto",
+            "description": "Yalnızca seri kayıtta yoksa açıkça verilir; 'auto' kayıttaki stok/akım bilgisinden çözülür.",
+            "enum": [
+              "auto",
+              "none",
+              "pct_change",
+              "log_diff"
+            ],
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "ChangePointParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "change_point",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aktif Q01 tablosunun nominal kolonlarını korur ve seçilen referans ay TÜFE'siyle reel konut kredisi kolonu ekler.",
       "kind": "recipe",
       "lifecycle": "stable",

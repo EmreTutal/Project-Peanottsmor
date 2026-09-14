@@ -9,6 +9,11 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from ..analytics.recipes.change_point import (
+    ChangePointParams,
+    SCRIPT_REF as CHANGE_POINT_SCRIPT_REF,
+    detect_change_points,
+)
 from ..analytics.recipes.deflate_housing_credit import (
     DeflateHousingCreditParams,
     SCRIPT_REF as Q02_SCRIPT_REF,
@@ -111,6 +116,20 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=DeflateHousingCreditParams,
                 handler=deflate_housing_credit,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=CHANGE_POINT_SCRIPT_REF,
+                    name_tr="Kırılma noktası tespiti",
+                    description_tr=(
+                        "Aylık bir serinin ortalama seviyesinin veya büyüme hızının "
+                        "değiştiği tarihleri bulur. Neden belirtmez."
+                    ),
+                    params_model=ChangePointParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=ChangePointParams,
+                handler=detect_change_points,
             ),
         )
     )
