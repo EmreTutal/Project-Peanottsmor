@@ -20,7 +20,11 @@ import unittest
 from pathlib import Path
 
 from peanottsmor.catalog import CatalogError, fold, load_catalog, resolve_series
-from peanottsmor.catalog.loader import ALIASES_RELATIVE, REGISTRY_RELATIVE
+from peanottsmor.catalog.loader import (
+    ALIASES_RELATIVE,
+    FULL_V1_REGISTRY_RELATIVE,
+    REGISTRY_RELATIVE,
+)
 from peanottsmor.contracts import CatalogStatus, ScriptRef, SeriesMeta
 from peanottsmor.contracts.common import (
     AssertionStatus,
@@ -70,13 +74,26 @@ class TheRealCatalogLoadsTests(unittest.TestCase):
         self.catalog = load_catalog(ROOT)
 
     def test_every_reviewed_row_becomes_one_series(self) -> None:
-        rows = (ROOT / REGISTRY_RELATIVE).read_text(encoding="utf-8-sig").splitlines()
-        self.assertEqual(len(self.catalog), len(rows) - 1)
+        def data_rows(path: Path) -> int:
+            lines = path.read_text(encoding="utf-8-sig").splitlines()
+            return len([line for line in lines if not line.lstrip().startswith("#")]) - 1
 
-    def test_the_revision_identifies_the_file_it_was_read_from(self) -> None:
+        expected = data_rows(ROOT / REGISTRY_RELATIVE) + data_rows(
+            ROOT / FULL_V1_REGISTRY_RELATIVE
+        )
+        self.assertEqual(len(self.catalog), expected)
+
+    def test_the_revision_identifies_the_files_it_was_read_from(self) -> None:
         revisions = {series.catalog_revision for series in self.catalog}
         self.assertEqual(len(revisions), 1)
-        self.assertRegex(revisions.pop(), r"^day1@[0-9a-f]{12}$")
+        self.assertRegex(revisions.pop(), r"^day1@[0-9a-f]{12}\+full_v1@[0-9a-f]{12}$")
+
+    def test_a_registration_we_derived_does_not_claim_a_reviewers_standing(self) -> None:
+        # The day1 rows were reviewed one by one; the full_v1 rows were derived
+        # from a manifest by us. Both are usable, and the difference stays visible.
+        by_id = {series.series_id: series for series in self.catalog}
+        self.assertIs(by_id["evds.cpi"].trust, TrustLevel.AUTHORITATIVE)
+        self.assertIs(by_id["tcmb.policy_rate.one_week_repo"].trust, TrustLevel.VERIFIED)
 
     def test_a_reviewed_rejection_survives_the_load(self) -> None:
         # The load must not quietly promote anything to usable.
@@ -187,12 +204,31 @@ class TheResolverTests(unittest.TestCase):
         self.assertIn("kredi kart", resolution.reason_tr.lower())
 
     def test_blocked_is_not_collapsed_into_none(self) -> None:
-        blocked = self._verdict("taşıt kredisi")
-        missing = self._verdict("altın fiyatı")
+        # "taşıt kredisi" used to stand here. It no longer can: the full_v1
+        # package registered a vehicle-loan series covering every month, so the
+        # honest verdict became `exact`. The distinction under test is unchanged,
+        # and a series a reviewer rejected on definition still demonstrates it.
+        blocked = self._verdict("tüketici kredileri ve kredi kartları")
+        missing = self._verdict("kripto para hacmi")
         self.assertEqual(blocked.verdict, "blocked")
         self.assertEqual(missing.verdict, "none")
         self.assertTrue(blocked.candidates)
         self.assertFalse(missing.candidates)
+
+    def test_a_coverage_gap_that_data_closed_is_now_answerable(self) -> None:
+        # The registry's `insufficient_coverage` row for vehicle loans is still
+        # there and still blocked; a second, complete series now outranks it.
+        resolution = self._verdict("taşıt kredisi")
+        self.assertEqual(resolution.verdict, "exact")
+        self.assertEqual(resolution.series_id, "bddk.vehicle_loans.month_end")
+
+    def test_an_exclusion_clause_may_not_create_a_match(self) -> None:
+        # "Tüketici kredileri toplam (kredi kartları hariç)" must not answer a
+        # question about total credit on the strength of the words excluding
+        # cards. Parenthetical text is a qualifier, never the thing itself.
+        resolution = self._verdict("toplam kredi")
+        self.assertEqual(resolution.verdict, "exact")
+        self.assertEqual(resolution.series_id, "bddk.total_credit.month_end")
 
     def test_a_single_generic_word_grounds_nothing(self) -> None:
         self.assertEqual(self._verdict("konut").verdict, "none")

@@ -42,6 +42,11 @@ _FOLD = str.maketrans(
     }
 )
 _NON_WORD = re.compile(r"[^0-9a-z]+")
+#: Parenthetical text in a reviewed series name is a qualifier or an exclusion,
+#: never the thing the series is. Counting it as evidence inverts its meaning:
+#: "Tuketici kredileri toplam (kredi kartlari haric)" would otherwise match a
+#: question about credit cards on the strength of the words excluding them.
+_PARENTHETICAL = re.compile(r"\([^)]*\)")
 
 #: An alias match is worth more than a name overlap of the same size: the alias
 #: file was written for matching, the series name was written for a human.
@@ -73,7 +78,7 @@ def _score(series: SeriesMeta, phrase_tokens: frozenset[str]) -> tuple[float, st
         # narrower series would never win against the broader one.
         if alias_tokens and alias_tokens <= phrase_tokens:
             best = max(best, (_ALIAS_WEIGHT * len(alias_tokens), f"esanlamli: {alias}"))
-    overlap = _tokens(series.name_tr) & phrase_tokens
+    overlap = _tokens(_PARENTHETICAL.sub(" ", series.name_tr)) & phrase_tokens
     if len(overlap) >= _MIN_NAME_OVERLAP:
         best = max(
             best,

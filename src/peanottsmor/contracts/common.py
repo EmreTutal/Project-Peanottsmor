@@ -10,10 +10,16 @@ from enum import StrEnum
 
 
 class Source(StrEnum):
-    """Institution a series originates from."""
+    """Institution a series originates from.
+
+    `TCMB` is not a synonym for `EVDS`. EVDS is the statistical database; the
+    1-week repo decision table is published separately, and the policy rate read
+    from it is a different artefact from anything EVDS serves.
+    """
 
     BDDK = "bddk"
     EVDS = "evds"
+    TCMB = "tcmb"
     WEB = "web"
 
 

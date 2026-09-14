@@ -4,6 +4,11 @@ data/handoff/agent_questions_v1/** -text whitespace=-blank-at-eol
 data/handoff/agent_questions_full_v1/** -text whitespace=-blank-at-eol
 tests/fixtures/agent_questions_v1.json text eol=lf
 
+# The catalog is hashed at load time -- `catalog_revision` is the registry's own
+# sha256 -- so a CRLF checkout would produce a different revision string for
+# identical content. Same reason as the handoff packages above.
+data/catalog/** -text whitespace=-blank-at-eol
+
 # Generated registries are compared byte-for-byte in CI.
 config/scripts/*.json text eol=lf
 config/scripts/*.schema.json text eol=lf

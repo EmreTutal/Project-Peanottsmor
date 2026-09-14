@@ -5,6 +5,15 @@ to agree on a field, it belongs in this package and nowhere else.
 """
 
 from .catalog import CatalogStatus, SeriesCandidate, SeriesMeta, SeriesResolution
+from .lakehouse import (
+    DatasetKind,
+    DatasetSnapshot,
+    PanelTable,
+    PeriodEncoding,
+    SeriesBinding,
+    SeriesTable,
+    TableColumn,
+)
 from .common import (
     AssertionStatus,
     CumulationType,
@@ -77,6 +86,13 @@ from .script import ScriptRef, ScriptResult
 from .tool import ActionName, InternalActionName, ToolName, ToolRequest, ToolResult
 
 __all__ = [
+    "DatasetKind",
+    "DatasetSnapshot",
+    "PanelTable",
+    "PeriodEncoding",
+    "SeriesBinding",
+    "SeriesTable",
+    "TableColumn",
     "AnalysisAssertion",
     "AnalysisPlan",
     "AnalysisRequirement",

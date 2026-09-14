@@ -1,0 +1,328 @@
+"""Materialise registered series as tables: wide for series, entity-keyed for panels.
+
+Two builders, because there are two row axes and pretending otherwise is how
+"81 provinces" quietly becomes "whichever province sorted first".
+
+`build_series_table` produces the shape `TOOL_CONTRACT.md` section 3 describes:
+one `period` column, one column per series, `period` unique and ascending.
+
+`build_panel_table` produces the shape FinTurk actually has: one row per
+(entity, period). `period` is deliberately *not* unique there, so the wide-table
+rule cannot apply and is not claimed to.
+
+Three rules are shared and none are negotiable at call time:
+
+* **Missing is NULL, never 0, never interpolated.** `evds.gram_gold.try` has an
+  empty 2026-06 cell at source that was deliberately not forward-filled. A zero
+  there would read as "gold was free in June".
+* **Grains do not mix.** A weekly and a monthly series in one table would need a
+  frequency conversion, and that rule belongs to the registry, not to whoever
+  happened to call this function. Mixed grains are refused.
+* **Joins are outer.** `finturk_population_branches` has 81 provinces where the
+  credit panel has 82; an inner join would silently drop `YURT DISI` and make
+  the remaining rows fail to add up to the published total with no trace of why.
+  The row stays, its population columns are NULL, and the reader can see it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..contracts import DatasetKind, PanelTable, SeriesMeta, SeriesTable, TableColumn
+from .binding import BoundSeries, bind_series
+from .datasets import DatasetRows, LakehouseError, read_dataset
+
+PERIOD_COLUMN = "period"
+
+
+def _number(raw: str | None, *, series_id: str, period: str) -> float | None:
+    """Parse one stored cell. Empty is missing; unparseable is a failure."""
+
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError as exc:
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"{series_id}: {period} donemindeki deger sayisal degil ({text!r})",
+        ) from exc
+
+
+def _require_single_grain(bound: tuple[BoundSeries, ...]) -> None:
+    grains = {series.snapshot.period_grain for series in bound}
+    if len(grains) > 1:
+        listed = ", ".join(sorted(grain.value for grain in grains))
+        raise LakehouseError(
+            "arguments_invalid",
+            f"Tek tabloda birden fazla frekans var ({listed}); frekans donusumu "
+            "kayit defterinin karari, cagiranin degil",
+        )
+
+
+def _require_kind(bound: tuple[BoundSeries, ...], kind: DatasetKind) -> None:
+    wrong = sorted(
+        series.series_id for series in bound if series.snapshot.kind is not kind
+    )
+    if not wrong:
+        return
+    if kind is DatasetKind.SERIES:
+        raise LakehouseError(
+            "panel_requires_entity",
+            f"{', '.join(wrong)} panel verisi (varlik x donem); zaman serisi tablosuna "
+            "girebilmesi icin once bir varlik secilmeli",
+        )
+    raise LakehouseError(
+        "arguments_invalid",
+        f"{', '.join(wrong)} panel degil; panel tablosuna karistirilamaz",
+    )
+
+
+def _columns(bound: tuple[BoundSeries, ...]) -> tuple[TableColumn, ...]:
+    return tuple(
+        TableColumn(
+            name=series.name,
+            series_id=series.series_id,
+            source_column=series.source_column,
+            dataset_id=series.snapshot.dataset_id,
+            snapshot_id=series.snapshot.snapshot_id,
+            unit=series.meta.unit,
+            measure_type=series.meta.measure_type,
+            frequency=series.meta.frequency,
+            aggregation_rule=series.meta.aggregation_rule,
+        )
+        for series in bound
+    )
+
+
+def _read_once(repo_root: Path, bound: tuple[BoundSeries, ...]) -> dict[str, DatasetRows]:
+    """Read each distinct dataset once, and check the bound column is really there."""
+
+    loaded: dict[str, DatasetRows] = {}
+    for series in bound:
+        dataset_id = series.snapshot.dataset_id
+        if dataset_id not in loaded:
+            loaded[dataset_id] = read_dataset(repo_root, series.snapshot)
+        if series.source_column not in loaded[dataset_id].columns:
+            raise LakehouseError(
+                "series_not_materialised",
+                f"{series.series_id}: {dataset_id} icinde "
+                f"{series.source_column!r} sutunu yok",
+            )
+    return loaded
+
+
+def _in_window(period: str, start: str, end: str) -> bool:
+    return start <= period[: len(start)] and period[: len(end)] <= end
+
+
+def _snapshot_ids(bound: tuple[BoundSeries, ...]) -> tuple[str, ...]:
+    return tuple(sorted({series.snapshot.snapshot_id for series in bound}))
+
+
+def build_series_table(
+    series_ids: tuple[str, ...],
+    *,
+    catalog: tuple[SeriesMeta, ...],
+    repo_root: Path,
+    start_period: str,
+    end_period: str,
+) -> SeriesTable:
+    """One wide table for `series_ids` over `[start_period, end_period]`.
+
+    Periods are the union of what the underlying datasets carry in the window,
+    not a generated calendar: inventing a row for a month no source published
+    would turn an absent observation into a present NULL, which reads as "we
+    looked and there was nothing" rather than "nobody published this yet".
+    """
+
+    if start_period > end_period:
+        raise LakehouseError(
+            "arguments_invalid", "start_period end_period'dan sonra olamaz"
+        )
+    bound = bind_series(
+        series_ids,
+        catalog=catalog,
+        repo_root=repo_root,
+        period=(start_period, end_period),
+    )
+    _require_kind(bound, DatasetKind.SERIES)
+    _require_single_grain(bound)
+    loaded = _read_once(repo_root, bound)
+
+    periods = sorted(
+        {
+            period
+            for dataset in loaded.values()
+            for period in dataset.periods
+            if _in_window(period, start_period, end_period)
+        }
+    )
+    if not periods:
+        raise LakehouseError(
+            "data_out_of_range",
+            f"{start_period}..{end_period} araliginda hicbir gozlem yok",
+        )
+
+    values: dict[str, dict[str, float | None]] = {series.name: {} for series in bound}
+    for series in bound:
+        dataset = loaded[series.snapshot.dataset_id]
+        for row, period in zip(dataset.rows, dataset.periods, strict=True):
+            if _in_window(period, start_period, end_period):
+                values[series.name][period] = _number(
+                    row.get(series.source_column),
+                    series_id=series.series_id,
+                    period=period,
+                )
+
+    rows = tuple(
+        {
+            PERIOD_COLUMN: period,
+            **{series.name: values[series.name].get(period) for series in bound},
+        }
+        for period in periods
+    )
+    return SeriesTable(
+        period_column=PERIOD_COLUMN,
+        periods=tuple(periods),
+        columns=_columns(bound),
+        rows=rows,
+        snapshot_ids=_snapshot_ids(bound),
+        series_ids=tuple(series.series_id for series in bound),
+    )
+
+
+def build_panel_table(
+    series_ids: tuple[str, ...],
+    *,
+    catalog: tuple[SeriesMeta, ...],
+    repo_root: Path,
+    start_period: str,
+    end_period: str,
+    entities: tuple[str, ...] | None = None,
+) -> PanelTable:
+    """One entity x period table for panel series.
+
+    Aggregate rows -- `YURT DISI` in the FinTurk panels -- are kept in `rows` and
+    named in `aggregate_entities`. Keeping them costs one row and makes the
+    totals reconcilable; dropping them here would push the decision onto whoever
+    forgets to make it.
+    """
+
+    if start_period > end_period:
+        raise LakehouseError(
+            "arguments_invalid", "start_period end_period'dan sonra olamaz"
+        )
+    bound = bind_series(
+        series_ids,
+        catalog=catalog,
+        repo_root=repo_root,
+        period=(start_period, end_period),
+    )
+    _require_kind(bound, DatasetKind.PANEL)
+    _require_single_grain(bound)
+
+    entity_columns = {series.snapshot.entity_column for series in bound}
+    if len(entity_columns) > 1:
+        raise LakehouseError(
+            "arguments_invalid",
+            f"Paneller farkli varlik eksenlerinde: {sorted(map(str, entity_columns))}",
+        )
+    entity_column = entity_columns.pop()
+    if entity_column is None:  # load_datasets refuses a panel without one
+        raise LakehouseError("data_precondition_failed", "Panelin varlik sutunu yok")
+
+    loaded = _read_once(repo_root, bound)
+    aggregates = {name for series in bound for name in series.snapshot.aggregate_entities}
+
+    cells: dict[tuple[str, str], dict[str, float | None]] = {}
+    seen_entities: set[str] = set()
+    seen_periods: set[str] = set()
+    for series in bound:
+        dataset = loaded[series.snapshot.dataset_id]
+        for row, period in zip(dataset.rows, dataset.periods, strict=True):
+            if not _in_window(period, start_period, end_period):
+                continue
+            entity = (row.get(entity_column) or "").strip()
+            if entities is not None and entity not in entities:
+                continue
+            seen_entities.add(entity)
+            seen_periods.add(period)
+            cells.setdefault((entity, period), {})[series.name] = _number(
+                row.get(series.source_column),
+                series_id=series.series_id,
+                period=period,
+            )
+
+    # The entity check comes first. A filter naming a province that does not
+    # exist produces no cells, and reporting that as "no observations in this
+    # period" would send the reader looking at the calendar for a typo.
+    if entities is not None:
+        missing = sorted(set(entities) - seen_entities)
+        if missing:
+            raise LakehouseError(
+                "panel_entity_unknown",
+                f"Panelde bulunmayan varlik: {', '.join(missing)}",
+            )
+    if not cells:
+        raise LakehouseError(
+            "data_out_of_range",
+            f"{start_period}..{end_period} araliginda panel gozlemi yok",
+        )
+
+    ordered_entities = sorted(seen_entities)
+    ordered_periods = sorted(seen_periods)
+    rows = tuple(
+        {
+            entity_column: entity,
+            PERIOD_COLUMN: period,
+            **{
+                series.name: cells.get((entity, period), {}).get(series.name)
+                for series in bound
+            },
+        }
+        for entity in ordered_entities
+        for period in ordered_periods
+    )
+    return PanelTable(
+        entity_column=entity_column,
+        period_column=PERIOD_COLUMN,
+        entities=tuple(e for e in ordered_entities if e not in aggregates),
+        aggregate_entities=tuple(e for e in ordered_entities if e in aggregates),
+        periods=tuple(ordered_periods),
+        columns=_columns(bound),
+        rows=rows,
+        snapshot_ids=_snapshot_ids(bound),
+        series_ids=tuple(series.series_id for series in bound),
+    )
+
+
+def reduce_panel_to_series(panel: PanelTable, entity: str) -> SeriesTable:
+    """Take one entity's slice of a panel as an ordinary time series.
+
+    This is the only sanctioned way a panel series reaches a time-series
+    operator. Naming the entity is the point: the choice is recorded in the
+    produced table rather than made implicitly by a sort order.
+    """
+
+    if entity not in set(panel.entities) | set(panel.aggregate_entities):
+        raise LakehouseError(
+            "panel_entity_unknown", f"Panelde boyle bir varlik yok: {entity}"
+        )
+    rows = tuple(
+        {
+            PERIOD_COLUMN: row[panel.period_column],
+            **{column.name: row.get(column.name) for column in panel.columns},
+        }
+        for row in panel.rows
+        if row[panel.entity_column] == entity
+    )
+    return SeriesTable(
+        period_column=PERIOD_COLUMN,
+        periods=panel.periods,
+        columns=panel.columns,
+        rows=rows,
+        snapshot_ids=panel.snapshot_ids,
+        series_ids=panel.series_ids,
+    )
