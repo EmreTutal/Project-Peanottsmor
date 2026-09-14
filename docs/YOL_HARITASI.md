@@ -144,7 +144,7 @@ olarak kaydedilir ve aynı kanıt zincirinden geçer.
 
 | ID | Görev | Çıktı | Bitti koşulu | Bağımlılık |
 |---|---|---|---|---|
-| T01 | Kabul seti | 20 soruluk v1 seti + çalıştırıcı | `tests/fixtures/agent_questions_v1.json` içindeki sorular BDDK aylık/haftalık/FinTürk, EVDS, çok turlu konut akışı, 4 URL formatı, analitik araçlar ve belirsizlik sınırlarını kapsıyor; kaynak, hesap ve tablo koruma her senaryonun iç kontrolü | K03, U03 |
+| T01 | Kabul seti | 21 soruluk v1 seti + kapsam kilidi + çalıştırıcı | `tests/fixtures/agent_questions_v1.json` içindeki sorular BDDK aylık/haftalık/FinTürk, EVDS, çok turlu konut akışı, 4 URL formatı, analitik araçlar ve belirsizlik sınırlarını kapsıyor; `scope_lock` teslim kapsamını sabitliyor; kaynak, hesap ve tablo koruma her senaryonun iç kontrolü | K03, U03 |
 | T02 | Temiz kurulum | Sıfırdan kurulum yolu + sürüm dondurma | Boş makinede aynı snapshot ile aynı sonuç üretiliyor | T01 |
 | T03 | Kapsam raporu | `docs/KAPSAM.md` | Alınan / alınamayan / kaynakta olmayan veri ayrı etiketlerle; eksikler gizlenmiyor | V02, V08, D04 |
 | T04 | Demo provası | Demo akışı notu + yedek snapshot | Canlı akış internetsiz de gösterilebilecek biçimde açıkça etiketli yedeğe sahip | T02, T03 |

@@ -22,7 +22,7 @@ M00 bağlantı ve format deneyi 13 Eylül 2026 itibarıyla **blokeli**: mevcut o
 - Public tool ve iç script ad alanı ayrımı.
 - Exact semver taşıyan `ScriptRef` ve iç çalıştırma için `ScriptResult`.
 - Pydantic tabanlı plan, kanıt ve çalışma sözleşmelerinin başlangıcı.
-- Q01–Q20 kabul fixture'ı.
+- Q01–Q21 kabul fixture'ı.
 - `data/handoff/day1/p0_monthly_dataset.csv`: 2021-01–2026-06 arasında 66 tam ay.
 - Q01 için gereken BDDK konut kredisi stoku ile EVDS konut kredisi faizi.
 - TÜFE ve KFE sütunları; TÜFE MVP'deki Q02'yi, KFE sonraki Q03 dilimini besler.
@@ -42,7 +42,7 @@ M00 bağlantı ve format deneyi 13 Eylül 2026 itibarıyla **blokeli**: mevcut o
 - Uçtan uca runner ve CLI komutu.
 - Sahte LLM ile çalışan entegrasyon testi ve isteğe bağlı canlı MIA smoke testi.
 
-### 20 soru açısından veri ve yetenek açığı
+### 21 soru açısından veri ve yetenek açığı
 
 | Kapsam | Durum | Eksik olan |
 |---|---|---|

@@ -88,7 +88,7 @@ Taviz verilebilenler: arayüz detayları, gelişmiş retrieval, çoklu model opt
 
 Taviz verilmeyenler: gösterilen sayının anlamı ve hesabı, kaynağın dürüstçe belirtilmesi, veri eksikliğinin gizlenmemesi, tabloyu koruma talebi ve model çıktısının kontrolsüz kod olarak çalıştırılmaması.
 
-İlk kabul listesi `tests/fixtures/agent_questions_v1.json` içindeki 20 soruyla başlar. Daha geniş test havuzu ve katı p95 hedefleri sonraki olgunlaştırmadır. Ana senaryoda hâlâ yanlış birim/seri varsa yeni özellikten önce bu hata çözülür. Geniş veri temini ile ilk analiz akışı birlikte ilerler; temin tamamlanmadan hiçbir iş yapamama bağımlılığı kurulmaz.
+İlk kabul listesi `tests/fixtures/agent_questions_v1.json` içindeki 21 soruyla başlar; v1 teslim kapsamı aynı fixture içindeki `scope_lock` ile ayrıca sabitlenir. Daha geniş test havuzu ve katı p95 hedefleri sonraki olgunlaştırmadır. Ana senaryoda hâlâ yanlış birim/seri varsa yeni özellikten önce bu hata çözülür. Geniş veri temini ile ilk analiz akışı birlikte ilerler; temin tamamlanmadan hiçbir iş yapamama bağımlılığı kurulmaz.
 
 ## Mimari kararlardan sonra repo ve görev düzeni
 

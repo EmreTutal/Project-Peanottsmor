@@ -1,0 +1,258 @@
+"""Closed answer templates built only from verified values and fixed caveats."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from ..contracts import (
+    AssertionStatus, EvidenceGrade, ExecutionStatus, RecipePayload, ReportedClaim,
+    VerificationReport, VerifiedValue, verification_subject_sha256,
+)
+
+
+RENDERER_VERSION = "q01_q02@1.0.0"
+NOMINAL_CAVEAT_TR = (
+    "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
+)
+GRADE_CAVEATS = {
+    EvidenceGrade.DESCRIPTIVE: "Bu betimsel karşılaştırma nedensellik kanıtı değildir.",
+    EvidenceGrade.NOT_TESTABLE: "Bu iddia mevcut veriyle test edilemedi.",
+    EvidenceGrade.INCONCLUSIVE: "Analiz bu iddia için yeterli kanıt üretmedi.",
+    EvidenceGrade.WEAK_ASSOCIATION: "Bu zayıf birliktelik nedensellik kanıtı değildir.",
+    EvidenceGrade.HYPOTHESIS_SUPPORTED: "Hipotez desteklenmektedir; nedensellik kanıtı değildir.",
+    EvidenceGrade.CAUSAL_CLAIM_NOT_IDENTIFIED: "Nedensellik bu analizle belirlenemedi.",
+}
+
+# No current EvidenceGrade authorises a positive causal claim. This policy also
+# applies when Q03 arrives; adding a causal grade requires a separate contract.
+_CAUSAL_PATTERNS = (
+    r"\bneden\s+ol(?:du|ur|mus|makta|acaktir|uyor)\w*\b",
+    r"\byol\s+ac(?:ti|ar|mis|maktadir|acaktir|iyor)\w*\b",
+    r"\bsebep\s+ol(?:du|ur|mus|uyor)\w*\b",
+    r"\bnedensellik\s+kanitlan(?:di|mistir)\b",
+    r"\bcaus(?:e[ds]?|ed|es)\b",
+    r"\bled\s+to\b",
+    r"\bcausal\s+(?:effect|proof)\b",
+)
+
+
+class UnsafeSynthesis(RuntimeError):
+    """The material result or proposed output does not authorise publication."""
+
+
+def enforce_grade_language(text_tr: str, grade: EvidenceGrade) -> None:
+    """Refuse positive causal language for every currently supported grade."""
+
+    if grade not in GRADE_CAVEATS:
+        raise UnsafeSynthesis("Kayıtlı olmayan evidence grade")
+    normalised = unicodedata.normalize("NFKD", text_tr.casefold())
+    normalised = "".join(
+        character for character in normalised
+        if not unicodedata.combining(character)
+    ).translate(str.maketrans("ı", "i"))
+    if any(re.search(pattern, normalised) for pattern in _CAUSAL_PATTERNS):
+        raise UnsafeSynthesis(f"{grade.value} grade'i nedensellik iddiasına izin vermiyor")
+
+
+def add_required_caveats(payload: RecipePayload) -> RecipePayload:
+    """Supply mandatory nonnumeric caveats before property verification.
+
+    A recipe forgetting its warning should not destroy a valid calculation.
+    The warning verifier still checks the material that will be published.
+    """
+
+    script_id = payload.result.script_ref.script_id
+    required = [GRADE_CAVEATS[EvidenceGrade.DESCRIPTIVE]]
+    if script_id == "analyze_housing_credit_rate":
+        required.insert(0, NOMINAL_CAVEAT_TR)
+    elif script_id != "deflate_housing_credit":
+        raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
+    warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
+    result = payload.result.model_copy(update={"warnings_tr": warnings})
+    return payload.model_copy(update={"result": result})
+
+
+def _verified_values(
+    payload: RecipePayload, report: VerificationReport,
+    *, requirement_id: str, required_verifiers: set[str],
+) -> dict[str, VerifiedValue]:
+    if not report.safe_to_synthesize:
+        raise UnsafeSynthesis(
+            "Doğrulama raporu senteze izin vermedi: "
+            + ", ".join(report.blocking_failure_codes)
+        )
+    if report.script_ref != payload.result.script_ref:
+        raise UnsafeSynthesis("Doğrulama raporu başka bir script'e ait")
+    if report.subject_sha256 != verification_subject_sha256(payload):
+        raise UnsafeSynthesis("Sonuç doğrulamadan sonra değişti")
+    if requirement_id not in report.covered_requirement_ids:
+        raise UnsafeSynthesis("Claim gereksinimi doğrulama raporunda kapsanmıyor")
+    checks = {check.verifier_id: check for check in report.checks}
+    if len(checks) != len(report.checks):
+        raise UnsafeSynthesis("Doğrulama raporu yinelenen kontrol içeriyor")
+    for verifier_id in required_verifiers:
+        check = checks.get(verifier_id)
+        allowed = {AssertionStatus.PASSED}
+        if verifier_id == "deflate.reference_month_matches_request":
+            allowed.add(AssertionStatus.NOT_APPLICABLE)
+        if check is None or check.status not in allowed:
+            raise UnsafeSynthesis(f"Claim için zorunlu kontrol eksik: {verifier_id}")
+    values = {value.name: value for value in report.verified_values}
+    if len(values) != len(report.verified_values):
+        raise UnsafeSynthesis("Yinelenen verified value adı")
+    evidence_id = payload.evidence.get("evidence_id")
+    if evidence_id not in payload.result.evidence_ids:
+        raise UnsafeSynthesis("Claim evidence kimliği script sonucu ile uyuşmuyor")
+    expected_producer = (
+        f"{payload.result.script_ref.script_id}@{payload.result.script_ref.version}"
+    )
+    if any(
+        value.artifact_ref != evidence_id or value.computed_by != expected_producer
+        for value in values.values()
+    ):
+        raise UnsafeSynthesis("Verified value provenance bağı uyuşmuyor")
+    return values
+
+
+#: A number as a reader sees it: digits, optionally joined by a separator that
+#: keeps them one token — `2024-06`, `1.234,56`, `2025=100`.
+_NUMBER = re.compile(r"\d+(?:[.,:/=-]\d+)*")
+
+
+def _unverified_numbers(text_tr: str, values: dict[str, VerifiedValue]) -> list[str]:
+    """Return the numbers in `text_tr` that no verified value accounts for.
+
+    Verified values are removed whole and longest-first, so `2025=100` is
+    recognised as one index base rather than as the digits 2025 and 100.
+    """
+
+    residue = text_tr
+    for rendered in sorted(
+        (str(value.value) for value in values.values()), key=len, reverse=True
+    ):
+        residue = residue.replace(rendered, " ")
+    return _NUMBER.findall(residue)
+
+
+def _count(values: dict[str, VerifiedValue], name: str) -> int:
+    item = values.get(name)
+    if item is None or isinstance(item.value, bool) or not isinstance(item.value, int):
+        raise UnsafeSynthesis(f"Doğrulanmış sayaç eksik: {name}")
+    if item.value < 0:
+        raise UnsafeSynthesis(f"Doğrulanmış sayaç negatif: {name}")
+    return item.value
+
+
+def _month(values: dict[str, VerifiedValue], name: str) -> str:
+    item = values.get(name)
+    if item is None or not isinstance(item.value, str) or not re.fullmatch(
+        r"\d{4}-(0[1-9]|1[0-2])", item.value
+    ):
+        raise UnsafeSynthesis(f"Doğrulanmış ay eksik: {name}")
+    return item.value
+
+
+def render_verified_payload(
+    payload: RecipePayload, report: VerificationReport
+) -> RecipePayload:
+    """Build Q01/Q02 text from VerifiedValue records; never pass recipe prose."""
+
+    script = payload.result.script_ref
+    if payload.result.status is not ExecutionStatus.OK or payload.result.error_code:
+        raise UnsafeSynthesis("Başarılı olmayan recipe sonucu claim olarak yayımlanamaz")
+    grade = EvidenceGrade.DESCRIPTIVE
+    if script.version != "1.0.0":
+        raise UnsafeSynthesis("Bu script sürümü için kayıtlı claim renderer yok")
+    if script.script_id == "analyze_housing_credit_rate":
+        requirement_id = "R_housing_credit_rate_table"
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "housing.row_count", "housing.month_keys", "housing.rate_counters",
+                "housing.nominal_warning", "common.evidence_binding",
+            },
+        )
+        start, end = _month(values, "start_month"), _month(values, "end_month")
+        count = _count(values, "month_count")
+        down = _count(values, "rate_decreased_month_count")
+        exceptions = _count(values, "rate_down_credit_not_increased_month_count")
+        answer = (
+            f"{start}–{end} döneminde {count} ay incelendi. "
+            f"Faiz {down} ayda düştü; bu ayların {exceptions} tanesinde "
+            "konut kredisi stoku artmadı."
+        )
+        used_names = (
+            "start_month", "end_month", "month_count", "rate_decreased_month_count",
+            "rate_down_credit_not_increased_month_count",
+        )
+        caveats = [NOMINAL_CAVEAT_TR, GRADE_CAVEATS[grade]]
+    elif script.script_id == "deflate_housing_credit":
+        requirement_id = "R_real_housing_credit_column"
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "deflate.columns_preserved", "deflate.row_keys_preserved",
+                "deflate.base_month_identity", "deflate.reference_month_matches_request",
+                "deflate.index_base", "common.evidence_binding",
+            },
+        )
+        base = _month(values, "base_month")
+        count = _count(values, "month_count")
+        index_base = values.get("cpi_index_base")
+        if index_base is None or index_base.value != "2025=100":
+            raise UnsafeSynthesis("Doğrulanmış TÜFE endeks bazı eksik")
+        answer = (
+            f"Nominal konut kredisi sütunu korunarak {base} fiyatlarıyla reel "
+            f"konut kredisi sütunu eklendi. {count} aylık satır ve önceki kolonlar korundu."
+        )
+        used_names = ("base_month", "month_count", "cpi_index_base")
+        caveats = [
+            f"TÜFE endeks bazı {index_base.value}; hesapta kullanılan fiyat referans ayı {base}.",
+            GRADE_CAVEATS[grade],
+        ]
+        if payload.result.summary.get("base_month_defaulted"):
+            caveats.append(
+                f"Referans ay belirtilmediği için aktif tablonun son ayı ({base}) baz alındı."
+            )
+            answer += f" Referans ay belirtilmedi; aktif tablonun son ayı ({base}) kullanıldı."
+    else:
+        raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
+
+    # Operational warnings survive, but only if every number in them is one the
+    # verification report established. Dropping such a warning silently would
+    # lose something the user needs to see — that some data was missing, say —
+    # with no trace that it happened; publishing it unchecked would put an
+    # unverified number back into the answer. So an unrecognised one stops the
+    # run instead, where a developer sees it rather than a reader missing it.
+    extra_warnings: list[str] = []
+    for warning in payload.result.warnings_tr:
+        if warning in caveats:
+            continue
+        unverified = _unverified_numbers(warning, values)
+        if unverified:
+            raise UnsafeSynthesis(
+                "Uyarıdaki sayılar doğrulanmış değerlere bağlı değil: "
+                + ", ".join(unverified)
+            )
+        extra_warnings.append(warning)
+    warnings = list(dict.fromkeys([*caveats, *extra_warnings]))
+    for text in (answer, *warnings):
+        enforce_grade_language(text, grade)
+    claim = ReportedClaim(
+        claim_id=f"{report.run_id}:answer", requirement_id=requirement_id,
+        text_tr=answer, grade=grade,
+        verified_value_ids=[values[name].value_id for name in used_names],
+        evidence_id=str(payload.evidence["evidence_id"]), caveats_tr=caveats,
+    )
+    evidence = {
+        **payload.evidence,
+        "verification": report.model_dump(mode="json"),
+        "verified_values": [value.model_dump(mode="json") for value in values.values()],
+        "claims": [claim.model_dump(mode="json")],
+        "grade": grade.value, "renderer_version": RENDERER_VERSION,
+    }
+    result = payload.result.model_copy(update={"warnings_tr": warnings})
+    return payload.model_copy(
+        update={"answer_tr": answer, "result": result, "evidence": evidence}
+    )

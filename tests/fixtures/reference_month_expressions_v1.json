@@ -200,6 +200,33 @@
       "expected_action": "clarify",
       "rule_id": "multiple_reference_months",
       "note": "Sessiz ilk/son aday seçimi yasaktır."
+    },
+    {
+      "id": "RM_EXACT_08",
+      "input_tr": "HAZIRAN 2024 baz ayı ile hesapla.",
+      "expected_status": "exact",
+      "expected_month": "2024-06",
+      "expected_action": "execute_if_model_matches",
+      "rule_id": "tr_month_dotless_uppercase",
+      "note": "Noktasız I ile yazılmış büyük harf varyantı. RM_EXACT_03 ile birlikte zorunludur: 'HAZİRAN'.lower() 'hazi̇ran' üretir (U+0307 birleşen nokta) ve naif küçültme eşleşmez; 'HAZIRAN'.lower() tesadüfen doğru çalışır. Normalizasyon Türkçe'ye duyarlı olmalıdır: İ->i, I->ı."
+    },
+    {
+      "id": "RM_UNRESOLVED_07",
+      "input_tr": "Haziran fiyatlarıyla reel hale getir.",
+      "expected_status": "unresolved",
+      "expected_month": null,
+      "expected_action": "clarify",
+      "rule_id": "tr_month_without_year",
+      "note": "Ay adı fiyat bağlamında geçiyor ama yıl yok. RM_ABSENT_05'in karşı örneğidir: orada ay adı satır filtresiydi, burada referans ay niyeti var ve çözülemiyor. Sessiz default'a düşmek yasaktır."
+    },
+    {
+      "id": "RM_EXACT_09",
+      "input_tr": "2019 Ocak fiyatlarıyla reel hale getir.",
+      "expected_status": "exact",
+      "expected_month": "2019-01",
+      "expected_action": "reject_out_of_coverage",
+      "rule_id": "tr_month_after_year",
+      "note": "Çıkarım başarılı; ay aktif tablonun kapsamı dışında. Kullanıcıya 'belirsiz, soruyorum' değil 'net ama veri yok' cevabı döner; kapsam kontrolü çıkarıcıdan sonra data_out_of_range üretir."
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Agent test soruları v1
 
-Bu 20 soru; sunumda tarif edilen veri keşfi, doğal dilde planlama, Lakehouse analizi, anomali ve değişim tespiti, kontrollü nedensellik taraması, web araması, URL'den PDF/tablo okuma, kaynak gösterimi ve devam sorusunda tabloyu koruma yeteneklerini birlikte sınar.
+Bu 21 soru; sunumda tarif edilen veri keşfi, doğal dilde planlama, Lakehouse analizi, anomali ve değişim tespiti, kontrollü nedensellik taraması, web araması, URL'den PDF/tablo okuma, kaynak gösterimi ve devam sorusunda tabloyu koruma yeteneklerini birlikte sınar.
 
 Ana veri penceresi sunumla uyumlu biçimde **2021 Ocak-2026 Haziran** olarak alınmıştır. Sunumdaki 60 aylık konut örneği ise kendi ifadesi gereği **2021 Ocak-2025 Aralık** dönemini kullanır. FinTürk verisi aylık varsayılmaz; özgün üç aylık frekansı korunur. Her sonuç seri/dataset kimliği, veri snapshot'ı, uygulanan dönüşüm ve kaynak konumuna bağlanmalıdır.
 
@@ -11,8 +11,11 @@ Makinece tüketilecek kanonik sürüm `tests/fixtures/agent_questions_v1.json` d
 1. **Q01 — Konut kredisi ve faiz ana tablosu:** 2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi bakiyesini ve konut kredisi faiz oranını aylık tek tabloda göster. Faizin düştüğü aylarda kredi bakiyesinin nasıl değiştiğini ve faiz düşmesine rağmen bakiyenin artmadığı ayları işaretle.
 2. **Q02 — Reel kredi devam sorusu:** Bu tabloyu bozmadan yalnızca konut kredisi tutarını TÜFE ile 2025 Aralık fiyatlarına göre reel hale getir. Nominal kredi sütununu da koru.
 3. **Q03 — KFE ve nedensellik sınırı:** Aynı tabloya aylık Konut Fiyat Endeksini yeni bir sütun olarak ekle. Faiz düştüğü halde kredinin artmamasında konut fiyat artışının rolü olabilir mi? Hipotezi test et; nedensellik kurulamıyorsa açıkça söyle.
+4. **Q21 — İpotekli satış payı ve faiz ilişkisi:** Aynı tabloya toplam konut satışları içindeki ipotekli satışların payını aylık yüzde olarak yeni bir sütun ekle. Faizin düştüğü aylarda bu payın nasıl değiştiğini göster.
 
-Q01-Q03 tek konuşmanın üç ardışık turudur. Q02, Q01'in; Q03 de Q02'nin tablo sürümünü devam ettirir.
+Q01-Q03 tek konuşmanın ilk üç ardışık turudur. Q02, Q01'in; Q03 de Q02'nin tablo sürümünü devam ettirir. Q21 de Q02 tablosuna bağlıdır ve gated Q03 çalışmadan yürüyebilir.
+
+V1 teslim kapsamı `Q01`, `Q02`, `Q20` ve `Q21` için kilitlidir. `Q03` 18 Eylül kapısında tutulur. Q04-Q19, gereken seri veya bileşen bulunmadığı için fixture'da gerekçeleriyle kapsam dışı işaretlenmiştir; listeden silinmemiştir.
 
 ## B. Ulusal aylık ve haftalık analizler
 
@@ -49,8 +52,8 @@ Q17 ve Q19'daki süslü parantezler test çalıştırıcısının sabit bir fixt
 | BDDK Aylık Bülten | Q01-Q10, Q17, Q19 |
 | BDDK Haftalık Bülten | Q11-Q12 |
 | BDDK FinTürk | Q13-Q16 |
-| EVDS | Q01-Q03, Q05-Q08, Q10, Q12, Q14, Q16, Q18 |
-| Devam sorusu ve tablo sürümü | Q01-Q03 |
+| EVDS | Q01-Q03, Q05-Q08, Q10, Q12, Q14, Q16, Q18, Q21 |
+| Devam sorusu ve tablo sürümü | Q01-Q03, Q21 |
 | Anomali tespiti | Q08, Q11-Q12, Q16 |
 | Değişim tespiti | Q03-Q04, Q09-Q10 |
 | Kontrollü nedensellik/ilişki | Q03, Q06-Q07, Q10 |

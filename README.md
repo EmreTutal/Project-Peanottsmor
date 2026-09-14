@@ -1,5 +1,33 @@
 # Project-Peanottsmor
 
+## Arayüzü çalıştırma ve şu an yanıtlanabilen sorular
+
+Mini arayüz `peanøttsmør` adıyla yerel makinede çalışır:
+
+```powershell
+python -m pip install -e ".[ui,orchestration]"   # uv: uv pip install -e ".[ui,orchestration]"
+$env:MIA_API_KEY = "..."           # veya repo kökündeki .env dosyasına yazın
+streamlit run src/peanottsmor/ui/app.py
+```
+
+Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
+hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
+
+**Uyarı — şu an yalnız iki soru yanıtlanabilir.** Kayıtlı iki recipe vardır; bunların
+dışındaki her soru script çalıştırılmadan reddedilir. Soruların birebir aynısını yazmak
+zorunda değilsiniz, benzer ifadeler de yönlendirilir (50 farklı ifadeyle ölçümde 48
+doğru yönlendirme).
+
+1. `2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi
+   bakiyesini ve konut kredisi faiz oranını aylık göster.`
+2. `Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir.`
+
+İkinci soru birincinin ürettiği aktif tabloyu genişletir; önce birinci soru
+çalıştırılmalıdır. Aktif tablo yokken sorulursa `missing_context` döner. Ölçüm
+ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
+[Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
+
+
 BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Mimari ve klasör iskeletine ek olarak BDDK aylık raporu ile EVDS3 serilerini değiştirmeden raw katmana yazan, SHA-256 ve gizli bilgiden arındırılmış manifest üreten ilk ingestion dilimi bulunur. Normalizasyon, Parquet/DuckDB ve uygulama katmanları henüz uygulanmamıştır.
 
 ## Güncel ekip devri — 13 Eylül 2026
@@ -36,7 +64,7 @@ Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri
 İki-recipe tek geçişli borunun kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir; Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonu ekler. Offline testler gerçek handoff CSV'sini kullanır. Canlı seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell
-python -m pip install -e .
+python -m pip install -e ".[orchestration]"
 $env:MIA_API_KEY = "..."
 python scripts/probe_mia_structured_output.py
 peanottsmor ask --question "2021 Ocak ile 2025 Aralık arasında konut kredisi ve faizi göster"
@@ -45,7 +73,7 @@ peanottsmor ask --question "2021 Ocak ile 2025 Aralık arasında konut kredisi v
 Mini arayüz için:
 
 ```powershell
-python -m pip install -e ".[ui]"
+python -m pip install -e ".[ui,orchestration]"
 streamlit run src/peanottsmor/ui/app.py
 ```
 
@@ -57,7 +85,7 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 
 - [Mimari karar taslağı](docs/MIMARI_KARARLAR.md)
 - [Koordinasyon planı](HACKATHON_KOORDINASYON_PLANI.md)
-- [20 soruluk agent test seti](docs/ORNEK_AGENT_SORULARI.md)
+- [21 soruluk agent test seti ve v1 kapsam kilidi](docs/ORNEK_AGENT_SORULARI.md)
 - [Script registry ve JSON Schema planı](docs/SCRIPT_REGISTRY_PLANI.md)
 - [Tek script seçen uçtan uca MVP planı](docs/TEK_SCRIPT_MVP_PLANI.md)
 - [L3 çok adımlı orkestrasyon ve state/hafıza planı](docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md)

@@ -1,10 +1,10 @@
 # L3 çok adımlı orkestrasyon ve state/hafıza planı
 
-Durum: **daraltılmış uygulama kararı — 14 Eylül 2026, revizyon 2**.
+Durum: **LangGraph spike ile uzlaştırılmış uygulama kararı — 14 Eylül 2026, revizyon 3**.
 
-Bu plan çalışan kod, ölçülmüş model sınırları ve teslim süresi üzerine kuruludur. Q01/Q02 backend'i ve M00 selector probe'u bulunur; bunlar M11 arayüz kabulü ile M12 canlı uçtan uca smoke'un tamamlandığı anlamına gelmez. L3 geliştirmesi W0 kapısından sonra başlar.
+Bu plan çalışan kod, ölçülmüş model sınırları ve teslim süresi üzerine kuruludur. Q01/Q02 backend'i ve M00 selector probe'u bulunur; bunlar M11 arayüz kabulü ile M12 canlı uçtan uca smoke'un tamamlandığı anlamına gelmez. [LangGraph Q20 spike'ı](analysis/LANGGRAPH_Q20_SPIKE.md) process restart/resume yolunu geçtiği için graph runtime kararı artık deneyseldir, varsayım değildir. Bu belge [kardeş repo dersleri ve LangGraph kararıyla](DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md#langgraph-mimari-yaklaşımı-kontrol-düzlemi-domain-çekirdeği-değil) birlikte okunur.
 
-İlk teslimin zorunlu kapsamı Q01/Q02 uyumluluğu, kalıcı session/run state, event journal, property verifier'lar ve Q20 netleştirme/resume'dur. Q03 gerçek çok script'li analitik dilimdir; ayrı bir süre ve kesme kapısına tabidir. Q03 kesilirse teslim “state ve netleştirme katmanı tamamlandı” olarak adlandırılır; analitik çok adımlı L3 tamamlandı denmez.
+İlk teslimin zorunlu kapsamı Q01/Q02 uyumluluğu, kalıcı session/run state, küçük domain command audit'i, property verifier'lar ve Q20 netleştirme/resume'dur. Q03 gerçek çok script'li analitik dilimdir; ayrı bir süre ve kesme kapısına tabidir. Q03 kesilirse teslim “state ve netleştirme katmanı tamamlandı” olarak adlandırılır; analitik çok adımlı L3 tamamlandı denmez.
 
 ## 1. Değişmeyen temel karar: runtime doğruluk otoritesidir
 
@@ -26,14 +26,14 @@ Sistem kaynak verisinin mutlak doğruluğunu veya nedensel bir iddianın gerçek
 
 [Tek script MVP planındaki M11/M12](TEK_SCRIPT_MVP_PLANI.md#12-uygulama-sırası-ve-bitti-koşulları) bu aşamanın önkoşuludur. M00 probe'u model seçimini ölçer; artifact yazımı, UI gösterimi ve Q01→Q02 devamını kanıtlamaz.
 
-14 Eylül repo incelemesinde:
+W0, 14 Eylül'de `8c92bb6` tabanı üzerinde tamamlandı. [Canlı smoke kaydı](analysis/MVP_LIVE_SMOKE.md) şu kabul kanıtlarını içerir:
 
-- `ui/app.py` içindeki `if __name__ == "__main__": main()` düzeltmesi çalışma ağacında bulunuyor; HEAD sürümünde yok.
-- README ve UI üzerinde L3 planından bağımsız yerel değişiklikler var.
-- `streamlit` kurulu; `statsmodels` ve `scipy` kurulu değil.
-- M12'nin kabul maddelerini kapatan ayrı bir uçtan uca smoke kaydı bulunmuyor. Bu nedenle M12 tamamlandı sayılmıyor.
+- UI giriş noktası, tablo, iki ayrı birimli grafik, uyarı, kaynak ve aktif artifact devamı elle gözlendi.
+- Gerçek MIA ile Q01→Q02 exact script ve argümanları doğru seçildi; Q02 açık `2024-06` kısıtını korudu.
+- Golden 60 satır/32 faiz düşüşü/4 istisna ve Q02 kolon/baz ay/lineage kontrolleri artifact çıktılarından doğrulandı.
+- Aktif artifact'sız Q02 ile ilgisiz soru hiçbir script veya artifact üretmeden reddedildi.
 
-W0 işi:
+Tamamlanan W0 kontrol listesi:
 
 1. Mevcut UI düzeltmesini gözden geçir, commit edilen sürümün boş sayfa açmadığını görsel olarak doğrula.
 2. Gerçek MIA ile CLI ve UI üzerinden Q01→Q02 çalıştır; Q02'de açıkça `2024-06` iste.
@@ -42,7 +42,7 @@ W0 işi:
 5. Aktif artifact'sız Q02 ve ilgisiz soru için script çalışmadığını doğrula.
 6. `docs/analysis/MVP_LIVE_SMOKE.md` içine commit, tarih, model/mode, seçilen exact script, argümanlar, artifact hash'leri ve kabul sonuçlarını yaz; anahtar ve ham model cevabı yazma.
 
-**Bitti koşulu:** M11/M12 kabul tablosunun bütün mandatory maddeleri gözlenmiş ve kayıtlıdır. **Süre sınırı: yarım gün.** Başarısızsa yeni L3 kodu eklemek yerine mevcut boru düzeltilir; takvim otomatik sıkıştırılmaz.
+**Bitti koşulu: geçti.** M11/M12 kabul tablosunun bütün mandatory maddeleri gözlendi ve smoke kaydına yazıldı. W1 başlayabilir.
 
 ## 3. Doğruluk kapıları ve verifier bağımsızlığı
 
@@ -72,9 +72,9 @@ Property'ler tek başına ekonomik formülün doğruluğunu kanıtlamaz. Kavrams
 
 `AssertionStatus.NOT_TESTABLE` hiçbir zaman passed kabul edilmez. Warning mandatory caveat üretir. Assertion'ı hangi property/reference kuralının desteklediği `verifier_id`, `method_version` ve evidence içinde kayıtlıdır.
 
-## 4. Dar state graph ve bütçeler
+## 4. Dar LangGraph state graph ve bütçeler
 
-Mevcut doğrusal `PHASE_ORDER` yerine açık adjacency tablosu kullanılır. Geçiş yetkisi runtime'dadır; script ve model `phase` değiştiremez.
+Mevcut doğrusal `PHASE_ORDER`, domain action/completion politikası olarak korunup açık adjacency tablosuna genişletilir. Node, edge, checkpoint ve interrupt yürütmesini pinlenmiş LangGraph `StateGraph` üstlenir. Graph edge'leri yine bizim Python karar fonksiyonlarımızdan çıkar; script ve model `phase` değiştiremez.
 
 ```mermaid
 flowchart TD
@@ -203,34 +203,64 @@ class ClarificationAnswer(BaseModel):
 
 İlk UI typed seçenekler kullanır. Serbest metin yanıtını yeniden LLM ile yorumlama bu dilimde yoktur. Token rastgele, hash olarak saklanan ve tek kullanımlı bir capability'dir. Yanıt aynı run'a eklenir; yeni run yaratılmaz. “Yeni soru başlat” pending run'ı açıkça superseded olarak kapatır.
 
-## 7. Kalıcı state ve event journal
+## 7. LangGraph checkpoint ve küçük domain state
 
-Dört ayrı bellek:
+[İki-process Q20 spike'ı](analysis/LANGGRAPH_Q20_SPIKE.md) şu kararı kapattı:
 
-| Katman | İçerik |
-|---|---|
-| Session | Aktif artifact ref, pending run, son tamamlanan run, açık kullanıcı seçimleri |
-| Run | Phase/outcome, plan ref, current step, attempt/report ID'leri, revisions ve budget |
-| Artifact | Büyük tablo, evidence, plan ve verification JSON; immutable ID/hash/lineage |
-| Event journal | Her state geçişinin typed, append-only kaydı |
+- `StateGraph + SqliteSaver`, `interrupt()` sonrasında process tamamen kapansa bile aynı run'ı `Command(resume=...)` ile sürdürüyor.
+- `thread_id = run_id` doğal eşlemedir. Bir session birden fazla run taşıyabilir; `session_id` küçük graph state içinde tutulur.
+- Aktif artifact, pending clarification, phase ve revision yalnız ID/küçük metadata olarak checkpoint'te korunabiliyor.
+- Interrupt node'u resume'da baştan çalışıyor. Interrupt öncesi yan etki yasaktır; artifact/event yazımı ayrı idempotent node'da yapılır.
+- Terminal checkpoint'e ikinci resume mevcut sürümde no-op'tur; bu domain idempotency/audit garantisi değildir.
 
-Session/run state büyük tablo, tam transcript veya chain-of-thought taşımaz. Model bağlamı bunlardan derlenen küçük metadata görünümüdür. Kullanıcı seçimi confirmed fact olabilir; model tahmini olamaz. Inconclusive run session'ın son iyi artifact'ını ezmez.
+Dört bellek katmanı kalır, fakat run checkpoint'i özel kodla yeniden yazılmaz:
 
-Depo: `runtime/state/orchestrator.sqlite3`; sonuçlar mevcut filesystem artifact store'da. İlk implementation üç tabloyla sınırlıdır:
+| Katman | Sahibi | İçerik |
+|---|---|---|
+| Session | Küçük proje tablosu | Aktif artifact ref, pending run, son run ve açık kullanıcı seçimi |
+| Run checkpoint | LangGraph `SqliteSaver` | Phase/outcome, plan/step/report ID'leri, revision, budget ve interrupt |
+| Artifact | Mevcut filesystem store | Büyük tablo, evidence, plan/verification JSON ve immutable lineage |
+| Domain command audit | Küçük proje tablosu + checkpoint metadata | Command ID, expected/applied revision, olay tipi ve payload hash |
+
+Tek yerel dosya `runtime/state/orchestrator.sqlite3` olur. `SqliteSaver` kendi checkpoint/write tablolarını yönetir. Proje yalnız iki küçük tablo ekler:
 
 ```text
-sessions(session_id, revision, state_json)
-runs(run_id, session_id, revision, state_json)
-events(event_id, run_id, sequence, command_id, event_type, payload_json, created_at_utc)
+sessions(session_id, revision, active_artifact_json, pending_run_id, last_run_id)
+domain_commands(command_id, run_id, expected_revision, applied_revision,
+                status, event_type, payload_hash, created_at_utc)
 ```
 
-Clarification ve idempotency bilgisi typed state/event içinde tutulur; ayrı repository ailesi kurulmaz. `(run_id, sequence)` ve `command_id` için UNIQUE constraint vardır. Tek SQLite transaction'da event append + expected revision kontrolü + snapshot update yapılır. Beklenen revision farklıysa komut reddedilir. Bu basit optimistic lock korunur; dağıtık lock/queue eklenmez.
+`command_id` UNIQUE olur. Servis önce command'i reserve eder ve expected domain revision'ı doğrular; idempotent graph/node çalışması ardından command'i `applied|failed` kapatır. Crash recovery ve iki eşzamanlı resume W2 testinde ölçülür. SqliteSaver var diye kullanıcı double-submit'i veya stale UI state'i sessizce kabul edilmez.
 
-Temel event'ler: `RunCreated`, `RecipeSelected`, `PlanValidated`, `StepStarted`, `StepCompleted`, `VerificationRecorded`, `RemediationApplied`, `ClarificationRequested`, `ClarificationAnswered`, `SelectorTransportRetried`, `RunCompleted|RunInconclusive|RunFailed`, `SessionArtifactActivated`.
+Graph state `TypedDict` ile yalnız JSON-compatible primitive/ID/hash taşır. Mevcut Pydantic domain modeli her node giriş ve çıkışında adapter tarafından ayrıca doğrulanır; yalnız `StateGraph(PydanticModel)` kullanımına güvenilmez. Pinlenen sürümlerde graph'ın Pydantic doğrulaması sonraki bütün node output'larını kapsamadığından bu sınır test edilir. Checkpoint deserialize için `langgraph_adapter` herhangi bir LangGraph importundan önce `LANGGRAPH_STRICT_MSGPACK=true` değerini koşulsuz zorlar. Bu bir `.env` tercihi değildir; spike aynı ürün bootstrap'ını kullanır.
 
-Event journal resume ve inceleme için zorunludur. Genel event replay framework'ü teslim kapsamı değildir. Run snapshot'ı authoritative process state'tir; completed step'in artifact hash'i doğrulanıp tekrar çalıştırılmaz. Process step sırasında ölürse, sonucu belirsiz attempt otomatik tekrar yürütülmez; ilk dilimde `interrupted`/failed olarak görünür kapanır. Pending clarification ve adımlar arası checkpoint'ten resume desteklenir.
+LangGraph checkpoint history node yürütme izidir; ayrı genel event sourcing/replay framework'ü kurulmaz. Domain audit yalnız kullanıcı komutları, artifact aktivasyonu, clarification, retry ve terminal karar gibi ürün olaylarını tutar. Inconclusive run son iyi session artifact'ını ezmez.
 
-## 8. Q03: deterministik yöntem politikası ve pinlenmiş demo yolu
+## 8. ContextCompiler: modelin gördüğü context manifesti
+
+Context mesaj yığını olarak elle biriktirilmez. `ContextCompiler`, selector çağrısından hemen önce aktif soru, küçük run/session state, aktif artifact metadata'sı, stable recipe descriptor'ları ve output schema'yı sabit sırada derler. Exact serialized payload yalnız çağrı sırasında bellekte bulunur; ham soru, tam prompt ve ham model cevabı diske yazılmaz.
+
+Kalıcı `ContextPackageManifest`:
+
+```text
+context_package_id
+run_id / node_name / state_revision
+model + model_profile_version
+registry_revision / catalog_revision
+items[]:
+  kind, source_ref, content_hash, included, exclusion_reason,
+  order, character_count
+exact_payload_sha256
+output_schema_sha256
+budget + truncation_reason
+compiler_version
+```
+
+Manifest checkpoint metadata'sına ve selection artifact'ına `context_package_id` ile bağlanır. Hash tek başına metni geri üretmez; hangi kaynak/projeksiyonun hangi sırayla kullanıldığını, iki koşunun aynı context'i görüp görmediğini ve hangi değişikliğin routing sonucunu etkilediğini denetlenebilir kılar. Gizlilik kararı korunur.
+
+W1 kabulü: aynı girdiler byte-identical canonical payload ve aynı hash üretir; tek descriptor/state değişimi hash'i değiştirir; mandatory context bütçe nedeniyle atılmaz; atılan her parçada reason bulunur. Q02V16 benzeri probe kayıtları `question_sha256 + context_package_id + selection hash` ile karşılaştırılır.
+
+## 9. Q03: deterministik yöntem politikası ve pinlenmiş demo yolu
 
 Q03'ün canonical sorusu Q02 tablosunu koruma, KFE ekleme ve konut fiyatlarının rolünü kontrollü inceleme ister. İlk dilim bu sorunun **betimsel ilişki alt kümesini** karşılar; nedensel identification, web enrichment, change-point ve p-değeriyle hipotez kanıtı kapsam dışıdır. Cevap “nedensellik tanımlanamadı” demelidir; genel Q03 hedefi tamamen karşılandı diye raporlanmaz.
 
@@ -281,7 +311,7 @@ Bağımlılık: mevcut Polars ve Python `math` yeterlidir. `statsmodels/scipy` k
 
 Fixture gerçek recipe sayıları üretildiğinde bağımsız review ile katsayı özetlerini de pinler. Dataset/policy hash değişirse fixture otomatik regenerate edilmez; bilinçli review gerekir. Demo script'i özel sonuç hard-code etmez; aynı production politika ve pinlenmiş snapshot kullanılır.
 
-## 9. Q20 ve Q02 netleştirme/resume
+## 10. Q20 ve Q02 netleştirme/resume
 
 ### Q20
 
@@ -323,6 +353,27 @@ Karar tablosu:
 
 Böylece sessiz default yalnız gerçekten referans-zaman niyeti bulunmayan soruda çalışır. Yüksek recall'lü ayrı sinyal katmanı ay adı, ay-yıl biçimi, `fiyatlarıyla`, `baz/referans ay`, `geçen/son`, `yıl ortası/sonu/başı` ve çeyrek ifadelerini işaretler. Sinyal bulunup kesin `YYYY-MM` üretilemiyorsa durum `unresolved` olur. Dar kapsam dışındaki ifadeler model exact ay üretse bile kabul edilmez.
 
+Ay adı tek başına sinyal sayılmaz; ayırt edici kural yazılıdır. Bir ay adı ancak
+referans-zaman bağlamında geçtiğinde sinyal üretir: `fiyatlarıyla`, `fiyatlarına göre`,
+`baz/referans ay`, `bazlı` ve `deflate` gibi ifadelerle aynı cümlecikte bulunmalıdır.
+Satır filtresi veya başka bir anlamda geçen ay adı (`Haziran ayındaki satırı koru`)
+sinyal üretmez ve durum `absent` olur. Aynı ay adı fiyat bağlamında geçip yıl
+taşımıyorsa (`Haziran fiyatlarıyla`) durum `absent` değil `unresolved` olur. Bu iki
+yönün ikisi de fixture'da karşı örnekle sabitlenir; eşik ayarlayarak testleri geçirmek
+kabul edilmez.
+
+Türkçe büyük/küçük harf normalizasyonu ayrı bir kuraldır. `"HAZİRAN".lower()` Python'da
+`"hazi̇ran"` üretir (araya U+0307 birleşen nokta girer) ve naif küçültme eşleşmez;
+`"HAZIRAN".lower()` ise tesadüfen doğru sonuç verir. Normalizasyon İ→i ve I→ı eşlemesini
+açıkça uygulamalı, iki varyant da fixture'da bulunmalıdır.
+
+Çıkarıcı `exact` üretse bile ay aktif tablonun kapsamı dışında olabilir. Bu durum
+netleştirme değildir: kullanıcıya `data_out_of_range` ile net bir veri sınırı bildirilir.
+Kapsam kontrolü çıkarımdan sonra, karar tablosundan bağımsız çalışır.
+
+Çıkarıcı saf metin fonksiyonu değildir; `aktif tablonun son ayı` gibi artifact'a bağlı
+ifadeler için aktif artifact metadata'sını da alır.
+
 İlk dilimde desteklenen `exact` biçimleri:
 
 | İfade sınıfı | Örnek | Sonuç |
@@ -348,7 +399,7 @@ Kabul kapısı fixture kapsamındaki `exact` ve `absent` sınıflarında %100 do
 
 Typed netleştirme seçimi parametreye server tarafından bağlanır; ikinci selector çağrısı yapılmaz.
 
-## 10. Sentez ve UI; REST yok
+## 11. Sentez ve UI; REST yok
 
 `submit_turn(session_id, request, command_id)` ve `answer_clarification(run_id, answer, command_id)` doğrudan Python servis fonksiyonlarıdır. Streamlit bunları çağırır. İlk teslimde HTTP server veya REST endpoint yazılmaz.
 
@@ -356,11 +407,11 @@ Response union: completed, clarification_required, inconclusive veya failed. Ren
 
 Claim kapısı: mandatory property'ler geçti, claim requirement'e bağlı, değerler `VerifiedValue` içinde, source/snapshot/transform/script version evidence'a bağlı. Warning/caveat renderer tarafından zorunlu eklenir. Grade'den güçlü nedensellik dili şablonda bulunamaz. UI mevcut form/tablo/grafiklerini korur; yalnız persistent session ID, clarification seçenekleri ve kısa step trace eklenir. Genel sohbet arayüzü yeniden yazılmaz.
 
-## 11. Test kapsamı ve dürüst kabul ölçütleri
+## 12. Test kapsamı ve dürüst kabul ölçütleri
 
-Canonical Q01–Q20 fixture'ı ürünün hedefidir; veri hattı olmayan 16 soruyu limitation'a döndürmek onların tam kabul testini geçmiş sayılmaz. Ayrı orchestration fixture'ı mevcut implementation coverage'ını taşır.
+Canonical Q01–Q21 fixture'ı ürünün hedefidir; kapsam dışı 16 soruyu limitation'a döndürmek onların tam kabul testini geçmiş sayılmaz. Fixture içindeki `scope_lock`, v1 teslimini Q01/Q02/Q20/Q21'e kilitler ve Q03'ü zaman kapısında tutar. Ayrı orchestration fixture'ı mevcut implementation coverage'ını taşır.
 
-İlk detailed trace'lar yalnız Q01, Q02, Q03 alt kümesi ve Q20 için yazılır. Kalan sorular için tek bir capability/disposition smoke tablosu bulunur; eksik veri/yetenek görünürdür. Q03 kesilirse Q03 satırı `not_implemented` kalır, test atlanarak başarı ilan edilmez.
+İlk detailed trace'lar Q01, Q02, Q20, Q21 ve kapı açılırsa Q03 için yazılır. Kalan sorular için tek bir capability/disposition smoke tablosu bulunur; eksik veri/yetenek görünürdür. Q03 kesilirse Q03 satırı `not_implemented` kalır, test atlanarak başarı ilan edilmez.
 
 Zorunlu küçük test seti:
 
@@ -373,40 +424,46 @@ Zorunlu küçük test seti:
 - Aynı command ikinci event/artifact üretmez; revision conflict reddedilir.
 - Aynı execution fingerprint ve budget aşımı güvenli kapanır.
 - Transport ilk hata→başarı, iki hata→failed; semantic error→sıfır retry.
+- LangGraph Q20 interrupt'ı ayrı process'te aynı `run_id` ile resume olur; node re-entry yan etki üretmez.
+- ContextCompiler aynı girdiden aynı payload/manifest hash'ini üretir ve mandatory parçayı truncate etmez.
 
 Q03 açılırsa ayrıca pinned gerçek veri yolu, positive olmayan input→inconclusive, preservation ve lag sample-size property testleri zorunludur. Q02 reference/property testleri ters deflation gibi kontrollü hataları yakalamalıdır.
 
 Kabul: sıfır unsafe completion, sıfır kaynaksız claim, sıfır kullanıcı cevabı öncesi Q20 script'i, %100 pending clarification/active artifact restart recovery ve bütün Q01/Q02 regression'ları. Model parse/routing başarısı ayrı ölçülür; transport retry semantik başarı oranıymış gibi raporlanmaz.
 
-## 12. İş paketleri, süre payı ve kesme kuralları
+## 13. İş paketleri, süre payı ve kesme kuralları
 
-Takvim bir teslim garantisi değildir. Tek geliştirici için mevcut kod yeniden kullanılarak yaklaşık **4–5 net kişi-gün** zorunlu çekirdek, Q03 için ek **1–1,5 kişi-gün** gerekir. Gerçek W0 sonucuna göre scope kesilir; 20 Eylül yeni özellik günü değildir.
+Takvim bir teslim garantisi değildir. LangGraph spike'ı W2'deki özel checkpoint/state-machine işini adapter seviyesine indirdi. Tek geliştirici için W0 sonrasında yaklaşık **3,5–4 net kişi-gün** zorunlu çekirdek, Q03 için ek **1–1,5 kişi-gün** öngörülür. Gerçek W0 sonucuna göre scope kesilir; 20 Eylül yeni özellik günü değildir.
 
 | Paket | İçerik | Süre sınırı | Bitti koşulu |
 |---|---|---|---|
-| W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün | Commit edilen UI ve canlı pipeline kabul kaydı |
-| W1 | Mevcut contracts/phase guard genişletme, plan şablonları, budget/fingerprint | 1 gün | Fake happy/clarify/remediation/blocked yolları |
-| W2 | Tek SQLite repository, atomic event+snapshot, session/pending state | 1 gün | Restart, duplicate command, revision conflict testleri |
-| W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer | 1–1,5 gün | Bütün ay sınıfları ve gerçek Q20 demo yolu |
+| W0 | M11 UI ve M12 gerçek Q01→Q02 smoke | 0,5 gün, **tamamlandı** | [Canlı smoke PASS](analysis/MVP_LIVE_SMOKE.md) ve commit edilen UI |
+| W-1 | LangGraph+SqliteSaver Q20 interrupt/restart/resume spike | 2 saat, **tamamlandı** | [Spike PASS](analysis/LANGGRAPH_Q20_SPIKE.md), exact sürümler pinli |
+| W1 | Contracts/phase guard, plan şablonları, budget/fingerprint + ContextCompiler | 1 gün | Graph fake yolları ve deterministic context manifest/hash |
+| W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu ve ilk dikey entegrasyon | 0,5 gün, **tamamlandı** | [Graph acceptance PASS](analysis/W2_GRAPH_ACCEPTANCE.md): public `answer_question()` Q01/Q02'yi yeni adapter üzerinden çalıştırır; Q01 checkpoint trace'i kanıtlanır; mevcut Q01/Q02 testleri geçer; temiz clone'da `.[ui,orchestration]` kurulumu ile UI açılır; restart, duplicate command, revision conflict ve node re-entry testleri geçer |
+| W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer ve UI revision bağı | 1–1,5 gün, **tamamlandı — mevcut ürün dilimi kabul edildi** | [W3 kabul kaydı](analysis/W3_ACCEPTANCE.md): bütün ay sınıfları kısıt kapısında ayrılır; Q02 belirsiz ayda hesap durur ve kesin ay istenir; Q20 typed seçimle aynı run'a resume olur. `AnswerResponse` session revision'ını taşır, UI sonraki komutta `expected_revision` gönderir ve bayat sekme `revision_conflict` alır. Kalıcı Q02 ay netleştirme/resume genişletmesi ve demo smoke sonraki aşamalarda izlenir |
 | W4 | Tek engine'e geçiş; Q03 yalnız zaman kapısı açıksa | 0,5 gün + Q03 1–1,5 gün | Eski execution yolu silinmiş; açılan Q03 testleri geçer |
 | W5 | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
 
 Kesme kuralları:
 
 - W0 başarısızken W1 başlamaz.
+- W-1 PASS kararı değiştirilirse W1 başlamadan spike aynı kabul setiyle tekrarlanır; belge yorumu karar sayılmaz.
 - 17 Eylül sonunda W1–W3 kabulü yoksa Q03 kapsamdan çıkar.
-- 18 Eylül 18:00'de Q03 pinned data/property/trace kabulü yoksa Q03 demo menüsünden çıkar; Q20 ve journal korunur.
+- 18 Eylül 18:00'de Q03 pinned data/property/trace kabulü yoksa Q03 demo menüsünden çıkar; Q20 ve domain command audit'i korunur.
 - 19–20 Eylül yalnız canlı prova, hata düzeltme ve devirdir; recovery LLM, REST, genel critic veya ek veri hattı eklenmez.
 - Minimum demo Q01→Q02 ve Q20 restart/resume'dur. Gerçek analitik multi-script demo yalnız Q03 kabulü geçerse eklenir.
 
-## 13. Dosyalar ve single_pass kaldırma tetiği
+## 14. Dosyalar ve single_pass kaldırma tetiği
 
 Yeni modül sayısını düşük tut:
 
 ```text
 contracts/orchestration.py       # session, clarification, verification ekleri
-orchestration/engine.py          # graph, karar tablosu, plan derleme
-orchestration/state.py           # SQLite repository + event journal
+orchestration/engine.py          # domain karar tablosu ve plan derleme
+orchestration/langgraph_adapter.py # StateGraph node/edge/interrupt kabuğu
+orchestration/state.py           # sessions + domain_commands tabloları
+orchestration/context.py         # canonical ContextCompiler + manifest
 orchestration/phases.py          # mevcut dosya; adjacency/budget guard
 validation/results.py           # ortak ve Q01/Q02 property verifier'lar
 evidence/claims.py               # verified claim renderer
@@ -414,18 +471,18 @@ analytics/recipes/housing_hypothesis.py  # Q03 açılırsa üç handler
 tests/fixtures/reference_month_expressions_v1.json
 ```
 
-Mevcut selector/registry/artifact store genişletilir; ikinci provider adapter'ı, recovery planner, REST ve ayrı replay sistemi yoktur.
+Mevcut selector/registry/artifact store genişletilir; ikinci provider adapter'ı, recovery planner, REST ve özel checkpoint/replay sistemi yoktur. LangGraph bağımlılığı `orchestration` optional grubunda exact pinlidir; graph adapter'ı dışında domain modüllerine sızamaz.
 
-**Silme tetiği:** W4 entegrasyon commit'inde public `answer_question()` adapter'ı yeni engine'e yönlendirilir ve `single_pass.py` aynı commit'te silinir. Q03 kesilse bile bu geçiş yapılır. CLI/UI yalnız bu giriş noktasını kullanır; feature flag ile iki execution yolu taşınmaz. Mevcut Q01/Q02 testleri yeni engine'e taşınır. W4 kabulü `src` ve test import'larında `single_pass` referansı kalmamasını ve tek executor olmasını içerir. Önceki davranışın referansı Git geçmişi ve regression fixture'larıdır.
+**Erken entegrasyon ve silme tetiği:** W2'de public `answer_question()` LangGraph adapter'a yönlendirilir; mevcut single-pass handler geçici olarak tek, sınırlı execution node'unun arkasında çalışır. Böylece Q01/Q02 gerçek CLI/UI girişinden graph runtime ve checkpoint yoluna girer; paralel public execution yolu oluşmaz. W4 commit'inde handler gövdesi yeni engine node'larına taşınır ve `single_pass.py` aynı commit'te silinir. Q03 kesilse bile bu geçiş yapılır. CLI/UI yalnız public `answer_question()` girişini kullanır; feature flag ile iki execution yolu taşınmaz. W4 kabulü `src` ve test import'larında `single_pass` referansı kalmamasını ve tek executor olmasını içerir. Önceki davranışın referansı Git geçmişi ve regression fixture'larıdır.
 
-## 14. İlk teslimden açıkça çıkarılanlar
+## 15. İlk teslimden açıkça çıkarılanlar
 
 - Recovery decision LLM ve ikinci planner prompt'u.
 - CoverageReview/semantik critic.
 - REST server/endpoint'leri.
 - ADF/KPSS, Granger, p-değeri, change-point ve nedensel identification.
 - Çoklu remediation, otomatik birinci fark alternatifi, script retry.
-- Q04–Q19 yeni ingestion/parser/web hatları ve bütün 20 sorunun tam analitik kabulü.
-- Genel event sourcing/replay framework'ü, dağıtık locking/queue ve yeni sohbet UI'si.
+- Q04–Q19 yeni ingestion/parser/web hatları ve bütün 21 sorunun tam analitik kabulü.
+- Özel event sourcing/checkpoint/replay framework'ü, dağıtık locking/queue ve yeni sohbet UI'si. LangGraph checkpoint history bu madde kapsamında değildir; kabul edilmiş runtime yüzeyidir.
 
-Korunan çekirdek: runtime completion otoritesi, property/reference doğrulama, exact ScriptRef, tek remediation, fingerprint guard, `not_testable` davranışı, kalıcı state/event journal ve netleştirme/resume.
+Korunan çekirdek: runtime completion otoritesi, property/reference doğrulama, exact ScriptRef, tek remediation, fingerprint guard, `not_testable` davranışı, LangGraph checkpoint'i, küçük domain command audit'i ve netleştirme/resume.

@@ -28,6 +28,11 @@ dev = [
 ui = [
     "streamlit>=1.40",
 ]
+orchestration = [
+    "langgraph==1.2.11",
+    "langgraph-checkpoint==4.2.0",
+    "langgraph-checkpoint-sqlite==3.1.1",
+]
 
 [project.scripts]
 peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
