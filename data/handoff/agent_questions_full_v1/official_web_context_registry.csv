@@ -1,0 +1,4 @@
+question_id,context_type,official_source_url,usage_rule
+Q11,bddk_all_announcements,https://www.bddk.org.tr/Duyuru/Liste,Search dates around detected anomaly; record announcement title and date
+Q11,bddk_regulation_announcements,https://www.bddk.org.tr/Duyuru/Liste/40,Use only when a dated regulation may overlap; co-occurrence is not causality
+Q11,tcmb_data_release_calendar,https://appg.tcmb.gov.tr/igmvytsfe-dis/tr,Check release timing and revisions around the observation week

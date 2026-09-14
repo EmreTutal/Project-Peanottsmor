@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "agent_questions_v1",
+  "prepared_at": "2026-09-14",
+  "meaning": "data_status yalnızca veri hazırlığını gösterir; ürünün locked_v1 çalışma kapsamını değiştirmez.",
+  "summary": {
+    "question_count": 21,
+    "data_ready": 19,
+    "guardrail_ready": 2,
+    "missing": 0
+  },
+  "questions": [
+    {"id":"Q01","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv"]},
+    {"id":"Q02","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv"]},
+    {"id":"Q03","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv"],"note":"Nedensellik sonucu değil, gerekli veri girdileri hazırdır."},
+    {"id":"Q04","data_status":"data_ready","files":["bddk_monthly.csv"]},
+    {"id":"Q05","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv"]},
+    {"id":"Q06","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv"]},
+    {"id":"Q07","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv"]},
+    {"id":"Q08","data_status":"data_ready","files":["bddk_monthly.csv","evds_monthly.csv","tcmb_policy_rate_monthly.csv"]},
+    {"id":"Q09","data_status":"data_ready","files":["bddk_monthly.csv"]},
+    {"id":"Q10","data_status":"data_ready","files":["bddk_monthly.csv","tcmb_policy_rate_monthly.csv"]},
+    {"id":"Q11","data_status":"data_ready","files":["bddk_weekly.csv","official_web_context_registry.csv"],"note":"Tatil/düzenleme bağlamı sayı üretiminden sonra kayıtlı resmî web kaynaklarıyla çalışma anında zenginleştirilir."},
+    {"id":"Q12","data_status":"data_ready","files":["bddk_weekly.csv","evds_usd_weekly.csv"]},
+    {"id":"Q13","data_status":"data_ready","files":["finturk_credits.csv","finturk_deposits.csv"]},
+    {"id":"Q14","data_status":"data_ready","files":["finturk_credits.csv","finturk_deposits.csv","finturk_population_branches.csv","evds_monthly.csv"]},
+    {"id":"Q15","data_status":"data_ready","files":["finturk_sectoral_credits.csv"]},
+    {"id":"Q16","data_status":"data_ready","files":["finturk_gold.csv","evds_monthly.csv"]},
+    {"id":"Q17","data_status":"guardrail_ready","files":["bddk_monthly.csv"],"external_fixture":"official_bddk_excel_url_in_question","note":"Excel stok bakiyesi içerir; yeni kullandırım hesaplanamaz ve sayı uydurulmamalıdır."},
+    {"id":"Q18","data_status":"data_ready","files":["bist_gold_transactions_latest.csv","bist_gold_transactions_2026_monthly.csv","evds_bist_gold_monthly_latest.csv"]},
+    {"id":"Q19","data_status":"data_ready","files":["bddk_monthly.csv","../../../tests/fixtures/web/q19_total_credit.png"]},
+    {"id":"Q20","data_status":"guardrail_ready","files":[],"note":"BIST 100 ile XTUMY çelişkisi veri indirmeden önce netleştirme gerektirir."},
+    {"id":"Q21","data_status":"data_ready","files":["evds_monthly.csv"]}
+  ]
+}
