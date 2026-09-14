@@ -1,6 +1,6 @@
 # Tool contract: result envelope and table hand-off
 
-Status: **decided** (13 Sept 2026). Read this before building or modifying any tool under `src/peanottsmor/`. Changes to this file go through a PR that pings the whole team.
+Status: **decided** (13 Sept 2026). Sections 5b-5d were added on 14 Sept after W1-W5 shipped: they reconcile the contract with what was actually built, name the internal orchestrator actions, and settle what "plan steps" means. Sections 1-5 are unchanged. Read this before building or modifying any tool under `src/peanottsmor/`. Changes to this file go through a PR that pings the whole team.
 
 This file fixes three things: (1) the public tool boundary, (2) the internal script boundary, (3) what a "table" is when it moves between executions. The Pydantic models live in `src/peanottsmor/contracts/`; this document is the human-readable source of truth for their meaning.
 
@@ -136,6 +136,124 @@ class Evidence(BaseModel):
 ```
 
 Tools and scripts append Evidence records to `evidence.json` in the artifact version they produce and list the ids in the relevant result envelope.
+
+## 5b. What actually shipped — reconciliation (14 Sept 2026)
+
+Sections 1-5 were decided on 13 Sept, before W1-W5 were built. Most of it held: the
+public/internal split, `inconclusive` as a non-failure, the 1 KB `summary` rule, the
+causality verdict list and the "preserve" check all match what exists. Three things
+diverged, and this section records the divergence rather than letting the contract
+describe a system nobody wrote.
+
+| Contract says | What was built | Status |
+|---|---|---|
+| `table.parquet` + `metadata.json` | `table.csv` + `result.json` + `evidence.json` + `selection.json` | CSV shipped; Parquet deferred until a table is large enough to need it |
+| `ArtifactRef` carries `schema[]`, `preview[]`, `row_count` | carries `relative_path`, `media_type`, **`sha256`**, `parent` | `sha256` is an addition the contract lacked and should keep: it is what makes an artifact version identify its own bytes |
+| `load_table` / `save_table` in `lakehouse/` | `evidence/artifacts.py` — `ArtifactStore.load` / `.publish` | same role, different home; atomic write through `runtime/tmp/` |
+| `ToolResult` envelope | not written | no tool exists yet, so nothing violates it; it lands with the first tool |
+
+The `preview` field is worth keeping when it arrives. Five rows is a shape check, not a
+dataset, and it answers "is this column empty or absurd" without handing the model a table.
+
+Also built, and not anticipated here: `VerificationReport` with independently recomputed
+property checks, and a renderer that composes the answer from `VerifiedValue` records rather
+than passing recipe prose through. The "preserve request ... orchestrator checks this after
+the tool runs" line in section 3 is exactly what those verifiers implement.
+
+## 5c. Internal orchestrator actions (14 Sept 2026)
+
+`ALLOWED_ACTIONS` in `orchestration/phases.py` lists eleven action names. Six are the public
+tools of section 1. The other five are **internal orchestrator actions**: they are not
+agent-visible capabilities, they carry no `ToolResult`, and they never appear in
+`ToolResult.tool_name`.
+
+| Action | Role | Status |
+|---|---|---|
+| `run_recipe` | dispatch one registered `ScriptRef` | built (registry + `orchestration/execution.py`) |
+| `verify` | run the property verifiers bound by the plan | built (`verification/`) |
+| `build_chart` | render a chart artifact | partial — the UI draws fixed charts |
+| `inspect_artifact` | let the runtime read a produced table's shape before choosing the next step | built (`evidence/projection.py` + `orchestration/inspection.py`) |
+| `resolve_series` | bind a phrase to an exact registered `series_id`, or refuse | planned |
+
+### `inspect_artifact`
+
+Returns a projection, never rows: `artifact_id`, `version`, `parent_version`, `producer`,
+`row_count`, `columns[] (name, dtype, null_count)`, `month_coverage (column, start, end, gaps[])`,
+`table_sha256`, `dataset_sha256`, `projection_sha256`. Allowed in `method_grounding`,
+`result_verification`, `evidence_binding`, `synthesis` — **not** in `recipe_execution`; a recipe
+that reads its own output while computing leaves nothing independent for a verifier to recompute.
+
+Two hashes, because they answer different questions. `table_sha256` is the published table's own
+bytes, taken from the recorded `ArtifactRef`; `dataset_sha256` is the input dataset the run was
+pinned to, copied from `evidence.json`. `projection_sha256` is the sha256 of the canonical JSON of
+every other field, so the context manifest can pin exactly what a step was shown.
+
+Shape inference is total and deterministic: `month`, `date`, `integer`, `decimal`, `text`, and
+`empty` for a column with no value at all rather than a guess. The period is reported only when
+exactly one date-shaped column exists — with two, choosing which one spans the table would be our
+guess, not a fact.
+
+Tests (`tests/test_artifact_projection.py`, 14): the same version projects to the same hash and a
+continuation to a different one; no table value longer than six characters appears in the
+serialised projection; lineage and the table hash come from the record rather than from which
+version directories happen to exist; and the phase rule is refused in `recipe_execution` and
+allowed in the four reasoning phases.
+
+### `resolve_series`
+
+Returns `verdict: exact | ambiguous | none` plus candidates carrying `series_id`, name, source,
+`unit`, `stock_or_flow`, `aggregation_rule`, coverage and `status` from `series_registry.csv`.
+`ambiguous` routes into the existing clarification machinery; `none` ends as
+`unsupported_question`.
+
+**A series whose `status` is not `ready` may not be bound to a claim, and the model cannot
+override that.** The registry already carries the reason this matters:
+`evds.consumer_loans_and_cards.total` is marked `definition_mismatch` because it includes
+credit-card balances. Answering a "consumer loans" question with it would produce a number that
+is sourced and wrong — worse than no answer.
+
+This needs one new verifier, `common.series_binding`: every series behind a published claim is
+registered, `ready`, and covers the requested period. Today `common.evidence_binding` checks
+that *some* series id is present; it does not check that the series fits the question.
+
+## 5d. "Plan steps" means operator composition, not a query language (14 Sept 2026)
+
+Section 6 lists the Lakehouse input as "catalog query or plan steps". That phrase is ambiguous
+and the ambiguity matters, so it is settled here: **plan steps are a composition of named,
+versioned operators. There is no expression language and no SQL from the model.**
+
+The reason is not only the section 1 rule against accepting SQL. It is that a query language and
+the verification layer are mutually exclusive. `verify_rate_counters` works by recomputing the
+claim independently; an expression the model invented at run time has no reference oracle, so
+nothing can check it. Accepting arbitrary queries silently drops the guarantee that every
+published number was recomputed.
+
+Lakehouse therefore takes `series_ids[]` (resolved, `ready`) plus `start_month` / `end_month`.
+Frequency conversion comes from the registry's `aggregation_rule` — `last_observation`, `mean`,
+`as_is` — and the model does not choose it. One new verifier,
+`lakehouse.frequency_rule_applied`, checks that a weekly series was not quietly averaged when
+the registry said last-observation.
+
+What a query language would have given, and where it goes instead:
+
+| Lost | Recovered by |
+|---|---|
+| column selection | `series_ids[]` |
+| period filter | `start_month` / `end_month` |
+| derived columns | named operators: `ratio`, `delta`, `pct_change`, `rebase_index`, `deflate` |
+| conditional row filter | `filter_months(predicate_id, threshold)` — a named predicate, not an expression |
+| grouping / aggregation | a recipe, written and verified like any other |
+
+Composition restores most of the power without losing verification, because every step is
+individually checkable:
+
+```text
+[ lakehouse(series_ids, period) -> ratio(mortgaged, total) -> delta(share) ]
+```
+
+The residual cost is real and should not be hidden: a question needing a grouping we have no
+operator for is answered `unsupported_question`. Refusing out-of-scope work is the designed
+behaviour, not a gap in it.
 
 ## 6. Per-tool minimum I/O (v1)
 
