@@ -85,7 +85,7 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 
 - [Mimari karar taslağı](docs/MIMARI_KARARLAR.md)
 - [Koordinasyon planı](HACKATHON_KOORDINASYON_PLANI.md)
-- [20 soruluk agent test seti](docs/ORNEK_AGENT_SORULARI.md)
+- [21 soruluk agent test seti ve v1 kapsam kilidi](docs/ORNEK_AGENT_SORULARI.md)
 - [Script registry ve JSON Schema planı](docs/SCRIPT_REGISTRY_PLANI.md)
 - [Tek script seçen uçtan uca MVP planı](docs/TEK_SCRIPT_MVP_PLANI.md)
 - [L3 çok adımlı orkestrasyon ve state/hafıza planı](docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md)

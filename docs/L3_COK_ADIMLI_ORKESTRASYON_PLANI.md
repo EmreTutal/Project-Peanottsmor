@@ -409,9 +409,9 @@ Claim kapısı: mandatory property'ler geçti, claim requirement'e bağlı, değ
 
 ## 12. Test kapsamı ve dürüst kabul ölçütleri
 
-Canonical Q01–Q20 fixture'ı ürünün hedefidir; veri hattı olmayan 16 soruyu limitation'a döndürmek onların tam kabul testini geçmiş sayılmaz. Ayrı orchestration fixture'ı mevcut implementation coverage'ını taşır.
+Canonical Q01–Q21 fixture'ı ürünün hedefidir; kapsam dışı 16 soruyu limitation'a döndürmek onların tam kabul testini geçmiş sayılmaz. Fixture içindeki `scope_lock`, v1 teslimini Q01/Q02/Q20/Q21'e kilitler ve Q03'ü zaman kapısında tutar. Ayrı orchestration fixture'ı mevcut implementation coverage'ını taşır.
 
-İlk detailed trace'lar yalnız Q01, Q02, Q03 alt kümesi ve Q20 için yazılır. Kalan sorular için tek bir capability/disposition smoke tablosu bulunur; eksik veri/yetenek görünürdür. Q03 kesilirse Q03 satırı `not_implemented` kalır, test atlanarak başarı ilan edilmez.
+İlk detailed trace'lar Q01, Q02, Q20, Q21 ve kapı açılırsa Q03 için yazılır. Kalan sorular için tek bir capability/disposition smoke tablosu bulunur; eksik veri/yetenek görünürdür. Q03 kesilirse Q03 satırı `not_implemented` kalır, test atlanarak başarı ilan edilmez.
 
 Zorunlu küçük test seti:
 
@@ -482,7 +482,7 @@ Mevcut selector/registry/artifact store genişletilir; ikinci provider adapter'�
 - REST server/endpoint'leri.
 - ADF/KPSS, Granger, p-değeri, change-point ve nedensel identification.
 - Çoklu remediation, otomatik birinci fark alternatifi, script retry.
-- Q04–Q19 yeni ingestion/parser/web hatları ve bütün 20 sorunun tam analitik kabulü.
+- Q04–Q19 yeni ingestion/parser/web hatları ve bütün 21 sorunun tam analitik kabulü.
 - Özel event sourcing/checkpoint/replay framework'ü, dağıtık locking/queue ve yeni sohbet UI'si. LangGraph checkpoint history bu madde kapsamında değildir; kabul edilmiş runtime yüzeyidir.
 
 Korunan çekirdek: runtime completion otoritesi, property/reference doğrulama, exact ScriptRef, tek remediation, fingerprint guard, `not_testable` davranışı, LangGraph checkpoint'i, küçük domain command audit'i ve netleştirme/resume.

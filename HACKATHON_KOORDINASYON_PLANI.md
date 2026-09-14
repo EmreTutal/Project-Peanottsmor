@@ -234,9 +234,9 @@ Bunlar önerilen takım standartlarıdır; resmî jüri ölçütleri veya elde e
 
 - Kritik konut akışında doğru seri, sayı, birim ve tablo koruma kontrollerinin tamamı geçmeli.
 - Her yayımlanan sayısal bulgu kaynak + snapshot + dönüşüm + sonuç hücresine bağlanmalı.
-- İlk kabul listesi `tests/fixtures/agent_questions_v1.json` içindeki 20 soruyla başlayacak. Set; çok adımlı konut akışını, BDDK aylık/haftalık/FinTürk ve EVDS verilerini, dört URL formatını, analitik araçları ve belirsizlik sınırlarını kapsar. Kaynak kaydı, doğru hesap ve tablo koruma senaryoların iç kontrolleridir.
+- İlk kabul listesi `tests/fixtures/agent_questions_v1.json` içindeki 21 soruyla başlayacak. V1 teslim kapsamı aynı fixture içindeki `scope_lock` alanıyla kilitlenecek. Set; çok adımlı konut akışını, BDDK aylık/haftalık/FinTürk ve EVDS verilerini, dört URL formatını, analitik araçları ve belirsizlik sınırlarını kapsar. Kaynak kaydı, doğru hesap ve tablo koruma senaryoların iç kontrolleridir.
 - Gösterilen kritik hesap ve değişmemesi gereken tablo alanları referansla uyuşmalı. Diğer başarısızlıklar gizlenmez; bilinen sınırlar olarak kaydedilir. Desteklenmeyen durumda geçerli ret veya açıklama isteme uygun davranıştır.
-- Daha geniş test havuzu sonraki olgunlaştırma hedefidir; ilk aşama için zorunlu bürokrasi oluşturmaz. Görülmemiş soru ve kaynaklar 20 soruluk çekirdek setten ayrı bir gizli değerlendirme bölümünde tutulur.
+- Daha geniş test havuzu sonraki olgunlaştırma hedefidir; ilk aşama için zorunlu bürokrasi oluşturmaz. Görülmemiş soru ve kaynaklar 21 soruluk çekirdek setten ayrı bir gizli değerlendirme bölümünde tutulur.
 - İlk aşamada süreler ölçülüp kaydedilir, uzun işlemler görünür durum ve timeout taşır. Önceki p95 ve yüzde başarı hedefleri altyapı bilinmeden teslim kapısı yapılmaz. Kloudeks sınırları ve gerçek ölçümden sonra kullanıcı deneyimi hedefleri belirlenecek.
 - Başarılı doğrulanmış yanıt başına maliyet; medyan/p95 gecikme; seri seçimi hatası; sayısal hata; ret/açıklama isteme oranı birlikte izlenir.
 

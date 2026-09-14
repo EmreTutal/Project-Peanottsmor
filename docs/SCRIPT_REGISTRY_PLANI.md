@@ -362,7 +362,7 @@ CI aynı exportu geçici dosyaya üretip repodaki dosyayla byte karşılaştır�
 
 ## 11. İlk kapsam
 
-20 soruluk kabul setinden çıkan script aileleri:
+21 soruluk kabul setinden çıkan script aileleri:
 
 | Grup | İlk scriptler |
 |---|---|
