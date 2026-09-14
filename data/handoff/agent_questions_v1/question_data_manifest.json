@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0",
+  "package_id": "agent_questions_v1_locked_data",
+  "created_on": "2026-09-14",
+  "source": {
+    "path": "data/handoff/day1/p0_monthly_dataset.csv",
+    "sha256": "27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5"
+  },
+  "question_suite": {
+    "path": "tests/fixtures/agent_questions_v1.json",
+    "sha256": "4a39c5938a73e542e4e4a73f6111c9d1a229547a3bc67e3c6f1770f8a618b802",
+    "locked_ids": [
+      "Q01",
+      "Q02",
+      "Q20",
+      "Q21"
+    ],
+    "gated_ids": [
+      "Q03"
+    ]
+  },
+  "dataset": {
+    "path": "data/handoff/agent_questions_v1/locked_housing_demo_2021_2025.csv",
+    "sha256": "253e83adfb77a45272874d7f55302aa513f793e715a2bb0a12997a369cdbcb4b",
+    "rows": 60,
+    "columns": [
+      "month_start",
+      "bddk_observation_date",
+      "housing_loans_total_try_million",
+      "housing_loan_rate_percent",
+      "housing_credit_delta_try_million",
+      "housing_credit_change_percent",
+      "housing_rate_delta_percentage_point",
+      "rate_decreased",
+      "rate_down_credit_not_increased",
+      "cpi_2025_100",
+      "housing_loans_real_2025_12_try_million",
+      "housing_price_index",
+      "housing_sales_total_count",
+      "housing_sales_mortgaged_count",
+      "mortgaged_sales_share_percent",
+      "mortgaged_sales_share_change_percentage_point"
+    ],
+    "period": {
+      "start": "2021-01-01",
+      "end": "2025-12-01"
+    }
+  },
+  "question_coverage": {
+    "Q01": {
+      "status": "data_ready",
+      "source_series": [
+        "bddk.housing_loans.total",
+        "evds.housing_loan_rate"
+      ],
+      "derived_fields": [
+        "housing_credit_delta_try_million",
+        "housing_credit_change_percent",
+        "housing_rate_delta_percentage_point",
+        "rate_decreased",
+        "rate_down_credit_not_increased"
+      ]
+    },
+    "Q02": {
+      "status": "data_ready",
+      "source_series": [
+        "evds.cpi"
+      ],
+      "derived_fields": [
+        "housing_loans_real_2025_12_try_million"
+      ]
+    },
+    "Q20": {
+      "status": "no_dataset_required",
+      "reason": "The locked behavior is to clarify the BIST 100 versus XTUMY conflict, then report the unavailable series."
+    },
+    "Q21": {
+      "status": "data_ready",
+      "source_series": [
+        "evds.housing_sales.total",
+        "evds.housing_sales.mortgaged"
+      ],
+      "derived_fields": [
+        "mortgaged_sales_share_percent",
+        "mortgaged_sales_share_change_percentage_point"
+      ]
+    },
+    "Q03": {
+      "status": "gated",
+      "available_input": "housing_price_index",
+      "note": "The input is preserved because it already exists; no Q03 inference or gold answer is asserted by this package."
+    }
+  },
+  "transformations": {
+    "monthly_rate": "mean of weekly EVDS housing-loan flow rates, inherited from Day 1",
+    "monthly_credit_stock": "last BDDK weekly observation in each calendar month, inherited from Day 1",
+    "rate_decreased": "housing_rate_delta_percentage_point < 0",
+    "rate_down_credit_not_increased": "rate_decreased and housing_credit_delta_try_million <= 0",
+    "real_credit": "nominal_t * CPI_2025_12 / CPI_t",
+    "mortgaged_sales_share_percent": "100 * mortgaged_sales_count / total_sales_count"
+  },
+  "quality": {
+    "status": "pass",
+    "complete_ordered_months": true,
+    "duplicate_months": 0,
+    "missing_source_values": 0,
+    "expected_first_row_delta_blanks": true,
+    "rate_decreased_month_count": 32,
+    "rate_down_credit_not_increased_month_count": 4,
+    "rate_down_credit_not_increased_months": [
+      "2021-02",
+      "2021-05",
+      "2023-12",
+      "2024-01"
+    ],
+    "deflation_reference_month": "2025-12",
+    "deflation_reference_cpi": "110.39"
+  }
+}

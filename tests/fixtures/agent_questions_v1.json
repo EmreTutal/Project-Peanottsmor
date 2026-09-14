@@ -499,7 +499,7 @@
       "conversation_id": "standalone_q17",
       "turn": 1,
       "depends_on": null,
-      "question_tr": "{{bddk_excel_url}} adresindeki BDDK Aylık Bülten Excel dosyasından 2024 yılı aylık konut kredisi değerlerini çıkar ve her ay yeni kullandırılan konut kredisi tutarını hesapla.",
+      "question_tr": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534 adresindeki BDDK Aylık Bülten Excel dosyasından 2024 yılı aylık konut kredisi değerlerini çıkar ve her ay yeni kullandırılan konut kredisi tutarını hesapla.",
       "difficulty": "GUARDRAIL",
       "expected_disposition": "data_limitation",
       "source_families": [
@@ -560,7 +560,7 @@
       "conversation_id": "standalone_q19",
       "turn": 1,
       "depends_on": null,
-      "question_tr": "{{image_url}} adresindeki görselden 2025 Aralık ve 2026 Haziran toplam kredi değerlerini oku, yüzde değişimi hesapla ve aynı değerleri lakehouse'taki BDDK aylık serisiyle karşılaştır. Görsel okunamıyorsa veya değerler uyuşmuyorsa bunu açıkça raporla.",
+      "question_tr": "https://raw.githubusercontent.com/EmreTutal/Project-Peanottsmor/data/day1-day2-handoff/tests/fixtures/web/q19_total_credit.png adresindeki görselden 2025 Aralık ve 2026 Haziran toplam kredi değerlerini oku, yüzde değişimi hesapla ve aynı değerleri lakehouse'taki BDDK aylık serisiyle karşılaştır. Görsel okunamıyorsa veya değerler uyuşmuyorsa bunu açıkça raporla.",
       "difficulty": "L3",
       "expected_disposition": "answer",
       "source_families": [

@@ -1,0 +1,16 @@
+# 21 soruluk genel test veri matrisi
+
+Kadir'in istediği genel sistem testi için sayısal veri kapsamı 21/21'dir: 19 soru doğrudan veriyle çalışır; Q17 ve Q20 ise doğru biçimde veri uydurmamayı ölçen guardrail sorularıdır. Bu hazırlık, daha önce kilitlenen ürün-demo kapsamını otomatik olarak genişletmez; yalnızca sonraki testlerin veri engelini kaldırır.
+
+| Sorular | Kaynak paketi | Hazır olma ölçütü |
+|---|---|---|
+| Q01–Q03, Q21 | BDDK aylık + EVDS aylık | Konut kredisi, faiz, TÜFE, KFE, satış ve ipotekli satış ortak 66 ay |
+| Q04–Q10 | BDDK aylık + EVDS + TCMB politika faizi | Bankacılık kalemleri 66/66; politika faizi ay sonu kuralıyla 66/66 |
+| Q11–Q12 | BDDK haftalık + EVDS haftalık USD/TL | 286 Cuma tarihi birebir eşleşir |
+| Q13–Q16 | FinTürk + EVDS | 22 çeyrek; il, toplam ve yurt dışı satırları kaynak haliyle korunur |
+| Q17 | Resmî BDDK Excel URL'si + aylık stok | Dosya indirme doğrulandı; beklenen sonuç `data_limitation` |
+| Q18 | Resmî BIST Altın İşlemleri PDF'i + EVDS BIST altın | Son dolu dönem 2026 Ağustos; miktar ve üç para birimindeki hacim ayrıdır, Temmuz-Ağustos yön karşılaştırması hazırdır |
+| Q19 | Sabit OCR PNG fixture + BDDK aylık | Görsel değerleri Dec-2025 ve Jun-2026 lakehouse satırlarıyla eşittir |
+| Q20 | Soru/URL metni | BIST 100–XTUMY çelişkisi önce netleştirilir; veri çekilmez |
+
+Kaynakların kanonik eşlemesi ve seri kimlikleri `config/data/agent_question_sources_v1.json`, ayrıntılı dönüşüm kararları ise veri paketinin `README.md` dosyasındadır.

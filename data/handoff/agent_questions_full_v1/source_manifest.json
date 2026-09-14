@@ -1,0 +1,1753 @@
+{
+  "schema_version": "1.0",
+  "package_id": "agent_questions_full_v1",
+  "official_sources": {
+    "bddk_monthly": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir",
+    "bddk_finturk": "https://www.bddk.org.tr/BultenFinturk/tr/Home/VeriGetir"
+  },
+  "bddk_monthly": {
+    "file": "bddk_monthly.csv",
+    "rows": 66,
+    "metrics": {
+      "total_credit_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1888",
+          "1806",
+          "217",
+          "1172"
+        ],
+        "value_column": "total"
+      },
+      "total_deposits_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1689",
+          "63",
+          "27"
+        ],
+        "value_column": "total"
+      },
+      "fx_deposits_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1689",
+          "63",
+          "27"
+        ],
+        "value_column": "yp"
+      },
+      "housing_loans_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1534",
+          "288",
+          "219",
+          "238"
+        ],
+        "value_column": "total"
+      },
+      "vehicle_loans_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1535",
+          "289",
+          "220",
+          "239"
+        ],
+        "value_column": "total"
+      },
+      "personal_loans_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1536",
+          "290",
+          "221"
+        ],
+        "value_column": "total"
+      },
+      "individual_credit_cards_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1539",
+          "297",
+          "232",
+          "245"
+        ],
+        "value_column": "total"
+      },
+      "sme_loans_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "334",
+          "342"
+        ],
+        "value_column": "toplam_nakdi_krediler"
+      },
+      "nonperforming_loans_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1676",
+          "1162",
+          "12"
+        ],
+        "value_column": "total"
+      },
+      "securities_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1954",
+          "1906",
+          "1574",
+          "446",
+          "424",
+          "408",
+          "403",
+          "397",
+          "376"
+        ],
+        "value_column": "total"
+      },
+      "total_assets_try_million": {
+        "rows": 66,
+        "missing_months": [],
+        "series_ids": [
+          "1688",
+          "62",
+          "26"
+        ],
+        "value_column": "total"
+      }
+    },
+    "raw_responses": [
+      {
+        "series_id": "12",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/12.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "26",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/26.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "27",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/27.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "62",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/62.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "63",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/63.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "217",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/217.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "219",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/219.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "220",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/220.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "221",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/221.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "232",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/232.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "238",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/238.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "239",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/239.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "245",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/245.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "288",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/288.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "289",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/289.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "290",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/290.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "297",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/297.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "334",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/334.json",
+        "sha256": "2eecb20da5924b6509204b908ec9babf0687d05f43558b4d60cb8bace71d6e8a",
+        "rows": 66
+      },
+      {
+        "series_id": "342",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/342.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "376",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/376.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "397",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/397.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "403",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/403.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "408",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/408.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "424",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/424.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "446",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/446.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "1162",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1162.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "1172",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1172.json",
+        "sha256": "37e40638cad1e29f196767dda7e07970a1618cfdd0eac745d227db7f6b851b17",
+        "rows": 0
+      },
+      {
+        "series_id": "1534",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1534.json",
+        "sha256": "905abcb0e3e0b002f42f648f7659c54deadbe65a480cd95589e886fd6f2ef0e4",
+        "rows": 66
+      },
+      {
+        "series_id": "1535",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1535.json",
+        "sha256": "214b858fa322105737991a048d9a43db6c95a3e7ae0b22e3d5184053e06da9f9",
+        "rows": 66
+      },
+      {
+        "series_id": "1536",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1536.json",
+        "sha256": "b8d428ebe791b9c5a87505e22da738be8b96ca23eeba0f11a7ac0d51f7b03f41",
+        "rows": 66
+      },
+      {
+        "series_id": "1539",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1539.json",
+        "sha256": "978d6bbd8e8a769abd2424c73332f105a1b89ab70e079662bdc1021c3b079262",
+        "rows": 66
+      },
+      {
+        "series_id": "1574",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1574.json",
+        "sha256": "35e12ecdc7490103bc88faccddde217dc3ac219f1b8f999f19b1b9afd5cd6d04",
+        "rows": 21
+      },
+      {
+        "series_id": "1676",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1676.json",
+        "sha256": "bd2a01c8b7246edce2e7c3ae726f5718ab560c8c2f93011a11377640a1eaedde",
+        "rows": 66
+      },
+      {
+        "series_id": "1688",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1688.json",
+        "sha256": "fbbb4128726ea26b1596f51c9dcdec25291228953ac476b7b7ee69224af977f4",
+        "rows": 66
+      },
+      {
+        "series_id": "1689",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1689.json",
+        "sha256": "c24f5108f70ed44e8d5d265d85a23fbf3b93156d1df455c904035cc748929861",
+        "rows": 66
+      },
+      {
+        "series_id": "1806",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1806.json",
+        "sha256": "6fc05ce98899c9af9fa9abb23ab159850ed154ff102b3d66a2203ec167df7b94",
+        "rows": 13
+      },
+      {
+        "series_id": "1888",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1888.json",
+        "sha256": "5c16bb78a2cd12ae35b2217519afad4e49fb5a5c6e1f8f151d5f95b1966fbcec",
+        "rows": 54
+      },
+      {
+        "series_id": "1906",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1906.json",
+        "sha256": "c7d97b08960e5ec741f84cf750a9f51c37e7af214c8134d4818ad6dd0022b4af",
+        "rows": 18
+      },
+      {
+        "series_id": "1954",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_monthly/1954.json",
+        "sha256": "e6f23f8634b7daa1d497972b0576a37c7fc788ca2e9ca0d57d1a5b944ec40b68",
+        "rows": 29
+      }
+    ]
+  },
+  "built_at_utc": "2026-09-14T20:01:28.040960+00:00",
+  "config": {
+    "path": "config/data/agent_question_sources_v1.json",
+    "sha256": "5660fdee0bc0dd600ccc7cedcfbba47a6f4214ce8889377e5dec8273248b79dd"
+  },
+  "bddk_finturk": {
+    "periods": [
+      "2021-03",
+      "2021-06",
+      "2021-09",
+      "2021-12",
+      "2022-03",
+      "2022-06",
+      "2022-09",
+      "2022-12",
+      "2023-03",
+      "2023-06",
+      "2023-09",
+      "2023-12",
+      "2024-03",
+      "2024-06",
+      "2024-09",
+      "2024-12",
+      "2025-03",
+      "2025-06",
+      "2025-09",
+      "2025-12",
+      "2026-03",
+      "2026-06"
+    ],
+    "tables": {
+      "1": {
+        "file": "finturk_credits.csv",
+        "title": "Krediler (Bin TL)",
+        "rows": 1804,
+        "period_row_counts": {
+          "2021-03": 82,
+          "2021-06": 82,
+          "2021-09": 82,
+          "2021-12": 82,
+          "2022-03": 82,
+          "2022-06": 82,
+          "2022-09": 82,
+          "2022-12": 82,
+          "2023-03": 82,
+          "2023-06": 82,
+          "2023-09": 82,
+          "2023-12": 82,
+          "2024-03": 82,
+          "2024-06": 82,
+          "2024-09": 82,
+          "2024-12": 82,
+          "2025-03": 82,
+          "2025-06": 82,
+          "2025-09": 82,
+          "2025-12": 82,
+          "2026-03": 82,
+          "2026-06": 82
+        },
+        "columns": [
+          "eftodu",
+          "yil",
+          "ay",
+          "sehir",
+          "grup",
+          "toplam_nakdi_krediler",
+          "nakdi_krediler",
+          "takipteki_alacaklar",
+          "gayrinakdi_krediler"
+        ]
+      },
+      "2": {
+        "file": "finturk_deposits.csv",
+        "title": "Mevduat (Bin TL)",
+        "rows": 1804,
+        "period_row_counts": {
+          "2021-03": 82,
+          "2021-06": 82,
+          "2021-09": 82,
+          "2021-12": 82,
+          "2022-03": 82,
+          "2022-06": 82,
+          "2022-09": 82,
+          "2022-12": 82,
+          "2023-03": 82,
+          "2023-06": 82,
+          "2023-09": 82,
+          "2023-12": 82,
+          "2024-03": 82,
+          "2024-06": 82,
+          "2024-09": 82,
+          "2024-12": 82,
+          "2025-03": 82,
+          "2025-06": 82,
+          "2025-09": 82,
+          "2025-12": 82,
+          "2026-03": 82,
+          "2026-06": 82
+        },
+        "columns": [
+          "eftodu",
+          "yil",
+          "ay",
+          "sehir",
+          "grup",
+          "tasarruf_mevduati",
+          "tasarruf_mevduati_tl",
+          "tasarruf_mevduati_dth",
+          "diger_mevduat",
+          "diger_mevduat_tl",
+          "diger_mevduat_dth",
+          "toplam_mevduat"
+        ]
+      },
+      "4": {
+        "file": "finturk_sectoral_credits.csv",
+        "title": "Seçilmiş Sektörel Krediler (Bin TL)",
+        "rows": 1804,
+        "period_row_counts": {
+          "2021-03": 82,
+          "2021-06": 82,
+          "2021-09": 82,
+          "2021-12": 82,
+          "2022-03": 82,
+          "2022-06": 82,
+          "2022-09": 82,
+          "2022-12": 82,
+          "2023-03": 82,
+          "2023-06": 82,
+          "2023-09": 82,
+          "2023-12": 82,
+          "2024-03": 82,
+          "2024-06": 82,
+          "2024-09": 82,
+          "2024-12": 82,
+          "2025-03": 82,
+          "2025-06": 82,
+          "2025-09": 82,
+          "2025-12": 82,
+          "2026-03": 82,
+          "2026-06": 82
+        },
+        "columns": [
+          "eftodu",
+          "yil",
+          "ay",
+          "sehir",
+          "grup",
+          "gida_mesrubat_ve_tutun",
+          "insaat",
+          "metal_ve_islenmis_maden",
+          "finansal_kuruluslar",
+          "tekstil_ve_tekstil_urunleri",
+          "toptan_ticaret_ve_komisyonculuk",
+          "turizm",
+          "ziraat_ve_balikcilik",
+          "enerji",
+          "denizcilik",
+          "takipteki_gida_mesrubat_ve_tutun",
+          "takipteki_insaat",
+          "takipteki_metal_ve_islenmis_maden",
+          "takipteki_finansal_kuruluslar",
+          "takipteki_tekstil_ve_tekstil_urunleri",
+          "takipteki_toptan_ticaret_ve_komisyonculuk",
+          "takipteki_turizm",
+          "takipteki_ziraat_ve_balikcilik",
+          "takipteki_enerji",
+          "takipteki_denizcilik",
+          "takipteki_kredi_kartlari",
+          "gayrinakdi_gida_mesrubat_ve_tutun",
+          "gayrinakdi_insaat",
+          "gayrinakdi_metal_ve_islenmis_maden",
+          "gayrinakdi_finansal_kuruluslar",
+          "gayrinakdi_tekstil_ve_tekstil_urunleri",
+          "gayrinakdi_toptan_ticaret_ve_komisyonculuk",
+          "gayrinakdi_turizm",
+          "gayrinakdi_ziraat_ve_balikcilik",
+          "gayrinakdi_enerji",
+          "gayrinakdi_denizcilik"
+        ]
+      },
+      "6": {
+        "file": "finturk_population_branches.csv",
+        "title": "Şubeler ve Nüfusa Göre Dağılım",
+        "rows": 1782,
+        "period_row_counts": {
+          "2021-03": 81,
+          "2021-06": 81,
+          "2021-09": 81,
+          "2021-12": 81,
+          "2022-03": 81,
+          "2022-06": 81,
+          "2022-09": 81,
+          "2022-12": 81,
+          "2023-03": 81,
+          "2023-06": 81,
+          "2023-09": 81,
+          "2023-12": 81,
+          "2024-03": 81,
+          "2024-06": 81,
+          "2024-09": 81,
+          "2024-12": 81,
+          "2025-03": 81,
+          "2025-06": 81,
+          "2025-09": 81,
+          "2025-12": 81,
+          "2026-03": 81,
+          "2026-06": 81
+        },
+        "columns": [
+          "eftodu",
+          "yil",
+          "ay",
+          "sehir",
+          "grup",
+          "yurtici_sube_sayisi",
+          "subeye_dusen_nufus",
+          "kisi_basi_nakdi_kredi",
+          "kisi_basi_takipteki_alacak",
+          "kisi_basi_tasarruf_mevduati",
+          "kisi_basi_toplam_mevduat"
+        ]
+      },
+      "7": {
+        "file": "finturk_gold.csv",
+        "title": "Altın Kredileri ve Altın Mevduatı (Bin TL)",
+        "rows": 1804,
+        "period_row_counts": {
+          "2021-03": 82,
+          "2021-06": 82,
+          "2021-09": 82,
+          "2021-12": 82,
+          "2022-03": 82,
+          "2022-06": 82,
+          "2022-09": 82,
+          "2022-12": 82,
+          "2023-03": 82,
+          "2023-06": 82,
+          "2023-09": 82,
+          "2023-12": 82,
+          "2024-03": 82,
+          "2024-06": 82,
+          "2024-09": 82,
+          "2024-12": 82,
+          "2025-03": 82,
+          "2025-06": 82,
+          "2025-09": 82,
+          "2025-12": 82,
+          "2026-03": 82,
+          "2026-06": 82
+        },
+        "columns": [
+          "eftodu",
+          "yil",
+          "ay",
+          "sehir",
+          "grup",
+          "altin_kredileri",
+          "altin_mevduati_gercek_kisi",
+          "altin_mevduati_tuzel_kisi",
+          "toplam_altin_mevduati"
+        ]
+      }
+    },
+    "raw_responses": [
+      {
+        "table_id": "1",
+        "period": "2021-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2021-03.json",
+        "sha256": "d1028e649f8c89870af3b9b657cb6b094edcdd59e431327ba52d7dd069ac93d9",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2021-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2021-06.json",
+        "sha256": "a79c82117035bf4eb121a714d3b6be8280517e48fc9a44cb680b9a9ac59038c5",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2021-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2021-09.json",
+        "sha256": "9a6ae7ef7e178fe62fc1f1a17818e4ddb013929eab94ea0746e2953318a2751a",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2021-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2021-12.json",
+        "sha256": "4676b19521f2b9f301cf0a5836d5b25c11d2cbebfe997298eec39de9f37ab929",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2022-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2022-03.json",
+        "sha256": "1fddb5b15a37b7217af5c58b6822ecb3a2b5580ce8581d381a46f6bbbb068f27",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2022-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2022-06.json",
+        "sha256": "b363fd0c849cb53bee7880c27487a2b75f3e09251d2ee8b4ab24448ab24b9308",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2022-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2022-09.json",
+        "sha256": "de49be260497d88b76b420296be849f98af9fcffc020c16ea0852ff220b23649",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2022-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2022-12.json",
+        "sha256": "a42480b027c695423d5056d479d08b5b5d44f21cff8fcde011042bd7a38abf90",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2023-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2023-03.json",
+        "sha256": "c6d315cdabbdb314ebcfd5f24c4733fa3807eacab5b3a477cde60ac530fbbe23",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2023-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2023-06.json",
+        "sha256": "e33dfce60506872d740385a80fe382241fd4f65eb7bdfabdd962cceddc562f65",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2023-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2023-09.json",
+        "sha256": "c54d30c8b83194aa9649194d7a32a3be3b2237e62e462b87e381190de785fe26",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2023-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2023-12.json",
+        "sha256": "27a48709788836fea8fd937a0659145a02de0e64b498213a7ca9b7615dd91fab",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2024-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2024-03.json",
+        "sha256": "665b9689e78fb4f805062e532568b6a972207a4dd2245bc703fbff48281f5bfd",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2024-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2024-06.json",
+        "sha256": "91a9922f5bdcb99ccac23889b44e171cd8f7c12a7f7829ddddc8d2018ad546e9",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2024-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2024-09.json",
+        "sha256": "2bf5304735b9a66e59316ba8148ea7379989a7f7c4fdfb8e471552d2e7ec6077",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2024-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2024-12.json",
+        "sha256": "a35e30748fb3c35ec16665aa4e40d3942c35482fb99e45278080641951ee0dca",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2025-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2025-03.json",
+        "sha256": "57f5c0eaacb6ecabc729bc606110a825a534486317d92142988e88e8788fe166",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2025-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2025-06.json",
+        "sha256": "b4f1c619fcdcbe53a5e37c6a80ea9092a5c678fcf6c13171b8b3dd65c275bba2",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2025-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2025-09.json",
+        "sha256": "df5d81ebd1c321ff6013d0750c83af481b8ef7dad711f9c3b3720e0367c76dd4",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2025-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2025-12.json",
+        "sha256": "900200f6a8ec36ab755a4d950c725cba942f67fffa293fdd2dfec05f04a35485",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2026-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2026-03.json",
+        "sha256": "8877f6c54977e6125a5475845da1d434f8537b4ac7e4ad9a83fc7502efff9c71",
+        "rows": 82
+      },
+      {
+        "table_id": "1",
+        "period": "2026-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_1_2026-06.json",
+        "sha256": "dd0cac84e83691354161845e4a64c97aaed10eadedcf1bbc9938031444af5f30",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2021-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2021-03.json",
+        "sha256": "03e617a4c9a45823714f29a375ccbc9bd1a85e23fd44f93c5baaf5ff4c1275c3",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2021-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2021-06.json",
+        "sha256": "9164e61f43aa50451415f8f0c75b80c65031e03289bc98427cdc4af02e1fb1b9",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2021-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2021-09.json",
+        "sha256": "b3e0e6e1abfd36db4866549e0291f7f1a780bd54b1ac4946575cdbd68635a439",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2021-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2021-12.json",
+        "sha256": "16f2171d0eba028aca01d2b3c03dcf6a940fdb6e6dd145b43ed5fb4d1c099cf2",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2022-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2022-03.json",
+        "sha256": "14e0f73c3b18eb9a779da191d132175b01fd2be3c9497925f3aba77dde29f835",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2022-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2022-06.json",
+        "sha256": "8d040b8090a30d4414010f9a2d902cfc62f8f17cde4b6cec372acb3b2a81d658",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2022-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2022-09.json",
+        "sha256": "c1e0c74a7fbf53947f8713fad00d29e2b38712046df4d0143440a5a9a1def361",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2022-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2022-12.json",
+        "sha256": "4c4246515b01bc022d251aeb6b0ef58d1613bcdaef6a0fd102222451efb99ea9",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2023-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2023-03.json",
+        "sha256": "3318d968703ad93049c295e98f741a27d32238db41c90e5c856404578b1c2180",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2023-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2023-06.json",
+        "sha256": "5ea96d4e5cd57030bf8b08bdf2aa408cf73182c26af0dedbb9adca92719bf4ae",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2023-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2023-09.json",
+        "sha256": "9d36a2717de137c9f1f4fe5d6d4e52c5cf7f465d3ae33f2dc0b247dd96d1822e",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2023-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2023-12.json",
+        "sha256": "3f94b79338434f353cbdbb049fdfa15e8297f020e773fb8551b6d754db9c90cb",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2024-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2024-03.json",
+        "sha256": "2d11e1c9bee69f8a39c4c5309a60603d9e5bb4f258392c27056bd5694de59588",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2024-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2024-06.json",
+        "sha256": "01411be4ef5c0cedf5169396dad2de2c49293b7e26a1b54b25e8aeb41dfcc9f3",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2024-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2024-09.json",
+        "sha256": "0f388ed1ad19d3462c0d4d9ab6885d52cdf7499d2dbe30f79ef36196996659a9",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2024-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2024-12.json",
+        "sha256": "ee2966ec1a46a3cd4c5b849c1e385e8b8031f3107e4259fe01d9b65de288cfff",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2025-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2025-03.json",
+        "sha256": "cf3eba792961a7995cc9152e8be916b18d0ada0d5c5524b75c9abf2f6348dc1f",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2025-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2025-06.json",
+        "sha256": "b9051a7dcdbfcaca8d71e1c2369e9ab3ab6397dd5e2bd840066c65a471ef0616",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2025-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2025-09.json",
+        "sha256": "ea5ace738872c647ca974b52c040f0cb1640fe574783900724e72986099424e2",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2025-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2025-12.json",
+        "sha256": "80278ed1ef475b9644a132b09e1e94c6ace04ba2cc821593131fd85687b06258",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2026-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2026-03.json",
+        "sha256": "67db341526a8372cc4857b67d385ebe49b15f4315a2dd798ca139ab5edf9781c",
+        "rows": 82
+      },
+      {
+        "table_id": "2",
+        "period": "2026-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_2_2026-06.json",
+        "sha256": "b02338020aa9de8c7deb768433cd540748957ecf85b39d67e57e54aee5645728",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2021-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2021-03.json",
+        "sha256": "d763af7b44a34b5ba2601061819630a7d58182cda367c266f05b962f9fef4bbc",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2021-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2021-06.json",
+        "sha256": "5e913bd4f316170873ed634363cbb89f01345b4cfa61fc89e60b81f60726d9c6",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2021-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2021-09.json",
+        "sha256": "a1def1c1b1cb16d57552dc07b684f6c623f0853319316169cea6b92c5a95ecc7",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2021-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2021-12.json",
+        "sha256": "782d30e85dfad4befa9110c317c4b7158cd6e527fc5bbaa892a84eb8a3d89c4c",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2022-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2022-03.json",
+        "sha256": "b9874346474a9e0d24f17a0964bf581f404c6c8558b5e77d779ca64ed30897c7",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2022-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2022-06.json",
+        "sha256": "34e9546be93bfc3534470eb625d0bd4d62c301e77f11a1d9684e85b77f2b5b7b",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2022-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2022-09.json",
+        "sha256": "4f874db4e31b13f057a994ce79854857ed0236852f173ae77ac17de8af34c1ed",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2022-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2022-12.json",
+        "sha256": "c6f4df0e0b4abafe84c4842f1ed10901fe7028f4f852b81b7df45d189cd25593",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2023-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2023-03.json",
+        "sha256": "82b87531dae055322f9c102b70ebd0baa7f4148ac3e6639f05ae29afa95efd59",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2023-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2023-06.json",
+        "sha256": "4c6a24878aecac957560350296872dbfcc902ac5de706426b0cf6fdde7dae071",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2023-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2023-09.json",
+        "sha256": "51d009d90b85105365c0901df886844a7d4edcf5a2417a5ccc5342e0175e1441",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2023-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2023-12.json",
+        "sha256": "55f9a88791453959b6064a4d0581b1bdc3754ecb1f48b6b5a82f7b69faff0b51",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2024-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2024-03.json",
+        "sha256": "f520f679ffd334875d9d5a2075e2ae40d7cb3b37a62035118eb85ccc3a97171a",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2024-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2024-06.json",
+        "sha256": "34a2d269f976c484b65adf18a6adc179a159c60a87958cca8cc95225d478babb",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2024-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2024-09.json",
+        "sha256": "64a7ff06816010f99a9b6255a1da811c545b8cc747da40f4600fadebc5ab3ed8",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2024-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2024-12.json",
+        "sha256": "d2f0e81ddfc94bdf9def8f89b01025ff468b0482c9986b058dfaa92f1b960997",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2025-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2025-03.json",
+        "sha256": "cf5f41dac7b403b8402889d0a045b77584a8e3e516e2b00fa110dfb7593763a2",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2025-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2025-06.json",
+        "sha256": "3d5ae9298675c5efd758c6b94980de29be49490d8ae8a6e8d36b682e98872bbd",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2025-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2025-09.json",
+        "sha256": "f3bca10bc7c4843b1d3dfef1dac01327e27e328926f51a68e521fd5abdf958f2",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2025-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2025-12.json",
+        "sha256": "621c0572ab46968ab57b93cf5e3133949d1c033d18a36a932fca793f372fa96d",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2026-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2026-03.json",
+        "sha256": "03f65ddb657431a6f802730af494b174a53b111815f57c8e737088345ec90811",
+        "rows": 82
+      },
+      {
+        "table_id": "4",
+        "period": "2026-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_4_2026-06.json",
+        "sha256": "cbf29310edb5e9f430b7c903685701c42d57d7ea45debdc86ad4971cd944602a",
+        "rows": 82
+      },
+      {
+        "table_id": "6",
+        "period": "2021-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2021-03.json",
+        "sha256": "72c1f5766dbc589d3a781a30859a9191a17250c8b1ee90574cf98b0b2e9abf19",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2021-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2021-06.json",
+        "sha256": "5edfdd261820666cd7639aa3b73d36b142bd86b59ff4c42c0945f1afcf4a131b",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2021-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2021-09.json",
+        "sha256": "c7f7fe69973a5976404c9bcdbf611d41e5222826a9e553d5ef0475b31e48ba3e",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2021-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2021-12.json",
+        "sha256": "e2ddf00d90759cbcc181fd2b7f2f73855aeff9669b7fc2523b5193c47ddc0972",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2022-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2022-03.json",
+        "sha256": "105801faf8959cb062cd8b39f03c7007f59654c2c98a4343bc43fbb4ede55a16",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2022-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2022-06.json",
+        "sha256": "9ee4717db690ff8be93d203e6681a72e0eb9d515fc1363ee414971a15cba99e0",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2022-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2022-09.json",
+        "sha256": "d2534c6dcabd28872626137570bb62d87ae5b7ac536d039041f3e60a9ea7a125",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2022-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2022-12.json",
+        "sha256": "6808525fdf9da22e612761d2552512eb1002b7b92316f36c44b6a83f6055a6d2",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2023-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2023-03.json",
+        "sha256": "f652653cac43695297cc13a7e98040b47e483dbe55fc5a0e770ba7566e62602a",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2023-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2023-06.json",
+        "sha256": "1fffc2f40f26ede79f8be0b10d2cf16563cacaae2bfc0a0de8edcdbced5d88ad",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2023-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2023-09.json",
+        "sha256": "c4d8972ebb0654c9f295c0c33939e08265c3527d3d09a9a32296f0a6e339a803",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2023-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2023-12.json",
+        "sha256": "f8128141bb56c2557b16db93e36d1cb6c857c16594fd83d2cd70c39b48699004",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2024-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2024-03.json",
+        "sha256": "f3326f14788be4a2ad53219959b892befac261dd37581ea6d87e524db4625408",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2024-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2024-06.json",
+        "sha256": "6861390808f02cdebe9daddb1261d42e966b4cfaf7062e6d173f91c4c1d5bb58",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2024-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2024-09.json",
+        "sha256": "1c0c091a199af102bf65ee831b5840c39e99ad65180fa70d829512d0e2e1b611",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2024-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2024-12.json",
+        "sha256": "811c9afa2f2cf25dcb6e5d42161431a5bef91208fc6e18d790b3a280b924a5bd",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2025-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2025-03.json",
+        "sha256": "8aabbb28a87facd7a163165957e9515d8044c569a7f89e36e1b615a5a0f0a8ad",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2025-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2025-06.json",
+        "sha256": "af6c94674dab42092cddd7659e3ceb66a921fb399bfecb48d910965a111f4bc3",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2025-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2025-09.json",
+        "sha256": "75eacae0b3e61f97d8f0ddd5b89768568f5f43f3dbd0b2eea10136e9e4d5bb6e",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2025-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2025-12.json",
+        "sha256": "43c8bb7fe56ab35dd33acb696783981e330bb1bb0a684dc1bdab04b062e5971b",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2026-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2026-03.json",
+        "sha256": "1aff404366db8b9d946bc2ab9ce49e9becfe87e054563a1f87889fea6d15c9f6",
+        "rows": 81
+      },
+      {
+        "table_id": "6",
+        "period": "2026-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_6_2026-06.json",
+        "sha256": "0593c52210fd5e7fdfe6e6986d32bb3b49a10475e89d9179fc3622c34dd658ed",
+        "rows": 81
+      },
+      {
+        "table_id": "7",
+        "period": "2021-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2021-03.json",
+        "sha256": "1ce5fcb28fe6a442ffb7b3200aaadf5a74102f8ee4ed8f4d1e8190816c26d154",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2021-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2021-06.json",
+        "sha256": "a40ee68bd1c67ab557ee96500b5e3b78ade88c88b855a37584271f901b03cd0c",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2021-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2021-09.json",
+        "sha256": "58c7b5e9923e5ab74622acdb898005223de96e5c924a23ff4e4a83a471cbd49e",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2021-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2021-12.json",
+        "sha256": "a7344edd02b14c0949ae699d34aa7dd5502eca8a78cce62fbe0f4222b750e0dd",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2022-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2022-03.json",
+        "sha256": "d703b5276b49162359fd0bd0f9cfaeebaa08344e4e061e4cea80ab5403a701a6",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2022-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2022-06.json",
+        "sha256": "5f1586358a52356eb98d501bcd6f34c8fbd390d4fea03cba24ecda362600e053",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2022-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2022-09.json",
+        "sha256": "1ef424d46c58d44e7a7ae80376251d4ef3082b8d8a68d5b98b9870fa395079a5",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2022-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2022-12.json",
+        "sha256": "648519563142935fe94aa748a5caa85860c015b4ae638734a88c9b3fd620c04a",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2023-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2023-03.json",
+        "sha256": "aba81219741ce48d33b92873965c13356b2541973430008d1e643b02e221fb4f",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2023-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2023-06.json",
+        "sha256": "6b50a7f8b9be8cbce3a6452416b0340f376779879e44fb5581bf841b352c87c1",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2023-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2023-09.json",
+        "sha256": "ab8e9ef4415d3b7490a53ab6ac29fec3440ea4d21621317082a6581dce0d52d6",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2023-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2023-12.json",
+        "sha256": "ad3484bf985d46e4653ea09f9f1c31a9e956b96503bcbee024bcf6d6d0c0d7e1",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2024-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2024-03.json",
+        "sha256": "f284cce78c59b5426099d6223e395e70673fdf14385ee879324f7a02a80aafd2",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2024-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2024-06.json",
+        "sha256": "137d99fba7f4c5af149ea8eb4cea85b361ccf72aec1c269c901fce2cbb591fe8",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2024-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2024-09.json",
+        "sha256": "91c8d410238adc6b956957fca04eb285053dbffc084786d328a6e2157779d9ce",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2024-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2024-12.json",
+        "sha256": "5adc7fad7e5e86e2b0e580653b5ce37c27a4caadb0cb0dd82fb51bd361fb206a",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2025-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2025-03.json",
+        "sha256": "4b963bad30c97a1552000024c63a46f7662c1070e858bbcf02c04a4fd0a252c8",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2025-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2025-06.json",
+        "sha256": "b39e634eb8f6eabcfa42c9b1d410a3c1ea539428599595f5ba8947f64f61c674",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2025-09",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2025-09.json",
+        "sha256": "1b6b3fea2732b257c0f675455e1308cbfd14d0965af880a74d59eafafc293b49",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2025-12",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2025-12.json",
+        "sha256": "56b3b057d61ecfe7d0a497c0991e8fa2a34d057dd01767c2a14a923f7e9966f4",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2026-03",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2026-03.json",
+        "sha256": "e17b7b68947d1fe87ac8b7f99affbb5537e0bab6ee37b3d1ba0dcb9bab37abdf",
+        "rows": 82
+      },
+      {
+        "table_id": "7",
+        "period": "2026-06",
+        "raw_path": "data/raw/agent_questions_full_v1/finturk/table_7_2026-06.json",
+        "sha256": "7c8c999e805879255e41b9a1ad74b68ba8fbdf4305201c1c9ea89899016d660b",
+        "rows": 82
+      }
+    ]
+  },
+  "bddk_weekly": {
+    "file": "bddk_weekly.csv",
+    "rows": 286,
+    "metrics": {
+      "total_credit_try_million": {
+        "rows": 286,
+        "first": "2021-01-08",
+        "last": "2026-06-26",
+        "series_ids": [
+          "5687"
+        ]
+      },
+      "total_deposits_try_million": {
+        "rows": 286,
+        "first": "2021-01-08",
+        "last": "2026-06-26",
+        "series_ids": [
+          "5730"
+        ]
+      },
+      "net_fx_general_position_try_million": {
+        "rows": 286,
+        "first": "2021-01-08",
+        "last": "2026-06-26",
+        "series_ids": [
+          "5890",
+          "5856"
+        ]
+      }
+    },
+    "raw_responses": [
+      {
+        "series_id": "5687",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_weekly/5687.html",
+        "sha256": "80069a7940b5175ac70c34264726c6d73da679a16b166d138120fc8f393981b2",
+        "rows": 286
+      },
+      {
+        "series_id": "5730",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_weekly/5730.html",
+        "sha256": "d4f4c0e3575bb6ba21364ee2b62bab5f46733a6d39ccc94922792deb1ae07981",
+        "rows": 286
+      },
+      {
+        "series_id": "5856",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_weekly/5856.html",
+        "sha256": "5af914307a2f7c425f53c1de273d458cb6521ae64495f8e42d5df2fd4dcb64a1",
+        "rows": 105
+      },
+      {
+        "series_id": "5890",
+        "raw_path": "data/raw/agent_questions_full_v1/bddk_weekly/5890.html",
+        "sha256": "5c6e8def6c5773bc2369074e25d4b6fd0425197e4982f1faa6e745c9085ad9eb",
+        "rows": 285
+      }
+    ]
+  },
+  "reviewed_package_files": [
+    {
+      "file": "bddk_monthly.csv",
+      "rows": 66,
+      "columns": [
+        "month_start",
+        "total_credit_try_million",
+        "total_deposits_try_million",
+        "fx_deposits_try_million",
+        "housing_loans_try_million",
+        "vehicle_loans_try_million",
+        "personal_loans_try_million",
+        "individual_credit_cards_try_million",
+        "sme_loans_try_million",
+        "nonperforming_loans_try_million",
+        "securities_try_million",
+        "total_assets_try_million"
+      ],
+      "sha256": "36be5c37f3676ac1ea1b51fffc42d7a6dfba236c55fed2dbf6c5356f3836ef13"
+    },
+    {
+      "file": "bddk_weekly.csv",
+      "rows": 286,
+      "columns": [
+        "observation_date",
+        "total_credit_try_million",
+        "total_deposits_try_million",
+        "net_fx_general_position_try_million"
+      ],
+      "sha256": "f0f820ebb55db5bff7283df69a6b69e516efe2c73f885a70855de8548a70bbfa"
+    },
+    {
+      "file": "bist_gold_transactions_2026_monthly.csv",
+      "rows": 8,
+      "columns": [
+        "month",
+        "tl_volume",
+        "tl_amount_kg",
+        "tl_transaction_count",
+        "usd_volume",
+        "usd_amount_kg",
+        "usd_transaction_count",
+        "eur_volume",
+        "eur_amount_kg",
+        "eur_transaction_count",
+        "total_amount_kg"
+      ],
+      "sha256": "b69058902ecdc5695f5f0574976425fb2b5a8444bd1c50bc064b8789a47d548f"
+    },
+    {
+      "file": "bist_gold_transactions_latest.csv",
+      "rows": 1,
+      "columns": [
+        "report_year",
+        "through_month",
+        "total_amount_kg",
+        "tl_volume",
+        "usd_volume",
+        "eur_volume",
+        "tl_transaction_count",
+        "usd_transaction_count",
+        "eur_transaction_count",
+        "source_pdf_url",
+        "page",
+        "table_title",
+        "retrieved_date",
+        "publication_date_status"
+      ],
+      "sha256": "0238e6b03b36e5a92def35ff4acbf5b20e237a094e6d16cb61741e534981b3ee"
+    },
+    {
+      "file": "evds_bist_gold_monthly_latest.csv",
+      "rows": 2,
+      "columns": [
+        "month",
+        "bist_gold_close_try_per_gram",
+        "series_code",
+        "frequency_conversion"
+      ],
+      "sha256": "616465ab49a288d0309d8331c9e2de0990a7cbcd35e8b94cfbf1ca7d2dc03d41"
+    },
+    {
+      "file": "evds_monthly.csv",
+      "rows": 66,
+      "columns": [
+        "month",
+        "housing_loan_rate_percent",
+        "cpi_2025_100",
+        "housing_price_index",
+        "housing_sales_total_count",
+        "housing_sales_mortgaged_count",
+        "commercial_loan_rate_percent",
+        "usd_try_buying",
+        "gram_gold_try"
+      ],
+      "sha256": "09381f3274a6fa71d41cffe777d2b0dfb0923c49abcdd094a5d7bdf11f640cfc"
+    },
+    {
+      "file": "evds_usd_weekly.csv",
+      "rows": 286,
+      "columns": [
+        "observation_date",
+        "usd_try_buying_week_end"
+      ],
+      "sha256": "9443cd2295f47dec6bc70bf758b2cae221d12bb719f063f1200a822464c1326a"
+    },
+    {
+      "file": "evds_usd_weekly_alignment_exceptions.csv",
+      "rows": 14,
+      "columns": [
+        "bddk_observation_date",
+        "evds_week_end_date",
+        "alignment_reason"
+      ],
+      "sha256": "89fc1792268d01a9f0b252e6057a13a9db26da613c7311a2c7322aa84f5a3b7a"
+    },
+    {
+      "file": "finturk_credits.csv",
+      "rows": 1804,
+      "columns": [
+        "eftodu",
+        "yil",
+        "ay",
+        "sehir",
+        "grup",
+        "toplam_nakdi_krediler",
+        "nakdi_krediler",
+        "takipteki_alacaklar",
+        "gayrinakdi_krediler"
+      ],
+      "sha256": "e4705d4d9fd7da51707be1e6cb74ee638f18adb4f59c64e851def8b5d4031dc8"
+    },
+    {
+      "file": "finturk_deposits.csv",
+      "rows": 1804,
+      "columns": [
+        "eftodu",
+        "yil",
+        "ay",
+        "sehir",
+        "grup",
+        "tasarruf_mevduati",
+        "tasarruf_mevduati_tl",
+        "tasarruf_mevduati_dth",
+        "diger_mevduat",
+        "diger_mevduat_tl",
+        "diger_mevduat_dth",
+        "toplam_mevduat"
+      ],
+      "sha256": "13ede630b79434cbb96bf91d34dbfea07874ccae7c0e2b33529dbc0884e25e29"
+    },
+    {
+      "file": "finturk_gold.csv",
+      "rows": 1804,
+      "columns": [
+        "eftodu",
+        "yil",
+        "ay",
+        "sehir",
+        "grup",
+        "altin_kredileri",
+        "altin_mevduati_gercek_kisi",
+        "altin_mevduati_tuzel_kisi",
+        "toplam_altin_mevduati"
+      ],
+      "sha256": "fefe34d73fd1ee3c0e8ff8e939773fc3a93be2b160bd210937b15929bf18115d"
+    },
+    {
+      "file": "finturk_population_branches.csv",
+      "rows": 1782,
+      "columns": [
+        "eftodu",
+        "yil",
+        "ay",
+        "sehir",
+        "grup",
+        "yurtici_sube_sayisi",
+        "subeye_dusen_nufus",
+        "kisi_basi_nakdi_kredi",
+        "kisi_basi_takipteki_alacak",
+        "kisi_basi_tasarruf_mevduati",
+        "kisi_basi_toplam_mevduat"
+      ],
+      "sha256": "84dbf2e7944fafd7a001e75b093f61a7078b2d248433276e25920e1fe0c063d7"
+    },
+    {
+      "file": "finturk_sectoral_credits.csv",
+      "rows": 1804,
+      "columns": [
+        "eftodu",
+        "yil",
+        "ay",
+        "sehir",
+        "grup",
+        "gida_mesrubat_ve_tutun",
+        "insaat",
+        "metal_ve_islenmis_maden",
+        "finansal_kuruluslar",
+        "tekstil_ve_tekstil_urunleri",
+        "toptan_ticaret_ve_komisyonculuk",
+        "turizm",
+        "ziraat_ve_balikcilik",
+        "enerji",
+        "denizcilik",
+        "takipteki_gida_mesrubat_ve_tutun",
+        "takipteki_insaat",
+        "takipteki_metal_ve_islenmis_maden",
+        "takipteki_finansal_kuruluslar",
+        "takipteki_tekstil_ve_tekstil_urunleri",
+        "takipteki_toptan_ticaret_ve_komisyonculuk",
+        "takipteki_turizm",
+        "takipteki_ziraat_ve_balikcilik",
+        "takipteki_enerji",
+        "takipteki_denizcilik",
+        "takipteki_kredi_kartlari",
+        "gayrinakdi_gida_mesrubat_ve_tutun",
+        "gayrinakdi_insaat",
+        "gayrinakdi_metal_ve_islenmis_maden",
+        "gayrinakdi_finansal_kuruluslar",
+        "gayrinakdi_tekstil_ve_tekstil_urunleri",
+        "gayrinakdi_toptan_ticaret_ve_komisyonculuk",
+        "gayrinakdi_turizm",
+        "gayrinakdi_ziraat_ve_balikcilik",
+        "gayrinakdi_enerji",
+        "gayrinakdi_denizcilik"
+      ],
+      "sha256": "be28f7e2a2adfaff7cadb7e793d3c4f80c2595cc71e2dba06b7fae24bfd5ff62"
+    },
+    {
+      "file": "official_web_context_registry.csv",
+      "rows": 3,
+      "columns": [
+        "question_id",
+        "context_type",
+        "official_source_url",
+        "usage_rule"
+      ],
+      "sha256": "db64ea88f4c2ba03b24136057cbd9baf3975f575d8b1af813f3a46feb9a985b5"
+    },
+    {
+      "file": "tcmb_policy_rate_decisions.csv",
+      "rows": 29,
+      "columns": [
+        "effective_date",
+        "one_week_repo_lending_rate_percent",
+        "source_url"
+      ],
+      "sha256": "3edbcff72a1a16189c45111e53104a0f68726ec0a9fe177ce587603d7deaa91f"
+    },
+    {
+      "file": "tcmb_policy_rate_monthly.csv",
+      "rows": 66,
+      "columns": [
+        "month_start",
+        "one_week_repo_rate_percent",
+        "alignment_rule"
+      ],
+      "sha256": "4133ffe3252081e3174f42d1fac6be0849b64baf823e2b14cf3dfeb6b04741c8"
+    }
+  ],
+  "manual_source_notes": {
+    "evds_monthly.csv": "EVDS3 web export; monthly, level, 2021-01 through 2026-06",
+    "evds_usd_weekly.csv": "EVDS3 web export; weekly, Bitiş conversion; exact BDDK Friday window",
+    "tcmb_policy_rate_monthly.csv": "Derived from official decision table using the rate effective at each month end",
+    "bist_gold_transactions_latest.csv": "Extracted from page 1 of the official one-page PDF; last non-zero month is 2026-08",
+    "bist_gold_transactions_2026_monthly.csv": "Monthly rows extracted from page 1 of the same official PDF",
+    "evds_bist_gold_monthly_latest.csv": "EVDS3 TP.ALTINPIYASA.KAP05; monthly arithmetic mean for the latest PDF comparison window",
+    "official_web_context_registry.csv": "Allow-listed official entry points for Q11 runtime event enrichment"
+  },
+  "external_evidence": {
+    "Q17": {
+      "url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+      "download_verified": true,
+      "raw_sha256": "6749a8ce0377b642b64516bac4f34a42634c60e3d89d255cef517ceb8a64001d"
+    },
+    "Q18": {
+      "url": "https://www.borsaistanbul.com/dosyalar/kmtp/veriler/kmp_au.pdf",
+      "retrieved_date": "2026-09-14",
+      "page": 1,
+      "raw_sha256": "b1b5dbce86659e70d3186ba22e5414e1df44eb7d777d3b36cf963f76072f5831"
+    },
+    "Q19": {
+      "path": "tests/fixtures/web/q19_total_credit.png",
+      "sha256": "94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6",
+      "source_rows": [
+        "2025-12-01",
+        "2026-06-01"
+      ]
+    }
+  }
+}

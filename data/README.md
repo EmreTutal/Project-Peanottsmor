@@ -2,9 +2,11 @@
 
 ## Sürümlü ekip devri istisnası
 
-`data/handoff/day1/`, Kadir'in ve diğer ekip üyelerinin ilk temiz veri ürününe doğrudan erişebilmesi için sürümlenen küçük ve gözden geçirilmiş bir pakettir. Ana analiz tablosu, onu oluşturan işlenmiş girdiler, kalite raporları ve SHA-256 değerleri birlikte tutulur. Bu istisna ham indirmeleri, anahtarları, logları veya daha sonra üretilecek büyük snapshot'ları kapsamaz.
+`data/handoff/day1/`, Kadir'in ve diğer ekip üyelerinin ilk temiz veri ürününe doğrudan erişebilmesi için sürümlenen küçük ve gözden geçirilmiş bir pakettir. `data/handoff/agent_questions_v1/` ise yalnız kilitli v1 kabul sorularının ihtiyaç duyduğu 60 aylık test kesitini ve deterministik türevlerini içerir. Ana tablolar, kalite/provenans kayıtları ve SHA-256 değerleri birlikte tutulur. Bu istisna ham indirmeleri, anahtarları, logları veya kapsam dışı sorular için toplu veri çekimini kapsamaz.
 
 Bu klasör indirilen veriler ve kalıcı analiz çıktıları içindir. Repo çekim kodunu ve klasör iskeletini içerir; ayrıca 13 Eylül 2026 itibarıyla `handoff/day1/` altında ayrı bir akışta hazırlanmış ilk temiz veri paketi bulunur. Handoff dışındaki gerçek veri içerikleri varsayılan olarak Git'e eklenmez.
+
+`handoff/agent_questions_full_v1/` daha geniş kabul soru seti için BDDK, EVDS, TCMB, BIST ve FinTürk dosyalarını, kaynak kayıtlarını ve checksum'larını içerir. Dosya hazırlığı ile katalog/script entegrasyonunun durumu paketin README'sinde ayrı belirtilir.
 
 | Klasör | İçerik |
 |---|---|

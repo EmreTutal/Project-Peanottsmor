@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0",
+  "period": {
+    "monthly_start": "2021-01",
+    "monthly_end": "2026-06",
+    "quarterly_start": "2021-03",
+    "quarterly_end": "2026-06"
+  },
+  "bddk_weekly": [
+    {
+      "metric": "total_credit_try_million",
+      "series_ids": ["5687"]
+    },
+    {
+      "metric": "total_deposits_try_million",
+      "series_ids": ["5730"]
+    },
+    {
+      "metric": "net_fx_general_position_try_million",
+      "series_ids": ["5890", "5856"]
+    }
+  ],
+  "bddk_monthly": [
+    {
+      "metric": "total_credit_try_million",
+      "series_ids": ["1888", "1806", "217", "1172"],
+      "value_column": "total"
+    },
+    {
+      "metric": "total_deposits_try_million",
+      "series_ids": ["1689", "63", "27"],
+      "value_column": "total"
+    },
+    {
+      "metric": "fx_deposits_try_million",
+      "series_ids": ["1689", "63", "27"],
+      "value_column": "yp"
+    },
+    {
+      "metric": "housing_loans_try_million",
+      "series_ids": ["1534", "288", "219", "238"],
+      "value_column": "total"
+    },
+    {
+      "metric": "vehicle_loans_try_million",
+      "series_ids": ["1535", "289", "220", "239"],
+      "value_column": "total"
+    },
+    {
+      "metric": "personal_loans_try_million",
+      "series_ids": ["1536", "290", "221"],
+      "value_column": "total"
+    },
+    {
+      "metric": "individual_credit_cards_try_million",
+      "series_ids": ["1539", "297", "232", "245"],
+      "value_column": "total"
+    },
+    {
+      "metric": "sme_loans_try_million",
+      "series_ids": ["334", "342"],
+      "value_column": "toplam_nakdi_krediler"
+    },
+    {
+      "metric": "nonperforming_loans_try_million",
+      "series_ids": ["1676", "1162", "12"],
+      "value_column": "total"
+    },
+    {
+      "metric": "securities_try_million",
+      "series_ids": ["1954", "1906", "1574", "446", "424", "408", "403", "397", "376"],
+      "value_column": "total"
+    },
+    {
+      "metric": "total_assets_try_million",
+      "series_ids": ["1688", "62", "26"],
+      "value_column": "total"
+    }
+  ],
+  "bddk_finturk": [
+    {"table_id": "1", "file": "finturk_credits.csv", "title": "Krediler (Bin TL)"},
+    {"table_id": "2", "file": "finturk_deposits.csv", "title": "Mevduat (Bin TL)"},
+    {"table_id": "4", "file": "finturk_sectoral_credits.csv", "title": "Seçilmiş Sektörel Krediler (Bin TL)"},
+    {"table_id": "6", "file": "finturk_population_branches.csv", "title": "Şubeler ve Nüfusa Göre Dağılım"},
+    {"table_id": "7", "file": "finturk_gold.csv", "title": "Altın Kredileri ve Altın Mevduatı (Bin TL)"}
+  ],
+  "evds_reviewed_exports": [
+    {
+      "file": "evds_monthly.csv",
+      "period": "2021-01/2026-06",
+      "frequency": "monthly",
+      "series": ["TP.KTF12", "TP.TUKFIY2025.GENEL", "TP.KFE.TR", "TP.AKONUTSAT1.KTRTOPLAM", "TP.AKONUTSAT2.KTRTOPLAM", "TP.KTF17", "TP.DK.USD.A.YTL", "TP.MK.KUL.YTL"]
+    },
+    {
+      "file": "evds_usd_weekly.csv",
+      "period": "2021-01-08/2026-06-26",
+      "frequency": "weekly",
+      "frequency_conversion": "Bitiş",
+      "series": ["TP.DK.USD.A.YTL"]
+    },
+    {
+      "file": "evds_bist_gold_monthly_latest.csv",
+      "period": "2026-07/2026-08",
+      "frequency": "monthly",
+      "frequency_conversion": "Aritmetik Ortalama",
+      "series": ["TP.ALTINPIYASA.KAP05"]
+    }
+  ],
+  "official_web_sources": [
+    {
+      "file": "tcmb_policy_rate_decisions.csv",
+      "url": "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB%20TR/Main%20Menu/Temel%20Faaliyetler/Para%20Politikasi/Merkez%20Bankasi%20Faiz%20Oranlari/1%20Hafta%20Repo"
+    },
+    {
+      "file": "bist_gold_transactions_latest.csv",
+      "url": "https://www.borsaistanbul.com/dosyalar/kmtp/veriler/kmp_au.pdf"
+    }
+  ]
+}
