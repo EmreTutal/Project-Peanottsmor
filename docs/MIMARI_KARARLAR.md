@@ -36,6 +36,8 @@ Karar kaydı bir paragraf veya tablo satırı kadar kısa olabilir. Yeni teknolo
 
 Python modülleri mantıksal sınırlar olacaktır; her modül için ayrı sunucu, container veya veritabanı kurulmayacak. URL çıkarımı ve sorgu yürütmesi gibi riskli işler gerektiğinde kısıtlı alt süreçte çalışabilir; bu, dağıtık mikroservis mimarisi gerektirmez.
 
+14 Eylül güvenlik planlama eki: [Güvenlik ve guardrail katmanı uygulama planı](GUVENLIK_GUARDRAIL_PLANI.md), mevcut Q01→Q02 ve LangGraph kodunu temel alarak bu sınırların nasıl zorlanacağını tanımlar. Model önerileri yerel şema, sahiplik, faz/kabiliyet whitelist'i ve atomik kaynak bütçesinden geçer; güvenlik reddi yeniden planlamayla kaldırılamaz. Public demo ve yeni URL/DuckDB araçları ilgili kabul kapıları geçilmeden açılmaz. Belge bir uygulama önerisidir; kontrollerin tamamlandığını ifade etmez.
+
 Veri sorgulama tercihi önceki incelemede doğrulanan [DuckDB Parquet desteğine](https://duckdb.org/docs/stable/data/parquet/overview) dayanıyor. Dosya/ağ erişimi olan sorgular için [DuckDB güvenlik sınırları](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview) korunacak.
 
 ## Sistemin sorumluluk sınırları
