@@ -115,6 +115,26 @@ def _verified_values(
     return values
 
 
+#: A number as a reader sees it: digits, optionally joined by a separator that
+#: keeps them one token — `2024-06`, `1.234,56`, `2025=100`.
+_NUMBER = re.compile(r"\d+(?:[.,:/=-]\d+)*")
+
+
+def _unverified_numbers(text_tr: str, values: dict[str, VerifiedValue]) -> list[str]:
+    """Return the numbers in `text_tr` that no verified value accounts for.
+
+    Verified values are removed whole and longest-first, so `2025=100` is
+    recognised as one index base rather than as the digits 2025 and 100.
+    """
+
+    residue = text_tr
+    for rendered in sorted(
+        (str(value.value) for value in values.values()), key=len, reverse=True
+    ):
+        residue = residue.replace(rendered, " ")
+    return _NUMBER.findall(residue)
+
+
 def _count(values: dict[str, VerifiedValue], name: str) -> int:
     item = values.get(name)
     if item is None or isinstance(item.value, bool) or not isinstance(item.value, int):
@@ -199,12 +219,23 @@ def render_verified_payload(
     else:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
 
-    # Nonnumeric operational warnings may survive. Numeric recipe prose is
-    # replaced by verified templates, including the default-month note.
-    extra_warnings = [
-        warning for warning in payload.result.warnings_tr
-        if not re.search(r"\d", warning) and warning not in caveats
-    ]
+    # Operational warnings survive, but only if every number in them is one the
+    # verification report established. Dropping such a warning silently would
+    # lose something the user needs to see — that some data was missing, say —
+    # with no trace that it happened; publishing it unchecked would put an
+    # unverified number back into the answer. So an unrecognised one stops the
+    # run instead, where a developer sees it rather than a reader missing it.
+    extra_warnings: list[str] = []
+    for warning in payload.result.warnings_tr:
+        if warning in caveats:
+            continue
+        unverified = _unverified_numbers(warning, values)
+        if unverified:
+            raise UnsafeSynthesis(
+                "Uyarıdaki sayılar doğrulanmış değerlere bağlı değil: "
+                + ", ".join(unverified)
+            )
+        extra_warnings.append(warning)
     warnings = list(dict.fromkeys([*caveats, *extra_warnings]))
     for text in (answer, *warnings):
         enforce_grade_language(text, grade)

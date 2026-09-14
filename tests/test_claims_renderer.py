@@ -206,6 +206,37 @@ def test_q02_uses_verified_base_month_and_supplies_index_and_default_caveats(def
     assert any("son ayı" in warning for warning in rendered.result.warnings_tr) == defaulted
 
 
+def _with_warning(warning_tr: str) -> RecipePayload:
+    payload = _payload()
+    result = payload.result.model_copy(
+        update={"warnings_tr": [*payload.result.warnings_tr, warning_tr]}
+    )
+    return add_required_caveats(payload.model_copy(update={"result": result}))
+
+
+def test_an_operational_warning_without_numbers_survives() -> None:
+    payload = _with_warning("Kaynak bülten gecikmeli yayımlandı.")
+    rendered = render_verified_payload(payload, _report(payload))
+    assert "Kaynak bülten gecikmeli yayımlandı." in rendered.result.warnings_tr
+
+
+def test_a_warning_whose_numbers_are_verified_survives() -> None:
+    # 2021-01 is the verified start month, so the reader can trust it.
+    payload = _with_warning("2021-01 ayından itibaren seri yeniden bazlandı.")
+    rendered = render_verified_payload(payload, _report(payload))
+    assert any("yeniden bazlandı" in w for w in rendered.result.warnings_tr)
+
+
+def test_a_warning_carrying_an_unverified_number_stops_publication() -> None:
+    # Dropping this quietly would hide a data gap from the reader; publishing it
+    # would put a number nobody checked back into the answer. Neither is allowed.
+    payload = _with_warning("3 ay için veri eksik olduğundan seri kısaltıldı.")
+    report = _report(payload)
+    with pytest.raises(UnsafeSynthesis) as refused:
+        render_verified_payload(payload, report)
+    assert "3" in str(refused.value)
+
+
 def test_rendering_twice_is_idempotent() -> None:
     payload = add_required_caveats(_payload())
     report = _report(payload)
