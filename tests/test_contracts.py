@@ -20,6 +20,7 @@ from peanottsmor.contracts import (
     EvidenceGrade,
     ExecutionStatus,
     Finding,
+    TERMINAL_PHASES,
     Phase,
     PlanStep,
     ReportedClaim,
@@ -33,6 +34,8 @@ from peanottsmor.orchestration.phases import (
     PhaseViolation,
     completion_blockers,
     require_action_allowed,
+    ALLOWED_ACTIONS,
+    ALLOWED_TRANSITIONS,
     require_valid_transition,
 )
 
@@ -117,6 +120,43 @@ class PhaseGuardTests(unittest.TestCase):
     def test_phases_cannot_run_backwards(self) -> None:
         with self.assertRaises(PhaseViolation):
             require_valid_transition(Phase.SYNTHESIS, Phase.CLASSIFY)
+
+    def test_clarification_pauses_and_resumes_in_the_phase_that_asked(self) -> None:
+        require_valid_transition(Phase.PLAN_VALIDATION, Phase.WAITING_FOR_USER)
+        require_valid_transition(Phase.WAITING_FOR_USER, Phase.PLAN_VALIDATION)
+
+    def test_verification_may_route_to_one_registered_remediation(self) -> None:
+        require_valid_transition(Phase.RESULT_VERIFICATION, Phase.APPLY_REMEDIATION)
+        require_valid_transition(Phase.APPLY_REMEDIATION, Phase.PLAN_VALIDATION)
+
+    def test_execution_cannot_be_reached_without_verification(self) -> None:
+        with self.assertRaises(PhaseViolation):
+            require_valid_transition(Phase.RECIPE_EXECUTION, Phase.EVIDENCE_BINDING)
+
+    def test_remediation_cannot_skip_plan_validation(self) -> None:
+        with self.assertRaises(PhaseViolation):
+            require_valid_transition(Phase.APPLY_REMEDIATION, Phase.RECIPE_EXECUTION)
+
+    def test_waiting_for_user_allows_no_action(self) -> None:
+        for action in ("run_recipe", "resolve_series", "inspect_artifact"):
+            with self.assertRaises(PhaseViolation):
+                require_action_allowed(Phase.WAITING_FOR_USER, action)
+
+    def test_a_finished_run_makes_no_further_move(self) -> None:
+        for terminal in (Phase.COMPLETED, Phase.INCONCLUSIVE):
+            with self.assertRaises(PhaseViolation):
+                require_valid_transition(terminal, Phase.CLASSIFY)
+
+    def test_every_phase_declares_its_allowed_moves_and_actions(self) -> None:
+        for phase in Phase:
+            self.assertIn(phase, ALLOWED_TRANSITIONS, phase.value)
+            self.assertIn(phase, ALLOWED_ACTIONS, phase.value)
+
+    def test_any_phase_may_stop_without_a_claim(self) -> None:
+        for phase in Phase:
+            if phase in TERMINAL_PHASES:
+                continue
+            self.assertIn(Phase.INCONCLUSIVE, ALLOWED_TRANSITIONS[phase], phase.value)
 
 
 class ToolAndScriptNamespaceTests(unittest.TestCase):

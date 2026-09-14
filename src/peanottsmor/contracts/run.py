@@ -15,7 +15,13 @@ from .plan import AnalysisPlan, ValidatedPlanRef
 
 
 class Phase(StrEnum):
-    """Ordered phases. Each one allows a fixed set of actions."""
+    """Phases of one run. Each one allows a fixed set of actions.
+
+    The first eight advance the analysis. The last four were added for L3: a run
+    may pause for the user, apply one registered remediation, or stop without a
+    claim. Ordering alone can no longer express the graph, so allowed moves live
+    in `orchestration.phases.ALLOWED_TRANSITIONS`.
+    """
 
     CLASSIFY = "classify"
     SERIES_GROUNDING = "series_grounding"
@@ -25,6 +31,16 @@ class Phase(StrEnum):
     RESULT_VERIFICATION = "result_verification"
     EVIDENCE_BINDING = "evidence_binding"
     SYNTHESIS = "synthesis"
+    WAITING_FOR_USER = "waiting_for_user"
+    APPLY_REMEDIATION = "apply_remediation"
+    COMPLETED = "completed"
+    INCONCLUSIVE = "inconclusive"
+
+
+#: Phases in which a run is finished and no further action may run.
+TERMINAL_PHASES: frozenset[Phase] = frozenset(
+    {Phase.COMPLETED, Phase.INCONCLUSIVE}
+)
 
 
 class RunOutcome(StrEnum):

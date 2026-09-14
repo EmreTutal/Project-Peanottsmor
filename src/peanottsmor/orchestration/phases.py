@@ -12,7 +12,13 @@ Two rules live here and nowhere else:
 
 from __future__ import annotations
 
-from ..contracts import ActionName, AnalysisRunState, AssertionStatus, Phase
+from ..contracts import (
+    TERMINAL_PHASES,
+    ActionName,
+    AnalysisRunState,
+    AssertionStatus,
+    Phase,
+)
 from ..contracts.evidence import AnalysisAssertion, Finding
 
 #: Public tools and internal orchestrator actions allowed in each phase.
@@ -27,9 +33,15 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
     Phase.RESULT_VERIFICATION: frozenset({"verify", "inspect_artifact"}),
     Phase.EVIDENCE_BINDING: frozenset({"inspect_artifact"}),
     Phase.SYNTHESIS: frozenset({"build_chart", "inspect_artifact"}),
+    # Nothing may run while the user is being asked, while a remediation is
+    # being planned in code, or once the run has stopped.
+    Phase.WAITING_FOR_USER: frozenset(),
+    Phase.APPLY_REMEDIATION: frozenset(),
+    Phase.COMPLETED: frozenset(),
+    Phase.INCONCLUSIVE: frozenset(),
 }
 
-#: Phase order used to reject backwards or skipping transitions.
+#: The analysis spine, kept for documentation and for asserting the happy path.
 PHASE_ORDER: tuple[Phase, ...] = (
     Phase.CLASSIFY,
     Phase.SERIES_GROUNDING,
@@ -40,6 +52,53 @@ PHASE_ORDER: tuple[Phase, ...] = (
     Phase.EVIDENCE_BINDING,
     Phase.SYNTHESIS,
 )
+
+#: Every move a run may make. This is the single source of truth: a phase pair
+#: absent from this table is refused, so new routes are added deliberately here
+#: rather than by relaxing a comparison. Clarification returns to the phase that
+#: asked, and verification may route to one registered remediation, so the graph
+#: is no longer a straight line.
+ALLOWED_TRANSITIONS: dict[Phase, frozenset[Phase]] = {
+    Phase.CLASSIFY: frozenset(
+        {Phase.SERIES_GROUNDING, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
+    ),
+    Phase.SERIES_GROUNDING: frozenset(
+        {Phase.METHOD_GROUNDING, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
+    ),
+    Phase.METHOD_GROUNDING: frozenset(
+        {Phase.PLAN_VALIDATION, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
+    ),
+    Phase.PLAN_VALIDATION: frozenset(
+        {Phase.RECIPE_EXECUTION, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
+    ),
+    Phase.RECIPE_EXECUTION: frozenset({Phase.RESULT_VERIFICATION, Phase.INCONCLUSIVE}),
+    Phase.RESULT_VERIFICATION: frozenset(
+        {
+            Phase.EVIDENCE_BINDING,
+            Phase.RECIPE_EXECUTION,
+            Phase.APPLY_REMEDIATION,
+            Phase.WAITING_FOR_USER,
+            Phase.INCONCLUSIVE,
+        }
+    ),
+    Phase.APPLY_REMEDIATION: frozenset({Phase.PLAN_VALIDATION, Phase.INCONCLUSIVE}),
+    Phase.EVIDENCE_BINDING: frozenset({Phase.SYNTHESIS, Phase.INCONCLUSIVE}),
+    Phase.SYNTHESIS: frozenset({Phase.COMPLETED, Phase.INCONCLUSIVE}),
+    # A paused run resumes in the phase that asked the question; the engine
+    # supplies that phase, so every re-entry point is listed explicitly.
+    Phase.WAITING_FOR_USER: frozenset(
+        {
+            Phase.CLASSIFY,
+            Phase.SERIES_GROUNDING,
+            Phase.METHOD_GROUNDING,
+            Phase.PLAN_VALIDATION,
+            Phase.RESULT_VERIFICATION,
+            Phase.INCONCLUSIVE,
+        }
+    ),
+    Phase.COMPLETED: frozenset(),
+    Phase.INCONCLUSIVE: frozenset(),
+}
 
 
 class PhaseViolation(RuntimeError):
@@ -59,10 +118,22 @@ def require_action_allowed(phase: Phase, action_name: ActionName) -> None:
         )
 
 
+def is_transition_allowed(current: Phase, target: Phase) -> bool:
+    """Return whether `current -> target` is a declared move."""
+    return target in ALLOWED_TRANSITIONS[current]
+
+
 def require_valid_transition(current: Phase, target: Phase) -> None:
-    """Allow only advancing one phase at a time; never skip, never go back."""
-    here, there = PHASE_ORDER.index(current), PHASE_ORDER.index(target)
-    if there != here + 1:
+    """Raise unless `current -> target` appears in `ALLOWED_TRANSITIONS`.
+
+    A finished run makes no further moves, so a terminal phase is reported on its
+    own rather than as a generic invalid edge.
+    """
+    if current in TERMINAL_PHASES:
+        raise PhaseViolation(
+            f"{current.value!r} sonlanmış bir fazdır; yeni geçiş yapılamaz"
+        )
+    if not is_transition_allowed(current, target):
         raise PhaseViolation(
             f"Geçersiz faz geçişi: {current.value!r} -> {target.value!r}"
         )
