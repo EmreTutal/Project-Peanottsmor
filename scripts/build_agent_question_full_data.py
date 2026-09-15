@@ -506,6 +506,8 @@ def main() -> int:
             "path": q19_fixture.relative_to(ROOT).as_posix(),
             "sha256": sha256(q19_fixture),
             "source_rows": ["2025-12-01", "2026-06-01"],
+            "delivery_url": "http://127.0.0.1:8765/q19_total_credit.png",
+            "serve_command": "python scripts/serve_agent_question_fixtures.py",
         },
     }
     manifest_path.write_text(
