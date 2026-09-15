@@ -113,6 +113,15 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "deflate.reference_month_matches_request",
             "deflate.real_vs_nominal_direction",
             "deflate.index_base",
+            # Q02 reaches its numbers through `deflate@1.0.0` now, so two more
+            # checks became possible and both are bound: one redoes the
+            # division from the operator's own record, the other proves the
+            # column that was published is the one the operator produced.
+            # Between them they close the seam the migration opened -- a
+            # correctly computed column mapped onto the wrong rows would
+            # otherwise pass every check above.
+            "operator.deflate_recomputed",
+            "deflate.matches_operator",
             "common.evidence_binding",
             "common.series_binding",
         ),

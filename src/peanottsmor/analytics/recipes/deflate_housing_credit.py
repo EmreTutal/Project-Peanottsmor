@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...catalog import load_catalog
 from ...contracts import (
+    DerivedTable,
     ExecutionStatus,
     RecipePayload,
     ScriptRef,
@@ -74,7 +75,7 @@ class DeflateHousingCreditParams(BaseModel):
 
 def _deflate_through_the_operator(
     context: ExecutionContext, active_months: list[str], base_month: str
-) -> tuple[dict[str, float], Decimal, tuple[str, ...]]:
+) -> tuple[DerivedTable, str, Decimal]:
     """Run `deflate@1.0.0` over the active window and hand back the real values.
 
     The operator takes a `DerivedTable`, and Q01's rows are not one -- they are
@@ -115,17 +116,12 @@ def _deflate_through_the_operator(
         raise ScriptExecutionError(exc.error_code, str(exc)) from exc
 
     produced = outcome.table
-    real_column = produced.derived_columns[-1].name
     base_cpi = Decimal("0")
-    values: dict[str, float] = {}
     for row in produced.rows:
-        month = str(row[produced.period_column])
-        cell = row[real_column]
-        if cell is not None:
-            values[month] = float(cell)
-        if month == base_month:
+        if str(row[produced.period_column]) == base_month:
             base_cpi = Decimal(str(row[column_name(CPI_SERIES)]))
-    return values, base_cpi, produced.snapshot_ids
+            break
+    return produced, produced.derived_columns[-1].name, base_cpi
 
 
 def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> RecipePayload:
@@ -154,9 +150,15 @@ def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> Reci
             "data_out_of_range", f"Base month {base_month} is outside the active table"
         )
 
-    deflated, base_cpi, snapshot_ids = _deflate_through_the_operator(
+    derived, operator_column, base_cpi = _deflate_through_the_operator(
         context, active_months, base_month
     )
+    snapshot_ids = derived.snapshot_ids
+    deflated = {
+        str(row[derived.period_column]): row[operator_column]
+        for row in derived.rows
+        if row[operator_column] is not None
+    }
     real_column = f"housing_loans_real_{base_month.replace('-', '_')}_try_million"
     output: list[dict[str, str | float | bool | None]] = []
     for row in context.active_rows:
@@ -197,8 +199,14 @@ def deflate_housing_credit(params: BaseModel, context: ExecutionContext) -> Reci
         ),
         answer_tr=answer,
         table_rows=output,
+        # Carried so `operator.deflate_recomputed` can redo the division and
+        # `deflate.matches_operator` can check that what was published is what
+        # the operator produced. Without it both report NOT_APPLICABLE on a run
+        # that used an operator throughout.
+        derived_table=derived,
         evidence={
             "evidence_id": evidence_id,
+            "operator_column": operator_column,
             "series_ids": [CPI_SERIES],
             "dataset_sha256": dataset.dataset_sha256,
             # The CPI file the division actually read. `dataset_sha256` is the

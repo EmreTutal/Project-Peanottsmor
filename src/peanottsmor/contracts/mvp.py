@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from .common import ExecutionStatus
+from .operators import DerivedTable
 from .script import ScriptRef, ScriptResult
 
 
@@ -124,3 +125,14 @@ class RecipePayload(BaseModel):
     answer_tr: str
     table_rows: list[dict[str, CellValue]]
     evidence: dict[str, object]
+
+    #: The operator table behind these rows, when a recipe reached its numbers
+    #: through one.
+    #:
+    #: It is not what gets published -- `table_rows` is -- and it is here so
+    #: verification can see both. A recipe that calls an operator and hands on
+    #: only its rows has moved the arithmetic somewhere checkable and then
+    #: thrown away the thing that made it checkable: `operator.*` verifiers read
+    #: `DerivedColumn`, and with this absent every one of them reports
+    #: NOT_APPLICABLE on a run that did in fact use an operator.
+    derived_table: DerivedTable | None = None

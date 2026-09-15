@@ -58,6 +58,7 @@ from peanottsmor.verification.operators import (
     verify_ratio_recomputed,
     verify_rebase_index_recomputed,
 )
+from peanottsmor.orchestration.engine import PLAN_TEMPLATES
 from peanottsmor.verification.registry import PENDING_VERIFIERS, VERIFIERS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -512,7 +513,7 @@ class FilterMonthsVerifierTests(unittest.TestCase):
 
 
 class RegistrationTests(unittest.TestCase):
-    def test_all_four_are_registered_and_pending_with_a_reason(self) -> None:
+    def test_every_operator_verifier_is_registered(self) -> None:
         for verifier_id in (
             DELTA_ID,
             PCT_CHANGE_ID,
@@ -523,6 +524,25 @@ class RegistrationTests(unittest.TestCase):
             LINEAGE_ID,
         ):
             self.assertIn(verifier_id, VERIFIERS)
+
+    def test_the_bound_one_is_the_one_a_template_can_run(self) -> None:
+        # Q02 reaches its numbers through `deflate@1.0.0` and hands the operator
+        # table on, so this one has a plan that runs it. Being in both places
+        # would mean claiming it is unreachable while a template names it.
+        self.assertIn(DEFLATE_ID, PLAN_TEMPLATES["deflate_housing_credit"].verifier_ids)
+        self.assertNotIn(DEFLATE_ID, PENDING_VERIFIERS)
+
+    def test_the_rest_are_pending_with_a_stated_reason(self) -> None:
+        # A verifier nobody runs reads as coverage the plans do not have, so
+        # being unreachable costs a written reason.
+        for verifier_id in (
+            DELTA_ID,
+            PCT_CHANGE_ID,
+            REBASE_INDEX_ID,
+            RATIO_ID,
+            FILTER_MONTHS_ID,
+            LINEAGE_ID,
+        ):
             self.assertIn(verifier_id, PENDING_VERIFIERS)
             self.assertGreater(len(PENDING_VERIFIERS[verifier_id]), 40)
 

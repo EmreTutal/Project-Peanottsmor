@@ -17,11 +17,13 @@ from .deflate import (
     COLUMNS_PRESERVED_ID,
     DIRECTION_ID,
     INDEX_BASE_ID,
+    MATCHES_OPERATOR_ID,
     REFERENCE_MONTH_ID,
     ROW_KEYS_ID,
     verify_base_month_identity,
     verify_columns_preserved,
     verify_index_base,
+    verify_matches_operator,
     verify_real_vs_nominal_direction,
     verify_reference_month_matches_request,
     verify_row_keys_preserved,
@@ -77,6 +79,7 @@ VERIFIERS: dict[str, Verifier] = {
     REFERENCE_MONTH_ID: verify_reference_month_matches_request,
     DIRECTION_ID: verify_real_vs_nominal_direction,
     INDEX_BASE_ID: verify_index_base,
+    MATCHES_OPERATOR_ID: verify_matches_operator,
     DELTA_ID: verify_delta_recomputed,
     PCT_CHANGE_ID: verify_pct_change_recomputed,
     REBASE_INDEX_ID: verify_rebase_index_recomputed,
@@ -132,12 +135,6 @@ PENDING_VERIFIERS: dict[str, str] = {
         f"{_OPERATOR_PENDING_REASON} No recipe computes a share today, so it "
         "has no hand-written counterpart waiting."
     ),
-    OPERATOR_DEFLATE_ID: (
-        f"{_OPERATOR_PENDING_REASON} Q02 deflates and is verified by its own "
-        "four checks, which read the recipe's column names directly; they "
-        "cannot be pointed at a DerivedColumn, and this cannot be pointed at "
-        "Q02's output. The two meet when Q02 moves onto the operator."
-    ),
     FILTER_MONTHS_ID: (
         f"{_OPERATOR_PENDING_REASON} It also wants `parent_rows` to prove "
         "nothing was wrongly dropped, and only a template that runs the filter "
@@ -190,6 +187,7 @@ def verify_recipe_payload(
         sources=tuple(payload.result.sources),
         parent_rows=parent_rows,
         requested_reference_month=requested_reference_month,
+        derived_table=payload.derived_table,
     )
     checks = tuple(VERIFIERS[verifier_id](data) for verifier_id in verifier_ids)
     passed_ids = {

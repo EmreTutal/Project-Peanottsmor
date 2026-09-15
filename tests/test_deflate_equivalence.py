@@ -22,6 +22,7 @@ from pathlib import Path
 
 from peanottsmor.analytics.operators import DeflateParams, apply_deflate
 from peanottsmor.analytics.recipes.deflate_housing_credit import (
+    SCRIPT_REF as Q02_REF,
     DeflateHousingCreditParams,
     deflate_housing_credit,
 )
@@ -31,9 +32,18 @@ from peanottsmor.analytics.recipes.housing_credit_rate import (
     analyze_housing_credit_rate,
 )
 from peanottsmor.catalog import load_catalog
-from peanottsmor.contracts import ActiveArtifactRef, lift_series_table
+from peanottsmor.contracts import (
+    ActiveArtifactRef,
+    AssertionStatus,
+    lift_series_table,
+)
 from peanottsmor.lakehouse import build_series_table, column_name
+from peanottsmor.orchestration.engine import PLAN_TEMPLATES
 from peanottsmor.scripts.spec import ExecutionContext
+from peanottsmor.verification.base import VerificationInput
+from peanottsmor.verification.deflate import verify_matches_operator
+from peanottsmor.verification.operators import verify_deflate_recomputed
+from peanottsmor.verification.registry import PENDING_VERIFIERS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -156,6 +166,96 @@ class WhatTheOperatorPathAddsTests(unittest.TestCase):
         self.assertEqual(column.inputs, (CREDIT_COLUMN, CPI_COLUMN))
         self.assertEqual(column.params, {"base_period": BASE_MONTH})
         self.assertIn(BASE_MONTH, column.unit)
+
+
+class TheMigrationIsVerifiedNotJustTestedTests(unittest.TestCase):
+    """The two checks the migration made possible, on a real Q02 payload.
+
+    An equivalence test proves the two paths agree today. It runs in CI, not in
+    a run. These are the checks that fire when the recipe actually executes --
+    and the second exists because the migration opened a seam: Q02 computes on
+    a table keyed on `period` and publishes on rows keyed on `month_start`, so a
+    correctly computed column can still land on the wrong rows.
+    """
+
+    def setUp(self) -> None:
+        context = ExecutionContext(repo_root=ROOT)
+        q01 = analyze_housing_credit_rate(
+            HousingCreditRateParams(start_month=START, end_month=END), context
+        )
+        self.parent_rows = tuple(dict(row) for row in q01.table_rows)
+        continuation = ExecutionContext(
+            repo_root=ROOT,
+            active_artifact=ActiveArtifactRef(artifact_id="artifact_test", version=1),
+            active_rows=tuple(q01.table_rows),
+            active_producer=Q01_REF,
+        )
+        self.payload = deflate_housing_credit(
+            DeflateHousingCreditParams(base_month=BASE_MONTH), continuation
+        )
+
+    def _input(self, rows=None) -> VerificationInput:
+        return VerificationInput(
+            run_id="run_1",
+            script_ref=Q02_REF,
+            arguments={"base_month": BASE_MONTH},
+            table_rows=tuple(dict(row) for row in (rows or self.payload.table_rows)),
+            summary=dict(self.payload.result.summary),
+            evidence=dict(self.payload.evidence),
+            parent_rows=self.parent_rows,
+            derived_table=self.payload.derived_table,
+        )
+
+    def test_the_payload_carries_the_operator_table(self) -> None:
+        # Without this the operator checks report NOT_APPLICABLE on a run that
+        # used an operator from end to end.
+        self.assertIsNotNone(self.payload.derived_table)
+        self.assertEqual(
+            self.payload.derived_table.derived_columns[0].producer.script_id, "deflate"
+        )
+
+    def test_the_operator_check_actually_runs_rather_than_standing_down(self) -> None:
+        check = verify_deflate_recomputed(self._input())
+
+        self.assertIs(check.status, AssertionStatus.PASSED)
+
+    def test_the_published_column_is_confirmed_to_be_the_operators(self) -> None:
+        check = verify_matches_operator(self._input())
+
+        self.assertIs(check.status, AssertionStatus.PASSED)
+
+    def test_a_value_landing_on_the_wrong_month_is_caught(self) -> None:
+        # The seam: arithmetic correct, mapping wrong. Every other Q02 check
+        # reads only the published table and would pass this.
+        rows = [dict(row) for row in self.payload.table_rows]
+        column = f"housing_loans_real_{BASE_MONTH.replace('-', '_')}_try_million"
+        rows[0][column], rows[1][column] = rows[1][column], rows[0][column]
+
+        check = verify_matches_operator(self._input(rows))
+
+        self.assertIs(check.status, AssertionStatus.FAILED)
+        self.assertEqual(check.failure_code, "operator_value_not_carried")
+
+    def test_a_payload_without_an_operator_table_stands_down(self) -> None:
+        data = VerificationInput(
+            run_id="run_1",
+            script_ref=Q02_REF,
+            table_rows=tuple(dict(row) for row in self.payload.table_rows),
+            evidence=dict(self.payload.evidence),
+        )
+
+        self.assertIs(
+            verify_matches_operator(data).status, AssertionStatus.NOT_APPLICABLE
+        )
+
+    def test_both_checks_are_bound_to_q02s_plan_template(self) -> None:
+        # Registered and reachable: a verifier nobody runs reads as coverage
+        # the plans do not have.
+        bound = PLAN_TEMPLATES["deflate_housing_credit"].verifier_ids
+
+        self.assertIn("operator.deflate_recomputed", bound)
+        self.assertIn("deflate.matches_operator", bound)
+        self.assertNotIn("operator.deflate_recomputed", PENDING_VERIFIERS)
 
 
 if __name__ == "__main__":  # pragma: no cover

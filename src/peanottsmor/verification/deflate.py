@@ -36,12 +36,87 @@ BASE_MONTH_IDENTITY_ID = "deflate.base_month_identity"
 REFERENCE_MONTH_ID = "deflate.reference_month_matches_request"
 DIRECTION_ID = "deflate.real_vs_nominal_direction"
 INDEX_BASE_ID = "deflate.index_base"
+MATCHES_OPERATOR_ID = "deflate.matches_operator"
 
 NOMINAL_COLUMN = "housing_loans_total_try_million"
 REAL_COLUMN_PREFIX = "housing_loans_real_"
 
 #: The recipe rounds to kuruş, so equality is asserted at that resolution.
 ROUNDING_TOLERANCE = Decimal("0.01")
+
+
+def verify_matches_operator(data: VerificationInput) -> VerificationCheck:
+    """The published real column is the one `deflate@1.0.0` produced, month for month.
+
+    This closes a seam the migration opened rather than one it invented. Q02
+    runs the operator over a lakehouse window keyed on `period`, then copies the
+    result onto Q01's rows, which are keyed on `month_start`. Two things can go
+    wrong in that copy and neither is arithmetic: a month can pick up another
+    month's value, and a month can quietly keep whatever was there before.
+
+    `operator.deflate_recomputed` proves the operator divided correctly and says
+    nothing about the copy; the other five Q02 checks read the published table
+    and say nothing about the operator. Without this one, a run could pass every
+    check with a correctly computed column mapped onto the wrong rows.
+    """
+
+    rule = (
+        "Yayımlanan reel sütunun her ayı, operatörün o ay için ürettiği değere "
+        "eşit olmalı"
+    )
+    table = data.derived_table
+    operator_column = str(data.evidence.get("operator_column", ""))
+    if table is None or not operator_column:
+        return not_applicable(
+            MATCHES_OPERATOR_ID, rule, observed="operatör tablosu taşınmamış"
+        )
+
+    real_columns = [
+        name for name in data.columns if name.startswith(REAL_COLUMN_PREFIX)
+    ]
+    if len(real_columns) != 1:
+        return failed(
+            MATCHES_OPERATOR_ID,
+            rule,
+            failure_code="real_column_not_identified",
+            observed=f"{len(real_columns)} reel sütun bulundu",
+        )
+    published_column = real_columns[0]
+
+    try:
+        by_month = {
+            str(row[table.period_column]): row[operator_column] for row in table.rows
+        }
+        for row in data.table_rows:
+            month = month_key(row)
+            expected = by_month.get(month)
+            if expected is None:
+                return failed(
+                    MATCHES_OPERATOR_ID,
+                    rule,
+                    failure_code="operator_month_missing",
+                    observed=f"{month} operatör tablosunda yok",
+                )
+            difference = abs(decimal_of(row[published_column]) - decimal_of(expected))
+            if difference > ROUNDING_TOLERANCE:
+                return failed(
+                    MATCHES_OPERATOR_ID,
+                    rule,
+                    failure_code="operator_value_not_carried",
+                    observed=f"{month}: yayımlanan {row[published_column]}, "
+                    f"operatör {expected}",
+                )
+    except (KeyError, ValueError, ArithmeticError) as exc:
+        return failed(
+            MATCHES_OPERATOR_ID,
+            rule,
+            failure_code="operator_comparison_unreadable",
+            observed=str(exc),
+        )
+
+    return passed(
+        MATCHES_OPERATOR_ID, rule, observed=f"{len(data.table_rows)} ay eşleşti"
+    )
 
 
 def verify_columns_preserved(data: VerificationInput) -> VerificationCheck:
