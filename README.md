@@ -13,24 +13,43 @@ streamlit run src/peanottsmor/ui/app.py
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
-**Uyarı — şu an yalnız iki soru yanıtlanabilir.** Kayıtlı iki recipe vardır; bunların
-dışındaki her soru script çalıştırılmadan reddedilir. Soruların birebir aynısını yazmak
-zorunda değilsiniz, benzer ifadeler de yönlendirilir (50 farklı ifadeyle ölçümde 48
-doğru yönlendirme).
+**Uyarı — şu an çalışan arayüzde beş hesaplı soru ve bir guardrail akışı
+desteklenir.** Q01, Q02, Q05, Q13 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
+veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
+çalıştırılmadan reddedilir. Sürüm 1.2'nin
+kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
+geçtikçe kademeli olarak açılır. Q21'in deterministik fixture ve ürün akışı
+geçmektedir. Q05 ve Q13'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
+geçmektedir; Q05, Q13 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
+Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
+ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
 
 1. `2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi
    bakiyesini ve konut kredisi faiz oranını aylık göster.`
 2. `Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir.`
+3. `Aynı tabloya toplam konut satışları içindeki ipotekli satışların payını
+   aylık yüzde olarak ekle; faizin düştüğü aylardaki yönünü göster.`
+4. `2021-2025 yıl sonlarında konut, taşıt ve ihtiyaç kredilerinin tüketici
+   kredileri içindeki payını, nominal ve reel yıllık değişimini karşılaştır.`
+5. `2025 yıl sonunda illeri kredi/mevduat oranına göre sırala; en yüksek ve en
+   düşük illeri göster.`
 
-İkinci soru birincinin ürettiği aktif tabloyu genişletir; önce birinci soru
-çalıştırılmalıdır. Aktif tablo yokken sorulursa `missing_context` döner. Ölçüm
+İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
+sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
+soruları `missing_context` döner. Q05 ve Q13 bağımsız çalışır. Ölçüm
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
 
-BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Ham çekim ve manifest katmanına ek olarak gözden geçirilmiş veri paketleri, katalog tabanlı lakehouse erişimi, sürümlü recipe/operator registry'si, doğrulama ve artifact zinciri, LangGraph resume akışı ve iki soruluk Streamlit MVP bulunur. Güncel kapsam ve açık kapılar [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
+BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
+geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
+seri–sütun bağları, lakehouse erişimi, sürümlü recipe/operator registry'si, bağımsız
+doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q21 ürün
+akışları bulunur. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
+aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
+[`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
-## Güncel ekip devri — 13 Eylül 2026
+## Güncel ekip devri — 15 Eylül 2026
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
@@ -59,9 +78,17 @@ peanottsmor-ingest first-slice --start 2021-01 --end 2026-06
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
 
-## Q01→Q02 MVP
+## Q01→Q02→Q21 zinciri ve bağımsız Q05/Q13 akışları
 
-İki-recipe tek geçişli borunun kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir; Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonu ekler. Offline testler gerçek handoff CSV'sini kullanır. Canlı seçim için MIA anahtarı yalnız ortamda tutulur.
+Üç tarifli kontrollü zincirin kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir;
+Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonunu, Q21 ise ipotekli
+satışların toplam satışlardaki yüzde payını ekler. Q21'in oranı ve faiz düşüş
+aylarındaki yön sayıları recipe'den bağımsız olarak yeniden hesaplanır. Offline testler
+gerçek handoff CSV'sini kullanır. Bağımsız Q05 tarifi, BDDK'nın konut/taşıt/ihtiyaç
+stoklarını doğrudan tüketici kredisi toplamıyla uzlaştırır; yıl sonu paylarını, nominal
+ve TÜFE ile reel yıllık değişimleri ve sıralama değişimlerini üretir. Bağımsız Q13
+tarifi ise FinTürk il panelinde kredi/mevduat oranlarını hesaplayıp sıralar. Canlı
+seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell
 python -m pip install -e ".[orchestration]"
@@ -94,4 +121,7 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 - [L3 çok adımlı orkestrasyon ve state/hafıza planı](docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md)
 - [Güvenlik ve guardrail katmanı uygulama planı](docs/GUVENLIK_GUARDRAIL_PLANI.md) — validasyon, whitelist, prompt injection, kaynak bütçeleri, oturum izolasyonu ve güvenli hata yönetimi için iş paketleri ve kabul kapıları.
 
-Ayrıntılı görev planı yeniden hazırlanacak. Görev sorumlularını ve gözden geçirenleri ekip belirler.
+Ayrıntılı 21-soru aktivasyon planı
+[`docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`](docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md),
+uygulanabilir yerel görevler ise [`analysis/tickets/`](analysis/tickets/) altındadır. Görev
+sorumlularını ve bağımsız gözden geçirenleri ekip belirler.

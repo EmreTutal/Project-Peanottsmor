@@ -51,6 +51,7 @@ def test_monthly_and_weekly_core_coverage() -> None:
     assert evds[-1]["gram_gold_try"] == ""
     assert all(row["one_week_repo_rate_percent"] for row in policy)
     assert {
+        "consumer_loans_total_month_end_try_million",
         "total_credit_try_million",
         "total_deposits_try_million",
         "fx_deposits_try_million",
@@ -63,6 +64,18 @@ def test_monthly_and_weekly_core_coverage() -> None:
         "securities_try_million",
         "total_assets_try_million",
     }.issubset(monthly[0])
+
+    for row in monthly:
+        direct = float(row["consumer_loans_total_month_end_try_million"])
+        components = sum(
+            float(row[column])
+            for column in (
+                "housing_loans_try_million",
+                "vehicle_loans_try_million",
+                "personal_loans_try_million",
+            )
+        )
+        assert abs(components - direct) <= 1.0
 
 
 def test_finturk_has_all_22_quarters() -> None:

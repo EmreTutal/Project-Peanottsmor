@@ -89,6 +89,37 @@ class PlanTemplate(BaseModel):
 #: Plans the runtime knows how to build. The first slice has one step each; Q03
 #: adds the only multi-step entry, and it arrives here rather than from a model.
 PLAN_TEMPLATES: dict[str, PlanTemplate] = {
+    "analyze_province_credit_deposit": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="analyze_province_credit_deposit", version="1.0.0"
+        ),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_province_credit_deposit_ranking",),
+        verifier_ids=(
+            "province_credit_deposit.panel_shape",
+            "province_credit_deposit.arithmetic_units",
+            "province_credit_deposit.ranking_ties",
+            "province_credit_deposit.map_claim_semantics",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "analyze_consumer_loan_composition": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="analyze_consumer_loan_composition", version="1.0.0"
+        ),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_consumer_loan_composition_table",),
+        verifier_ids=(
+            "consumer_loan.year_end_shape",
+            "consumer_loan.denominator_reconciliation",
+            "consumer_loan.arithmetic",
+            "consumer_loan.ranking",
+            "consumer_loan.semantics",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
     "analyze_housing_credit_rate": PlanTemplate(
         script_ref=ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0"),
         requires_active_artifact=False,
@@ -122,6 +153,21 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             # otherwise pass every check above.
             "operator.deflate_recomputed",
             "deflate.matches_operator",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "append_mortgaged_sales_share": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="append_mortgaged_sales_share", version="1.0.0"
+        ),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_mortgaged_sales_share_column",),
+        verifier_ids=(
+            "mortgage_share.columns_preserved",
+            "mortgage_share.row_keys_preserved",
+            "mortgage_share.arithmetic",
+            "mortgage_share.rate_down_relation",
             "common.evidence_binding",
             "common.series_binding",
         ),

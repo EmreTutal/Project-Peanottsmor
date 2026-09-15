@@ -4,6 +4,7 @@
 # replayed from, and is empty when that source is not in this repository.
 #
 series_id,dataset_id,column,recompute_dataset_id,recompute_column,notes
+bddk.consumer_loans.month_end,full_v1.bddk_monthly,consumer_loans_total_month_end_try_million,,,
 bddk.consumer_loans.total,day1.p0_monthly,consumer_loans_total_try_million,day1.bddk_weekly,consumer_loans_total_try_million,day1 kaydina bagli
 bddk.fx_deposits.month_end,full_v1.bddk_monthly,fx_deposits_try_million,,,
 bddk.housing_loans.month_end,full_v1.bddk_monthly,housing_loans_try_million,,,

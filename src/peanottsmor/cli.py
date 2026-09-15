@@ -1,4 +1,4 @@
-"""CLI entry point for the live Q01/Q02 MVP."""
+"""CLI entry point for the staged Q01/Q02/Q21 runtime."""
 
 from __future__ import annotations
 

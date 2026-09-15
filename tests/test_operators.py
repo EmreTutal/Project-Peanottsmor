@@ -786,7 +786,13 @@ class RegistrationTests(unittest.TestCase):
 
         self.assertEqual(
             [spec.script_ref.script_id for spec in registry.descriptors()],
-            ["analyze_housing_credit_rate", "deflate_housing_credit"],
+            [
+                "analyze_consumer_loan_composition",
+                "analyze_housing_credit_rate",
+                "analyze_province_credit_deposit",
+                "append_mortgaged_sales_share",
+                "deflate_housing_credit",
+            ],
         )
         self.assertEqual(
             [
