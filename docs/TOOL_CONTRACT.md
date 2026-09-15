@@ -501,6 +501,42 @@ crash the run rather than report `series_not_ready`.
 Q02 still reads through `validation/dataset.py`. It continues from Q01's published table
 rather than from a dataset, so moving it is a different move with a different proof.
 
+## 5i. The Lakehouse tool (15 Sept 2026)
+
+The first public tool, and the first caller to put real refusals through the envelope.
+`tests/test_tool_boundary.py` proved the translation against synthetic handlers; this
+proves it against the library that actually raises. Every refusal the lakehouse has --
+`series_not_registered`, `series_not_ready`, `panel_requires_entity`,
+`panel_entity_unknown`, `data_out_of_range`, `arguments_invalid` -- is provoked with
+repository data and checked for the status and code the planner will route on. The case
+that matters most: `evds.consumer_loans_and_cards.total` comes back `invalid` /
+`series_not_ready` carrying the reviewed reason, instead of answering with a sourced
+wrong number.
+
+Input is section 5d's, unchanged: `series_ids[]` plus `start_month`/`end_month`, plus an
+`entity` for panels. No query language.
+
+### Two things it does not do, and why the second is a gap
+
+**The table does not travel inside the result.** `summary` carries shape -- row count,
+window, units, grain, snapshot ids -- and the table goes back to the orchestrator
+in-process, exactly as `execute_recipe` hands back a `RecipePayload` held until
+verification passes.
+
+`summary` deliberately carries **no per-series detail**. Eleven ids with their units and
+rules would exceed 1 KB, and the boundary would then drop the digest of a request that
+was entirely legitimate. The ids are in the caller's own request and on the table; what
+the model cannot get elsewhere is how much came back. A test pins an eleven-series call
+under the limit.
+
+**It publishes no artifact, and reports no `artifact_ids` rather than pretending.**
+Section 1 says data goes to disk and the result carries a reference. Section 4's
+`save_table` was to be "the first thing to implement"; what exists instead is
+`ArtifactStore.publish`, shaped for recipes -- it wants a `RecipePayload` and an
+`ExecuteSelection`, neither of which a tool has. Bending a tool call into that shape to
+get an id back would put a fake recipe identity into the artifact record. A tool-facing
+writer is the next step.
+
 ## 6. Per-tool minimum I/O (v1)
 
 | Tool | Input (beyond common fields) | Produces |

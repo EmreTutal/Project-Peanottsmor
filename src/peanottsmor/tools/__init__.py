@@ -19,9 +19,18 @@ from .boundary import (
     status_for_error_code,
     tool_result,
 )
+from .lakehouse import (
+    TOOL_NAME as LAKEHOUSE_TOOL_NAME,
+    LakehouseCall,
+    LakehouseToolRequest,
+    run_lakehouse,
+)
 
 __all__ = [
     "CRASH_ERROR_CODE",
+    "LAKEHOUSE_TOOL_NAME",
+    "LakehouseCall",
+    "LakehouseToolRequest",
     "SUMMARY_BYTE_LIMIT",
     "SUMMARY_NOT_SERIALISABLE_ERROR_CODE",
     "SUMMARY_TOO_LARGE_ERROR_CODE",
@@ -30,6 +39,7 @@ __all__ = [
     "combine_script_results",
     "declared_error_code",
     "refusal_result",
+    "run_lakehouse",
     "status_for_error_code",
     "tool_result",
 ]
