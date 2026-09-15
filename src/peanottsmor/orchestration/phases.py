@@ -27,8 +27,19 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
     Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search", "web_url"}),
     Phase.METHOD_GROUNDING: frozenset({"resolve_series", "inspect_artifact"}),
     Phase.PLAN_VALIDATION: frozenset(),
+    # `apply_operator` is here and nowhere else. An operator produces a derived
+    # number, and `SERIES_GROUNDING` is exploration -- deriving there would make
+    # an unplanned column citable by a later step, the same failure the
+    # lakehouse write guard prevents one layer down.
     Phase.RECIPE_EXECUTION: frozenset(
-        {"run_recipe", "anomaly", "causality", "change_detection", "lakehouse"}
+        {
+            "run_recipe",
+            "apply_operator",
+            "anomaly",
+            "causality",
+            "change_detection",
+            "lakehouse",
+        }
     ),
     Phase.RESULT_VERIFICATION: frozenset({"verify", "inspect_artifact"}),
     Phase.EVIDENCE_BINDING: frozenset({"inspect_artifact"}),

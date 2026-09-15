@@ -26,6 +26,10 @@ InternalActionName = Literal[
     # Orchestrator actions are not public tools and never enter ToolResult.tool_name.
     "resolve_series",
     "run_recipe",
+    # An operator is an internal script, not a public tool: section 1 keeps
+    # script names out of `ToolResult.tool_name`, so composing a pipeline is one
+    # orchestrator action rather than six new tools.
+    "apply_operator",
     "inspect_artifact",
     "build_chart",
     "verify",

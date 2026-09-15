@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .lakehouse import TableColumn
 from .mvp import ActiveArtifactRef, ArtifactRef
+from .operators import DerivedColumn, OperatorStep
 
 #: Section 3: "first N rows (default N=5, max 10)".
 PREVIEW_ROWS = 5
@@ -57,6 +58,17 @@ class TableArtifactMetadata(BaseModel):
     columns: tuple[TableColumn, ...] = ()
     series_ids: tuple[str, ...] = ()
     snapshot_ids: tuple[str, ...] = ()
+
+    #: Columns nobody stored, and the steps that produced them. Empty for a
+    #: table straight out of the lakehouse, which is most of them.
+    #:
+    #: These are what make a version readable on its own. A pipeline writes one
+    #: version per operator, and without this record `v0003` would be a table
+    #: with three unexplained columns whose only account of itself is that
+    #: `v0002` is its parent -- traceable by walking backwards, and unreadable
+    #: by anyone holding just the one version they were handed.
+    derived_columns: tuple[DerivedColumn, ...] = ()
+    lineage: tuple[OperatorStep, ...] = ()
 
     #: First rows, for a shape check. Never a dataset.
     preview: tuple[dict[str, str | float | None], ...] = ()

@@ -16,6 +16,7 @@ from ..contracts import (
     ActiveArtifactRef,
     AnswerResponse,
     ArtifactRef,
+    DerivedTable,
     PREVIEW_ROWS,
     RecipePayload,
     ScriptRef,
@@ -197,7 +198,7 @@ def publish_table(
     run_id: str,
     producer_kind: str,
     producer: str,
-    table: SeriesTable,
+    table: SeriesTable | DerivedTable,
     evidence: dict[str, object] | None = None,
     parent: ActiveArtifactRef | None = None,
     artifact_id: str | None = None,
@@ -209,6 +210,11 @@ def publish_table(
     `parent` set, and an existing version directory is a refusal rather than an
     overwrite. A tool that changes a table writes a new version, so nothing that
     already cited v1 can find different bytes there later.
+
+    That existing rule is also what an operator pipeline needs, which is why
+    nothing here changed to accommodate one: each step passes the previous
+    version as `parent` and gets the next version under the same id. A pipeline
+    is a chain of versions, not a new kind of artifact.
     """
 
     if not table.rows:
@@ -229,7 +235,13 @@ def publish_table(
     store.temp_root.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=f"{identity}_v{version:04d}_", dir=store.temp_root))
     try:
-        fieldnames = [table.period_column, *(column.name for column in table.columns)]
+        derived = table if isinstance(table, DerivedTable) else None
+        stored_columns = derived.source_columns if derived else table.columns
+        fieldnames = (
+            list(derived.column_names)
+            if derived
+            else [table.period_column, *(column.name for column in table.columns)]
+        )
         table_path = temp / "table.csv"
         with table_path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle, lineterminator="\n")
@@ -277,7 +289,9 @@ def publish_table(
             period_column=table.period_column,
             start_period=table.periods[0] if table.periods else None,
             end_period=table.periods[-1] if table.periods else None,
-            columns=table.columns,
+            columns=stored_columns,
+            derived_columns=derived.derived_columns if derived else (),
+            lineage=derived.lineage if derived else (),
             series_ids=table.series_ids,
             snapshot_ids=table.snapshot_ids,
             preview=tuple(dict(row) for row in table.rows[:PREVIEW_ROWS]),
