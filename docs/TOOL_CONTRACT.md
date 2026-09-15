@@ -568,6 +568,30 @@ The Lakehouse tool publishes inside its handler, so a store failure -- which dec
 `error_code` like any library refusal -- comes back through the same envelope as a
 catalog refusal instead of escaping as an exception.
 
+## 5k. Reading in two phases, writing in one (15 Sept 2026)
+
+`ALLOWED_ACTIONS` has permitted `lakehouse` in `SERIES_GROUNDING` and
+`RECIPE_EXECUTION` since W1, and nothing called it. Wiring it raised a question the
+action table cannot express: both phases may **run** the tool, only one may **write**.
+
+Grounding is exploration, and many of its honest answers are refusals -- not registered,
+reviewer-rejected, outside coverage. A grounding call that published would leave a
+version directory behind for every rejected idea, and leave an artifact id a later step
+could cite as though it had been planned. Nothing would look wrong until someone asked
+which step produced `v0001`.
+
+So `orchestration/materialise.py` holds the rule, the way `inspection.py` holds
+`inspect_artifact`'s: one place to read it, one place to attack it. `RECIPE_EXECUTION` is
+`PUBLISHING_PHASE`; a store passed in any other phase is a `PhaseViolation`.
+
+That violation **raises** rather than returning a refusal in the envelope, and the
+distinction is the point. A catalog refusal is something the planner can repair by asking
+differently. A write attempted in the wrong phase is our own protocol error, no rephrasing
+fixes it, and the envelope is not the place to make it look routine.
+
+A refused call in the publishing phase writes nothing: the table is built before it is
+published, so a refusal never reaches the store.
+
 ## 6. Per-tool minimum I/O (v1)
 
 | Tool | Input (beyond common fields) | Produces |
