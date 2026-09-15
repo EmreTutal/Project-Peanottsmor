@@ -1,16 +1,20 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.0
+design_version: 1.3
 lock_status: locked
-locked_at: 2026-09-13T21:07:35.7227106+03:00
-lock_authorization: User message: "evet yeni tasarımı onaylıyorum"
+locked_at: 2026-09-15T16:18:36.4781278+03:00
+lock_authorization: User message: "onaylıyorum" (D2-D037)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
 
-Only decisions explicitly approved by the user are executable. Version 1.0 is locked; any
-substantive post-result change requires a preserved amendment and a user-approved new version.
+Only decisions explicitly approved by the user are executable. Version 1.0 remains the
+preserved scientific-design baseline. Version 1.1 adds the approved product-scope activation
+in D2-D028. Version 1.2 adds the Q05 denominator policy in D2-D029 after its pre-implementation
+source reconciliation passed. Version 1.3 locks the Q13 province-ranking contract in D2-D030
+through D2-D037; any further substantive change requires a preserved amendment and a user-
+approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1047,3 +1051,311 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Supersedes / superseded by:** none
 - **Approval timestamp:** 2026-09-13T21:07:35.7227106+03:00
 - **Approval evidence:** User message: "evet yeni tasarımı onaylıyorum"
+
+## D2-D028 — Staged activation of the 21-question acceptance scope
+
+- **Status:** approved
+- **Question:** Now that the reviewed data package covers all 21 acceptance questions, how
+  should the product scope expand beyond the four-question v1 lock?
+- **Options considered:**
+  1. Treat all 21 questions as the release acceptance target, but activate capabilities in
+     risk-ordered waves. Integrate and verify the catalog/lakehouse foundation first; then
+     enable deterministic table work, panel and frequency-aware work, advanced analytical
+     operators, and URL/OCR work. A question is supported only after its own deterministic
+     verification gate passes.
+  2. Enable all 21 questions in one delivery without intermediate capability gates.
+  3. Keep the product scope at Q01, Q02, Q20, and Q21 while storing the broader data package
+     only as future catalog material.
+- **Agent recommendation and tradeoffs:** Option 1. It satisfies the team's 21-question
+  system objective without converting data availability into an unsupported product claim.
+  It preserves accuracy through per-wave lineage, unit, frequency, numerical, and claim
+  gates. Option 2 has the shortest nominal schedule but couples unrelated failure modes and
+  makes regressions harder to localize. Option 3 is safest operationally but does not meet the
+  broadened acceptance objective.
+- **User decision:** Option 1. The release target is all 21 questions, activated in verified,
+  risk-ordered waves; unverified questions remain explicitly unsupported until their gate
+  passes.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** The existing housing estimand, pre-analysis specification, and
+  adjusted-association claim ceiling do not change. Advanced questions must still satisfy the
+  evidence ladder; broader data coverage cannot upgrade an associational result to a causal
+  claim.
+- **Artifacts affected:** scope fixture, capability matrix, catalog/lakehouse integration,
+  runtime registry, verifier suite, benchmark split, release report, current-status document,
+  and implementation tickets.
+- **Timestamp:** 2026-09-15T03:33:47.4690149+03:00
+- **Supersedes / superseded by:** amends the product-scope portion of D2-D027; preserves the
+  scientific design and claim limits of version 1.0
+- **Approval timestamp:** 2026-09-15T03:33:47.4690149+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D029 — Q05 consumer-loan denominator and direct-source control
+
+- **Status:** approved
+- **Question:** Which denominator should Q05 use for the year-end shares of housing, vehicle,
+  and personal loans within consumer loans?
+- **Options considered:**
+  1. Use the sum of the three monthly BDDK component stocks as the operational denominator,
+     but activate it only after reconciling that sum to BDDK's direct monthly consumer-loans
+     total.
+  2. Use the Day 1 weekly-bulletin series monthly last observation, accepting that it is a
+     different observation date from the monthly component stocks.
+  3. Use only BDDK's direct monthly consumer-loans total as the denominator and do not retain
+     a component-sum control.
+- **Agent recommendation and tradeoffs:** Option 1. It keeps numerator and denominator on the
+  same BDDK monthly, month-end basis and makes the classification identity independently
+  testable. Option 2 mixes the last Friday with month-end stocks. Option 3 is authoritative but
+  would lose the explicit component reconciliation that detects scope drift or accidental
+  inclusion of individual credit cards.
+- **User decision:** Option 1, conditional on comparing several values with the direct BDDK
+  monthly total and proceeding only if they agree.
+- **User rationale:** The user required the direct-source comparison before implementation.
+- **Pre-implementation evidence:** BDDK monthly item `1533`, Sector / Total (TL), was compared
+  with items `1534 + 1535 + 1536` over all 66 months from 2021-01 through 2026-06. The
+  pre-specified pass rule was absolute difference at most 1 million TL because each published
+  component is rounded to whole millions. All 66 months passed; 45 were exact and the maximum
+  absolute difference was 1 million TL. The five requested-period year ends, 2021-12 through
+  2025-12, matched exactly: 776,748; 1,084,553; 1,517,449; 2,022,087; and 2,939,960 million TL.
+- **Scientific implication:** Q05 uses monthly month-end stocks only. The operational share
+  denominator is `housing + vehicle + personal`; the direct item is a mandatory terminal
+  reconciliation and never includes individual credit cards. The Day 1 weekly-last total is
+  not mixed into Q05.
+- **Artifacts affected:** BDDK monthly source configuration and handoff, catalog binding,
+  Q05 recipe, verifier, capability matrix, benchmark, and ticket D2-012.
+- **Timestamp:** 2026-09-15T04:12:42.8933676+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T04:12:42.8933676+03:00
+- **Approval evidence:** User message: "1 fakat uygulamadan önce birkaç değeri 3. maddedeki bddk verileriyle karşılaştır. tutuyorsa uygula"
+
+## D2-D030 — Q13 primary province-ranking measure
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** Which metric should determine the highest and lowest ten provinces in Q13?
+- **Options considered:**
+  1. Rank the 81 provinces by the credit-to-deposit ratio; retain total credit and total
+     deposits as displayed context columns, and report `YURT DIŞI` separately.
+  2. Rank by total credit stock and show the ratio only as context.
+  3. Produce three co-primary rankings for the ratio, total credit, and total deposits.
+- **Agent recommendation and tradeoffs:** Option 1. It answers the stated credit/deposit
+  balance question directly and avoids allowing province size to substitute for balance-sheet
+  intensity. Option 2 would be dominated by large provincial economies. Option 3 is broader
+  but makes the requested highest/lowest result ambiguous and increases output complexity.
+- **User decision:** Option 1. The primary highest/lowest-ten ordering is the credit-to-deposit
+  ratio; credit and deposit stocks remain visible in the result.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** The descriptive population is the 81 provinces observed in
+  2026-Q2. `YURT DIŞI` is preserved as a separate contextual row and excluded from the ranking.
+  Missing or non-positive deposit denominators cannot enter the ranking and must trigger a
+  typed limitation or explicit exclusion record rather than imputation.
+- **Artifacts affected:** Q13 recipe, result table, map encoding, verifier, evidence payload,
+  capability matrix, narrow evaluation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T15:34:19.3019287+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T15:34:19.3019287+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D031 — Q13 total-credit definition and optional decomposition
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** Should Q13 use the official total cash-credit field alone, the narrower cash-
+  credit field, or a total-credit ratio with an optional performing/non-performing detail?
+- **Options considered:**
+  1. Use `toplam_nakdi_krediler` as the ratio numerator and do not expose its components.
+  2. Use only `nakdi_krediler`, excluding `takipteki_alacaklar` from the numerator.
+  3. Use `toplam_nakdi_krediler` as the numerator and expose `nakdi_krediler` plus
+     `takipteki_alacaklar` only as optional detail when the source supports the decomposition.
+- **Agent recommendation and tradeoffs:** The initial recommendation was option 1 because it
+  preserves the official total and minimizes output and portability requirements. After the
+  user asked about option 3's disadvantages, the recommendation was revised to option 3 with
+  optional—not mandatory—decomposition. This preserves the same primary ratio while allowing
+  source-supported audit detail without causing otherwise answerable datasets to fail.
+- **User decision:** Revised option 3. Compute the primary ratio as
+  `toplam_nakdi_krediler / toplam_mevduat`; show `nakdi_krediler` and
+  `takipteki_alacaklar` only in optional evidence/detail when both are available and reconcile.
+- **User rationale:** The user approved the revised hybrid after reviewing option 3's risks.
+- **Pre-lock evidence:** In the 2026-Q2 FinTürk slice, all 82 records satisfy
+  `toplam_nakdi_krediler = nakdi_krediler + takipteki_alacaklar`. The slice contains 81
+  provinces plus one `YURT DIŞI` row, no `TOPLAM` row, and no non-positive total-deposit
+  denominator.
+- **Scientific implication:** The province ranking and map never change according to whether
+  the optional decomposition exists. Missing decomposition columns suppress only the detail;
+  missing/non-positive `toplam_mevduat` still blocks or explicitly excludes the affected ratio.
+- **Artifacts affected:** Q13 recipe schema, optional evidence detail, catalog requirements,
+  verifier, portability tests, capability matrix, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T15:45:21.0614645+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T15:45:21.0614645+03:00
+- **Approval evidence:** User message: "onaylıyorum"
+
+## D2-D032 — Q13 map as a conditional presentation artifact
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** Should missing or incomplete province geometry block Q13's verified financial
+  answer, permit a geometry fallback, or limit only the map artifact?
+- **Options considered:**
+  1. Verify and return the numerical table independently; produce the choropleth only when a
+     trusted entity-to-geometry crosswalk covers every ranked province, otherwise attach a
+     typed `map_limitation`.
+  2. Treat the map as mandatory and fail the complete Q13 answer if any province geometry is
+     missing or ambiguous.
+  3. Fall back to province-centroid points when administrative boundaries are unavailable.
+- **Agent recommendation and tradeoffs:** Option 1. It preserves a verified financial result
+  across datasets without representing point locations as administrative-area intensity.
+  Option 2 is strict but unnecessarily couples financial coverage to geospatial coverage.
+  Option 3 increases visual availability but can misrepresent the quantity being mapped.
+- **User decision:** Option 1. The table and ranking may pass independently; the map requires
+  a complete trusted geometry join and otherwise returns an explicit map-only limitation.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** A missing map cannot upgrade, alter, or invalidate the verified
+  financial ranking. Map coverage, unmatched keys, boundary source, and geometry hash must be
+  audited separately. No centroid or fuzzy-name fallback is permitted silently.
+- **Artifacts affected:** Q13 artifact contract, geometry registry/crosswalk, map verifier,
+  evidence payload, typed limitation, portability tests, capability matrix, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T15:48:35.0540010+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T15:48:35.0540010+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D033 — Q13 typed currency and scale preservation
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** Should FinTürk monetary amounts remain only in source-scale thousand TRY,
+  be permanently converted, or use a preserved source layer plus a readable display layer?
+- **Options considered:**
+  1. Preserve source values with explicit `currency=TRY` and `scale=thousand` metadata,
+     compute ratios from the same-scale source values, and display an exact derived million-TRY
+     view while retaining the raw values in evidence/download detail.
+  2. Keep and display only the source-scale thousand-TRY values.
+  3. Permanently convert the stored values to million TRY and omit the source-scale values
+     from the result contract.
+- **Agent recommendation and tradeoffs:** Option 1. It includes option 2's audit value without
+  forcing readers to parse very large source-scale numbers. Option 2 is exact but less
+  readable. Option 3 is readable but weakens lineage and increases silent scale-error risk.
+- **User decision:** Option 1. Source-scale values remain authoritative; the main table uses
+  million TRY, with raw thousand-TRY values and the `/1000` conversion available in evidence.
+- **User rationale:** The user considered option 1 more correct and confirmed it after the
+  agent clarified that option 2's raw data remains the foundation of option 1.
+- **Scientific implication:** Ratio calculations are scale-invariant only after numerator and
+  denominator currency/scale compatibility is verified. Stored and verified values are not
+  rounded for presentation. Unknown currency or scale fails closed, and no FX conversion is
+  allowed without an explicit source and policy.
+- **Artifacts affected:** Q13 result schema, catalog unit metadata, transformation lineage,
+  verifier, evidence/download detail, portability tests, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T16:10:30.5163392+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T16:10:30.5163392+03:00
+- **Approval evidence:** User message: "1 onaylıyorum"
+
+## D2-D034 — Q13 incomplete-entity coverage behavior
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** How should Q13 behave when a requested entity is missing a credit/deposit row
+  or has a missing/non-positive deposit denominator?
+- **Options considered:**
+  1. Return verified calculations for valid entities as a typed `partial_result`, list every
+     exclusion and coverage count, and withhold any claim that the ranking covers the complete
+     requested universe.
+  2. Fail the complete Q13 answer when any requested entity is invalid or absent.
+  3. Silently exclude invalid entities and present the remaining ranking as complete.
+- **Agent recommendation and tradeoffs:** Option 1. It preserves usable, explicitly bounded
+  evidence without fabricating complete-universe coverage. Option 2 maximizes strictness but
+  makes the system unnecessarily brittle across datasets. Option 3 can change the observed
+  extremes while hiding the selection mechanism and is unacceptable.
+- **User decision:** Option 1. Valid rows may be returned only with `partial_result`, explicit
+  missing/excluded entities, valid/expected coverage, and no complete-universe headline.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Top/bottom claims are valid only for a complete declared entity
+  universe. Partial results describe the observed valid subset and cannot be synthesized as
+  national or full-population extremes. Missing or non-positive denominators are never zero-
+  filled or imputed.
+- **Artifacts affected:** Q13 execution status, coverage metadata, verifier, claim gate,
+  renderer, fault-injection tests, portability benchmark, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T16:12:28.8871712+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T16:12:28.8871712+03:00
+- **Approval evidence:** User message: "1 ile devam et"
+
+## D2-D035 — Q13 top/bottom cutoff ties
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** How should Q13 handle equal credit-to-deposit ratios at the tenth-position
+  boundary of the highest or lowest group?
+- **Options considered:**
+  1. Rank on the unrounded ratio and include every entity exactly tied at the boundary, even
+     when this makes a group contain more than ten entities.
+  2. Force exactly ten entities and break ties alphabetically by entity name.
+  3. Force exactly ten entities and break ties by total credit stock.
+- **Agent recommendation and tradeoffs:** Option 1. It avoids a financially arbitrary
+  tiebreaker and keeps display rounding from changing membership. Option 2 is deterministic but
+  substantively meaningless. Option 3 adds a size preference to a ratio-based estimand.
+- **User decision:** Option 1. Use full-precision ratios for ranking and include all exact
+  boundary ties; round only the displayed value.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** The requested groups may contain more than ten rows and must be
+  labeled as top/bottom-ten ranks including boundary ties. Rounded display equality alone does
+  not create a tie. Stable ordering inside an exact tie is presentation-only and cannot affect
+  membership or claims.
+- **Artifacts affected:** Q13 ranking algorithm, result schema, verifier, renderer, tie fault-
+  injection tests, benchmark gold answer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T16:14:11.2475639+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T16:14:11.2475639+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D036 — Q13 descriptive claim ceiling with separated research hypotheses
+
+- **Status:** approved; included in locked version 1.3
+- **Question:** Should Q13 remain purely descriptive, add untested possible explanations, or
+  explain provincial ratio differences causally?
+- **Options considered:**
+  1. Report only verified descriptive rankings and values; state that the source does not
+     identify why a province's ratio is high or low.
+  2. Add possible economic explanations beside the descriptive result, risking that readers
+     treat hypotheses as findings.
+  3. Explain the differences causally from the single-quarter cross-section.
+  4. Hybrid revision: keep the primary answer strictly descriptive and add a physically and
+     semantically separate `research_hypotheses` section whose items are marked `untested`,
+     never assign a cause to a specific province, and name the additional data/test required.
+- **Agent recommendation and tradeoffs:** The initial recommendation was option 1. After the
+  user proposed retaining option 2's benefits inside option 1's accuracy boundary, the
+  recommendation was revised to option 4. It provides useful next-step guidance without
+  promoting speculation into evidence; it adds a claim-gate and rendering contract.
+- **User decision:** Option 4, the hybrid. The verified answer remains descriptive. A separate
+  hypothesis section may mention general mechanisms such as deposit base, credit demand,
+  headquarters registration, or sector structure only as untested research directions with
+  explicit data requirements.
+- **User rationale:** The user wanted option 2's research value while preserving option 1's
+  evidence discipline.
+- **Scientific implication:** No Q13 headline or province-level sentence may attribute cause.
+  Hypotheses cannot affect rankings, verification, or support status. The claim gate blocks
+  wording equivalent to “province X is high because Y”; each hypothesis must carry an
+  `untested` label and a falsifiable next-data/test field.
+- **Artifacts affected:** Q13 answer contract, hypothesis schema, renderer separation, claim
+  verifier, evidence card, additional-data guidance, fault-injection tests, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T16:16:23.2964871+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T16:16:23.2964871+03:00
+- **Approval evidence:** User message: "onaylıyorum"
+
+## D2-D037 — Lock the Q13 design as version 1.3
+
+- **Status:** approved
+- **Question:** Is the complete Q13 decision set in D2-D030 through D2-D036 ready to be frozen
+  as the next executable design version?
+- **Options considered:**
+  1. Lock the complete set as version 1.3 and enter implementation.
+  2. Keep grill-me open and revise one or more Q13 choices before implementation.
+- **Agent recommendation and tradeoffs:** Option 1. The ranking metric, entity population,
+  numerator/denominator, optional decomposition, unit lineage, incomplete-coverage behavior,
+  map boundary, tie policy, and claim ceiling are explicit enough to implement without adding
+  a result-dependent substantive choice.
+- **User decision:** Option 1. Lock the Q13 design as version 1.3 and proceed to implementation.
+- **User rationale:** Not separately stated; the user explicitly approved the proposed lock.
+- **Scientific implication:** Q13 implementation and verification must trace to D2-D030 through
+  D2-D036. Evidence cannot be used to rewrite those choices without a new approved amendment.
+- **Artifacts affected:** decision register header, Q13 recipe/verifier/evidence contracts,
+  fixture activation, narrow evaluation, capability matrix, and TICKET-D2-012.
+- **Timestamp:** 2026-09-15T16:18:36.4781278+03:00
+- **Supersedes / superseded by:** extends locked version 1.2; superseded by none
+- **Approval timestamp:** 2026-09-15T16:18:36.4781278+03:00
+- **Approval evidence:** User message: "onaylıyorum"

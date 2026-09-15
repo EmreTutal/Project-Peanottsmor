@@ -1,6 +1,9 @@
-"""Versioned recipe packages. The model selects one; it never writes one."""
-"""Registered deterministic analysis recipes."""
+"""Registered deterministic analysis recipes. The model selects one; it never writes one."""
 
+from .consumer_loan_composition import (
+    ConsumerLoanCompositionParams,
+    analyze_consumer_loan_composition,
+)
 from .deflate_housing_credit import (
     DeflateHousingCreditParams,
     deflate_housing_credit,
@@ -13,18 +16,32 @@ from .housing_credit_share import (
     HousingCreditShareParams,
     analyze_housing_credit_share,
 )
+from .mortgaged_sales_share import (
+    MortgagedSalesShareParams,
+    append_mortgaged_sales_share,
+)
+from .province_credit_deposit import (
+    ProvinceCreditDepositParams,
+    analyze_province_credit_deposit,
+)
 from .real_housing_credit_index import (
     RealHousingCreditIndexParams,
     analyze_real_housing_credit_index,
 )
 
 __all__ = [
+    "ConsumerLoanCompositionParams",
     "DeflateHousingCreditParams",
     "HousingCreditRateParams",
     "HousingCreditShareParams",
+    "MortgagedSalesShareParams",
+    "ProvinceCreditDepositParams",
     "RealHousingCreditIndexParams",
+    "analyze_consumer_loan_composition",
     "analyze_housing_credit_rate",
     "analyze_housing_credit_share",
+    "analyze_province_credit_deposit",
     "analyze_real_housing_credit_index",
+    "append_mortgaged_sales_share",
     "deflate_housing_credit",
 ]

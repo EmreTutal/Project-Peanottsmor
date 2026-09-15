@@ -11,7 +11,7 @@ from ..contracts import (
 )
 
 
-RENDERER_VERSION = "q01_q02@1.0.0"
+RENDERER_VERSION = "q01_q02_q05_q13_q21@1.3.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -66,7 +66,12 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     required = [GRADE_CAVEATS[EvidenceGrade.DESCRIPTIVE]]
     if script_id == "analyze_housing_credit_rate":
         required.insert(0, NOMINAL_CAVEAT_TR)
-    elif script_id != "deflate_housing_credit":
+    elif script_id not in {
+        "analyze_consumer_loan_composition",
+        "analyze_province_credit_deposit",
+        "deflate_housing_credit",
+        "append_mortgaged_sales_share",
+    }:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -153,10 +158,22 @@ def _month(values: dict[str, VerifiedValue], name: str) -> str:
     return item.value
 
 
+def _year(values: dict[str, VerifiedValue], name: str) -> int:
+    item = values.get(name)
+    if (
+        item is None
+        or isinstance(item.value, bool)
+        or not isinstance(item.value, int)
+        or not 1900 <= item.value <= 2100
+    ):
+        raise UnsafeSynthesis(f"Doğrulanmış yıl eksik: {name}")
+    return item.value
+
+
 def render_verified_payload(
     payload: RecipePayload, report: VerificationReport
 ) -> RecipePayload:
-    """Build Q01/Q02 text from VerifiedValue records; never pass recipe prose."""
+    """Build registered answer text from VerifiedValue records; never pass recipe prose."""
 
     script = payload.result.script_ref
     if payload.result.status is not ExecutionStatus.OK or payload.result.error_code:
@@ -188,6 +205,107 @@ def render_verified_payload(
             "rate_down_credit_not_increased_month_count",
         )
         caveats = [NOMINAL_CAVEAT_TR, GRADE_CAVEATS[grade]]
+    elif script.script_id == "analyze_consumer_loan_composition":
+        requirement_id = "R_consumer_loan_composition_table"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "consumer_loan.year_end_shape",
+                "consumer_loan.denominator_reconciliation",
+                "consumer_loan.arithmetic",
+                "consumer_loan.ranking",
+                "consumer_loan.semantics",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start, end = _year(values, "start_year"), _year(values, "end_year")
+        year_count = _count(values, "year_count")
+        row_count = _count(values, "row_count")
+        ranking_changes = _count(values, "ranking_change_count")
+        difference = values.get("reconciliation_max_abs_diff_try_million")
+        if (
+            difference is None
+            or isinstance(difference.value, bool)
+            or not isinstance(difference.value, (int, float))
+            or difference.value < 0
+        ):
+            raise UnsafeSynthesis("Doğrulanmış toplam uzlaşma farkı eksik")
+        answer = (
+            f"{start}–{end} yıl sonları için {row_count} bileşen satırı hesaplandı. "
+            f"Pay sıralaması {ranking_changes} kez değişti. BDDK doğrudan toplamı ile "
+            f"bileşen toplamı en fazla {difference.value:g} milyon TL farkla uzlaştı."
+        )
+        used_names = (
+            "start_year",
+            "end_year",
+            "year_count",
+            "row_count",
+            "ranking_change_count",
+            "reconciliation_max_abs_diff_try_million",
+        )
+        caveats = [
+            "İlk yılın nominal ve reel yıllık değişimi, önceki yıl sonu paket dışında olduğu için kullanılamaz.",
+            "Değerler BDDK ay sonu stokudur; dönem içi kredi kullandırımını göstermez.",
+            "Bireysel kredi kartları tüketici kredileri paydasına dahil değildir.",
+            "Reel yıllık değişim TÜFE 2025=100 endeksiyle hesaplanmıştır.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "analyze_province_credit_deposit":
+        requirement_id = "R_province_credit_deposit_ranking"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "province_credit_deposit.panel_shape",
+                "province_credit_deposit.arithmetic_units",
+                "province_credit_deposit.ranking_ties",
+                "province_credit_deposit.map_claim_semantics",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        year = _year(values, "year")
+        quarter = _count(values, "quarter")
+        province_count = _count(values, "valid_province_count")
+        top_count = _count(values, "top_row_count")
+        bottom_count = _count(values, "bottom_row_count")
+        aggregate_count = _count(values, "aggregate_context_count")
+        coverage = values.get("coverage_status")
+        if coverage is None or coverage.value not in {"complete", "partial_result"}:
+            raise UnsafeSynthesis("Doğrulanmış kapsama durumu eksik")
+        if coverage.value == "complete":
+            answer = (
+                f"{year} yılının {quarter}. çeyreğinde {province_count} il hesaplandı. "
+                f"Kredi/mevduat oranı en yüksek {top_count} ve en düşük {bottom_count} "
+                f"il, yuvarlanmamış oranla sıralandı; {aggregate_count} yurt dışı/toplam "
+                "satırı sıralamadan ayrı gösterildi."
+            )
+        else:
+            answer = (
+                f"{year} yılının {quarter}. çeyreği için kısmi sonuç üretildi: "
+                f"{province_count} geçerli il arasında en yüksek {top_count} ve en düşük "
+                f"{bottom_count} satır gösterildi; tam il evreni iddiası yapılmadı. "
+                f"{aggregate_count} yurt dışı/toplam satırı sıralamadan ayrı tutuldu."
+            )
+        used_names = (
+            "year",
+            "quarter",
+            "valid_province_count",
+            "top_row_count",
+            "bottom_row_count",
+            "aggregate_context_count",
+            "coverage_status",
+        )
+        caveats = [
+            "Kaynak değerler bin TL, gösterim değerleri milyon TL ölçeğindedir; oran aynı ölçekli ham değerlerden hesaplanmıştır.",
+            "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
+            "Araştırma hipotezleri test edilmemiştir ve il bazında neden atfetmez.",
+            GRADE_CAVEATS[grade],
+        ]
     elif script.script_id == "deflate_housing_credit":
         requirement_id = "R_real_housing_credit_column"
         values = _verified_values(
@@ -218,6 +336,45 @@ def render_verified_payload(
                 f"Referans ay belirtilmediği için aktif tablonun son ayı ({base}) baz alındı."
             )
             answer += f" Referans ay belirtilmedi; aktif tablonun son ayı ({base}) kullanıldı."
+    elif script.script_id == "append_mortgaged_sales_share":
+        requirement_id = "R_mortgaged_sales_share_column"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "mortgage_share.columns_preserved",
+                "mortgage_share.row_keys_preserved",
+                "mortgage_share.arithmetic",
+                "mortgage_share.rate_down_relation",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        count = _count(values, "month_count")
+        down = _count(values, "rate_down_month_count")
+        increased = _count(values, "share_increased_month_count")
+        decreased = _count(values, "share_decreased_month_count")
+        unchanged = _count(values, "share_unchanged_month_count")
+        column = values.get("share_column")
+        if column is None or column.value != "mortgaged_housing_sales_share_percent":
+            raise UnsafeSynthesis("Dogrulanmis ipotekli satis payi sutunu eksik")
+        if increased + decreased + unchanged != down:
+            raise UnsafeSynthesis("Faiz dusus ayi pay yonu sayilari tutarsiz")
+        answer = (
+            f"Ipotekli satis payi {count} aylik tabloya eklendi. Faizin dustugu "
+            f"{down} ayin {increased} tanesinde pay artti, {decreased} tanesinde "
+            f"azaldi, {unchanged} tanesinde degismedi."
+        )
+        used_names = (
+            "month_count",
+            "rate_down_month_count",
+            "share_increased_month_count",
+            "share_decreased_month_count",
+            "share_unchanged_month_count",
+            "share_column",
+        )
+        caveats = [GRADE_CAVEATS[grade]]
     else:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
 

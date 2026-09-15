@@ -6,6 +6,45 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri içindeki payını ve nominal/reel yıllık değişimini hesaplar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Tüketici kredileri yıl sonu dağılımı",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_year": {
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "End Year",
+            "type": "integer"
+          },
+          "start_year": {
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "Start Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_year",
+          "end_year"
+        ],
+        "title": "ConsumerLoanCompositionParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_consumer_loan_composition",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aylık konut kredisi stoku ile konut kredisi faizini gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
       "kind": "recipe",
       "lifecycle": "stable",
@@ -35,6 +74,68 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "analyze_housing_credit_rate",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Bir FinTürk çeyreğinde il bazında toplam nakdi kredi, toplam mevduat ve kredi/mevduat oranını hesaplayıp ilk ve son grupları gösterir.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "İllere göre kredi/mevduat dengesi",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "quarter": {
+            "maximum": 4,
+            "minimum": 1,
+            "title": "Quarter",
+            "type": "integer"
+          },
+          "year": {
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "quarter"
+        ],
+        "title": "ProvinceCreditDepositParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_province_credit_deposit",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki yönü betimsel olarak sayar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "İpotekli konut satış payını ekleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "Q21 has no free analytical choices; it inherits the active table period.",
+        "properties": {},
+        "title": "MortgagedSalesShareParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "append_mortgaged_sales_share",
         "version": "1.0.0"
       }
     },

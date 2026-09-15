@@ -4,6 +4,7 @@
 # team's and is never written here.
 #
 series_id,source,official_series_code,series_name,target_frequency,unit,stock_or_flow,aggregation_rule,status,start_date,end_date,trust,source_url,notes
+bddk.consumer_loans.month_end,bddk,1533,"Tuketici kredileri toplam (ay sonu, kredi kartlari haric)",monthly,TRY_million,stock,as_is,ready,2021-01,2026-06,verified,https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir,Aylik Bulten ay sonu kontrol serisi. Konut + tasit + ihtiyac kimligi 66 ayin tamaminda mutlak 1 milyon TL yuvarlama toleransi icinde dogrulandi; bireysel kredi kartlari dahil degildir.
 bddk.housing_loans.month_end,bddk,BultenAylik/konut,"Konut kredileri (ay sonu, Aylik Bulten)",monthly,TRY_million,stock,as_is,ready,2021-01,2026-06,verified,https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir,"Aylik Bulten ay sonu degeri. bddk.housing_loans.total ile ayni sey degil: o Haftalik Bulten'in ay icindeki son Cuma gozlemi. Iki seri 66 ayin hicbirinde esit degil (ort 315 milyon TL, max 5067)."
 bddk.total_credit.month_end,bddk,BultenAylik/toplam_kredi,Toplam krediler (ay sonu),monthly,TRY_million,stock,as_is,ready,2021-01,2026-06,verified,https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir,
 bddk.total_deposits.month_end,bddk,BultenAylik/toplam_mevduat,Toplam mevduat (ay sonu),monthly,TRY_million,stock,as_is,ready,2021-01,2026-06,verified,https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir,

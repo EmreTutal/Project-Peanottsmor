@@ -1,4 +1,4 @@
-"""Exact-version registry for the MVP recipes and the operator library."""
+"""Exact-version registry for verified recipes and the operator library."""
 
 from __future__ import annotations
 
@@ -49,6 +49,21 @@ from ..analytics.recipes.housing_credit_rate import (
     HousingCreditRateParams,
     SCRIPT_REF as Q01_SCRIPT_REF,
     analyze_housing_credit_rate,
+)
+from ..analytics.recipes.consumer_loan_composition import (
+    ConsumerLoanCompositionParams,
+    SCRIPT_REF as Q05_SCRIPT_REF,
+    analyze_consumer_loan_composition,
+)
+from ..analytics.recipes.mortgaged_sales_share import (
+    MortgagedSalesShareParams,
+    SCRIPT_REF as Q21_SCRIPT_REF,
+    append_mortgaged_sales_share,
+)
+from ..analytics.recipes.province_credit_deposit import (
+    ProvinceCreditDepositParams,
+    SCRIPT_REF as Q13_SCRIPT_REF,
+    analyze_province_credit_deposit,
 )
 from ..analytics.recipes.housing_credit_share import (
     HousingCreditShareParams,
@@ -129,7 +144,13 @@ class ScriptRegistry:
         )
 
     def require_mvp_composition(self) -> None:
-        for ref in (Q01_SCRIPT_REF, Q02_SCRIPT_REF):
+        for ref in (
+            Q01_SCRIPT_REF,
+            Q02_SCRIPT_REF,
+            Q05_SCRIPT_REF,
+            Q13_SCRIPT_REF,
+            Q21_SCRIPT_REF,
+        ):
             self.lookup(ref)
 
     def export_payload(self) -> dict[str, object]:
@@ -196,6 +217,32 @@ def _operator_spec(
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q13_SCRIPT_REF,
+                    name_tr="İllere göre kredi/mevduat dengesi",
+                    description_tr=(
+                        "Bir FinTürk çeyreğinde il bazında toplam nakdi kredi, toplam "
+                        "mevduat ve kredi/mevduat oranını hesaplayıp ilk ve son grupları gösterir."
+                    ),
+                    params_model=ProvinceCreditDepositParams,
+                ),
+                params_model=ProvinceCreditDepositParams,
+                handler=analyze_province_credit_deposit,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q05_SCRIPT_REF,
+                    name_tr="Tüketici kredileri yıl sonu dağılımı",
+                    description_tr=(
+                        "Konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri "
+                        "içindeki payını ve nominal/reel yıllık değişimini hesaplar."
+                    ),
+                    params_model=ConsumerLoanCompositionParams,
+                ),
+                params_model=ConsumerLoanCompositionParams,
+                handler=analyze_consumer_loan_composition,
+            ),
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q01_SCRIPT_REF,
@@ -330,6 +377,21 @@ def build_registry() -> ScriptRegistry:
                 params_model=FilterMonthsParams,
                 handler=apply_filter_months,
             ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q21_SCRIPT_REF,
+                    name_tr="İpotekli konut satış payını ekleme",
+                    description_tr=(
+                        "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam "
+                        "konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki "
+                        "yönü betimsel olarak sayar."
+                    ),
+                    params_model=MortgagedSalesShareParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=MortgagedSalesShareParams,
+                handler=append_mortgaged_sales_share,
+            ),
         )
     )
     registry.require_mvp_composition()
@@ -376,7 +438,7 @@ def export_registry_schema(destination: Path) -> None:
             "schema_version": {"const": "1.0"},
             "scripts": {
                 "type": "array",
-                "minItems": 2,
+                "minItems": 5,
                 "items": TypeAdapter(ScriptSpec).json_schema(mode="validation"),
             },
         },

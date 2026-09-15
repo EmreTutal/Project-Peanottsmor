@@ -28,7 +28,10 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
     # may choose and the runtime cannot answer.
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
+        "analyze_consumer_loan_composition",
         "analyze_housing_credit_rate",
+        "analyze_province_credit_deposit",
+        "append_mortgaged_sales_share",
         "deflate_housing_credit",
         "housing_credit_share",
         "real_housing_credit_index",

@@ -55,8 +55,11 @@
             "type": "string"
           },
           "kind": {
-            "const": "recipe",
             "default": "recipe",
+            "enum": [
+              "recipe",
+              "operator"
+            ],
             "title": "Kind",
             "type": "string"
           },
@@ -101,7 +104,7 @@
         "title": "ScriptSpec",
         "type": "object"
       },
-      "minItems": 2,
+      "minItems": 5,
       "type": "array"
     }
   },

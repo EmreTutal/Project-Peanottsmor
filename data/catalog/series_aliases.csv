@@ -29,6 +29,8 @@ bddk.housing_loans.total,konut kredileri
 bddk.housing_loans.total,konut kredisi stoku
 bddk.consumer_loans.total,tuketici kredisi
 bddk.consumer_loans.total,tuketici kredileri
+bddk.consumer_loans.month_end,tuketici kredileri ay sonu
+bddk.consumer_loans.month_end,tuketici kredileri aylik toplam
 evds.consumer_loans_and_cards.total,tuketici kredileri ve kredi kartlari
 evds.consumer_loans_and_cards.total,bireysel kredi karti
 evds.consumer_loans_and_cards.total,kredi karti bakiyesi

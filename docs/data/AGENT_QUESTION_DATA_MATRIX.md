@@ -14,3 +14,12 @@ Kadir'in istediği genel sistem testi için sayısal veri kapsamı 21/21'dir: 19
 | Q20 | Soru/URL metni | BIST 100–XTUMY çelişkisi önce netleştirilir; veri çekilmez |
 
 Kaynakların kanonik eşlemesi ve seri kimlikleri `config/data/agent_question_sources_v1.json`, ayrıntılı dönüşüm kararları ise veri paketinin `README.md` dosyasındadır.
+
+## Ürün aktivasyonu
+
+Veri hazırlığı ile ürün desteği ayrı kapılardır. Q01, Q02, Q20 ve Q21 kilitli temel kapsamı
+geçmiştir. Q05 doğrudan BDDK toplamı uzlaştırmasıyla; Q13 ise FinTürk il paneli, birim dönüşümü,
+tam hassasiyetli sıralama, `YURT DIŞI` ayrımı ve harita/iddia sınırlarıyla bağımsız hata-enjeksiyonlu
+doğrulama kapılarını geçmiştir. Q14-Q15 ve diğer veri-hazır sorular, kendi kapıları tamamlanana
+kadar ürün tarafından desteklenmiş sayılmaz. Q05/Q13'ün canlı MIA yönlendirme başarımı henüz
+ölçülmemiştir.
