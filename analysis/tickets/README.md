@@ -1,0 +1,52 @@
+# Day 2 Ticket Index
+
+Design version: **1.0 (locked)**
+Created: **2026-09-13T21:16:49.4888311+03:00**
+
+These tickets are local implementation drafts derived only from approved decisions
+D2-D001 through D2-D027. D2-D020 is preserved as superseded by D2-D026.
+
+## Execution order
+
+| Ticket | Workstream | Initial status | Depends on |
+|---|---|---|---|
+| TICKET-D2-001 | Input integrity and provenance | Gate passed | — |
+| TICKET-D2-002 | Analysis plan, causal graph, feature mart | Ready | D2-001 |
+| TICKET-D2-003 | Descriptive evidence and pre-model diagnostics | Blocked | D2-002 |
+| TICKET-D2-004 | Primary model and inference | Blocked | D2-002, D2-003 |
+| TICKET-D2-005 | Robustness, claim audit, report | Blocked | D2-004 |
+| TICKET-D2-006 | Typed agent runtime and guarded tools | Ready | — |
+| TICKET-D2-007 | Deterministic verification and evidence UI contract | Blocked | D2-006 |
+| TICKET-D2-008 | Sealed cross-domain benchmark | Blocked | D2-006, D2-007, benchmark steward |
+| TICKET-D2-009 | Model bake-off and release gate | Blocked | D2-008, Kloudeks model/quota list |
+
+## Parallel start
+
+Start D2-002 and D2-006 in parallel. Gate 0 has passed, but the fitted housing model still waits
+for D2-002 and D2-003. Do not run the sealed benchmark before its fixtures, split manifest, and
+gold answers are frozen.
+
+## Gate 0 result
+
+The repository validator passes in a fresh checkout synchronized with `origin/main`:
+
+```text
+PASS: 66 rows, 2021-01 through 2026-06, sha256=27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
+```
+
+This hash matches both `CHECKSUMS.sha256` and the L3 Q03 fixture pin. An old checkout may retain
+CRLF-converted bytes; pull the latest branch and use a fresh checkout if the validator still
+reports mismatches. `input_manifest.json` records the original upstream artifact and its
+different hash is intentional. Do not rewrite it to match the packaged dataset.
+
+## Ownership and external inputs needed
+
+- **Data-analysis owner:** start D2-002 now from the verified Day 1 snapshot.
+- **Backend / agent-runtime engineer:** take D2-006 now.
+- **Verification / QA engineer:** prepare for D2-007 after D2-006 contracts stabilize.
+- **Independent benchmark steward:** own hidden splits and gold answers for D2-008.
+- **Kloudeks / infrastructure liaison:** provide exact model IDs, quotas, endpoint/auth flow,
+  concurrency, context, latency, and hardware constraints for D2-009; never commit secrets.
+- **Repository maintainer (Emre):** review PR #1 and confirm team ownership.
+
+Current status and handoff detail: `docs/analysis/DAY2_CURRENT_STATUS.md`.

@@ -1,16 +1,16 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 0.1-draft
-lock_status: open
-locked_at: null
-lock_authorization: null
+design_version: 1.0
+lock_status: locked
+locked_at: 2026-09-13T21:07:35.7227106+03:00
+lock_authorization: User message: "evet yeni tasarımı onaylıyorum"
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
 
-Only decisions explicitly approved by the user are executable. The register remains open until
-the user approves a complete design lock.
+Only decisions explicitly approved by the user are executable. Version 1.0 is locked; any
+substantive post-result change requires a preserved amendment and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -537,15 +537,13 @@ the user approves a complete design lock.
 - **Approval timestamp:** 2026-09-13T18:29:22.7663466+03:00
 - **Approval evidence:** User message: "1"
 
-## Open decision queue
+## Pre-lock decision queue — resolved
 
-All product-architecture and benchmark-policy decisions D2-D001 through D2-D014 are approved.
-The register remains open pending an explicit design-lock confirmation and completion or
-explicit deferral of the housing benchmark's research-specification decisions (primary
-question, outcome, exposure, estimand/horizon, transformations, adjustment set, primary
-statistical model/baseline, robustness scope, and practical effect threshold). The Kloudeks
-model list/quota and benchmark-steward assignment remain external dependencies, not silent
-design choices.
+All product-architecture and benchmark-policy decisions D2-D001 through D2-D014 and housing
+research decisions D2-D015 through D2-D026 are resolved. D2-D020 is superseded by the clearer
+primary computation in D2-D026; the remaining approved decisions form locked version 1.0.
+The Kloudeks model list/quota and benchmark-steward assignment remain explicit implementation
+dependencies, not silent design choices and not reasons to alter the scientific estimand.
 
 ## D2-D015 — Primary housing benchmark question
 
@@ -582,3 +580,470 @@ design choices.
 - **Supersedes / superseded by:** none
 - **Approval timestamp:** 2026-09-13T18:43:51.5494873+03:00
 - **Approval evidence:** User message: "1"
+
+## D2-D016 — Primary response horizon
+
+- **Status:** approved
+- **Question:** Over which post-rate-change horizon should the primary housing benchmark
+  summarize the association with mortgaged housing sales?
+- **Options considered:**
+  1. Cumulative 1–3 month response: treat months `t+1`, `t+2`, and `t+3` as the pre-specified
+     response window and make their cumulative association the primary estimate; show the
+     month-specific pattern as secondary detail.
+  2. One-month response only: estimate the association with `t+1` mortgaged sales as the sole
+     primary horizon.
+  3. Cumulative 1–6 month response: use months `t+1` through `t+6` as the primary response
+     window.
+- **Agent recommendation and tradeoffs:** Option 1. Mortgage applications and completed sales
+  can react with administrative and behavioral delay, so a three-month window is more credible
+  than an immediate-only effect while remaining parsimonious for 66 monthly observations. It
+  also reduces the temptation to select whichever single lag looks strongest after estimation.
+  Option 2 preserves the most observations and simplest interpretation but can miss a delayed
+  response. Option 3 captures a slower mechanism but consumes more degrees of freedom, raises
+  multicollinearity and structural-instability risk, and makes a cumulative result harder to
+  localize in this short sample.
+- **User decision:** Option 1. Use the cumulative association across months `t+1`, `t+2`, and
+  `t+3` as the primary horizon; retain horizon-specific estimates as supporting evidence.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Freezes the temporal target before model fitting and bounds the
+  lag features, cumulative-effect calculation, placebo leads, and robustness horizons. The
+  outcome transformation and final effect unit will be fixed in the next decision.
+- **Artifacts affected:** pre-analysis plan, transformation ledger, feature matrix, model
+  registry, model results, robustness grid, benchmark gold answer.
+- **Timestamp:** 2026-09-13T18:59:56.1775136+03:00
+- **Supersedes / superseded by:** cumulative horizon retained; primary aggregate computation
+  clarified by D2-D026
+- **Approval timestamp:** 2026-09-13T19:06:00.8017598+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D017 — Outcome transformation and seasonal handling
+
+- **Status:** approved
+- **Question:** How should monthly mortgaged-sales counts be transformed and seasonality be
+  represented in the primary specification?
+- **Options considered:**
+  1. Natural-log count with parsimonious annual Fourier seasonality: model
+     `log(housing_sales_mortgaged_count)` and represent the smooth annual cycle with one sine
+     and one cosine term. Interpret the rate-change association approximately in percentage
+     terms and report the exact back-transformation.
+  2. Year-over-year log change: model
+     `100 * (log(sales_t) - log(sales_t-12))`; annual differencing absorbs much seasonality but
+     discards the first twelve observations and changes the target to annual sales growth.
+  3. Raw count with month-of-year fixed effects: keep the outcome in housing-sale counts and
+     include eleven monthly indicators; interpretation is direct in counts but the scale is
+     heteroskedastic and seasonality consumes many degrees of freedom.
+- **Agent recommendation and tradeoffs:** Option 1. All observed counts are positive, the log
+  scale makes proportional changes comparable across low- and high-sales months, and two
+  Fourier terms preserve far more information than eleven month indicators in a 66-month
+  sample. Its cost is that seasonality is assumed to vary smoothly and coefficients require
+  careful exact percentage back-transformation. Option 2 offers a strong seasonal comparison
+  but reduces the usable sample and entangles the response with the prior year's base. Option
+  3 gives intuitive count units but risks unstable variance and overfitting.
+- **User decision:** Option 1. Use the natural log of monthly mortgaged-sales count as the
+  primary outcome and represent annual seasonality parsimoniously with one sine and one cosine
+  Fourier term. Report exact percentage back-transformations for effects.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Fixes the primary outcome scale, the meaning of the cumulative
+  1–3 month estimate, the number of seasonal parameters, and how effect sizes will be reported.
+- **Artifacts affected:** pre-analysis plan, feature matrix, transformation ledger, model
+  registry, model results, diagnostics, robustness grid, figures, benchmark gold answer.
+- **Timestamp:** 2026-09-13T19:06:00.8017598+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-13T19:53:48.9671065+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D018 — Target pathway and housing-credit role
+
+- **Status:** approved
+- **Question:** Should the primary analysis preserve the pathway through housing-credit stock,
+  or condition on that pathway to target a narrower direct association?
+- **Options considered:**
+  1. Total delayed association: treat post-exposure housing-loan stock as a mediator on the
+     path `rate change → mortgage demand/credit stock → mortgaged sales`; exclude its
+     contemporaneous and future values from the primary adjustment set. Pre-exposure credit
+     conditions may be used as baseline proxies if justified separately.
+  2. Direct association net of credit stock: include contemporaneous or post-exposure real
+     housing-loan stock so the rate coefficient represents only the remaining pathway not
+     carried through observed credit volume.
+  3. Parallel mechanism analysis: keep the total association as primary and add a formal
+     mediation decomposition through real housing-loan stock as a co-primary result.
+- **Agent recommendation and tradeoffs:** Option 1. It matches the approved question about the
+  overall delayed rate-sales relationship and avoids controlling away a mechanism the project
+  is trying to observe. Its limitation is that the estimate combines all rate-related paths
+  and remains associational because important common causes are unmeasured. Option 2 answers a
+  narrower question but conditioning on a post-exposure mediator can create overcontrol or
+  collider bias. Option 3 is informative in principle, but 66 national monthly observations
+  and incomplete confounder measurement are not sufficient for a defensible mediation claim.
+- **User decision:** Option 1. Target the total delayed association and treat contemporaneous
+  or post-exposure housing-loan stock as a mediator excluded from the primary adjustment set.
+  Permit only separately justified pre-exposure credit conditions as baseline proxies.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Determines the estimand's pathway, the causal graph role of
+  housing-loan stock, and which time-indexed credit variables are prohibited or eligible in the
+  primary adjustment set.
+- **Artifacts affected:** causal graph, adjustment-set registry, pre-analysis plan, feature
+  matrix, model registry, limitations statement, claim audit.
+- **Timestamp:** 2026-09-13T19:53:48.9671065+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-13T20:27:09.8695110+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D019 — Primary adjustment set
+
+- **Status:** approved
+- **Question:** Which pre-exposure variables should the primary model use to reduce confounding
+  while remaining parsimonious enough for 66 monthly observations?
+- **Options considered:**
+  1. Parsimonious graph-based core: include lagged log mortgaged sales for persistence; the
+     approved sine/cosine pair for seasonality; lagged monthly log CPI change for inflation;
+     and lagged monthly log change in real consumer-loan stock as a broad credit/demand proxy.
+     Reserve lagged housing-price growth and pre-exposure housing-loan-stock growth for
+     sensitivity analyses. All time-varying controls are measured at `t-1` relative to the
+     rate change at `t`.
+  2. Rich current-data adjustment: use the core set and also include lagged housing-price
+     growth plus lagged real housing-loan-stock growth in the primary model.
+  3. Dynamics-only adjustment: include only lagged outcome and the seasonal Fourier pair;
+     leave CPI and broad credit conditions out of the primary model.
+- **Agent recommendation and tradeoffs:** Option 1. It honors the approved requirement to
+  account for persistence, seasonality, inflation, and prior macro-financial conditions while
+  limiting parameter count and blocking future leakage. It does not eliminate confounding:
+  policy rate, income/employment, housing supply, exchange rate, lending standards, regulation,
+  and expectations remain absent and must cap the claim at adjusted association. Option 2 uses
+  more observed context but risks multicollinearity and overcontrol, especially because prior
+  housing credit can reflect earlier rate exposure. Option 3 is statistically lean but leaves
+  the most obvious observed macro confounding unaddressed and conflicts with D2-D015.
+- **User decision:** Option 1. For the first demo, use the parsimonious graph-based core with
+  lagged log mortgaged sales, the seasonal Fourier pair, lagged monthly log CPI change, and
+  lagged monthly log change in real consumer-loan stock. Keep lagged housing-price growth and
+  pre-exposure housing-loan-stock growth for sensitivity analyses.
+- **User rationale:** The user selected option 1 specifically for the first demo.
+- **Scientific implication:** Freezes the primary adjustment variables, their timing, and the
+  known unmeasured-confounder list; determines which extra variables are robustness checks
+  rather than result-selected controls.
+- **Artifacts affected:** causal graph, adjustment-set registry, transformation ledger,
+  feature mart, pre-analysis plan, model registry, robustness table, limitations statement.
+- **Timestamp:** 2026-09-13T20:27:09.8695110+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-13T20:36:06.8398782+03:00
+- **Approval evidence:** User message: "1 ile devam edelim o zaman ilk demo için"
+
+## D2-D020 — Primary model family
+
+- **Status:** superseded
+- **Question:** Which model family should estimate the approved horizon-specific and cumulative
+  1–3 month adjusted association in the first demo?
+- **Options considered:**
+  1. Parsimonious local projections: fit three pre-specified horizon regressions for `t+1`,
+     `t+2`, and `t+3` using the same exposure and `t-1` adjustment set; report each horizon and
+     a pre-specified cumulative statistic whose uncertainty preserves cross-horizon covariance.
+  2. Single distributed-lag autoregression: regress current log sales on rate changes lagged
+     one to three months plus the approved controls; use the sum of lag coefficients as the
+     cumulative association.
+  3. ARDL/error-correction model: estimate short- and long-run level relationships after
+     integration and cointegration diagnostics.
+- **Agent recommendation and tradeoffs:** Option 1. It maps directly to D2-D016's question—one
+  rate change at month `t` followed by outcomes at `t+1` through `t+3`—and produces a clear
+  three-point response path with only three small regressions. It costs some precision at later
+  horizons and requires joint uncertainty for the cumulative result. Option 2 is compact and
+  familiar, but its sum answers how several prior rate changes relate to one current outcome,
+  which is not exactly the approved forward-horizon estimand. Option 3 is poorly aligned with
+  the first-demo question and would require stronger long-run time-series assumptions than the
+  current design has established.
+- **User decision:** Option 1. Use three parsimonious local-projection regressions for `t+1`,
+  `t+2`, and `t+3`, with the same exposure and `t-1` adjustment set, and construct the
+  cumulative 1–3 month statistic with cross-horizon dependence retained in its uncertainty.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Determines how the `t` exposure maps to `t+1`–`t+3` outcomes,
+  how the cumulative result is constructed, and which model diagnostics and uncertainty
+  calculations are required.
+- **Artifacts affected:** pre-analysis plan, model registry, model results, diagnostics,
+  robustness table, claim audit, benchmark gold computation.
+- **Timestamp:** 2026-09-13T20:36:06.8398782+03:00
+- **Supersedes / superseded by:** superseded by D2-D026; the three local projections are
+  retained as secondary horizon-path models rather than the source of the primary cumulative
+  scalar
+- **Approval timestamp:** 2026-09-13T20:40:38.1170334+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D021 — Inference and diagnostic-failure policy
+
+- **Status:** approved
+- **Question:** How conservative should the first demo be about uncertainty, validation, and
+  models that fail time-series diagnostics?
+- **Options considered:**
+  1. Two-layer inference with a hard downgrade rule: use small-sample-corrected Newey–West/HAC
+     intervals for each horizon, with lag length tied to the horizon; obtain the cumulative
+     1–3 month interval from a fixed-seed moving-block bootstrap that preserves serial and
+     cross-horizon dependence. Compare against the identical persistence/seasonal/macro model
+     with the rate exposure removed; do not use a random train/test split for this explanatory
+     estimand. If the design is rank-deficient, the effective sample is inadequate, residual
+     dependence remains severe, estimates are unstable, or the bootstrap fails, remove the
+     headline estimate and label the result diagnostic-failed/exploratory.
+  2. HAC-only inference with a warning rule: use horizon-specific HAC intervals and an analytic
+     approximation for the cumulative interval; retain a headline estimate when diagnostics
+     warn, but display the warning and sensitivity results beside it.
+  3. Prediction-style validation: use a chronological holdout and select/report the model with
+     the best out-of-sample prediction error, with conventional regression intervals for its
+     coefficients.
+- **Agent recommendation and tradeoffs:** Option 1. It treats monthly serial dependence and
+  the covariance among the three horizons explicitly, keeps the comparison fair through an
+  exposure-free baseline, and prevents a fragile estimate from becoming the demo headline.
+  The cost is wider intervals and more computation; with roughly 66 months, the bootstrap is
+  still an approximation rather than a guarantee. Option 2 is simpler but its cumulative
+  uncertainty is easier to understate and a warning-only policy can leave an unstable number
+  in the headline. Option 3 is useful for forecasting, but predictive fit is not validation of
+  the approved adjusted-association estimand and model selection on a small holdout would add
+  avoidable variance.
+- **User decision:** Option 1. Use two-layer time-series inference, an exposure-free matched
+  baseline, no random train/test split, and a hard downgrade rule that withholds the headline
+  estimate when the primary specification fails material diagnostics.
+- **User rationale:** The user selected option 1 because it is the most scientifically robust
+  route among the presented choices.
+- **Scientific implication:** Fixes the primary standard-error method, cross-horizon
+  uncertainty calculation, baseline comparison, role of time splitting, and the rule for
+  withholding an unreliable headline result.
+- **Artifacts affected:** pre-analysis plan, inference specification, model registry, model
+  results, diagnostics, robustness table, claim audit, benchmark gold answer.
+- **Timestamp:** 2026-09-13T20:40:38.1170334+03:00
+- **Supersedes / superseded by:** primary cumulative-interval computation clarified by
+  D2-D026; matched baseline, hard downgrade rule, horizon HAC intervals, and two-layer
+  dependence-aware verification remain approved
+- **Approval timestamp:** 2026-09-13T20:47:00.8405984+03:00
+- **Approval evidence:** User message: "1 en sağlam yol oysa"
+
+## D2-D022 — Bounded robustness and falsification grid
+
+- **Status:** approved
+- **Question:** How broad should the pre-declared robustness and falsification package be for
+  the first demo?
+- **Options considered:**
+  1. Compact six-part grid: keep the full-sample primary estimate unchanged and test only
+     (a) a 1–6 month secondary horizon, (b) mortgage share as an alternative outcome,
+     (c) annual log change in mortgaged sales as an alternative outcome transformation,
+     (d) the two reserved pre-exposure controls—lagged housing-price growth and lagged real
+     housing-loan-stock growth—added as a richer adjustment set, (e) pre-specified future-rate
+     placebo leads, and (f) leave-one-month-out influence plus a fixed early/late-sample
+     stability comparison. Never delete an unusual month from the primary estimate; judge
+     robustness jointly by direction, magnitude, interval width, and diagnostics.
+  2. Minimal three-part grid: run only the richer adjustment set, future-rate placebo leads,
+     and leave-one-month-out influence analysis.
+  3. Broad multiverse: try all plausible outcomes, transformations, lag windows, control
+     combinations, seasonality encodings, and sample cuts, then summarize the distribution of
+     estimates.
+- **Agent recommendation and tradeoffs:** Option 1. It directly probes the principal threats
+  to the approved interpretation—horizon choice, outcome definition, transformation,
+  measured confounding, reverse timing/common shocks, and single-month or regime dependence—
+  without allowing an open-ended specification search. It costs several secondary fits and
+  some checks will be imprecise in 66 months, so none may replace the primary result. Option 2
+  is faster but leaves the headline vulnerable to outcome and horizon definitions. Option 3
+  looks comprehensive, but in this sample it creates severe multiplicity and researcher-
+  degrees-of-freedom risk unless treated as a separate exploratory study.
+- **User decision:** Option 1. Use the compact six-part robustness and falsification grid,
+  retain every unusual month in the primary full-sample estimate, and prohibit expansion into
+  an outcome-driven specification search.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Fixes which alternatives may challenge the primary conclusion,
+  which results are explicitly secondary, and how sensitivity changes the conclusion without
+  result-selected exclusions.
+- **Artifacts affected:** pre-analysis plan, model registry, robustness results, diagnostics,
+  figures, limitations statement, claim audit.
+- **Timestamp:** 2026-09-13T20:47:00.8405984+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-13T20:49:05.8244691+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D023 — Practical-importance and uncertainty threshold
+
+- **Status:** approved
+- **Question:** What minimum magnitude and uncertainty standard must the cumulative 1–3 month
+  estimate meet before the demo describes it as a practically meaningful association?
+- **Options considered:**
+  1. Conservative minimum-effect rule: define an exact back-transformed cumulative response
+     of 5% in either direction per `+1` percentage-point monthly rate increase as the smallest
+     practically meaningful association. Call the direction and magnitude supported only
+     when the entire 95% confidence interval lies beyond `-5%` or `+5%`; call a point estimate
+     beyond 5% but an interval crossing that boundary suggestive but uncertain; otherwise
+     report the result as small or inconclusive. This 5% threshold is a pre-analysis project
+     convention, not a claim that the market has a universal cutoff.
+  2. Conventional significance plus magnitude rule: retain the same 5% point-estimate
+     threshold but call it supported whenever the 95% interval excludes zero, even if the
+     interval still includes effects smaller than 5%.
+  3. Continuous reporting only: pre-specify no minimum effect; always report the estimate and
+     interval and leave practical importance to the reader without a pass/fail label.
+- **Agent recommendation and tradeoffs:** Option 1. It requires the data to support not merely
+  a nonzero association but one large enough to matter under the chosen project convention,
+  which best matches the accuracy-first policy. It will often return “inconclusive” with only
+  66 months, but that is the appropriate cost of a strong claim. Option 2 is more likely to
+  produce a headline but can certify a statistically detectable yet practically small effect.
+  Option 3 avoids an arbitrary cutoff but makes downstream benchmark labels and team wording
+  less reproducible and easier to reinterpret after seeing the result.
+- **User decision:** Option 1. Use a 5% exact back-transformed cumulative response per `+1`
+  percentage-point monthly rate increase as the smallest practically meaningful association,
+  and require the entire 95% confidence interval to lie beyond that threshold before calling
+  the magnitude and direction supported.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Fixes the smallest effect size of interest and the interval rule
+  separating supported, suggestive, small, and inconclusive results; it does not override the
+  diagnostic or robustness requirements in D2-D021 and D2-D022.
+- **Artifacts affected:** pre-analysis plan, model results interpretation, robustness table,
+  report headline, claim audit, benchmark gold answer.
+- **Timestamp:** 2026-09-13T20:49:05.8244691+03:00
+- **Supersedes / superseded by:** threshold retained and attached by D2-D026 to the direct
+  next-three-month total-sales estimand
+- **Approval timestamp:** 2026-09-13T20:50:47.8881108+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D024 — Claim ceiling and result-dependent wording
+
+- **Status:** approved
+- **Question:** What is the strongest headline claim the housing benchmark may produce, and
+  how must that wording change when evidence is weak or diagnostics fail?
+- **Options considered:**
+  1. Strict adjusted-association ceiling: even if every diagnostic, robustness check, placebo,
+     and practical threshold passes, use only wording of the form “In Türkiye's 2021-01 to
+     2026-06 monthly data, a one-percentage-point monthly increase in the housing-loan rate was
+     associated with an estimated X% cumulative change in mortgaged sales over the following
+     1–3 months, after the pre-specified adjustments (95% CI: L to U).” Explicitly state that
+     unmeasured policy, income/employment, supply, exchange-rate, expectations, regulation,
+     and lending-standard factors prevent a causal interpretation. If robustness is mixed,
+     say specification-sensitive; if D2-D023 is not met, say small/inconclusive or suggestive
+     but uncertain; if D2-D021 fails, withhold the numerical headline and report only the
+     diagnostic failure and descriptive evidence.
+  2. Mechanism-suggestive ceiling: allow “rate increases contributed to/led to lower mortgaged
+     sales” when the sign, placebo, robustness, and threshold checks agree, while retaining a
+     general observational-data caveat.
+  3. Numerical-first reporting: always headline the point estimate and 95% interval, then put
+     evidence-level, diagnostic, and confounding qualifications in a limitations section.
+- **Agent recommendation and tradeoffs:** Option 1. The national observational series has no
+  independently justified exogenous rate variation and lacks several common causes, so even a
+  stable temporal pattern supports an adjusted association rather than a causal effect. This
+  rule also makes the benchmark's language deterministic across supported, sensitive,
+  inconclusive, and diagnostic-failed outcomes. Its cost is a more cautious demo headline.
+  Option 2 sounds more explanatory but “contributed to” or “led to” implies identification the
+  design does not possess. Option 3 preserves numbers but can mislead because most readers
+  anchor on the headline before reaching caveats.
+- **User decision:** Option 1. Cap the housing result at an adjusted-association claim, require
+  the period, contrast, horizon, adjustments, and uncertainty in the headline, prohibit causal
+  verbs, and follow the pre-specified downgrade or withholding rules when evidence is weak or
+  diagnostics fail.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Fixes the maximum evidence label, permitted verbs, mandatory
+  context and uncertainty fields, and the downgrade path for weak, sensitive, or failed
+  results.
+- **Artifacts affected:** pre-analysis plan, report, figures, claim audit, benchmark gold
+  answer, demo script, team-facing summary.
+- **Timestamp:** 2026-09-13T20:50:47.8881108+03:00
+- **Supersedes / superseded by:** claim ceiling retained; cumulative headline quantity
+  clarified by D2-D026
+- **Approval timestamp:** 2026-09-13T20:54:18.6731652+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D025 — Expected direction and contradiction rule
+
+- **Status:** approved
+- **Question:** Before fitting the primary model, what sign should the economic mechanism
+  predict, and what evidence should count against that prediction?
+- **Options considered:**
+  1. Pre-specify a negative directional expectation: a `+1` percentage-point monthly increase
+     in the housing-loan rate is expected to be associated with lower cumulative mortgaged
+     sales over `t+1` to `t+3`, because higher borrowing cost should reduce mortgage-financed
+     demand. Treat a supported positive association, material future-rate placebo relations,
+     or sign reversal across the central robustness checks as evidence against this simple
+     mechanism; report such evidence rather than redefining the hypothesis.
+  2. Pre-specify a non-directional hypothesis: either a positive or negative cumulative
+     adjusted association is compatible with the primary question, using two-sided inference
+     and no directional contradiction criterion beyond a null or unstable result.
+  3. Pre-specify a regime-dependent sign: allow the association to differ across low/high-rate
+     or early/late regimes and make the regime interaction part of the primary model.
+- **Agent recommendation and tradeoffs:** Option 1. It records the economically natural
+  mechanism before results are visible and makes contradictory evidence auditable. The
+  expectation is not proof: policy responses, anticipation, rationing, or omitted macro shocks
+  could produce a positive or unstable observed association, which would weaken the mechanism
+  story. Option 2 is safer if no directional theory is intended but is less discriminating as
+  a falsifiable benchmark. Option 3 may be plausible economically, yet defining regimes or
+  estimating interactions with 66 observations would add substantial discretion and
+  imprecision to the first demo.
+- **User decision:** Option 1. Pre-specify a negative association between a `+1` percentage-
+  point monthly housing-loan-rate increase and cumulative mortgaged sales over `t+1` to
+  `t+3`; treat a supported positive result, material future-rate placebo relation, or central
+  robustness sign reversal as evidence against the simple borrowing-cost mechanism.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Freezes the expected sign and the evidence that contradicts the
+  proposed borrowing-cost mechanism without changing the adjusted-association claim ceiling.
+- **Artifacts affected:** pre-analysis plan, causal graph narrative, robustness interpretation,
+  report, claim audit, benchmark gold answer.
+- **Timestamp:** 2026-09-13T20:54:18.6731652+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-13T20:56:00.8075008+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D026 — Direct cumulative estimand repair
+
+- **Status:** approved
+- **Question:** After the result-blind combination audit found that summing log local-
+  projection coefficients is not the same as a percentage change in arithmetic three-month
+  sales, how should the primary cumulative estimand be defined?
+- **Options considered:**
+  1. Direct three-month aggregate endpoint: make
+     `log(sales[t+1] + sales[t+2] + sales[t+3])` the primary outcome, regress it on the rate
+     change at `t` and the approved `t-1` controls, and interpret
+     `100 * (exp(beta) - 1)` as the adjusted percentage association with total mortgaged sales
+     over the next three months. Keep the three horizon-specific local projections as
+     secondary path evidence. Use small-sample-corrected HAC for the overlapping primary
+     endpoint and a dependence-preserving bootstrap as corroboration.
+  2. Integrated local-projection index: keep the sum of the `t+1`, `t+2`, and `t+3` log
+     coefficients as primary, but label its back-transformation an integrated multiplicative
+     response index rather than a percentage change in three-month total sales.
+  3. Equal-weight horizon average: average the three horizon-specific proportional responses
+     and interpret the result as the average monthly association over the next three months,
+     not as an association with total sales.
+- **Agent recommendation and tradeoffs:** Option 1. It directly matches the approved phrase
+  “cumulative 1–3 month sales,” gives the 5% practical threshold an unambiguous domain meaning,
+  and avoids estimating cross-horizon covariance merely to construct the primary scalar. It
+  adds one pre-specified regression, but the primary common sample still has at most 61 rows
+  and remains parsimonious; the local projections preserve timing detail. Option 2 requires
+  the fewest code changes but produces a less intuitive index that is easy to misreport.
+  Option 3 is understandable but answers an average-month question instead of the approved
+  total-sales question.
+- **User decision:** Option 1. Use the log of the direct next-three-month mortgaged-sales total
+  as the primary endpoint, retain `t+1`, `t+2`, and `t+3` local projections as secondary path
+  evidence, apply the 5% threshold directly to the total-sales percentage association, and
+  use HAC inference with dependence-preserving bootstrap corroboration.
+- **User rationale:** The user approved the revised design after requesting a result-blind
+  review of the rejected option combinations and the new possibilities they could create.
+- **Scientific implication:** Supersedes D2-D020 and clarifies the cumulative-statistic
+  portions of D2-D016, D2-D021, D2-D023, and D2-D024 while retaining their horizon,
+  adjustment, robustness, threshold, and claim-ceiling policies.
+- **Artifacts affected:** pre-analysis plan, transformation ledger, feature matrix, model
+  registry, model results, diagnostics, robustness table, report, claim audit, benchmark gold
+  answer.
+- **Timestamp:** 2026-09-13T21:02:31.7016861+03:00
+- **Supersedes / superseded by:** supersedes D2-D020 and clarifies the cumulative-statistic
+  portions of D2-D016, D2-D021, D2-D023, and D2-D024
+- **Approval timestamp:** 2026-09-13T21:07:35.7227106+03:00
+- **Approval evidence:** User message: "evet yeni tasarımı onaylıyorum"
+## D2-D027 — Design version 1.0 lock
+
+- **Status:** approved
+- **Question:** Should the result-blind, fully resolved decision set including D2-D026 be
+  frozen as the executable Day 2 design?
+- **Options considered:**
+  1. Lock version 1.0 and require a preserved, user-approved version amendment for any future
+     substantive change.
+  2. Keep the design open for additional pre-model alternatives.
+- **Agent recommendation and tradeoffs:** Option 1. The alternative-combination review found
+  no stronger first-release product bundle and repaired the only material scientific
+  interpretation issue before any fitted result was inspected. Locking now prevents
+  result-dependent redesign; the cost is that genuinely new evidence will require an explicit
+  amendment rather than an informal edit.
+- **User decision:** Option 1. Lock the revised design as version 1.0 and close `grill-me`.
+- **User rationale:** The user explicitly approved the new design after asking the agent to
+  lock `grill-me` if the review was complete.
+- **Scientific implication:** Establishes the executable pre-analysis specification and the
+  immutable reference point for later diagnostics, robustness checks, claims, and amendments.
+- **Artifacts affected:** decision register, pre-analysis plan, tickets, implementation,
+  model registry, report, claim audit, benchmark gold answer.
+- **Timestamp:** 2026-09-13T21:07:35.7227106+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-13T21:07:35.7227106+03:00
+- **Approval evidence:** User message: "evet yeni tasarımı onaylıyorum"
