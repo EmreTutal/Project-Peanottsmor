@@ -28,7 +28,7 @@ from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..contracts import ScriptRef
+from ..contracts import DerivedTable, ScriptRef
 from ..contracts.common import AssertionStatus
 from ..contracts.orchestration import VerificationCheck
 
@@ -53,6 +53,16 @@ class VerificationInput(BaseModel):
     sources: tuple[str, ...] = ()
 
     parent_rows: tuple[dict[str, object], ...] | None = None
+
+    #: The produced table with its lineage, when an operator produced it.
+    #:
+    #: A recipe's properties are all readable from `table_rows`; an operator's
+    #: are not. "Is this column the delta of that one" needs to know which
+    #: operator claimed it, at which version, from which input and with which
+    #: parameters -- and that record lives in `DerivedColumn`, not in the row.
+    #: Verifiers still recompute from the rows; this only tells them what the
+    #: table says about itself, which is exactly the claim they are checking.
+    derived_table: DerivedTable | None = None
 
     #: The reference month the user actually stated, when the extractor found
     #: exactly one. `None` means the question named no month.

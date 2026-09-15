@@ -30,6 +30,16 @@ from .frequency import (
     VERIFIER_ID as FREQUENCY_RULE_ID,
     verify_frequency_rule_applied,
 )
+from .operators import (
+    DELTA_ID,
+    LINEAGE_ID,
+    PCT_CHANGE_ID,
+    REBASE_INDEX_ID,
+    verify_delta_recomputed,
+    verify_lineage_intact,
+    verify_pct_change_recomputed,
+    verify_rebase_index_recomputed,
+)
 from .series import VERIFIER_ID as SERIES_ID, verify_series_binding
 from .housing import (
     MONTH_KEYS_ID,
@@ -61,7 +71,21 @@ VERIFIERS: dict[str, Verifier] = {
     REFERENCE_MONTH_ID: verify_reference_month_matches_request,
     DIRECTION_ID: verify_real_vs_nominal_direction,
     INDEX_BASE_ID: verify_index_base,
+    DELTA_ID: verify_delta_recomputed,
+    PCT_CHANGE_ID: verify_pct_change_recomputed,
+    REBASE_INDEX_ID: verify_rebase_index_recomputed,
+    LINEAGE_ID: verify_lineage_intact,
 }
+
+#: The one sentence the operator verifiers share, spelled once. Each entry below
+#: adds what is specific to it.
+_OPERATOR_PENDING_REASON = (
+    "The operator library landed before any plan template composes a pipeline, "
+    "so no template names this yet. It binds in with the first template that "
+    "applies an operator, and until then it would report NOT_APPLICABLE on "
+    "every run -- a verifier that cannot fail makes a plan look more verified "
+    "than it is."
+)
 
 
 #: Registered, executable, and not yet named by any plan template -- with the
@@ -79,6 +103,27 @@ PENDING_VERIFIERS: dict[str, str] = {
         "is. It binds into a template when a plan leans on a series whose rule "
         "is provable -- either a packaged weekly rate source, or a table built "
         "on the two BDDK series that already have one."
+    ),
+    DELTA_ID: (
+        f"{_OPERATOR_PENDING_REASON} Q01 publishes two delta columns of its "
+        "own and this cannot check them: they are recipe output with no "
+        "DerivedColumn behind them, so nothing records which rule produced "
+        "them. That is the duplication the operator layer exists to end, and "
+        "moving Q01 onto it is a migration of its own."
+    ),
+    PCT_CHANGE_ID: (
+        f"{_OPERATOR_PENDING_REASON} The same holds for Q01's "
+        "housing_credit_change_percent."
+    ),
+    REBASE_INDEX_ID: (
+        f"{_OPERATOR_PENDING_REASON} No recipe rebases anything today, so "
+        "unlike the two above it has no hand-written counterpart waiting."
+    ),
+    LINEAGE_ID: (
+        f"{_OPERATOR_PENDING_REASON} It is the one that must bind first when "
+        "a template does compose operators: the value checks each assume the "
+        "table kept its source columns and recorded its steps, and this is "
+        "what establishes that."
     ),
 }
 
