@@ -1,9 +1,9 @@
 # Day 2 Scope Expansion Workplan
 
 ```text
-plan_version: 1.3
+plan_version: 1.4
 status: locked
-decision_basis: D2-D001 through D2-D037
+decision_basis: D2-D001 through D2-D038
 acceptance_target: Q01-Q21
 activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
@@ -20,9 +20,10 @@ specification remain regression baselines.
 
 - `data/day1-day2-handoff` contains the complete 21-question handoff: 19 questions are
   data-ready and Q17/Q20 are guardrail-ready.
-- `origin/feat/catalog-series-bindings` supplies the missing dataset registry, series-to-column
-  bindings, series/panel readers, and value-parity tests. It diverged from the handoff branch at
-  `origin/main`, so it must be merged with explicit conflict review.
+- The catalog/series-binding and operator branches are integrated through `e9ae497`, and the
+  branch is synchronized with `origin/main` through `5955b56`. The merged baseline includes
+  typed series/panel readers, six reusable operators, immutable operator lineage, and independent
+  operator verification.
 - The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, and Q21. Q20
   has a tested clarification-then-limitation path; the four locked baseline cases plus Q05/Q13 pass.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
@@ -67,8 +68,8 @@ repository may claim full 21-question support.
 
 ## Team coordination points
 
-- **Now:** Emre should confirm whether `feat/catalog-series-bindings` is ready to merge and
-  who owns resolving its two overlapping documentation/configuration files.
+- **Now:** the integration gate in D2-D038 has passed. Emre should review the published handoff
+  branch; Kadir/QA should use the merged operator-backed baseline for further recipe work.
 - **After W0:** Kadir and QA receive the capability matrix and run the four locked cases before
   broader activation.
 - **Before W5:** an independent benchmark steward freezes gold answers, tolerances, and split
@@ -77,6 +78,8 @@ repository may claim full 21-question support.
 
 ## Immediate next action
 
-Continue TICKET-D2-012 with Q14. Q05 passed under D2-D029; Q13 passed under the locked
-D2-D030–D2-D037 contract. Do not activate Q14-Q15 until their panel entity, joins,
-thousand/million-TL, ranking, and typed-limitation policies pass dedicated independent tests.
+Close the remaining D01 scope decision, then grill and implement Q14 on the integrated version
+1.4 baseline. Q05 passed under D2-D029; Q13 passed under D2-D030–D2-D037; the integration order
+is locked by D2-D038. Do not activate Q14-Q15 until their panel entity, joins,
+thousand/million-TL, ranking, frequency-alignment, and typed-limitation policies pass dedicated
+independent tests.

@@ -1,8 +1,8 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-15T16:45:00+03:00
-design_version: 1.3
+status_at: 2026-09-15T20:23:00+03:00
+design_version: 1.4
 design_status: locked
 gate_0_status: pass
 scope_wave_w0: pass
@@ -19,7 +19,7 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   registry, quality files, manifests, and reproducible scripts.
 - The canonical analytical scope is 66 monthly observations from 2021-01 through 2026-06.
 - The result-blind housing-analysis design remains locked as version 1.0. Product-scope
-  decisions are recorded through version 1.3. The primary housing estimand is the
+  decisions are recorded through version 1.4. The primary housing estimand is the
   adjusted percentage association between a one-percentage-point monthly housing-loan-rate
   increase and total mortgaged sales over the following three months.
 - The `t+1`, `t+2`, and `t+3` local projections are secondary timing evidence. The maximum
@@ -32,9 +32,9 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   executes Q01/Q02/Q05/Q13/Q21 and Q20's clarification-then-limitation path. The four locked
   baseline cases and the first two W2 cases, Q05 and Q13, pass. Other questions remain unsupported until
   their activation gate passes.
-- `origin/feat/catalog-series-bindings` contains the reviewed catalog/lakehouse bridge and is
-  additively integrated with the handoff branch. W0 passes: the Day 1 validator, 54 focused
-  runtime/catalog tests, and 21 handoff/scope checks all pass.
+- The reviewed catalog/lakehouse bridge and operator-backed Q05/Q13/Q21 baseline are integrated
+  through `e9ae497`; the branch is synchronized with `origin/main` through `5955b56`. W0 and
+  the D2-D038 integration gate pass without changing the Q01/Q02 parity anchors.
 - W1 passes in the product runner: Q21 continues Q02 immutably, independently recomputes the
   mortgaged-sales ratio and rate-down direction counts, and Q20 retains its conflict-first
   clarification/limitation path. W2 is in progress: Q05 independently reconciles all monthly
@@ -43,8 +43,21 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   arithmetic, denominator, ranking, and scope errors. Q13 independently recomputes the FinTürk
   province panel, exact thousand-to-million-TL conversion, full-precision ratio ranking, boundary
   ties, aggregate exclusion, map limitation, and noncausal claim contract. The full repository
-  suite passes with 414 tests and 313 subtests; the deterministic narrow evaluation passes all
+  suite passes with 644 tests and 358 subtests; the deterministic narrow evaluation passes all
   six active cases. Q05/Q13 live MIA routing accuracy has not yet been measured and is not claimed.
+
+## D-gate evidence closure
+
+- `docs/analysis/D_GATE_STATUS.json` is now the machine-readable source of truth; Markdown is
+  an explanatory view and tests no longer depend on its Turkish prose.
+- D01 is a scoped pass for `bddk.housing_loans.month_end`. Its signed
+  `TP + YP - Toplam` distribution is `-1: 4, 0: 52, +1: 10`, so the maximum one-million-TL
+  discrepancy is consistent with bounded rounding rather than a one-sided systematic shift.
+- D01 does not cover Q01's `bddk.housing_loans.total` series. The existing Q01 values were not
+  changed; a separate acceptance record or a user-approved source migration is still required.
+- D02 records the single `2026-07-03` weekly boundary observation and requires observations
+  after the requested end to be discarded before calendar-month averaging.
+- D03 and D04 remain explicitly `waiting_external`; D05 remains `pass`.
 
 ## Gate 0 verification
 
@@ -108,7 +121,8 @@ audit/report. No model specification will be changed after results without a ver
 approved amendment.
 
 For product-scope expansion, Q05 and Q13 are complete at the deterministic
-execution/evidence/verifier level. Continue TICKET-D2-012 with Q14, then Q15. Do not describe
+execution/evidence/verifier level. First close the Q01 source-acceptance choice, then continue
+TICKET-D2-012 with Q14 and Q15 on the integrated operator baseline. Do not describe
 W2 as complete until both remaining panel/unit gates pass, and do not claim live MIA routing
 quality for Q05/Q13 until it is measured separately.
 

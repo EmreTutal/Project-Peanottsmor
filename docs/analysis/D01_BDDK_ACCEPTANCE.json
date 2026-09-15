@@ -2,6 +2,16 @@
   "schema_version": "1.0",
   "gate_id": "D01",
   "status": "pass",
+  "series_id": "bddk.housing_loans.month_end",
+  "scope": {
+    "verified_series_ids": [
+      "bddk.housing_loans.month_end"
+    ],
+    "not_verified_series_ids": [
+      "bddk.housing_loans.total"
+    ],
+    "note": "This acceptance proves the BDDK monthly-bulletin month-end series; it does not prove Q01's weekly-bulletin last-observation series."
+  },
   "source": "BDDK Aylık Bülten / Gelişmiş Gösterim",
   "source_url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir",
   "retrieved_at_utc": "2026-09-15T12:59:43.302601+00:00",
@@ -25,6 +35,15 @@
     "checked_months": 66,
     "rounding_tolerance_try_million": "1",
     "maximum_absolute_delta_try_million": "1",
+    "signed_delta_counts": {
+      "minus_one": 4,
+      "zero": 52,
+      "plus_one": 10
+    },
+    "sign_balance_rule": "zero_is_modal_and_both_nonzero_signs_are_present_when_any_nonzero_rounding_delta_exists",
+    "zero_is_mode": true,
+    "both_nonzero_signs_present": true,
+    "sign_balance_status": "pass",
     "status": "pass"
   },
   "anchor_comparisons": [

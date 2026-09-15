@@ -14,6 +14,17 @@
     "start": "2021-01-01",
     "end": "2026-07-03"
   },
+  "boundary_extension": {
+    "present": true,
+    "reason": "EVDS labels the weekly observation interval containing the requested month-end with its following Friday date.",
+    "overflow_observation_count": 1,
+    "overflow_dates": [
+      "2026-07-03"
+    ],
+    "monthly_reduction_policy": "calendar_month_mean",
+    "drop_after_requested_end_before_grouping": true,
+    "requested_window_guard": "discard observations dated after request_period.end before calendar-month grouping"
+  },
   "observation_count": 288,
   "unique_observation_count": 288,
   "nonempty_value_count": 288,

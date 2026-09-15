@@ -7,6 +7,16 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
+from pydantic import TypeAdapter
+
+from peanottsmor.contracts import (
+    ArtifactRef,
+    DerivedColumn,
+    ScriptRef,
+    SeriesMeta,
+    ToolName,
+    VerificationReport,
+)
 from peanottsmor.ingestion.cli import parser
 
 
@@ -14,6 +24,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_d01_acceptance_record_matches_the_curated_table() -> None:
+    config = json.loads(
+        (ROOT / "config" / "metrics" / "housing_first_slice.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    requested = config["requested_period"]
+    expected_months = requested["expected_months"]
     record = json.loads(
         (ROOT / "docs" / "analysis" / "D01_BDDK_ACCEPTANCE.json").read_text(
             encoding="utf-8"
@@ -21,16 +38,30 @@ def test_d01_acceptance_record_matches_the_curated_table() -> None:
     )
     assert record["gate_id"] == "D01"
     assert record["status"] == "pass"
+    assert record["series_id"] == "bddk.housing_loans.month_end"
+    assert record["scope"]["verified_series_ids"] == [record["series_id"]]
+    assert "bddk.housing_loans.total" in record["scope"]["not_verified_series_ids"]
     assert record["response_success"] is True
-    assert record["row_count"] == record["unique_month_count"] == 66
-    assert record["coverage"] == {"start": "2021-01", "end": "2026-06"}
+    assert record["row_count"] == record["unique_month_count"] == expected_months
+    assert record["coverage"] == {
+        "start": requested["start_month"],
+        "end": requested["end_month"],
+    }
     identity = record["tp_yp_total"]
-    assert identity["checked_months"] == 66
+    assert identity["checked_months"] == expected_months
     assert Decimal(identity["maximum_absolute_delta_try_million"]) <= Decimal(
         identity["rounding_tolerance_try_million"]
     )
     assert record["credential_recorded"] is False
     assert len(record["raw_sha256"]) == 64
+    signed_counts = identity["signed_delta_counts"]
+    assert sum(signed_counts.values()) == expected_months
+    assert signed_counts["zero"] == max(signed_counts.values())
+    assert signed_counts["minus_one"] > 0
+    assert signed_counts["plus_one"] > 0
+    assert identity["zero_is_mode"] is True
+    assert identity["both_nonzero_signs_present"] is True
+    assert identity["sign_balance_status"] == "pass"
 
     with (
         ROOT
@@ -65,6 +96,13 @@ def test_d02_acceptance_record_proves_live_header_only_evds_access() -> None:
     }
     assert record["observed_period"]["start"] <= record["request_period"]["start"]
     assert record["observed_period"]["end"] >= record["request_period"]["end"]
+    boundary = record["boundary_extension"]
+    assert boundary["present"] is True
+    assert boundary["overflow_observation_count"] == len(boundary["overflow_dates"])
+    assert boundary["overflow_dates"] == ["2026-07-03"]
+    assert all(date > record["request_period"]["end"] for date in boundary["overflow_dates"])
+    assert boundary["monthly_reduction_policy"] == "calendar_month_mean"
+    assert boundary["drop_after_requested_end_before_grouping"] is True
     assert record["observation_count"] == record["unique_observation_count"]
     assert record["observation_count"] == record["nonempty_value_count"]
     assert record["credential_transport"] == "request_header"
@@ -111,39 +149,62 @@ def test_d04_data_window_is_consistent_across_config_and_cli_defaults() -> None:
         assert args.start == (2021, 1)
         assert args.end == (2026, 6)
 
-    decision = (ROOT / "docs" / "analysis" / "D04_SCOPE_ACCEPTANCE.md").read_text(
-        encoding="utf-8"
+    gates = json.loads(
+        (ROOT / "docs" / "analysis" / "D_GATE_STATUS.json").read_text(
+            encoding="utf-8"
+        )
+    )["gates"]
+    assert gates["D04"]["status"] == "waiting_external"
+    assert gates["D04"]["scope"] == {
+        "requested_start_month": config["requested_period"]["start_month"],
+        "requested_end_month": config["requested_period"]["end_month"],
+        "expected_months": config["requested_period"]["expected_months"],
+        "evds_all_series_acceptance_defined": False,
+    }
+
+
+def test_d05_typed_contracts_expose_machine_readable_json_schemas() -> None:
+    tool_name_schema = TypeAdapter(ToolName).json_schema()
+    assert set(tool_name_schema["enum"]) == {
+        "lakehouse",
+        "web_search",
+        "web_url",
+        "anomaly",
+        "causality",
+        "change_detection",
+    }
+    contract_models = (
+        ScriptRef,
+        SeriesMeta,
+        DerivedColumn,
+        ArtifactRef,
+        VerificationReport,
     )
-    assert "2021-01–2026-06" in decision
-    assert "dış yanıt bekliyor" in decision
-    assert "Bekleniyor" in decision
-
-
-def test_d05_contract_index_and_review_rules_are_present() -> None:
-    contracts = (ROOT / "docs" / "SOZLESMELER.md").read_text(encoding="utf-8")
-    contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
-
-    for required in (
-        "ToolName",
-        "ScriptRef",
-        "SeriesMeta",
-        "DerivedColumn",
-        "ArtifactRef",
-        "VerificationReport",
-        "Params.model_json_schema",
-    ):
-        assert required in contracts
-
-    assert "en az bir ekip arkadaşı" in contributing.lower()
-    assert "farklı olmalıdır" in contributing
-    assert "tests/test_mvp_recipes.py" in contributing
-    assert "python -m pytest tests -q -p no:cacheprovider" in contributing
+    for model in contract_models:
+        schema = model.model_json_schema()
+        assert schema["type"] in {"object", "string"}
+        assert schema.get("title")
 
 
 def test_gate_status_does_not_claim_external_dependencies_are_closed() -> None:
-    status = (ROOT / "docs" / "D_GATE_STATUS.md").read_text(encoding="utf-8")
-    assert "| D01 BDDK gerçek çekim | **PASS** |" in status
-    assert "| D02 EVDS erişimi | **PASS** |" in status
-    assert "| D03 MIA yetenekleri | **WAITING_EXTERNAL** |" in status
-    assert "| D04 kapsam/pencere | **WAITING_EXTERNAL** |" in status
-    assert "| D05 sözleşme/çalışma | **PASS** |" in status
+    record = json.loads(
+        (ROOT / "docs" / "analysis" / "D_GATE_STATUS.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    gates = record["gates"]
+    assert {gate: value["status"] for gate, value in gates.items()} == {
+        "D01": "pass",
+        "D02": "pass",
+        "D03": "waiting_external",
+        "D04": "waiting_external",
+        "D05": "pass",
+    }
+    assert gates["D01"]["scope"]["verified_series_ids"] == [
+        "bddk.housing_loans.month_end"
+    ]
+    assert gates["D01"]["scope"]["not_verified_series_ids"] == [
+        "bddk.housing_loans.total"
+    ]
+    assert gates["D01"]["remaining_actions"]
+    assert gates["D02"]["scope"]["boundary_extension_guard_recorded"] is True

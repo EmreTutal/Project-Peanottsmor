@@ -15,6 +15,7 @@ DEFAULT_RECORD = ROOT / "docs" / "analysis" / "D02_EVDS_ACCEPTANCE.json"
 SERIES_CODE = "TP.KTF12"
 REQUESTED_START = "2021-01-01"
 REQUESTED_END = "2026-06-30"
+MONTHLY_REDUCTION_POLICY = "calendar_month_mean"
 
 
 def _sha256(path: Path) -> str:
@@ -77,6 +78,7 @@ def validate(manifest_path: Path) -> dict[str, object]:
         raise ValueError("TP.KTF12 has missing values in the requested range")
     if dates[0] > REQUESTED_START or dates[-1] < REQUESTED_END:
         raise ValueError("EVDS observations do not cover the requested period")
+    overflow_dates = [date for date in dates if date > REQUESTED_END]
 
     return {
         "schema_version": "1.0",
@@ -88,6 +90,21 @@ def validate(manifest_path: Path) -> dict[str, object]:
         "series_code": SERIES_CODE,
         "request_period": {"start": REQUESTED_START, "end": REQUESTED_END},
         "observed_period": {"start": dates[0], "end": dates[-1]},
+        "boundary_extension": {
+            "present": bool(overflow_dates),
+            "reason": (
+                "EVDS labels the weekly observation interval containing the "
+                "requested month-end with its following Friday date."
+            ),
+            "overflow_observation_count": len(overflow_dates),
+            "overflow_dates": overflow_dates,
+            "monthly_reduction_policy": MONTHLY_REDUCTION_POLICY,
+            "drop_after_requested_end_before_grouping": True,
+            "requested_window_guard": (
+                "discard observations dated after request_period.end before "
+                "calendar-month grouping"
+            ),
+        },
         "observation_count": len(items),
         "unique_observation_count": len(set(dates)),
         "nonempty_value_count": nonempty,

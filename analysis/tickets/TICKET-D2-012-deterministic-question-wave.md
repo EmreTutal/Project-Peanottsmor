@@ -63,7 +63,7 @@ unit mismatches, and the `YURT DIŞI` outer-join case. Disable only the failing 
 
 ## Traceability
 
-Plan 1.3; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D037; workplan W2.
+Plan 1.4; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D038; workplan W2.
 
 ## Blockers / open questions
 

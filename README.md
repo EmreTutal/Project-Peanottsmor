@@ -16,7 +16,7 @@ hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe
 **Uyarı — şu an çalışan arayüzde beş hesaplı soru ve bir guardrail akışı
 desteklenir.** Q01, Q02, Q05, Q13 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
 veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
-çalıştırılmadan reddedilir. Sürüm 1.2'nin
+çalıştırılmadan reddedilir. Sürüm 1.4'ün
 kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
 geçtikçe kademeli olarak açılır. Q21'in deterministik fixture ve ürün akışı
 geçmektedir. Q05 ve Q13'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
@@ -31,7 +31,7 @@ ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
    aylık yüzde olarak ekle; faizin düştüğü aylardaki yönünü göster.`
 4. `2021-2025 yıl sonlarında konut, taşıt ve ihtiyaç kredilerinin tüketici
    kredileri içindeki payını, nominal ve reel yıllık değişimini karşılaştır.`
-5. `2025 yıl sonunda illeri kredi/mevduat oranına göre sırala; en yüksek ve en
+5. `2026 ikinci çeyrekte illeri kredi/mevduat oranına göre sırala; en yüksek ve en
    düşük illeri göster.`
 
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;

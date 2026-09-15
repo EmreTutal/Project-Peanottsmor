@@ -1,10 +1,10 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.3
+design_version: 1.4
 lock_status: locked
-locked_at: 2026-09-15T16:18:36.4781278+03:00
-lock_authorization: User message: "onaylıyorum" (D2-D037)
+locked_at: 2026-09-15T20:19:07.8674548+03:00
+lock_authorization: User message: "mesajı ilettim, onaylıyorum" (D2-D038)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
@@ -13,8 +13,9 @@ Only decisions explicitly approved by the user are executable. Version 1.0 remai
 preserved scientific-design baseline. Version 1.1 adds the approved product-scope activation
 in D2-D028. Version 1.2 adds the Q05 denominator policy in D2-D029 after its pre-implementation
 source reconciliation passed. Version 1.3 locks the Q13 province-ranking contract in D2-D030
-through D2-D037; any further substantive change requires a preserved amendment and a user-
-approved new version.
+through D2-D037. Version 1.4 locks the integration-first sequencing decision in D2-D038 and
+adopts the merged operator-backed Q05/Q13/Q21 baseline without changing their estimands; any
+further substantive change requires a preserved amendment and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1359,3 +1360,36 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Supersedes / superseded by:** extends locked version 1.2; superseded by none
 - **Approval timestamp:** 2026-09-15T16:18:36.4781278+03:00
 - **Approval evidence:** User message: "onaylıyorum"
+
+## D2-D038 — Integrate the operator-backed baseline before Q14
+
+- **Status:** approved; included in locked version 1.4
+- **Question:** Should the next implementation step begin Q14 directly, or first integrate and
+  regression-test Kadir's operator-library changes with the already approved Q05/Q13/Q21 flows?
+- **Options considered:**
+  1. Integrate first: fast-forward the reconciled operator branch, synchronize the latest main
+     documentation, run the union regression suite, close the D-gate evidence gaps, then design
+     Q14 against the resulting baseline.
+  2. Start Q14 on the pre-integration branch and reconcile both lines afterward.
+- **Agent recommendation and tradeoffs:** Option 1. The operator library changes the reusable
+  execution and lineage substrate used by later questions. Integrating it first prevents Q14
+  from being built against a temporary contract and makes regressions visible before another
+  panel recipe is added. It delays Q14 by one bounded integration gate but reduces duplicate
+  implementation and merge risk.
+- **User decision:** Option 1. The team message was sent and the integration-first plan was
+  approved.
+- **User rationale:** Not separately stated; the user explicitly approved after notifying the
+  team.
+- **Scientific implication:** Q05/Q13/Q21 estimands, units, claim ceilings, and approved result
+  behavior remain unchanged. The merged operator lineage and independent verification become
+  the executable baseline. Q14 remains closed until its own panel, join, frequency, unit, and
+  limitation decisions are approved and tested.
+- **Implementation record:** `origin/feat/catalog-series-bindings` was fast-forwarded through
+  `e9ae497`; `origin/main` was synchronized through `5955b56`. The combined operator/recipe and
+  D-gate focused suite passed after integration.
+- **Artifacts affected:** decision register, scope-expansion workplan, current status, ticket
+  index, D-gate acceptance/status records, validator scripts, and regression tests.
+- **Timestamp:** 2026-09-15T20:19:07.8674548+03:00
+- **Supersedes / superseded by:** extends locked version 1.3; superseded by none
+- **Approval timestamp:** 2026-09-15T20:19:07.8674548+03:00
+- **Approval evidence:** User message: "mesajı ilettim, onaylıyorum"
