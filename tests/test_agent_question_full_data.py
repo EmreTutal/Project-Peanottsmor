@@ -1,7 +1,10 @@
 import csv
 import hashlib
+import importlib.util
 import json
+import threading
 from pathlib import Path
+from urllib.request import urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,8 +90,31 @@ def test_external_fixtures_are_concrete() -> None:
     assert "{{" not in questions["Q17"]
     assert "GelismisExceleAktar" in questions["Q17"]
     assert "{{" not in questions["Q19"]
+    assert "http://127.0.0.1:8765/q19_total_credit.png" in questions["Q19"]
     image = ROOT / "tests" / "fixtures" / "web" / "q19_total_credit.png"
     assert image.exists() and image.stat().st_size > 10_000
+
+
+def test_local_http_server_serves_q19_fixture() -> None:
+    module_path = ROOT / "scripts" / "serve_agent_question_fixtures.py"
+    spec = importlib.util.spec_from_file_location("serve_agent_question_fixtures", module_path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    server = module.build_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        with urlopen(f"http://127.0.0.1:{port}/q19_total_credit.png", timeout=5) as response:
+            payload = response.read()
+            assert response.status == 200
+            assert response.headers.get_content_type() == "image/png"
+            assert payload == (ROOT / "tests" / "fixtures" / "web" / "q19_total_credit.png").read_bytes()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def test_q18_latest_period_has_matching_evds_gold_window() -> None:

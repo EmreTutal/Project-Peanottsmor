@@ -366,7 +366,7 @@
       }
     ]
   },
-  "built_at_utc": "2026-09-14T20:01:28.040960+00:00",
+  "built_at_utc": "2026-09-15T00:16:47.788607+00:00",
   "config": {
     "path": "config/data/agent_question_sources_v1.json",
     "sha256": "5660fdee0bc0dd600ccc7cedcfbba47a6f4214ce8889377e5dec8273248b79dd"
@@ -1747,7 +1747,9 @@
       "source_rows": [
         "2025-12-01",
         "2026-06-01"
-      ]
+      ],
+      "delivery_url": "http://127.0.0.1:8765/q19_total_credit.png",
+      "serve_command": "python scripts/serve_agent_question_fixtures.py"
     }
   }
 }

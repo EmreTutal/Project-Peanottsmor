@@ -41,3 +41,11 @@ BDDK ve FinTürk bölümü `scripts/build_agent_question_full_data.py` ile yenid
 ```powershell
 pytest -q tests/test_agent_question_full_data.py
 ```
+
+Q19 görseli özel GitHub reposunda anonim `raw` URL ile açılamadığı için test sırasında yerel HTTP fixture sunucusu kullanılmalıdır:
+
+```powershell
+python scripts/serve_agent_question_fixtures.py
+```
+
+Soru fixture'ındaki `http://127.0.0.1:8765/q19_total_credit.png` adresi bu sunucuya sabitlenmiştir; böylece GitHub oturumuna veya geçici bir dış bağlantıya bağımlı değildir.
