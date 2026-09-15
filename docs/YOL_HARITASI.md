@@ -58,13 +58,16 @@ zinciri bekletmez. Kritik yol tek kişiye bırakılmaz; ikili çalışılır.
 Bu görevler ucuzdur ve neredeyse her şeyin önündedir. Çoğu kodla değil bir
 belgeyle kapanır.
 
+Kapıların kanıta bağlı güncel durumu [`D_GATE_STATUS.md`](D_GATE_STATUS.md)
+dosyasında tutulur.
+
 | ID | Görev | Çıktı | Bitti koşulu | Bağımlılık |
 |---|---|---|---|---|
-| D01 | BDDK aylık gerçek çekim | `data/raw/bddk/monthly/<ingest_id>/` + manifest | `success=true`, beklenen ay sayısı, tekil ay anahtarı, `TP+YP=Toplam` farkı yalnız yuvarlama sınırında; ilk/orta/son ay kaynak ekranıyla elle karşılaştırıldı | — |
-| D02 | EVDS erişim doğrulama | `TP.KTF12` ham yanıtı + manifest | Anahtar yalnız header'da gitti, beklenen tarih kapsaması geldi; `evds.py` içindeki URL biçimi gerçek yanıtla doğrulandı | — |
-| D03 | MIA yetenek ölçümü | `docs/MIA_YETENEK.md` | Şu maddeler ölçülmüş yanıtla kayıtlı: JSON/şema zorlama var mı, tool calling var mı, görsel girişi, OCR çıktı biçimi, embedding boyutu, gecikme, kota ve eşzamanlılık sınırı | — |
-| D04 | Kapsam ve pencere mutabakatı | Karar kaydı + mentor sorusu | Sunumdaki **2021-01–2026-06** penceresi ile repodaki **2021-08–2026-07** diliminin farkı yazılı olarak çözüldü; "EVDS tüm seriler"in kabul tanımı (metadata envanteri mi, indirilmiş gözlem mi) mentordan yazılı alındı | — |
-| D05 | Sözleşme ve çalışma kuralları | `docs/SOZLESMELER.md`, `CONTRIBUTING.md` | `contracts/` içindeki tipler tek sayfada özetli; branch/PR/inceleme kuralı yazılı; kimse kendi JSON biçimini icat etmiyor | — |
+| D01 | BDDK aylık gerçek çekim | `data/raw/bddk/monthly/<ingest_id>/` + manifest + `docs/analysis/D01_BDDK_ACCEPTANCE.json` | `success=true`, beklenen ay sayısı, tekil ay anahtarı, `TP+YP=Toplam` farkı yalnız yuvarlama sınırında; ilk/orta/son ay değişmez raw yanıtla bağımsız ve tekrar üretilebilir biçimde karşılaştırıldı | — |
+| D02 | EVDS erişim doğrulama | `TP.KTF12` ham yanıtı + manifest + `docs/analysis/D02_EVDS_ACCEPTANCE.json` | Anahtar yalnız header'da gitti, beklenen tarih kapsaması geldi; `evds.py` içindeki URL biçimi gerçek yanıtla doğrulandı | — |
+| D03 | MIA yetenek ölçümü | `docs/MIA_YETENEK.md` + makine okunabilir ölçüm kayıtları | Şu maddeler ölçülmüş yanıtla kayıtlı: JSON/şema zorlama var mı, tool calling var mı, görsel girişi, OCR çıktı biçimi, embedding boyutu, gecikme, kota ve eşzamanlılık sınırı; sağlayıcı kesin sınır yayımlamadıysa bilinmiyor diye yazılır ve kapı açık kalır | — |
+| D04 | Kapsam ve pencere mutabakatı | [`docs/analysis/D04_SCOPE_ACCEPTANCE.md`](analysis/D04_SCOPE_ACCEPTANCE.md) | Veri kapsamı **2021-01–2026-06 / 66 ay** olarak config, CLI ve dokümanda tekilleştirildi; "EVDS tüm seriler"in kabul tanımı (metadata envanteri mi, indirilmiş gözlem mi) mentordan yazılı alındı | — |
+| D05 | Sözleşme ve çalışma kuralları | [`docs/SOZLESMELER.md`](SOZLESMELER.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md) | `contracts/` içindeki tipler tek sayfada özetli; branch/PR/inceleme kuralı yazılı; kimse kendi JSON biçimini icat etmiyor | — |
 
 D04 kapanmadan V02 ve T03 kapsam iddiası üretmesin. D03 kapanmadan P01'de şema
 zorlama varsayımı yapılmasın.
@@ -194,8 +197,9 @@ Bunlar yeni görev değil, yukarıdaki görevlerin içinde kapanacak eksiklerdir
   aksi halde üç ayrı biçim çıkar.
 - `phases.py` yalnız ileri tek adım geçişe izin veriyor; mimari karar ise sınırlı
   yeniden planlamayı öngörüyor. P04 bu çelişkiyi çözmeden retry gerçekçi değil.
-- `config/metrics/housing_first_slice.json` penceresi 2021-08–2026-07; sunum
-  gereksinimi 2021-01–2026-06. D04 kapanmadan bu fark demo iddiasına girmemeli.
+- `config/metrics/housing_first_slice.json` ve ingestion varsayılanları
+  2021-01–2026-06 / 66 ay olarak tekilleştirildi. D04 yalnız "EVDS tüm seriler"
+  kabul tanımının mentordan yazılı gelmesini bekliyor.
 - Toplu çekim için retry/backoff/checkpoint yok; "EVDS tüm seriler" gereksinimi
   V01 olmadan karşılanamaz.
 
@@ -234,8 +238,10 @@ Ana konut senaryosunda yanlış seri veya birim varsa, yeni özellikten önce o 
 ## Mentora sorulacaklar (hâlâ açık)
 
 1. EVDS "tüm veriler" kabul kapsamı nedir: metadata envanteri mi, indirilmiş gözlem mi?
-2. Veri penceresi 2021-01–2026-06 mı; 60 ay yerine 66 ay mı bekleniyor?
-3. `Causality Tool` beklentisi ilişki taraması mı, Granger mı, nedensel etki mi?
-4. Demo günü internet ve URL indirme serbest mi?
-5. Yetersiz veride kalibre edilmiş `inconclusive` başarılı davranış sayılıyor mu?
-6. BIST 100 örneğindeki XTUMY bağlantısında soru metni mi, URL mi esas?
+2. `Causality Tool` beklentisi ilişki taraması mı, Granger mı, nedensel etki mi?
+3. Demo günü internet ve URL indirme serbest mi?
+4. Yetersiz veride kalibre edilmiş `inconclusive` başarılı davranış sayılıyor mu?
+5. BIST 100 örneğindeki XTUMY bağlantısında soru metni mi, URL mi esas?
+
+Veri penceresi ekip kararıyla 2021-01–2026-06 / 66 ay olarak kapatıldı; Q01'in
+kendi 2021-01–2025-12 / 60 ay filtresi ayrı tutulur.

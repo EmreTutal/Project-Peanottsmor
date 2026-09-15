@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "gate_id": "D02",
+  "status": "pass",
+  "source": "TCMB EVDS3",
+  "source_url": "https://evds3.tcmb.gov.tr/igmevdsms-dis/",
+  "retrieved_at_utc": "2026-09-15T13:02:24.988146+00:00",
+  "series_code": "TP.KTF12",
+  "request_period": {
+    "start": "2021-01-01",
+    "end": "2026-06-30"
+  },
+  "observed_period": {
+    "start": "2021-01-01",
+    "end": "2026-07-03"
+  },
+  "observation_count": 288,
+  "unique_observation_count": 288,
+  "nonempty_value_count": 288,
+  "raw_sha256": "2ddb753325868b8db6253aacb9a6c015f3bc529c93838d0782624c231c9b9a35",
+  "raw_size_bytes": 31366,
+  "http_status": 200,
+  "credential_transport": "request_header",
+  "credential_in_url": false,
+  "credential_recorded": false
+}

@@ -40,8 +40,8 @@ def parser() -> argparse.ArgumentParser:
 
     bddk = commands.add_parser("bddk-monthly", help="BDDK aylık rapor JSON'unu çek")
     bddk.add_argument("--dataset-id", default="housing_credit_monthly")
-    bddk.add_argument("--start", type=_month, default=(2021, 8), metavar="YYYY-AA")
-    bddk.add_argument("--end", type=_month, default=(2026, 7), metavar="YYYY-AA")
+    bddk.add_argument("--start", type=_month, default=(2021, 1), metavar="YYYY-AA")
+    bddk.add_argument("--end", type=_month, default=(2026, 6), metavar="YYYY-AA")
     bddk.add_argument("--item-column", default="1534")
     bddk.add_argument("--party", default="10001")
     bddk.add_argument("--period", default="1")
@@ -56,8 +56,8 @@ def parser() -> argparse.ArgumentParser:
     first = commands.add_parser(
         "first-slice", help="İlk konut örneği için BDDK bakiye + EVDS faiz verisini çek"
     )
-    first.add_argument("--start", type=_month, default=(2021, 8), metavar="YYYY-AA")
-    first.add_argument("--end", type=_month, default=(2026, 7), metavar="YYYY-AA")
+    first.add_argument("--start", type=_month, default=(2021, 1), metavar="YYYY-AA")
+    first.add_argument("--end", type=_month, default=(2026, 6), metavar="YYYY-AA")
     return result
 
 

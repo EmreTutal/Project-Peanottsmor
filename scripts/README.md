@@ -1,5 +1,20 @@
 # Çalıştırma girişleri
 
-Tekrar edilebilir veri çekme, normalizasyon, lakehouse hazırlama ve doğrulama komutlarının ince giriş dosyaları burada yer alacak. İş mantığı `src/peanottsmor/` modüllerinde tutulur; scriptler aynı mantığı yeniden yazmaz.
+Bu dizin tekrar edilebilir veri paketi üretimi, canlı sağlayıcı probe'ları, kabul
+kapısı doğrulaması ve dar eval komutlarını içerir. Ürün iş mantığı
+`src/peanottsmor/` altında kalır; scriptler adapter ve rapor üretim girişidir.
 
-Şu anda yürütülebilir script eklenmedi. Komutlar uygulanıp kontrol edildikçe kök README'ye gerçek kullanım örnekleri eklenecek.
+- `validate_day1_handoff.py`: sürümlü day1 paketi ve 66 aylık ana tablo kapısı.
+- `validate_d01_bddk_gate.py`, `validate_d02_evds_gate.py`: yerel ignored raw
+  yanıtı doğrulayıp redakte acceptance JSON'u üretir.
+- `probe_mia_structured_output.py`, `probe_mia_capabilities.py`: anahtarı yalnız
+  ortamdan alan canlı MIA ölçümleri; normal test süitinin parçası değildir.
+- `build_agent_question_handoff.py`, `build_agent_question_full_data.py`:
+  sürümlü test/handoff paketlerini deterministik üretir.
+- `build_catalog_bindings.py`: gözden geçirilmiş veri dosyaları ile seri
+  kimlikleri arasındaki katalog bağlarını üretir.
+- `run_narrow_eval.py`: Q01/Q02 ve netleştirme/resume davranışı için dar eval.
+
+Komutların kabul anlamı ilgili `docs/analysis/` kaydında ve kök README'de
+açıklanır. Script çıktısı başarılı görünse bile bu kayıt olmadan kapı `PASS`
+sayılmaz.

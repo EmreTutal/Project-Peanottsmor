@@ -28,7 +28,7 @@ ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
 
-BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Mimari ve klasör iskeletine ek olarak BDDK aylık raporu ile EVDS3 serilerini değiştirmeden raw katmana yazan, SHA-256 ve gizli bilgiden arındırılmış manifest üreten ilk ingestion dilimi bulunur. Normalizasyon, Parquet/DuckDB ve uygulama katmanları henüz uygulanmamıştır.
+BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Ham çekim ve manifest katmanına ek olarak gözden geçirilmiş veri paketleri, katalog tabanlı lakehouse erişimi, sürümlü recipe/operator registry'si, doğrulama ve artifact zinciri, LangGraph resume akışı ve iki soruluk Streamlit MVP bulunur. Güncel kapsam ve açık kapılar [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
 ## Güncel ekip devri — 13 Eylül 2026
 
@@ -52,9 +52,9 @@ BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz gelişti
 
 ```powershell
 python -m pip install -e .
-peanottsmor-ingest bddk-monthly --start 2021-08 --end 2026-07
+peanottsmor-ingest bddk-monthly --start 2021-01 --end 2026-06
 # EVDS_API_KEY ortamda yoksa komut anahtarı gizli olarak sorar.
-peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
+peanottsmor-ingest first-slice --start 2021-01 --end 2026-06
 ```
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
@@ -83,6 +83,9 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 
 ## Proje planları
 
+- [D01–D05 güncel kapanış durumu](docs/D_GATE_STATUS.md)
+- [Sözleşme indeksi](docs/SOZLESMELER.md)
+- [Katkı ve inceleme kuralları](CONTRIBUTING.md)
 - [Mimari karar taslağı](docs/MIMARI_KARARLAR.md)
 - [Koordinasyon planı](HACKATHON_KOORDINASYON_PLANI.md)
 - [21 soruluk agent test seti ve v1 kapsam kilidi](docs/ORNEK_AGENT_SORULARI.md)

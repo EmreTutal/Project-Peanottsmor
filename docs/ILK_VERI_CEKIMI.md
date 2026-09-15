@@ -1,6 +1,6 @@
 # EVDS ve BDDK ilk ham veri çekimi
 
-Tarih: 11 Eylül 2026. Bu akış mevcut `raw → normalized → curated → artifact` mimarisinin ilk basamağını uygular. İlk ürün dilimi yalnız 2021-08–2026-07 arası 60 aylık konut kredisi tablosu ve haftalık konut kredi faizidir. TÜFE ve KFE ilk çekime dahil değildir; slayttaki devam sorularına geçildiğinde eklenir.
+Tarih: 11 Eylül 2026; kapsam kararı 15 Eylül 2026'da güncellendi. Bu akış mevcut `raw → normalized → curated → artifact` mimarisinin ilk basamağını uygular. Sürümlenen veri dilimi 2021-01–2026-06 arasındaki 66 aylık konut kredisi tablosu ve haftalık konut kredi faizidir. Q01 kendi metni gereği bu verinin 2021-01–2025-12 arasındaki 60 ayını kullanır. TÜFE ve KFE ilk çekime dahil değildir; slayttaki devam sorularına geçildiğinde eklenir.
 
 ## Neden bu dört veri?
 
@@ -11,7 +11,7 @@ Tarih: 11 Eylül 2026. Bu akış mevcut `raw → normalized → curated → arti
 | Sonraki adım: konut fiyatı | EVDS `TP.KFE.TR` | Aylık | İlk çekime dahil değil; KFE ekleme devam sorusunda left join edilir |
 | Sonraki adım: fiyat düzeyi | EVDS `TP.FE25.OKTG01` ve tarihsel köprü adayı `TP.FE.OKTG01` | Aylık | İlk çekime dahil değil; reel dönüşüm devam sorusunda kapsam ve baz kontrolüyle alınır |
 
-Seri adları ve kodları 11 Eylül 2026'da EVDS3 katalog sayfalarından doğrulandı. BDDK'nın `1534` sütun kimliği aynı tarihte resmî aylık gelişmiş raporda 60 satır döndürerek kontrol edildi. BDDK web rapor ucu sürümlenmiş kamu API'si sayılmadığından bu kimlik için sözleşme testi ve kaynak değişikliği alarmı gerekir.
+Seri adları ve kodları 11 Eylül 2026'da EVDS3 katalog sayfalarından doğrulandı. BDDK'nın `1534` sütun kimliği resmî aylık gelişmiş raporda 66 satır döndürerek 15 Eylül 2026'da tekrar kontrol edildi. BDDK web rapor ucu sürümlenmiş kamu API'si sayılmadığından bu kimlik için sözleşme testi ve kaynak değişikliği alarmı gerekir.
 
 ## Kurulum
 
@@ -33,16 +33,16 @@ Anahtar EVDS profilinden alınır. URL parametresine, config dosyasına, manifes
 
 ## İlk çekim
 
-Yalnız doğrulanmış BDDK 60 aylık konut kredisi cevabı:
+Yalnız doğrulanmış BDDK 66 aylık konut kredisi cevabı:
 
 ```powershell
-peanottsmor-ingest bddk-monthly --start 2021-08 --end 2026-07
+peanottsmor-ingest bddk-monthly --start 2021-01 --end 2026-06
 ```
 
 Slayttaki ilk konut örneği için BDDK bakiyesi ve EVDS faiz serisi birlikte:
 
 ```powershell
-peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
+peanottsmor-ingest first-slice --start 2021-01 --end 2026-06
 ```
 
 `EVDS_API_KEY` ortamda yoksa bu komut anahtarı sizden gizli olarak ister. Anahtarı bu sohbete yapıştırmayın.
@@ -53,8 +53,8 @@ Tek bir EVDS serisini yeniden çekmek:
 peanottsmor-ingest evds `
   --dataset-id housing_loan_rate_flow_weekly `
   --series TP.KTF12 `
-  --start 01-08-2021 `
-  --end 31-07-2026
+  --start 01-01-2021 `
+  --end 30-06-2026
 ```
 
 Her başarılı istek yeni bir `ingest_id` üretir. Aynı tarih aralığı yeniden çekilse bile önceki raw dosya değişmez.
@@ -73,8 +73,8 @@ Raw dosya HTTP yanıtının birebir byte'larıdır. Manifest; güvenli istek par
 
 Normalize işine geçmeden önce:
 
-1. BDDK yanıtı `success=true`, satır sayısı 60, ay anahtarı tekil, `TP + YP = Toplam` farkı yalnız kaynak yuvarlaması sınırında olmalı.
-2. EVDS her seri için beklenen tarih kapsamasını vermeli; `TP.FE25.OKTG01` 60 ayı kapsamıyorsa tarihsel seriyle örtüşme raporu üretilmeli.
+1. BDDK yanıtı `success=true`, satır sayısı 66, ay anahtarı tekil, `TP + YP = Toplam` farkı yalnız kaynak yuvarlaması sınırında olmalı.
+2. EVDS her seri için beklenen 2021-01–2026-06 tarih kapsamını vermeli; `TP.FE25.OKTG01` bu pencereyi kapsamıyorsa tarihsel seriyle örtüşme raporu üretilmeli.
 3. Eksik değer sıfıra çevrilmemeli. Ham frekans değiştirilmemeli.
 4. BDDK'dan ilk, orta ve son ay; EVDS'den en az iki gözlem kaynak ekranıyla elle karşılaştırılmalı.
 5. Aynı hash tekrar geldiyse yeni çekim manifest'i korunur, downstream snapshot gereksiz yere yeniden yayımlanmaz.
@@ -87,4 +87,4 @@ Bu çekim raw katmanda biter. Sonraki PR'da her kaynak kendi parser'ıyla uzun g
 reel_kredi_t = nominal_kredi_t × TUFE_baz_ay / TUFE_t
 ```
 
-Faiz serisi bu dönüşümden etkilenmez; KFE eklenirken 60 BDDK satırı left join ile korunur.
+Faiz serisi bu dönüşümden etkilenmez; KFE veri dilimine eklenirken 66 BDDK satırı left join ile korunur. Daha dar bir soru penceresi seçildiyse yalnız o pencerenin satırları korunur.

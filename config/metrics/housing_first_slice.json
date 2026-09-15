@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0",
   "dataset_id": "housing_first_slice",
-  "purpose": "Slayttaki ilk örnek için 60 aylık konut kredisi bakiyesi ve konut kredisi faizini besleyen dar veri dilimi",
+  "purpose": "Slayttaki sorular için 2021 Ocak-2026 Haziran arasındaki 66 aylık konut kredisi bakiyesi ve konut kredisi faizini besleyen dar veri dilimi",
   "requested_period": {
-    "start_month": "2021-08",
-    "end_month": "2026-07",
-    "expected_months": 60
+    "start_month": "2021-01",
+    "end_month": "2026-06",
+    "expected_months": 66
   },
   "bddk": {
     "dataset_id": "housing_credit_monthly",
@@ -48,7 +48,7 @@
       "native_frequency": "monthly",
       "unit": "index; 2025=100",
       "measure_type": "index_level",
-      "coverage_policy": "Önce 60 aylık kapsamı doğrula; tam kapsıyorsa reel dönüşümde bunu kullan.",
+      "coverage_policy": "Önce 2021-01-2026-06 arasındaki 66 aylık veri kapsamını doğrula; istenen soru penceresini kapsıyorsa reel dönüşümde bunu kullan.",
       "ingest_in_first_slice": false,
       "later_phase": "Kullanıcı nominal krediyi reel hale getirmeyi istediğinde"
     },
@@ -59,7 +59,7 @@
       "native_frequency": "monthly",
       "unit": "index; 2003=100",
       "measure_type": "index_level",
-      "coverage_policy": "Yalnız güncel 2025 bazlı seri 60 ayı kapsamıyorsa köprü adayıdır; örtüşen aylarla katsayı doğrulanmadan serileri birleştirme.",
+      "coverage_policy": "Yalnız güncel 2025 bazlı seri 2021-01-2026-06 veri penceresini kapsamıyorsa köprü adayıdır; örtüşen aylarla katsayı doğrulanmadan serileri birleştirme.",
       "ingest_in_first_slice": false,
       "later_phase": "TÜFE kapsam kontrolünde gerekirse"
     }
