@@ -50,6 +50,16 @@ from ..analytics.recipes.housing_credit_rate import (
     SCRIPT_REF as Q01_SCRIPT_REF,
     analyze_housing_credit_rate,
 )
+from ..analytics.recipes.housing_credit_share import (
+    HousingCreditShareParams,
+    SCRIPT_REF as SHARE_SCRIPT_REF,
+    analyze_housing_credit_share,
+)
+from ..analytics.recipes.real_housing_credit_index import (
+    RealHousingCreditIndexParams,
+    SCRIPT_REF as REAL_INDEX_SCRIPT_REF,
+    analyze_real_housing_credit_index,
+)
 from ..contracts import ScriptRef
 from .spec import RegisteredOperator, RegisteredScript, ScriptSpec
 
@@ -212,6 +222,34 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=DeflateHousingCreditParams,
                 handler=deflate_housing_credit,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=SHARE_SCRIPT_REF,
+                    name_tr="Konut kredisinin toplam kredi içindeki payı",
+                    description_tr=(
+                        "Konut kredisi stokunun toplam kredi stokuna oranını yüzde "
+                        "olarak verir ve payın aydan aya farkını yüzde puan olarak "
+                        "ekler. Aktif tablo gerektirmez."
+                    ),
+                    params_model=HousingCreditShareParams,
+                ),
+                params_model=HousingCreditShareParams,
+                handler=analyze_housing_credit_share,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=REAL_INDEX_SCRIPT_REF,
+                    name_tr="Reel konut kredisi endeksi",
+                    description_tr=(
+                        "Konut kredisi stokunu seçilen baz ayın TÜFE'siyle reel hale "
+                        "getirir, baz ay 100 olacak şekilde endeksler ve reel stokun "
+                        "aylık yüzde değişimini ekler. Baz ay zorunludur."
+                    ),
+                    params_model=RealHousingCreditIndexParams,
+                ),
+                params_model=RealHousingCreditIndexParams,
+                handler=analyze_real_housing_credit_index,
             ),
             RegisteredOperator(
                 spec=_operator_spec(

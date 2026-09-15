@@ -525,26 +525,34 @@ class RegistrationTests(unittest.TestCase):
         ):
             self.assertIn(verifier_id, VERIFIERS)
 
-    def test_the_bound_one_is_the_one_a_template_can_run(self) -> None:
-        # Q02 reaches its numbers through `deflate@1.0.0` and hands the operator
-        # table on, so this one has a plan that runs it. Being in both places
-        # would mean claiming it is unreachable while a template names it.
-        self.assertIn(DEFLATE_ID, PLAN_TEMPLATES["deflate_housing_credit"].verifier_ids)
-        self.assertNotIn(DEFLATE_ID, PENDING_VERIFIERS)
+    def test_every_operator_check_but_the_filter_is_bound_to_a_template(self) -> None:
+        # Two pipeline recipes compose operators, and Q02 reaches its numbers
+        # through one. Being in both places would mean claiming a check is
+        # unreachable while a template names it.
+        declared = {
+            verifier_id
+            for template in PLAN_TEMPLATES.values()
+            for verifier_id in template.verifier_ids
+        }
 
-    def test_the_rest_are_pending_with_a_stated_reason(self) -> None:
-        # A verifier nobody runs reads as coverage the plans do not have, so
-        # being unreachable costs a written reason.
         for verifier_id in (
             DELTA_ID,
             PCT_CHANGE_ID,
             REBASE_INDEX_ID,
             RATIO_ID,
-            FILTER_MONTHS_ID,
+            DEFLATE_ID,
             LINEAGE_ID,
         ):
-            self.assertIn(verifier_id, PENDING_VERIFIERS)
-            self.assertGreater(len(PENDING_VERIFIERS[verifier_id]), 40)
+            with self.subTest(verifier_id):
+                self.assertIn(verifier_id, declared)
+                self.assertNotIn(verifier_id, PENDING_VERIFIERS)
+
+    def test_the_filter_check_is_pending_with_a_stated_reason(self) -> None:
+        # A verifier nobody runs reads as coverage the plans do not have, so
+        # being unreachable costs a written reason. This one's reason is about
+        # its own rule: without `parent_rows` it could establish only half of it.
+        self.assertIn(FILTER_MONTHS_ID, PENDING_VERIFIERS)
+        self.assertGreater(len(PENDING_VERIFIERS[FILTER_MONTHS_ID]), 40)
 
     def test_the_verifiers_do_not_import_the_operators_they_check(self) -> None:
         # The independence rule, asserted rather than trusted to review: a check

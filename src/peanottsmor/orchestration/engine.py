@@ -126,6 +126,37 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    # The two pipeline recipes. Their bodies are fixed operator compositions and
+    # their published rows are the composed table's own, which is what lets the
+    # `operator.*` checks see what was actually published. `lineage_intact` is
+    # first in both lists on purpose: the value checks each assume the table
+    # kept its source columns and recorded its steps, and it is what
+    # establishes that.
+    "housing_credit_share": PlanTemplate(
+        script_ref=ScriptRef(script_id="housing_credit_share", version="1.0.0"),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_housing_credit_share_table",),
+        verifier_ids=(
+            "operator.lineage_intact",
+            "operator.ratio_recomputed",
+            "operator.delta_recomputed",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "real_housing_credit_index": PlanTemplate(
+        script_ref=ScriptRef(script_id="real_housing_credit_index", version="1.0.0"),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_real_housing_credit_index_table",),
+        verifier_ids=(
+            "operator.lineage_intact",
+            "operator.deflate_recomputed",
+            "operator.rebase_index_recomputed",
+            "operator.pct_change_recomputed",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
 }
 
 

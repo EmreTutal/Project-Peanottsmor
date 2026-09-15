@@ -784,10 +784,16 @@ class RegistrationTests(unittest.TestCase):
         # no way to execute.
         registry = build_registry()
 
-        self.assertEqual(
-            [spec.script_ref.script_id for spec in registry.descriptors()],
-            ["analyze_housing_credit_rate", "deflate_housing_credit"],
-        )
+        # The claim is about what is absent, not about how many recipes there
+        # happen to be: a new recipe should not touch this test, and an
+        # operator leaking into the menu must.
+        selectable = {spec.script_ref.script_id for spec in registry.descriptors()}
+        operators = {
+            spec.script_ref.script_id
+            for spec in registry.descriptors(kind="operator")
+        }
+
+        self.assertEqual(selectable & operators, set())
         self.assertEqual(
             [
                 spec.script_ref.script_id

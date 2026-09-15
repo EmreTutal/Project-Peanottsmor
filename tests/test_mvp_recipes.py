@@ -22,11 +22,16 @@ from peanottsmor.validation import load_housing_dataset
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_registry_has_two_exact_stable_recipes_and_deterministic_export() -> None:
+def test_registry_lists_every_selectable_recipe_and_exports_deterministically() -> None:
+    # Sorted by script_id, and the list is the selector's whole menu: an entry
+    # appearing here that no plan template can compile is a question the model
+    # may choose and the runtime cannot answer.
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
         "analyze_housing_credit_rate",
         "deflate_housing_credit",
+        "housing_credit_share",
+        "real_housing_credit_index",
     ]
     with tempfile.TemporaryDirectory() as directory:
         first = Path(directory) / "first.json"

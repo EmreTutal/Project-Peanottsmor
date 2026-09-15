@@ -203,6 +203,43 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Konut kredisi stokunun toplam kredi stokuna oranını yüzde olarak verir ve payın aydan aya farkını yüzde puan olarak ekler. Aktif tablo gerektirmez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Konut kredisinin toplam kredi içindeki payı",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "start_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_month",
+          "end_month"
+        ],
+        "title": "HousingCreditShareParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "housing_credit_share",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Seçilen seviye kolonunun bir önceki döneme göre yüzde değişimini ekler; oran ve faiz kolonlarına uygulanamaz.",
       "kind": "operator",
       "lifecycle": "stable",
@@ -263,6 +300,49 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "ratio",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Konut kredisi stokunu seçilen baz ayın TÜFE'siyle reel hale getirir, baz ay 100 olacak şekilde endeksler ve reel stokun aylık yüzde değişimini ekler. Baz ay zorunludur.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Reel konut kredisi endeksi",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "base_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Base Month",
+            "type": "string"
+          },
+          "end_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "start_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_month",
+          "end_month",
+          "base_month"
+        ],
+        "title": "RealHousingCreditIndexParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "real_housing_credit_index",
         "version": "1.0.0"
       }
     },

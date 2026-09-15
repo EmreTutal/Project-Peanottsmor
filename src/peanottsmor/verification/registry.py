@@ -89,14 +89,20 @@ VERIFIERS: dict[str, Verifier] = {
     LINEAGE_ID: verify_lineage_intact,
 }
 
-#: The one sentence the operator verifiers share, spelled once. Each entry below
-#: adds what is specific to it.
-_OPERATOR_PENDING_REASON = (
-    "The operator library landed before any plan template composes a pipeline, "
-    "so no template names this yet. It binds in with the first template that "
-    "applies an operator, and until then it would report NOT_APPLICABLE on "
-    "every run -- a verifier that cannot fail makes a plan look more verified "
-    "than it is."
+#: The one operator verifier no plan runs yet, and why.
+_FILTER_PENDING_REASON = (
+    "`housing_credit_share` and `real_housing_credit_index` compose operators "
+    "now, so the other five operator checks are bound to a template that runs "
+    "them. This one is not, and the reason is its own rule rather than a "
+    "missing pipeline: proving that no period was *wrongly dropped* needs the "
+    "table as it stood before the filter, which reaches a verifier as "
+    "`parent_rows`. A pipeline recipe composes its steps internally and "
+    "publishes one table, so nothing hands the pre-filter rows across. Bound "
+    "today it would check only that the surviving periods satisfy the "
+    "condition -- half of what it claims -- and a verifier that establishes "
+    "half its rule makes a plan look more verified than it is. It binds when a "
+    "filter runs as a continuation of a published table, which is also when "
+    "`filter_matched_no_period` stops being the only way to report 'nowhere'."
 )
 
 
@@ -116,37 +122,7 @@ PENDING_VERIFIERS: dict[str, str] = {
         "is provable -- either a packaged weekly rate source, or a table built "
         "on the two BDDK series that already have one."
     ),
-    DELTA_ID: (
-        f"{_OPERATOR_PENDING_REASON} Q01 publishes two delta columns of its "
-        "own and this cannot check them: they are recipe output with no "
-        "DerivedColumn behind them, so nothing records which rule produced "
-        "them. That is the duplication the operator layer exists to end, and "
-        "moving Q01 onto it is a migration of its own."
-    ),
-    PCT_CHANGE_ID: (
-        f"{_OPERATOR_PENDING_REASON} The same holds for Q01's "
-        "housing_credit_change_percent."
-    ),
-    REBASE_INDEX_ID: (
-        f"{_OPERATOR_PENDING_REASON} No recipe rebases anything today, so "
-        "unlike the two above it has no hand-written counterpart waiting."
-    ),
-    RATIO_ID: (
-        f"{_OPERATOR_PENDING_REASON} No recipe computes a share today, so it "
-        "has no hand-written counterpart waiting."
-    ),
-    FILTER_MONTHS_ID: (
-        f"{_OPERATOR_PENDING_REASON} It also wants `parent_rows` to prove "
-        "nothing was wrongly dropped, and only a template that runs the filter "
-        "as a continuation supplies one; bound without that it would establish "
-        "half of its own rule."
-    ),
-    LINEAGE_ID: (
-        f"{_OPERATOR_PENDING_REASON} It is the one that must bind first when "
-        "a template does compose operators: the value checks each assume the "
-        "table kept its source columns and recorded its steps, and this is "
-        "what establishes that."
-    ),
+    FILTER_MONTHS_ID: _FILTER_PENDING_REASON,
 }
 
 
