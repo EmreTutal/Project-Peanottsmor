@@ -1,13 +1,13 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-16T00:25:53.6078070+03:00
-design_version: 1.5
+status_at: 2026-09-16T01:33:19.8874577+03:00
+design_version: 1.6
 design_status: locked
 gate_0_status: pass
 scope_wave_w0: pass
 scope_wave_w1: pass
-scope_wave_w2: in_progress (Q05/Q13 pass; Q14-Q15 pending)
+scope_wave_w2: in_progress (Q05/Q13/Q14 pass; Q15 pending)
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: data/day1-day2-handoff
 pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
@@ -19,7 +19,7 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   registry, quality files, manifests, and reproducible scripts.
 - The canonical analytical scope is 66 monthly observations from 2021-01 through 2026-06.
 - The result-blind housing-analysis design remains locked as version 1.0. Product-scope
-  decisions are recorded through version 1.5. The primary housing estimand is the
+  decisions are recorded through version 1.6. The primary housing estimand is the
   adjusted percentage association between a one-percentage-point monthly housing-loan-rate
   increase and total mortgaged sales over the following three months.
 - The `t+1`, `t+2`, and `t+3` local projections are secondary timing evidence. The maximum
@@ -29,10 +29,10 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   Data availability alone does not mark a question supported; each question must pass its own
   execution, evidence, and verification gate.
 - The complete handoff reports 19 data-ready and two guardrail-ready questions. The runtime
-  executes Q01/Q02/Q05/Q13/Q21 and Q20's clarification-then-limitation path. The four locked
-  baseline cases and the first two W2 cases, Q05 and Q13, pass. Other questions remain unsupported until
+  executes Q01/Q02/Q05/Q13/Q14/Q21 and Q20's clarification-then-limitation path. The four locked
+  baseline cases and the first three W2 cases, Q05, Q13, and Q14, pass. Other questions remain unsupported until
   their activation gate passes.
-- The reviewed catalog/lakehouse bridge and operator-backed Q05/Q13/Q21 baseline are integrated
+- The reviewed catalog/lakehouse bridge and operator-backed Q05/Q13/Q14/Q21 baseline are integrated
   through `e9ae497`; the branch is synchronized with `origin/main` through `5955b56`. W0 and
   the D2-D038 integration gate pass without changing the Q01/Q02 parity anchors.
 - W1 passes in the product runner: Q21 continues Q02 immutably, independently recomputes the
@@ -42,9 +42,14 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   computes year-end nominal/reel changes, shares, ranks, and typed caveats, and rejects injected
   arithmetic, denominator, ranking, and scope errors. Q13 independently recomputes the FinTürk
   province panel, exact thousand-to-million-TL conversion, full-precision ratio ranking, boundary
-  ties, aggregate exclusion, map limitation, and noncausal claim contract. The full repository
-  suite passes with 645 tests and 358 subtests; the deterministic narrow evaluation passes all
-  six active cases. Q05/Q13 live MIA routing accuracy has not yet been measured and is not claimed.
+  ties, aggregate exclusion, map limitation, and noncausal claim contract. Q14 independently
+  recomputes exact endpoint coverage, CPI deflation, cumulative and annualized growth, separate
+  credit/deposit rankings, boundary ties, overlap, typed TÜİK limitation, and noncausal claims.
+  The reviewed TÜİK assessment is `Q14_TUIK_POPULATION_ASSESSMENT.md`; exact 2026-Q2 province
+  population is unavailable, so no interpolation or projection is used.
+  The full repository suite passes with 650 tests and 359 subtests; the deterministic narrow
+  evaluation passes all seven active cases. Q05/Q13/Q14 live MIA routing accuracy has not yet
+  been measured and is not claimed.
 
 ## D-gate evidence closure
 
@@ -85,7 +90,7 @@ to make the two values equal.
 ### 21-question scope activation
 
 `W0 catalog/lakehouse integration` → `W1 Q01/Q02/Q20/Q21 baseline` →
-`W2 deterministic table/panel questions (Q05/Q13 passed; Q14-Q15 pending)` → `W3 analytical operators` +
+`W2 deterministic table/panel questions (Q05/Q13/Q14 passed; Q15 pending)` → `W3 analytical operators` +
 `W4 URL/file boundary` → `W5 sealed Q01-Q21 release gate`
 
 The locked workplan and stop conditions are in
@@ -123,11 +128,11 @@ model with conservative inference, run the bounded robustness suite, and publish
 audit/report. No model specification will be changed after results without a versioned user-
 approved amendment.
 
-For product-scope expansion, Q01's source-acceptance choice and Q05/Q13's deterministic
-execution/evidence/verifier gates are complete. Continue TICKET-D2-012 with Q14 and Q15 on the
+For product-scope expansion, Q01's source-acceptance choice and Q05/Q13/Q14's deterministic
+execution/evidence/verifier gates are complete. Continue TICKET-D2-012 with Q15 on the
 integrated operator baseline. Do not describe
 W2 as complete until both remaining panel/unit gates pass, and do not claim live MIA routing
-quality for Q05/Q13 until it is measured separately.
+quality for Q05/Q13/Q14 until it is measured separately.
 
 ## Repository references
 

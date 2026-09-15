@@ -1,10 +1,10 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.5
+design_version: 1.6
 lock_status: locked
-locked_at: 2026-09-16T00:25:53.6078070+03:00
-lock_authorization: User message: "1" (D2-D039)
+locked_at: 2026-09-16T01:13:32.5375500+03:00
+lock_authorization: User message: "1" (D2-D049)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
@@ -16,8 +16,8 @@ source reconciliation passed. Version 1.3 locks the Q13 province-ranking contrac
 through D2-D037. Version 1.4 locks the integration-first sequencing decision in D2-D038 and
 adopts the merged operator-backed Q05/Q13/Q21 baseline without changing their estimands.
 Version 1.5 keeps Q01 on its weekly-bulletin last-observation series and requires a separate
-acceptance record in D2-D039; any further substantive change requires a preserved amendment
-and a user-approved new version.
+acceptance record in D2-D039. Version 1.6 locks the Q14 design in D2-D040 through D2-D049;
+any further substantive change requires a preserved amendment and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1430,4 +1430,294 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Timestamp:** 2026-09-16T00:25:53.6078070+03:00
 - **Supersedes / superseded by:** extends locked version 1.4; superseded by none
 - **Approval timestamp:** 2026-09-16T00:25:53.6078070+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D040 — Q14 uses separate credit and deposit growth rankings
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** What should “the ten fastest-growing provinces” mean when Q14 asks for both
+  real per-capita credit and real per-capita deposit changes?
+- **Options considered:**
+  1. Produce two separate top-ten rankings—one for real per-capita credit growth and one for
+     real per-capita deposit growth—and report their intersection.
+  2. Rank only by real per-capita credit growth and show deposit growth as context.
+  3. Rank by the gap between credit growth and deposit growth.
+- **Agent recommendation and tradeoffs:** Option 1. It gives both requested measures equal
+  status and avoids inventing a composite score with no economic weighting rule. It produces a
+  slightly longer result than option 2. Option 3 answers a leverage-divergence question rather
+  than the requested fastest-growth question and can be dominated by a deposit contraction.
+- **User decision:** Option 1. Q14 will return separate credit and deposit top-ten lists plus
+  their overlap; no composite ranking will be used.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Membership in one ranking cannot be described as membership in
+  the other. Any overlap statement is a descriptive set comparison, not a combined performance
+  score or causal finding.
+- **Artifacts affected:** Q14 result schema, ranking verifier, renderer, evidence payload,
+  capability fixture, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T00:46:01.1206691+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T00:46:01.1206691+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D041 — Q14 primary per-capita values with independent population robustness
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** Should Q14 use FinTürk's published per-capita credit/deposit values, recompute
+  them from a population denominator, or combine both approaches?
+- **Options considered:**
+  1. Use FinTürk's published per-capita credit and total-deposit fields as the primary values;
+     use available totals and population information only for consistency checks.
+  2. Recompute per-capita values from FinTürk totals and population inferred from branch count
+     times population per branch.
+  3. Use a separately collected official TÜİK province-population dataset as the primary
+     denominator.
+  4. Hybrid revision: keep FinTürk's published per-capita fields primary, and—only where an
+     official TÜİK population observation is definitionally and temporally compatible—recompute
+     an independent robustness view from the total credit/deposit panels. Never substitute an
+     interpolated, projected, or mismatched annual population into the primary ranking.
+- **Agent recommendation and tradeoffs:** The initial recommendation was option 1. After the
+  user challenged option 3, the recommendation was revised to option 4. This preserves the
+  source-published measure and cross-dataset portability while gaining an independent denominator
+  check. It adds a TÜİK acquisition and crosswalk gate; if exact 2021-Q1/2026-Q2 alignment cannot
+  be established, the robustness result is reported as not testable rather than affecting the
+  primary answer.
+- **User decision:** Option 4, the hybrid.
+- **User rationale:** The user wanted the independent TÜİK population advantage without losing
+  the lower-assumption primary path.
+- **Scientific implication:** The primary Q14 estimand uses source-published nominal TRY per
+  person before deflation. A TÜİK-derived value is explicitly secondary robustness evidence and
+  may not change list membership or support status unless a later approved amendment promotes it.
+  Differences between the two denominators are reported, not silently reconciled.
+- **Artifacts affected:** Q14 series requirements, optional TÜİK source/crosswalk, coverage
+  report, transformation lineage, robustness payload, verifier, renderer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T00:50:41.3387413+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T00:50:41.3387413+03:00
+- **Approval evidence:** User message: "tamamdır bu hibriti kullan"
+
+## D2-D042 — Q14 deflates quarter-end stocks with quarter-end CPI
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** Which CPI observation should deflate the 2021-Q1 and 2026-Q2 quarter-end
+  per-capita credit and deposit stocks?
+- **Options considered:**
+  1. Use March 2021 CPI for 2021-Q1 and June 2026 CPI for 2026-Q2, expressing levels in
+     constant 2025 TRY.
+  2. Use the three-month average CPI for each quarter.
+  3. Calculate only a real-growth index without reporting interpretable constant-price levels.
+- **Agent recommendation and tradeoffs:** Option 1. The FinTürk observations are quarter-end
+  stocks, so matching them to the corresponding quarter-end month CPI preserves timing. A
+  quarterly-average CPI is smoother but mismatches a point-in-time stock. An index-only result
+  can preserve the ranking but removes constant-price level interpretation.
+- **User decision:** Option 1. Use March 2021 and June 2026 CPI.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Q14 measures province financial values adjusted by a common
+  national inflation index. It does not estimate province-specific prices, purchasing power,
+  or cost-of-living differences. Real levels use `nominal_value * CPI_2025_base / CPI_t`, and
+  endpoint growth is calculated from those deflated levels.
+- **Artifacts affected:** Q14 transformation recipe, CPI join contract, unit lineage, result
+  schema, verifier, evidence payload, renderer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T00:54:12.2390453+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T00:54:12.2390453+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D043 — Q14 ranks cumulative real percentage growth
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** Which change metric should define the fastest-growing provinces between
+  2021-Q1 and 2026-Q2?
+- **Options considered:**
+  1. Rank by cumulative real percentage change and report annualized growth plus the absolute
+     real TRY-per-person change as context.
+  2. Rank by the absolute real TRY-per-person change.
+  3. Rank by annualized real percentage growth.
+- **Agent recommendation and tradeoffs:** Option 1. Percentage change makes provinces with
+  different starting levels comparable and directly represents endpoint change. Absolute change
+  can privilege high-base provinces. Annualized growth is useful for interpretation but, because
+  all provinces share the same endpoints, it produces the same ordering as cumulative percentage
+  growth.
+- **User decision:** Option 1. Rank by cumulative real percentage change; retain annualized
+  growth and absolute real TRY-per-person change as secondary fields only.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Credit and deposit rankings use
+  `(real_value_2026Q2 / real_value_2021Q1) - 1`. Secondary measures cannot change rank or top-ten
+  membership. Annualization uses the exact common quarter span and must be formula-verified.
+- **Artifacts affected:** Q14 transformation recipe, ranking schema, verifier, evidence payload,
+  renderer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T00:55:32.4983515+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T00:55:32.4983515+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D044 — Q14 uses one complete-case province universe
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** How should Q14 define ranking eligibility when an endpoint value is missing or
+  invalid?
+- **Options considered:**
+  1. Use one balanced province universe: require valid, positive credit and deposit per-capita
+     values at both endpoints for every included province; do not impute and report exclusions.
+  2. Use separate eligibility universes for the credit and deposit rankings.
+  3. Fill missing endpoints from the nearest quarter or interpolation.
+- **Agent recommendation and tradeoffs:** Option 1. It makes the two top-ten lists and their
+  intersection directly comparable. It can discard a valid observation for one metric when the
+  other metric is missing, but avoids presenting overlap computed from different populations.
+  Option 2 preserves more observations but weakens cross-list comparison. Option 3 changes the
+  requested endpoint estimand and adds unverifiable assumptions.
+- **User decision:** Option 1. Use a shared complete-case universe with no imputation.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Eligibility requires finite, strictly positive FinTürk-published
+  per-capita credit and deposit values at both 2021-Q1 and 2026-Q2. Excluded province names and
+  reason codes are mandatory evidence. Fewer than ten eligible provinces produces a shorter list
+  and an explicit coverage limitation rather than fabricated membership. Missing optional TÜİK
+  robustness data does not exclude a province from the primary universe under D2-D041.
+- **Artifacts affected:** Q14 coverage gate, eligibility schema, exclusion report, ranking
+  verifier, evidence payload, renderer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T00:58:52.4731743+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T00:58:52.4731743+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D045 — Q14 requires exact common endpoint coverage
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** What conditions should make Q14's common-period coverage gate pass?
+- **Options considered:**
+  1. Require exact 2021-Q1 and 2026-Q2 FinTürk observations for both measures plus exact March
+     2021 and June 2026 CPI observations; permit no date substitution or interpolation.
+  2. Substitute the nearest observation within the requested quarter when an endpoint is absent.
+  3. Interpolate missing financial or price observations.
+- **Agent recommendation and tradeoffs:** Option 1. It keeps every province on the requested
+  endpoints and makes a coverage failure explicit. Options 2 and 3 increase completion but can
+  silently compare different reference dates or estimated rather than observed endpoint values.
+- **User decision:** Option 1. Require exact endpoint and price-month coverage.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** The primary calculation runs only when both financial measures
+  have exact 2021-Q1 and 2026-Q2 records and national CPI has exact March 2021 and June 2026
+  observations. No nearest-date, forward/backward-fill, or interpolation operator is allowed.
+  With at least ten eligible provinces, rankings may be produced alongside disclosed exclusions;
+  with fewer than ten, the output is shorter and explicitly coverage-limited. Optional TÜİK
+  robustness remains outside this primary gate under D2-D041.
+- **Artifacts affected:** Q14 temporal coverage gate, failure taxonomy, recipe, verifier,
+  evidence payload, renderer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:00:52.4746333+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T01:00:52.4746333+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D046 — Q14 preserves boundary ties and uses absolute change only for display order
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** How should Q14 handle exact cumulative-growth ties at the tenth-rank boundary?
+- **Options considered:**
+  1. Include every province exactly tied at the boundary using full-precision growth, allowing
+     more than ten rows.
+  2. Force exactly ten rows and break ties alphabetically.
+  3. Force exactly ten rows and break ties by absolute real TRY-per-person change.
+  4. Hybrid revision: preserve all exact boundary ties as in option 1, then order tied rows for
+     display by absolute real TRY-per-person change without changing membership.
+- **Agent recommendation and tradeoffs:** The initial recommendation was option 1. After the
+  user asked why option 3 was not preferred, the recommendation was revised to option 4. Using
+  absolute change to exclude a tied province would favor higher starting levels even though the
+  growth rate is identical. Using it only for presentation retains its informative value without
+  changing the percentage-growth estimand.
+- **User decision:** Option 4, the hybrid.
+- **User rationale:** The user approved retaining the informational benefit of option 3 without
+  using it to remove an exactly tied province.
+- **Scientific implication:** Rank membership is computed from unrounded cumulative real growth
+  and includes every exact tenth-boundary tie. Within an exact tie, descending absolute real
+  TRY-per-person change determines display order only; a final normalized province-name order
+  provides deterministic presentation if the secondary value is also equal. Display rounding
+  never creates or breaks a tie.
+- **Artifacts affected:** Q14 ranking algorithm, result schema, verifier, renderer, tie fault-
+  injection tests, evidence payload, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:07:18.3793539+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T01:07:18.3793539+03:00
+- **Approval evidence:** User message: "onaylıyorum"
+
+## D2-D047 — Q14 remains strictly descriptive
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** Should Q14 report only verified descriptive comparisons, add explicitly untested
+  hypotheses, or attribute province growth differences to economic causes?
+- **Options considered:**
+  1. Report only verified real-growth values, rankings, overlap, coverage, and robustness; make
+     no province-level causal attribution.
+  2. Add a separately labeled section of untested economic hypotheses.
+  3. Explain province differences causally after collecting additional data.
+- **Agent recommendation and tradeoffs:** Option 1. Q14 is a deterministic comparison and
+  coverage task, not an approved identification design. Additional observational covariates can
+  support later descriptive or associational research but do not alone establish causality.
+  Option 2 is allowed under strict labels but is unnecessary for the requested answer. Option 3
+  requires a separate causal design, credible exogenous variation, diagnostics, falsification,
+  and human confirmation under D2-D010.
+- **User decision:** Option 1. Keep Q14 strictly descriptive.
+- **User rationale:** The user selected option 1 after confirming that project rules permit
+  additional data acquisition but do not permit unsupported causal conclusions.
+- **Scientific implication:** Q14 may not state or imply why a province's credit or deposit grew.
+  It must disclose that a common national CPI changes real growth magnitudes but cannot change
+  province ordering relative to nominal percentage growth, and that the result does not measure
+  province-specific cost of living. A determinants or causal study requires a separately approved
+  design and ticket.
+- **Artifacts affected:** Q14 claim schema, claim-language gate, renderer, evidence payload,
+  verifier, causal-overclaim fault tests, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:10:31.7927728+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T01:10:31.7927728+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D048 — Q14 TÜİK robustness is diagnostic, not thresholded
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** When a definitionally and temporally compatible official TÜİK province-
+  population series is available, how should the independent denominator robustness result be
+  evaluated?
+- **Options considered:**
+  1. Report structured diagnostics without an arbitrary pass/fail threshold: top-ten overlap,
+     full-universe rank correlation, changed ranks, and median/maximum value differences.
+  2. Require a fixed value tolerance and identical top-ten membership.
+  3. Check only a small selection of large provinces.
+- **Agent recommendation and tradeoffs:** Option 1. It exposes both rank and value sensitivity
+  without pretending that differently timed or defined population publications must agree within
+  an invented tolerance. Option 2 is decisive but lacks a defensible equivalence margin. Option 3
+  is faster but cannot validate the full ranking.
+- **User decision:** Option 1. Use structured, non-thresholded robustness diagnostics.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** If compatible TÜİK endpoint population is available, the robustness
+  payload separately reports credit and deposit top-ten overlap, a full-eligible-universe rank
+  correlation, province rank changes, and median/maximum relative value differences. These fields
+  cannot replace or fail the FinTürk primary result. If compatible population is unavailable, the
+  robustness status is `not_testable` with a typed timing or definition reason; no projection or
+  interpolation is permitted.
+- **Artifacts affected:** optional TÜİK acquisition/crosswalk, Q14 robustness schema, reference
+  calculation, verifier, evidence payload, renderer, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:12:00.7850674+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T01:12:00.7850674+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D049 — Lock the Q14 design as version 1.6
+
+- **Status:** approved; included in locked version 1.6
+- **Question:** Is the complete Q14 decision set in D2-D040 through D2-D048 ready to be frozen
+  as the next executable design version?
+- **Options considered:**
+  1. Lock the complete set as version 1.6 and enter implementation.
+  2. Keep grill-me open and revise one or more Q14 choices before implementation.
+- **Agent recommendation and tradeoffs:** Option 1. The primary and robustness denominators,
+  deflator timing, growth metric, balanced province universe, exact-period gate, boundary-tie
+  behavior, claim ceiling, and robustness diagnostics are explicit enough to implement without
+  adding a result-dependent substantive choice.
+- **User decision:** Option 1. Lock the Q14 design as version 1.6 and proceed to implementation.
+- **User rationale:** Not separately stated; the user explicitly approved the proposed lock.
+- **Scientific implication:** Q14 implementation and verification must trace to D2-D040 through
+  D2-D048. Observed results cannot be used to revise these choices without a new preserved and
+  user-approved amendment.
+- **Artifacts affected:** decision register header, Q14 recipe/verifier/evidence contracts,
+  fixture activation, capability matrix, narrow evaluation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:13:32.5375500+03:00
+- **Supersedes / superseded by:** extends locked version 1.5; superseded by none
+- **Approval timestamp:** 2026-09-16T01:13:32.5375500+03:00
 - **Approval evidence:** User message: "1"

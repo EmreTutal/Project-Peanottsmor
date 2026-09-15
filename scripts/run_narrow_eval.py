@@ -67,6 +67,15 @@ FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
         "analyze_province_credit_deposit",
         {"year": 2026, "quarter": 2},
     ),
+    "Q14": (
+        "analyze_province_real_per_capita_growth",
+        {
+            "start_year": 2021,
+            "start_quarter": 1,
+            "end_year": 2026,
+            "end_quarter": 2,
+        },
+    ),
     "Q21": ("append_mortgaged_sales_share", {}),
 }
 
@@ -149,6 +158,12 @@ def _observed_disposition(answer) -> str:
     if answer.error_code == "data_limitation":
         return "data_limitation"
     return f"error:{answer.error_code}"
+
+
+def _semantic_ok(expected: str, observed: str) -> bool:
+    if expected == "answer_or_data_limitation":
+        return observed in {"answer", "data_limitation"}
+    return observed == expected
 
 
 def _routing_verdict(live: bool, answer) -> str:
@@ -294,7 +309,7 @@ def run_case(
         case_id=case_id,
         expected=expected,
         observed=observed,
-        semantic_ok=observed == expected,
+        semantic_ok=_semantic_ok(expected, observed),
         routing=_routing_verdict(live, answer),
         error_code=answer.error_code,
         duration_ms=duration_ms,

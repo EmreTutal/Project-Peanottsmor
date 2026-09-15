@@ -121,6 +121,57 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "İki FinTürk çeyreği arasında illerin kişi başına kredi ve mevduatını ulusal TÜFE ile reel hale getirip ayrı büyüme sıralamaları ve kesişimlerini gösterir.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "İllerde kişi başına reel kredi ve mevduat büyümesi",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_quarter": {
+            "default": 2,
+            "maximum": 4,
+            "minimum": 1,
+            "title": "End Quarter",
+            "type": "integer"
+          },
+          "end_year": {
+            "default": 2026,
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "End Year",
+            "type": "integer"
+          },
+          "start_quarter": {
+            "default": 1,
+            "maximum": 4,
+            "minimum": 1,
+            "title": "Start Quarter",
+            "type": "integer"
+          },
+          "start_year": {
+            "default": 2021,
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "Start Year",
+            "type": "integer"
+          }
+        },
+        "title": "ProvinceRealPerCapitaGrowthParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_province_real_per_capita_growth",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki yönü betimsel olarak sayar.",
       "kind": "recipe",
       "lifecycle": "stable",

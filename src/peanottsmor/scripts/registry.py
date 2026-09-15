@@ -65,6 +65,11 @@ from ..analytics.recipes.province_credit_deposit import (
     SCRIPT_REF as Q13_SCRIPT_REF,
     analyze_province_credit_deposit,
 )
+from ..analytics.recipes.province_real_per_capita_growth import (
+    ProvinceRealPerCapitaGrowthParams,
+    SCRIPT_REF as Q14_SCRIPT_REF,
+    analyze_province_real_per_capita_growth,
+)
 from ..analytics.recipes.housing_credit_share import (
     HousingCreditShareParams,
     SCRIPT_REF as SHARE_SCRIPT_REF,
@@ -149,6 +154,7 @@ class ScriptRegistry:
             Q02_SCRIPT_REF,
             Q05_SCRIPT_REF,
             Q13_SCRIPT_REF,
+            Q14_SCRIPT_REF,
             Q21_SCRIPT_REF,
         ):
             self.lookup(ref)
@@ -217,6 +223,20 @@ def _operator_spec(
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q14_SCRIPT_REF,
+                    name_tr="İllerde kişi başına reel kredi ve mevduat büyümesi",
+                    description_tr=(
+                        "İki FinTürk çeyreği arasında illerin kişi başına kredi ve "
+                        "mevduatını ulusal TÜFE ile reel hale getirip ayrı büyüme "
+                        "sıralamaları ve kesişimlerini gösterir."
+                    ),
+                    params_model=ProvinceRealPerCapitaGrowthParams,
+                ),
+                params_model=ProvinceRealPerCapitaGrowthParams,
+                handler=analyze_province_real_per_capita_growth,
+            ),
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q13_SCRIPT_REF,

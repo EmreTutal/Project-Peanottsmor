@@ -8,7 +8,7 @@
   },
   "question_suite": {
     "path": "tests/fixtures/agent_questions_v1.json",
-    "sha256": "efade6a284af5ae2126a7010e02cbfdf9b83881b062b6bed8eb294694c83d8b5",
+    "sha256": "01d115ca5558ed48dd0744d9bfc88b5f199fbc4ba8676f2724f41a2275b42115",
     "locked_ids": [
       "Q01",
       "Q02",

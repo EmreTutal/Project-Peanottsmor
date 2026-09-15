@@ -25,7 +25,7 @@ specification remain regression baselines.
   typed series/panel readers, six reusable operators, immutable operator lineage, and independent
   operator verification.
 - The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, and Q21. Q20
-  has a tested clarification-then-limitation path; the four locked baseline cases plus Q05/Q13 pass.
+  has a tested clarification-then-limitation path; the four locked baseline cases plus Q05/Q13/Q14 pass.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
   chain; this plan adds activation waves rather than replacing those contracts.
 
@@ -35,7 +35,7 @@ specification remain regression baselines.
 |---|---|---|---|---|
 | W0 | Integrate catalog/lakehouse foundation | Complete handoff and feature branch available | **Passed:** catalog binding tests pass; Q01/Q02 values and hashes are unchanged | Backend/data integration |
 | W1 | Complete locked baseline: Q01, Q02, Q20, Q21 | W0 passes | **Passed:** four locked cases have deterministic disposition, evidence, and regression tests | Runtime + verification |
-| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **In progress:** Q05 and Q13 passed execution, evidence, fault injection, and independent verification; Q14-Q15 remain closed | Runtime + QA |
+| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **In progress:** Q05, Q13, and Q14 passed execution, evidence, fault injection, and independent verification; Q15 remains closed | Runtime + QA |
 | W3 | Analytical operators: Q03, Q04, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
 | W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
 | W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
@@ -78,9 +78,9 @@ repository may claim full 21-question support.
 
 ## Immediate next action
 
-The remaining D01 scope decision is closed by D2-D039 without changing Q01. Grill and implement
-Q14 on the integrated version 1.5 baseline. Q05 passed under D2-D029; Q13 passed under
-D2-D030–D2-D037; the integration order is locked by D2-D038. Do not activate Q14-Q15 until
-their panel entity, joins,
+The remaining D01 scope decision is closed by D2-D039 without changing Q01. Continue with Q15
+on the integrated version 1.6 baseline. Q05 passed under D2-D029; Q13 passed under
+D2-D030–D2-D037; Q14 passed under D2-D040–D2-D049; the integration order is locked by D2-D038.
+Do not activate Q15 until its panel entity, joins,
 thousand/million-TL, ranking, frequency-alignment, and typed-limitation policies pass dedicated
 independent tests.

@@ -11,7 +11,7 @@ from ..contracts import (
 )
 
 
-RENDERER_VERSION = "q01_q02_q05_q13_q21@1.3.0"
+RENDERER_VERSION = "q01_q02_q05_q13_q14_q21@1.4.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -69,6 +69,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     elif script_id not in {
         "analyze_consumer_loan_composition",
         "analyze_province_credit_deposit",
+        "analyze_province_real_per_capita_growth",
         "deflate_housing_credit",
         "append_mortgaged_sales_share",
     }:
@@ -304,6 +305,64 @@ def render_verified_payload(
             "Kaynak değerler bin TL, gösterim değerleri milyon TL ölçeğindedir; oran aynı ölçekli ham değerlerden hesaplanmıştır.",
             "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
             "Araştırma hipotezleri test edilmemiştir ve il bazında neden atfetmez.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "analyze_province_real_per_capita_growth":
+        requirement_id = "R_province_real_per_capita_growth_ranking"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "province_real_growth.panel_endpoints",
+                "province_real_growth.deflation_growth",
+                "province_real_growth.ranking_ties",
+                "province_real_growth.robustness_claims",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start = values.get("start_period")
+        end = values.get("end_period")
+        coverage = values.get("coverage_status")
+        robustness = values.get("population_robustness_status")
+        if (
+            start is None
+            or end is None
+            or not isinstance(start.value, str)
+            or not isinstance(end.value, str)
+            or coverage is None
+            or coverage.value not in {"complete", "partial_result"}
+            or robustness is None
+            or robustness.value != "not_testable"
+        ):
+            raise UnsafeSynthesis("Doğrulanmış Q14 dönem/kapsama bilgisi eksik")
+        province_count = _count(values, "eligible_province_count")
+        credit_count = _count(values, "credit_top_count")
+        deposit_count = _count(values, "deposit_top_count")
+        overlap_count = _count(values, "overlap_count")
+        prefix = "tam kapsamayla" if coverage.value == "complete" else "kısmi kapsamayla"
+        answer = (
+            f"{start.value}–{end.value} arasında {province_count} ortak il {prefix} incelendi. "
+            f"Kişi başına reel kredi için {credit_count}, reel mevduat için {deposit_count} "
+            f"ilk-grup satırı üretildi; iki grupta ortak {overlap_count} il var. "
+            "TÜİK nüfusuyla bağımsız uç-dönem kontrolü mevcut dönemle test edilemedi."
+        )
+        used_names = (
+            "start_period",
+            "end_period",
+            "eligible_province_count",
+            "credit_top_count",
+            "deposit_top_count",
+            "overlap_count",
+            "coverage_status",
+            "population_robustness_status",
+        )
+        caveats = [
+            "Ulusal TÜFE bütün illere ortak uygulandığı için reel ve nominal büyüme sıralaması aynıdır.",
+            "Sonuç il bazlı fiyat veya yaşam maliyeti farkını ölçmez.",
+            "TÜİK nüfusu yıllık ve son doğrulanmış referans tarihi 2025 yıl sonu olduğu için 2026 ikinci çeyrek sağlamlık hesabı yapılmadı.",
+            "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
             GRADE_CAVEATS[grade],
         ]
     elif script.script_id == "deflate_housing_credit":

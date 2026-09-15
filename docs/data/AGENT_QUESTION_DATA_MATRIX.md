@@ -20,6 +20,7 @@ Kaynakların kanonik eşlemesi ve seri kimlikleri `config/data/agent_question_so
 Veri hazırlığı ile ürün desteği ayrı kapılardır. Q01, Q02, Q20 ve Q21 kilitli temel kapsamı
 geçmiştir. Q05 doğrudan BDDK toplamı uzlaştırmasıyla; Q13 ise FinTürk il paneli, birim dönüşümü,
 tam hassasiyetli sıralama, `YURT DIŞI` ayrımı ve harita/iddia sınırlarıyla bağımsız hata-enjeksiyonlu
-doğrulama kapılarını geçmiştir. Q14-Q15 ve diğer veri-hazır sorular, kendi kapıları tamamlanana
-kadar ürün tarafından desteklenmiş sayılmaz. Q05/Q13'ün canlı MIA yönlendirme başarımı henüz
-ölçülmemiştir.
+doğrulama kapılarını geçmiştir. Q14 de FinTürk kişi-başı paneli, tam uç dönem TÜFE eşlemesi,
+ortak il evreni, ayrı kredi/mevduat sıralamaları ve typed TÜİK nüfus sınırlamasıyla geçmiştir.
+Q15 ve diğer veri-hazır sorular, kendi kapıları tamamlanana kadar ürün tarafından desteklenmiş
+sayılmaz. Q05/Q13/Q14'ün canlı MIA yönlendirme başarımı henüz ölçülmemiştir.

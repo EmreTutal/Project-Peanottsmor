@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress — Q05/Q13 passed; Q14-Q15 pending
+In progress — Q05/Q13/Q14 passed; Q15 pending
 
 ## Objective
 
@@ -16,8 +16,8 @@ decomposition, province panels, unit conversion, ranking, and typed limitations.
 
 ## Dependencies
 
-TICKET-D2-011 has passed. Q05 and Q13 independent verifier contracts are implemented; Q14-Q15
-still require their panel, entity, unit, and limitation verifiers before activation.
+TICKET-D2-011 has passed. Q05, Q13, and Q14 independent verifier contracts are implemented; Q15
+still requires its panel, entity, unit, and limitation verifiers before activation.
 
 ## Acceptance criteria
 
@@ -56,6 +56,22 @@ ranking or ratio is interpreted causally.
 - Independent checks reject corrupted ratios, scales, membership, aggregate ranking, map
   fallbacks, causal wording, and false coverage labels.
 
+## Q14 gate result
+
+- Exact 2021-Q1 and 2026-Q2 FinTürk endpoints contain one shared complete-case universe of 81
+  provinces; March 2021 and June 2026 CPI observations are present and positive.
+- Credit and deposit are ranked separately by unrounded cumulative real percentage growth.
+  Boundary ties are retained; absolute real TRY-per-person change affects display order only.
+- Both groups contain ten rows and have two provinces in common. Annualized growth and absolute
+  real change remain secondary fields and cannot change membership.
+- TÜİK's reviewed official population source is annual and currently ends at 31 December 2025,
+  so the exact 2026-Q2 independent denominator check is `not_testable`; no projection,
+  interpolation, or denominator substitution is used. The source assessment is recorded in
+  `docs/analysis/Q14_TUIK_POPULATION_ASSESSMENT.md`.
+- Independent checks reject wrong endpoints, CPI values, deflation, growth, rank membership,
+  overlap, projected population, map fallback, and causal wording. The verified financial table
+  passes while the map remains a typed limitation.
+
 ## Review and rollback
 
 Run property tests over shuffled rows, missing provinces, duplicate periods, zero denominators,
@@ -63,9 +79,9 @@ unit mismatches, and the `YURT DIŞI` outer-join case. Disable only the failing 
 
 ## Traceability
 
-Plan 1.5; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D039; workplan W2.
+Plan 1.6; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D049; workplan W2.
 
 ## Blockers / open questions
 
-Q14-Q15 remain closed until independent reference functions confirm panel entities, joins,
-units, denominators, ranking, and typed limitations without reusing executor calculations.
+Q15 remains closed until independent reference functions confirm panel entities, joins, units,
+denominators, ranking, and typed limitations without reusing executor calculations.

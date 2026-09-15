@@ -436,7 +436,10 @@
         "kapsama yetmiyorsa sonuc uydurmaz"
       ],
       "scope": "out_of_scope_v1",
-      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi."
+      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi.",
+      "activation_status": "supported_w2",
+      "activation_decision": "D2-D049",
+      "activation_note": "FinTurk kisi basi kredi/mevduat ve EVDS TUFE serileriyle kesin 2021-Q1/2026-Q2 reel buyume siralamalari; ortak il evreni, sinir esitligi, kapsam, TUIK saglamlik ve iddia kapilari bagimsiz dogrulamadan gecti. Uyumlu 2026-Q2 TUIK nufusu olmadigi icin ikincil kontrol typed not_testable'dir."
     },
     {
       "id": "Q15",
