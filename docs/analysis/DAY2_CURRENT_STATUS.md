@@ -1,8 +1,8 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-14T01:45:51.5714096+03:00
-design_version: 1.0
+status_at: 2026-09-15T03:33:47.4690149+03:00
+design_version: 1.1
 design_status: locked
 gate_0_status: pass
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
@@ -21,6 +21,14 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
 - The `t+1`, `t+2`, and `t+3` local projections are secondary timing evidence. The maximum
   claim remains adjusted association, not causation.
 - Nine implementation tickets now cover the scientific-analysis and global-agent workstreams.
+- D2-D028 expands the release acceptance target to Q01-Q21 through verified activation waves.
+  Data availability alone does not mark a question supported; each question must pass its own
+  execution, evidence, and verification gate.
+- The complete handoff reports 19 data-ready and two guardrail-ready questions. The runtime
+  still executes Q01/Q02; Q20 is a locked guardrail and Q21 is locked but not implemented.
+- `origin/feat/catalog-series-bindings` contains the reviewed catalog/lakehouse bridge and is
+  additively integrated with the handoff branch. W0 passes: the Day 1 validator, 54 focused
+  runtime/catalog tests, and 21 handoff/scope checks all pass.
 
 ## Gate 0 verification
 
@@ -41,6 +49,15 @@ checkout. The hash stored in `input_manifest.json` belongs to the original upstr
 to make the two values equal.
 
 ## Critical paths
+
+### 21-question scope activation
+
+`W0 catalog/lakehouse integration` → `W1 Q01/Q02/Q20/Q21 baseline` →
+`W2 deterministic table/panel questions` → `W3 analytical operators` +
+`W4 URL/file boundary` → `W5 sealed Q01-Q21 release gate`
+
+The locked workplan and stop conditions are in
+`docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`.
 
 ### Data and scientific analysis
 

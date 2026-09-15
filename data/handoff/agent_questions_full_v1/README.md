@@ -2,6 +2,13 @@
 
 Bu klasör `tests/fixtures/agent_questions_v1.json` içindeki 21 sorunun veri ihtiyacını karşılar. Paket, önceki dar Day 1 tablosunun yerine geçmez; genel sistem testleri için onu tamamlar. `question_coverage.json` içinde 19 soru `data_ready`, stok/akım ve endeks çelişkisini sınayan Q17 ile Q20 ise kasıtlı olarak `guardrail_ready` durumundadır. Eksik veri durumu yoktur.
 
+`data_ready` yalnızca dosya hazırlığını gösterir; tek başına script kullanım
+onayı veya ürün desteği değildir. Seriler `data/catalog/` altındaki kayıtlarla
+dosya, sütun ve snapshot'lara bağlanmış; FinTürk panel okuması eklenmiştir. Buna
+rağmen her soru kendi yürütme ve doğrulama kapısından geçmeden destekleniyor sayılmaz.
+Mevcut Q01/Q02 akışı Day 1 verisini kullanır. Yeni aylık konut kredisi,
+haftalıktan türetilen `bddk.housing_loans.total` yerine sessizce geçirilmez; TCMB repo
+serisi de EVDS politika faizi kaydının yerine geçirilmez.
 ## Dosyalar ve tanımlar
 
 | Dosya | Frekans / kapsam | Ana içerik |
@@ -24,7 +31,7 @@ BDDK tutar serileri milyon TL, FinTürk tutar serileri bin TL'dir. Bu ölçekler
 ## Temizleme ve hizalama kararları
 
 - BDDK tarihsel seri kimlikleri tek bir kanonik sütunda öncelik sırasıyla birleştirildi; her aylık metrikte 66/66 gözlem vardır.
-- FinTürk özgün üç aylık frekansta tutuldu. `Toplam` ve `Yurt Dışı` satırları kaynaktan korunur; il sıralamalarında analiz aşamasında dışlanmalıdır.
+- FinTürk özgün üç aylık frekansta tutuldu. Kredi, mevduat, sektör ve altın dosyalarında 81 il ile `YURT DIŞI` vardır; nüfus/şube dosyasında yalnız 81 il bulunur. Bu pakette `TOPLAM` il satırı yoktur. İl sıralamalarında `YURT DIŞI` açıkça dışlanmalı; dosyalar birleştirilirken il anahtarları doğrulanmalıdır.
 - EVDS aylık tablo `Düzey`, haftalık USD/TL ise `Bitiş` yöntemiyle dışa aktarıldı. Normal haftalarda tarihler birebir eşleşir; tatil veya kısa hafta nedeniyle ayrılan 14 tarih `evds_usd_weekly_alignment_exceptions.csv` içinde açıkça kaydedildi ve veri BDDK gözlem tarihine hizalandı.
 - Politika faizi TCMB ağırlıklı fonlama maliyeti değildir. Resmî 1 hafta repo karar tablosundan ay sonuna ileri taşınmıştır.
 - 2026 Haziran gram-altın aylık gözlemi kaynakta boş olduğundan boş bırakıldı; ileri doldurma yapılmadı.

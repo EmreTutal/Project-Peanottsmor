@@ -23,9 +23,18 @@ from ..contracts.common import Frequency, MeasureType, Source, TrustLevel
 from ..validation.dataset import file_sha256
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
+FULL_V1_REGISTRY_RELATIVE = Path("data") / "catalog" / "series_registry_full_v1.csv"
 ALIASES_RELATIVE = Path("data") / "catalog" / "series_aliases.csv"
 
-_SOURCES = {"TCMB EVDS": Source.EVDS, "BDDK": Source.BDDK}
+_SOURCES = {
+    "TCMB EVDS": Source.EVDS,
+    "BDDK": Source.BDDK,
+    "bddk": Source.BDDK,
+    "evds": Source.EVDS,
+    "tcmb": Source.TCMB,
+    "web": Source.WEB,
+}
+_TRUST = {level.value: level for level in TrustLevel}
 
 
 class CatalogError(RuntimeError):
@@ -60,70 +69,112 @@ def _aliases(path: Path, known: set[str]) -> dict[str, list[str]]:
     return grouped
 
 
+def _series_meta(
+    row: dict[str, str],
+    *,
+    revision: str,
+    aliases: dict[str, list[str]],
+    default_trust: TrustLevel,
+) -> SeriesMeta:
+    series_id = (row.get("series_id") or "").strip()
+    source_label = (row.get("source") or "").strip()
+    if source_label not in _SOURCES:
+        raise CatalogError(f"{series_id}: kaynak taninmiyor: {source_label!r}")
+    trust_label = (row.get("trust") or "").strip()
+    if trust_label and trust_label not in _TRUST:
+        raise CatalogError(f"{series_id}: guven duzeyi taninmiyor: {trust_label!r}")
+    notes = (row.get("notes") or "").strip()
+    return SeriesMeta(
+        series_id=series_id,
+        source=_SOURCES[source_label],
+        source_series_code=(row.get("official_series_code") or "").strip(),
+        name_tr=(row.get("series_name") or "").strip(),
+        aliases=aliases.get(series_id, []),
+        frequency=_enum(
+            Frequency,
+            (row.get("target_frequency") or "").strip(),
+            field="target_frequency",
+            series_id=series_id,
+        ),
+        measure_type=_enum(
+            MeasureType,
+            (row.get("stock_or_flow") or "").strip(),
+            field="stock_or_flow",
+            series_id=series_id,
+        ),
+        unit=(row.get("unit") or "").strip(),
+        coverage_start=(row.get("start_date") or "").strip()[:7] or None,
+        coverage_end=(row.get("end_date") or "").strip()[:7] or None,
+        catalog_revision=revision,
+        trust=_TRUST[trust_label] if trust_label else default_trust,
+        status=_enum(
+            CatalogStatus,
+            (row.get("status") or "").strip(),
+            field="status",
+            series_id=series_id,
+        ),
+        aggregation_rule=(row.get("aggregation_rule") or "").strip() or "as_is",
+        notes=[notes] if notes else [],
+    )
+
+
 def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     """Return every reviewed series, blocked ones included.
 
-    Blocked series are kept rather than filtered out here, because the resolver
-    needs them: a question that lands on a series a reviewer rejected should be
-    answered with that reason, not with "no such series".
+    Two registries are read, and neither may overwrite the other. The day1 file
+    is the data team's and its rows load as `authoritative`. The `full_v1` file
+    is ours, generated from the handoff package's own manifest, and its rows
+    carry their own `trust` column so a registration nobody has reviewed line by
+    line does not claim the same standing as one that was.
 
-    `catalog_revision` is the registry file's own hash, so a metadata row can
-    always be traced back to the exact bytes it was read from.
+    An id appearing in both stops the load. Silent precedence between two
+    registrations of one id is the failure this whole package exists to prevent:
+    the answer would depend on file order, and nothing downstream could see it.
+
+    Blocked series are kept rather than filtered out, because the resolver needs
+    them: a question landing on a series a reviewer rejected should be answered
+    with that reason, not with "no such series".
+
+    `catalog_revision` carries both files' hashes, so a metadata row can always
+    be traced back to the exact bytes it was read from.
     """
 
     registry_path = repo_root / REGISTRY_RELATIVE
     if not registry_path.is_file():
         raise CatalogError(f"Seri kaydi bulunamadi: {REGISTRY_RELATIVE.as_posix()}")
-    revision = f"day1@{file_sha256(registry_path)[:12]}"
+    full_path = repo_root / FULL_V1_REGISTRY_RELATIVE
 
-    rows = _rows(registry_path)
-    known = {(row.get("series_id") or "").strip() for row in rows}
-    alias_path = repo_root / ALIASES_RELATIVE
-    aliases = _aliases(alias_path, known) if alias_path.is_file() else {}
+    sources: list[tuple[Path, str, TrustLevel]] = [
+        (registry_path, "day1", TrustLevel.AUTHORITATIVE)
+    ]
+    if full_path.is_file():
+        sources.append((full_path, "full_v1", TrustLevel.VERIFIED))
 
-    catalog: list[SeriesMeta] = []
-    for row in rows:
-        series_id = (row.get("series_id") or "").strip()
-        if not series_id:
-            continue
-        source_label = (row.get("source") or "").strip()
-        if source_label not in _SOURCES:
-            raise CatalogError(f"{series_id}: kaynak taninmiyor: {source_label!r}")
-        notes = (row.get("notes") or "").strip()
-        catalog.append(
-            SeriesMeta(
-                series_id=series_id,
-                source=_SOURCES[source_label],
-                source_series_code=(row.get("official_series_code") or "").strip(),
-                name_tr=(row.get("series_name") or "").strip(),
-                aliases=aliases.get(series_id, []),
-                frequency=_enum(
-                    Frequency,
-                    (row.get("target_frequency") or "").strip(),
-                    field="target_frequency",
-                    series_id=series_id,
-                ),
-                measure_type=_enum(
-                    MeasureType,
-                    (row.get("stock_or_flow") or "").strip(),
-                    field="stock_or_flow",
-                    series_id=series_id,
-                ),
-                unit=(row.get("unit") or "").strip(),
-                coverage_start=(row.get("start_date") or "").strip()[:7] or None,
-                coverage_end=(row.get("end_date") or "").strip()[:7] or None,
-                catalog_revision=revision,
-                trust=TrustLevel.AUTHORITATIVE,
-                status=_enum(
-                    CatalogStatus,
-                    (row.get("status") or "").strip(),
-                    field="status",
-                    series_id=series_id,
-                ),
-                aggregation_rule=(row.get("aggregation_rule") or "").strip() or "as_is",
-                notes=[notes] if notes else [],
+    all_rows: list[tuple[dict[str, str], str, TrustLevel]] = []
+    revision_parts: list[str] = []
+    for path, label, default_trust in sources:
+        revision_parts.append(f"{label}@{file_sha256(path)[:12]}")
+        for row in _rows(path):
+            if (row.get("series_id") or "").strip():
+                all_rows.append((row, label, default_trust))
+    revision = "+".join(revision_parts)
+
+    seen: dict[str, str] = {}
+    for row, label, _trust in all_rows:
+        series_id = (row["series_id"] or "").strip()
+        if series_id in seen:
+            raise CatalogError(
+                f"{series_id} iki kayit defterinde birden var: {seen[series_id]} ve {label}"
             )
-        )
+        seen[series_id] = label
+
+    alias_path = repo_root / ALIASES_RELATIVE
+    aliases = _aliases(alias_path, set(seen)) if alias_path.is_file() else {}
+
+    catalog = [
+        _series_meta(row, revision=revision, aliases=aliases, default_trust=trust)
+        for row, _label, trust in all_rows
+    ]
     if not catalog:
         raise CatalogError("Seri kaydi bos")
     return tuple(catalog)

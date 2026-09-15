@@ -6,6 +6,8 @@
 
 Bu klasör indirilen veriler ve kalıcı analiz çıktıları içindir. Repo çekim kodunu ve klasör iskeletini içerir; ayrıca 13 Eylül 2026 itibarıyla `handoff/day1/` altında ayrı bir akışta hazırlanmış ilk temiz veri paketi bulunur. Handoff dışındaki gerçek veri içerikleri varsayılan olarak Git'e eklenmez.
 
+`handoff/agent_questions_full_v1/` daha geniş kabul soru seti için BDDK, EVDS, TCMB, BIST ve FinTürk dosyalarını, kaynak kayıtlarını ve checksum'larını içerir. Dosya hazırlığı ile katalog/script entegrasyonunun durumu paketin README'sinde ayrı belirtilir.
+
 | Klasör | İçerik |
 |---|---|
 | `raw/` | Orijinal kaynak dosyaları; BDDK haftalık/aylık/FinTürk, EVDS ve yeni web kaynakları |

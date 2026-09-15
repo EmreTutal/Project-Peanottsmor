@@ -1,6 +1,6 @@
 # Day 2 Ticket Index
 
-Design version: **1.0 (locked)**
+Design version: **1.1 (locked)**
 Created: **2026-09-13T21:16:49.4888311+03:00**
 
 These tickets are local implementation drafts derived only from approved decisions
@@ -19,6 +19,12 @@ D2-D001 through D2-D027. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-007 | Deterministic verification and evidence UI contract | Blocked | D2-006 |
 | TICKET-D2-008 | Sealed cross-domain benchmark | Blocked | D2-006, D2-007, benchmark steward |
 | TICKET-D2-009 | Model bake-off and release gate | Blocked | D2-008, Kloudeks model/quota list |
+| TICKET-D2-010 | Catalog/lakehouse branch integration | Gate passed | D2-001 |
+| TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Ready | D2-010 |
+| TICKET-D2-012 | Deterministic question wave (Q04/Q05/Q13-Q15) | Blocked | D2-011, D2-007 verifier contracts |
+| TICKET-D2-013 | Analytical-operator wave (Q03/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
+| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Blocked | D2-010, safe fetch/OCR/PDF/Excel contracts |
+| TICKET-D2-015 | Sealed 21-question release gate | Blocked | D2-008, D2-009, D2-013, D2-014 |
 
 ## Parallel start
 
@@ -50,3 +56,9 @@ different hash is intentional. Do not rewrite it to match the packaged dataset.
 - **Repository maintainer (Emre):** review PR #1 and confirm team ownership.
 
 Current status and handoff detail: `docs/analysis/DAY2_CURRENT_STATUS.md`.
+
+## Version 1.1 activation rule
+
+D2-D028 makes Q01-Q21 the acceptance target, not an immediate support claim. Execute
+TICKET-D2-010 through TICKET-D2-015 in order of their dependencies. A question enters the
+supported set only when its own execution, evidence, and independent verification gates pass.

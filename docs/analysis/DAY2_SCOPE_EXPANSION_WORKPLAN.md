@@ -1,0 +1,82 @@
+# Day 2 Scope Expansion Workplan
+
+```text
+plan_version: 1.1
+status: locked
+decision_basis: D2-D001 through D2-D028
+acceptance_target: Q01-Q21
+activation_policy: verified waves; fail closed
+created_at: 2026-09-15T03:33:47.4690149+03:00
+```
+
+## Outcome
+
+The product will be evaluated against all 21 reviewed questions. Data readiness is not a
+support claim: each question stays unsupported until its complete execution and independent
+verification path passes. Existing Q01/Q02 outputs and the version 1.0 housing-analysis
+specification remain regression baselines.
+
+## Repository baseline
+
+- `data/day1-day2-handoff` contains the complete 21-question handoff: 19 questions are
+  data-ready and Q17/Q20 are guardrail-ready.
+- `origin/feat/catalog-series-bindings` supplies the missing dataset registry, series-to-column
+  bindings, series/panel readers, and value-parity tests. It diverged from the handoff branch at
+  `origin/main`, so it must be merged with explicit conflict review.
+- The public runtime still has only two executable deterministic recipes, Q01 and Q02. Q20 is
+  a locked guardrail case and Q21 is locked but not implemented.
+- D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
+  chain; this plan adds activation waves rather than replacing those contracts.
+
+## Execution map
+
+| Wave | Scope | Entry condition | Exit gate | Primary owner |
+|---|---|---|---|---|
+| W0 | Integrate catalog/lakehouse foundation | Complete handoff and feature branch available | **Passed:** catalog binding tests pass; Q01/Q02 values and hashes are unchanged | Backend/data integration |
+| W1 | Complete locked baseline: Q01, Q02, Q20, Q21 | W0 passes | Four locked cases have deterministic disposition, evidence, and regression tests | Runtime + verification |
+| W2 | Deterministic expansion: Q04, Q05, Q13, Q14, Q15 | W1 passes | Ratios, categories, panel entity handling, units, and limitations verify independently | Runtime + QA |
+| W3 | Analytical operators: Q03, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
+| W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
+| W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
+
+W3 and W4 may run in parallel after their entry conditions. W5 is the only point at which the
+repository may claim full 21-question support.
+
+## Cross-cutting rules
+
+1. Preserve immutable source snapshots, checksums, series identity, units, frequency, panel
+   entity axes, nulls, and transformation lineage.
+2. Never infer a frequency conversion, stock/flow rule, panel entity, or causal interpretation
+   from a prompt alone; use reviewed registry policy or refuse.
+3. Deterministic recomputation, not model fluency or tool success, decides numerical validity.
+4. Q01/Q02 are parity anchors. Any changed published value stops the integration.
+5. Q03/Q06/Q07/Q10 and related analytical questions retain the adjusted-association ceiling
+   unless a separately approved identification design exists.
+6. Every wave publishes a capability matrix with `supported`, `guardrail`, `blocked`, or
+   `unsupported` status and the evidence for that status.
+
+## Stop conditions
+
+- Dataset or catalog checksum mismatch.
+- A ready series has no reviewed binding, or a binding points to a missing column.
+- Mixed frequencies, panel entities, stock/flow semantics, or units are combined without an
+  explicit reviewed transformation.
+- Q01/Q02 parity changes.
+- A mandatory numerical, lineage, method, permission, or claim-language gate fails.
+- A sealed benchmark answer or hidden split becomes visible to the component being tuned.
+
+## Team coordination points
+
+- **Now:** Emre should confirm whether `feat/catalog-series-bindings` is ready to merge and
+  who owns resolving its two overlapping documentation/configuration files.
+- **After W0:** Kadir and QA receive the capability matrix and run the four locked cases before
+  broader activation.
+- **Before W5:** an independent benchmark steward freezes gold answers, tolerances, and split
+  custody; Kloudeks/infra confirms the exact model endpoint, limits, and quotas.
+- Secrets, tokens, and private endpoint credentials must never enter the repository.
+
+## Immediate next action
+
+Execute TICKET-D2-011: implement Q21's immutable ratio continuation and promote Q20's tested
+conflict-first behavior into the production runtime. Do not activate W2 cases until both have
+independent verification evidence.

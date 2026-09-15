@@ -1,16 +1,18 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.0
+design_version: 1.1
 lock_status: locked
-locked_at: 2026-09-13T21:07:35.7227106+03:00
-lock_authorization: User message: "evet yeni tasarımı onaylıyorum"
+locked_at: 2026-09-15T03:33:47.4690149+03:00
+lock_authorization: User message: "1" (D2-D028)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
 
-Only decisions explicitly approved by the user are executable. Version 1.0 is locked; any
-substantive post-result change requires a preserved amendment and a user-approved new version.
+Only decisions explicitly approved by the user are executable. Version 1.0 remains the
+preserved scientific-design baseline. Version 1.1 adds the approved product-scope activation
+in D2-D028; any further substantive change requires a preserved amendment and a user-approved
+new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1047,3 +1049,40 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Supersedes / superseded by:** none
 - **Approval timestamp:** 2026-09-13T21:07:35.7227106+03:00
 - **Approval evidence:** User message: "evet yeni tasarımı onaylıyorum"
+
+## D2-D028 — Staged activation of the 21-question acceptance scope
+
+- **Status:** approved
+- **Question:** Now that the reviewed data package covers all 21 acceptance questions, how
+  should the product scope expand beyond the four-question v1 lock?
+- **Options considered:**
+  1. Treat all 21 questions as the release acceptance target, but activate capabilities in
+     risk-ordered waves. Integrate and verify the catalog/lakehouse foundation first; then
+     enable deterministic table work, panel and frequency-aware work, advanced analytical
+     operators, and URL/OCR work. A question is supported only after its own deterministic
+     verification gate passes.
+  2. Enable all 21 questions in one delivery without intermediate capability gates.
+  3. Keep the product scope at Q01, Q02, Q20, and Q21 while storing the broader data package
+     only as future catalog material.
+- **Agent recommendation and tradeoffs:** Option 1. It satisfies the team's 21-question
+  system objective without converting data availability into an unsupported product claim.
+  It preserves accuracy through per-wave lineage, unit, frequency, numerical, and claim
+  gates. Option 2 has the shortest nominal schedule but couples unrelated failure modes and
+  makes regressions harder to localize. Option 3 is safest operationally but does not meet the
+  broadened acceptance objective.
+- **User decision:** Option 1. The release target is all 21 questions, activated in verified,
+  risk-ordered waves; unverified questions remain explicitly unsupported until their gate
+  passes.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** The existing housing estimand, pre-analysis specification, and
+  adjusted-association claim ceiling do not change. Advanced questions must still satisfy the
+  evidence ladder; broader data coverage cannot upgrade an associational result to a causal
+  claim.
+- **Artifacts affected:** scope fixture, capability matrix, catalog/lakehouse integration,
+  runtime registry, verifier suite, benchmark split, release report, current-status document,
+  and implementation tickets.
+- **Timestamp:** 2026-09-15T03:33:47.4690149+03:00
+- **Supersedes / superseded by:** amends the product-scope portion of D2-D027; preserves the
+  scientific design and claim limits of version 1.0
+- **Approval timestamp:** 2026-09-15T03:33:47.4690149+03:00
+- **Approval evidence:** User message: "1"

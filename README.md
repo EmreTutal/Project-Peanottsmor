@@ -13,10 +13,12 @@ streamlit run src/peanottsmor/ui/app.py
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
-**Uyarı — şu an yalnız iki soru yanıtlanabilir.** Kayıtlı iki recipe vardır; bunların
-dışındaki her soru script çalıştırılmadan reddedilir. Soruların birebir aynısını yazmak
-zorunda değilsiniz, benzer ifadeler de yönlendirilir (50 farklı ifadeyle ölçümde 48
-doğru yönlendirme).
+**Uyarı — şu an çalışan arayüzde yalnız iki soru yanıtlanabilir.** Kayıtlı iki recipe
+vardır; bunların dışındaki her soru script çalıştırılmadan reddedilir. Sürüm 1.1'in
+kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
+geçtikçe kademeli olarak açılır. Soruların birebir aynısını yazmak zorunda
+değilsiniz; benzer ifadeler de yönlendirilir (50 farklı ifadeyle ölçümde 48 doğru
+yönlendirme).
 
 1. `2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi
    bakiyesini ve konut kredisi faiz oranını aylık göster.`
@@ -28,9 +30,13 @@ ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
 
-BDDK ve EVDS verileri üzerinde kaynakları izlenebilir finansal analiz geliştirmek için proje. Mimari ve klasör iskeletine ek olarak BDDK aylık raporu ile EVDS3 serilerini değiştirmeden raw katmana yazan, SHA-256 ve gizli bilgiden arındırılmış manifest üreten ilk ingestion dilimi bulunur. Normalizasyon, Parquet/DuckDB ve uygulama katmanları henüz uygulanmamıştır.
+BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
+geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
+seri–sütun bağları, zaman-serisi/panel okuma katmanı ve Q01/Q02 uygulama akışı bulunur.
+Genel 21-soru runtime'ı, analitik operatörler ve güvenli URL/dosya sınırı kademeli
+aktivasyon planına göre tamamlanmaktadır.
 
-## Güncel ekip devri — 13 Eylül 2026
+## Güncel ekip devri — 15 Eylül 2026
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
@@ -91,4 +97,7 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 - [L3 çok adımlı orkestrasyon ve state/hafıza planı](docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md)
 - [Güvenlik ve guardrail katmanı uygulama planı](docs/GUVENLIK_GUARDRAIL_PLANI.md) — validasyon, whitelist, prompt injection, kaynak bütçeleri, oturum izolasyonu ve güvenli hata yönetimi için iş paketleri ve kabul kapıları.
 
-Ayrıntılı görev planı yeniden hazırlanacak. Görev sorumlularını ve gözden geçirenleri ekip belirler.
+Ayrıntılı 21-soru aktivasyon planı
+[`docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`](docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md),
+uygulanabilir yerel görevler ise [`analysis/tickets/`](analysis/tickets/) altındadır. Görev
+sorumlularını ve bağımsız gözden geçirenleri ekip belirler.
