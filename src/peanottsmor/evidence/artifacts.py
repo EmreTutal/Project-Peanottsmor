@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from pydantic import BaseModel
 
@@ -15,8 +16,11 @@ from ..contracts import (
     ActiveArtifactRef,
     AnswerResponse,
     ArtifactRef,
+    PREVIEW_ROWS,
     RecipePayload,
     ScriptRef,
+    SeriesTable,
+    TableArtifactMetadata,
 )
 from ..scripts.registry import canonical_json
 from ..validation.dataset import file_sha256
@@ -155,3 +159,158 @@ class ArtifactStore:
             if temp.exists():
                 shutil.rmtree(temp)
             raise
+
+
+@dataclass(frozen=True)
+class LoadedTable:
+    """A published table read back, with its own description beside it."""
+
+    metadata: TableArtifactMetadata
+    rows: tuple[dict[str, str | float | None], ...]
+
+
+def _csv_cell(value: object) -> str:
+    """`None` is written as an empty field, never as `0` and never as "None"."""
+
+    return "" if value is None else str(value)
+
+
+def _read_cell(raw: str) -> str | float | None:
+    """Empty means the observation was absent, which is what NULL meant here.
+
+    The tables this store holds carry a period string and numbers, so an empty
+    field is unambiguous. A table that legitimately stored an empty string would
+    need a different encoding, and this refuses to guess one into existence.
+    """
+
+    if raw == "":
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return raw
+
+
+def publish_table(
+    store: "ArtifactStore",
+    *,
+    run_id: str,
+    producer_kind: str,
+    producer: str,
+    table: SeriesTable,
+    evidence: dict[str, object] | None = None,
+    parent: ActiveArtifactRef | None = None,
+    artifact_id: str | None = None,
+    created_at_utc: str | None = None,
+) -> TableArtifactMetadata:
+    """Write one table version and describe it, for a producer that is not a recipe.
+
+    Versioning is the recipe path's, unchanged: same `artifact_id`, version + 1,
+    `parent` set, and an existing version directory is a refusal rather than an
+    overwrite. A tool that changes a table writes a new version, so nothing that
+    already cited v1 can find different bytes there later.
+    """
+
+    if not table.rows:
+        raise ArtifactStoreError("execution_failed", "Tablo bos; yayimlanacak satir yok")
+    if parent is None:
+        identity = artifact_id or f"artifact_{uuid.uuid4().hex}"
+        version = 1
+    else:
+        identity = parent.artifact_id
+        version = parent.version + 1
+
+    artifact_dir = store.root / identity
+    target = artifact_dir / f"v{version:04d}"
+    if target.exists():
+        raise ArtifactStoreError("execution_failed", "Artifact version already exists")
+
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    store.temp_root.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=f"{identity}_v{version:04d}_", dir=store.temp_root))
+    try:
+        fieldnames = [table.period_column, *(column.name for column in table.columns)]
+        table_path = temp / "table.csv"
+        with table_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(fieldnames)
+            for row in table.rows:
+                writer.writerow([_csv_cell(row.get(name)) for name in fieldnames])
+
+        final_relative = Path("data") / "artifacts" / identity / f"v{version:04d}"
+        table_ref = ArtifactRef(
+            artifact_id=identity,
+            version=version,
+            kind="table",
+            relative_path=(final_relative / "table.csv").as_posix(),
+            media_type="text/csv",
+            sha256=file_sha256(table_path),
+            parent=parent,
+        )
+
+        evidence_ref: ArtifactRef | None = None
+        if evidence is not None:
+            evidence_path = temp / "evidence.json"
+            evidence_path.write_text(canonical_json(evidence), encoding="utf-8", newline="\n")
+            evidence_ref = ArtifactRef(
+                artifact_id=identity,
+                version=version,
+                kind="evidence",
+                relative_path=(final_relative / "evidence.json").as_posix(),
+                media_type="application/json",
+                sha256=file_sha256(evidence_path),
+                parent=parent,
+            )
+
+        metadata = TableArtifactMetadata(
+            artifact_id=identity,
+            version=version,
+            created_at_utc=created_at_utc
+            or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            producer_kind=producer_kind,
+            producer=producer,
+            run_id=run_id,
+            table=table_ref,
+            evidence=evidence_ref,
+            parent=parent,
+            row_count=len(table.rows),
+            period_column=table.period_column,
+            start_period=table.periods[0] if table.periods else None,
+            end_period=table.periods[-1] if table.periods else None,
+            columns=table.columns,
+            series_ids=table.series_ids,
+            snapshot_ids=table.snapshot_ids,
+            preview=tuple(dict(row) for row in table.rows[:PREVIEW_ROWS]),
+        )
+        (temp / "metadata.json").write_text(
+            canonical_json(metadata.model_dump(mode="json", exclude_none=True)),
+            encoding="utf-8",
+            newline="\n",
+        )
+        os.replace(temp, target)
+        return metadata
+    except Exception:
+        if temp.exists():
+            shutil.rmtree(temp)
+        raise
+
+
+def load_table(store: "ArtifactStore", ref: ActiveArtifactRef) -> LoadedTable:
+    """Read a published table back, refusing bytes that moved since they were cited."""
+
+    version_dir = store.root / ref.artifact_id / f"v{ref.version:04d}"
+    metadata_path = version_dir / "metadata.json"
+    table_path = version_dir / "table.csv"
+    if not metadata_path.is_file() or not table_path.is_file():
+        raise ArtifactStoreError("missing_context", "Published table does not exist")
+    metadata = TableArtifactMetadata.model_validate_json(
+        metadata_path.read_text(encoding="utf-8")
+    )
+    if metadata.table.sha256 != file_sha256(table_path):
+        raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+    with table_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = tuple(
+            {key: _read_cell(value) for key, value in row.items()}
+            for row in csv.DictReader(handle)
+        )
+    return LoadedTable(metadata=metadata, rows=rows)

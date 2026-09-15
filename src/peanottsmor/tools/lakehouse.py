@@ -16,11 +16,11 @@ this is the first caller to put real refusals through it.
 
 The table does not travel inside the result. `ToolResult.summary` is the only
 part that enters model context, so it carries shape -- row count, window, units,
-snapshots -- and the table itself goes back to the orchestrator in-process, the
-same way `execute_recipe` hands back a `RecipePayload` that is held until
-verification passes. Publishing it as an artifact needs a tool-facing writer;
-`evidence/artifacts.py` is shaped for recipes today, so that is a separate step
-and this tool reports no `artifact_ids` rather than pretending otherwise.
+snapshots -- and the table itself goes to disk. Given a store the tool publishes
+a version through `publish_table` and reports its id; without one it still hands
+the table back in-process, the same way `execute_recipe` returns a payload held
+until verification passes. Both paths exist because the orchestrator sometimes
+needs the table before it is willing to publish anything at all.
 """
 
 from __future__ import annotations
@@ -30,7 +30,15 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..contracts import ExecutionStatus, SeriesMeta, SeriesTable, ToolResult
+from ..contracts import (
+    ActiveArtifactRef,
+    ExecutionStatus,
+    SeriesMeta,
+    SeriesTable,
+    TableArtifactMetadata,
+    ToolResult,
+)
+from ..evidence.artifacts import ArtifactStore, publish_table
 from ..lakehouse import build_panel_table, build_series_table, reduce_panel_to_series
 from .boundary import ToolOutcome, call_tool
 
@@ -56,10 +64,11 @@ class LakehouseToolRequest(BaseModel):
 
 @dataclass(frozen=True)
 class LakehouseCall:
-    """The envelope the agent sees, and the table the orchestrator holds."""
+    """The envelope the agent sees, plus what the orchestrator needs to continue."""
 
     result: ToolResult
     table: SeriesTable | None = None
+    artifact: TableArtifactMetadata | None = None
 
 
 def _summary(table: SeriesTable) -> dict[str, object]:
@@ -90,10 +99,13 @@ def run_lakehouse(
     *,
     catalog: tuple[SeriesMeta, ...],
     repo_root: Path,
+    store: ArtifactStore | None = None,
+    run_id: str = "run_lakehouse",
+    parent: ActiveArtifactRef | None = None,
 ) -> LakehouseCall:
     """Materialise a table for resolved series ids, or refuse inside the envelope."""
 
-    held: dict[str, SeriesTable] = {}
+    held: dict[str, object] = {}
 
     def handler() -> ToolOutcome:
         if request.entity is None:
@@ -128,9 +140,35 @@ def run_lakehouse(
             warnings.append(
                 f"Tabloda {missing} boş hücre var; eksik gözlem sıfıra çevrilmedi."
             )
-        return ToolOutcome(summary=_summary(table), warnings_tr=warnings)
+
+        summary = _summary(table)
+        artifact_ids: tuple[str, ...] = ()
+        if store is not None:
+            # Published inside the handler on purpose: a store failure declares
+            # an error_code, so it refuses through the same envelope as a
+            # catalog refusal instead of escaping as an exception.
+            metadata = publish_table(
+                store,
+                run_id=run_id,
+                producer_kind="tool",
+                producer=TOOL_NAME,
+                table=table,
+                parent=parent,
+            )
+            held["artifact"] = metadata
+            artifact_ids = (metadata.artifact_id,)
+            summary["artifact_version"] = metadata.version
+            summary["table_sha256"] = metadata.table.sha256
+
+        return ToolOutcome(
+            summary=summary, warnings_tr=warnings, artifact_ids=artifact_ids
+        )
 
     result = call_tool(TOOL_NAME, handler)
     if result.status is ExecutionStatus.OK:
-        return LakehouseCall(result=result, table=held.get("table"))
+        return LakehouseCall(
+            result=result,
+            table=held.get("table"),
+            artifact=held.get("artifact"),
+        )
     return LakehouseCall(result=result)

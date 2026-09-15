@@ -529,13 +529,44 @@ was entirely legitimate. The ids are in the caller's own request and on the tabl
 the model cannot get elsewhere is how much came back. A test pins an eleven-series call
 under the limit.
 
-**It publishes no artifact, and reports no `artifact_ids` rather than pretending.**
-Section 1 says data goes to disk and the result carries a reference. Section 4's
-`save_table` was to be "the first thing to implement"; what exists instead is
-`ArtifactStore.publish`, shaped for recipes -- it wants a `RecipePayload` and an
-`ExecuteSelection`, neither of which a tool has. Bending a tool call into that shape to
-get an id back would put a fake recipe identity into the artifact record. A tool-facing
-writer is the next step.
+**It publishes through `publish_table` when given a store** -- see section 5j -- and
+without one it still hands the table back in-process, because the orchestrator sometimes
+needs the table before it is willing to publish anything at all.
+
+## 5j. A published table for a producer that is not a recipe (15 Sept 2026)
+
+Section 4 called `save_table` "the first thing to implement; every tool depends on it",
+and 5b recorded what was built instead: `ArtifactStore.publish`, which wants a
+`RecipePayload` and an `ExecuteSelection`. A tool call has neither.
+
+The choice was between bending a tool call into that record -- writing a `ScriptRef` for
+a recipe that never ran -- and giving a published table its own description. The second,
+because the first writes a false producer into the artifact record and every reader
+downstream believes it. `publish_table` / `load_table` sit beside the recipe path rather
+than replacing it, and `TableArtifactMetadata.producer_kind` (`tool` | `script`) is what
+keeps the two namespaces from blurring.
+
+`metadata.json` is now written, as section 3 asked: the table's `ArtifactRef` with its
+sha256, the producer, the run, row count, period column and window, the resolved columns
+with their units and aggregation rules, series ids, snapshot ids, and a five-row
+`preview`.
+
+**`preview` lives on the metadata, not on `ArtifactRef`.** Section 3 puts it on the ref,
+but the built ref is also used for evidence files, where a preview means nothing, and it
+is serialised into `result.json`, where an added field would change bytes other artifacts
+already pin by hash.
+
+Behaviour held to the recipe path, deliberately: same artifact id on a continuation,
+version + 1, parent recorded, an existing version directory refused rather than
+overwritten, the write atomic through `runtime/tmp`, and the table's sha256 checked on
+the way back in. A `NULL` is written as an empty field and read back as `None` -- never
+`0`, never the text `None`. These tables carry a period string and numbers, so an empty
+field is unambiguous; a table that legitimately stored an empty string would need a
+different encoding, and the reader refuses to guess one into existence.
+
+The Lakehouse tool publishes inside its handler, so a store failure -- which declares an
+`error_code` like any library refusal -- comes back through the same envelope as a
+catalog refusal instead of escaping as an exception.
 
 ## 6. Per-tool minimum I/O (v1)
 

@@ -35,6 +35,7 @@ from .evidence import (
     VerifiedValue,
 )
 from .execution import ExecutionResult
+from .artifacts import PREVIEW_ROWS, TableArtifactMetadata
 from .mvp import (
     ActiveArtifactRef,
     AnswerResponse,
@@ -92,6 +93,7 @@ __all__ = [
     "PeriodEncoding",
     "SeriesBinding",
     "SeriesTable",
+    "TableArtifactMetadata",
     "TableColumn",
     "AnalysisAssertion",
     "AnalysisPlan",
@@ -107,6 +109,7 @@ __all__ = [
     "EvidenceBinding",
     "EvidenceGrade",
     "ExecutionStatus",
+    "PREVIEW_ROWS",
     "ExecutionResult",
     "ExecutionAttempt",
     "ExecutionRef",
