@@ -150,7 +150,7 @@ describe a system nobody wrote.
 | `table.parquet` + `metadata.json` | `table.csv` + `result.json` + `evidence.json` + `selection.json` | CSV shipped; Parquet deferred until a table is large enough to need it |
 | `ArtifactRef` carries `schema[]`, `preview[]`, `row_count` | carries `relative_path`, `media_type`, **`sha256`**, `parent` | `sha256` is an addition the contract lacked and should keep: it is what makes an artifact version identify its own bytes |
 | `load_table` / `save_table` in `lakehouse/` | `evidence/artifacts.py` — `ArtifactStore.load` / `.publish` | same role, different home; atomic write through `runtime/tmp/` |
-| `ToolResult` envelope | not written | no tool exists yet, so nothing violates it; it lands with the first tool |
+| `ToolResult` envelope | written ahead of the first tool — see section 5f | landing it with the first tool would have made envelope defects read as tool behaviour |
 
 The `preview` field is worth keeping when it arrives. Five rows is a shape check, not a
 dataset, and it answers "is this column empty or absurd" without handing the model a table.
@@ -351,6 +351,63 @@ Frequency conversion is still not performed here and still cannot be: the review
 arrive already at their target grain. Mixed grains in one table are refused rather than
 silently converted. `lakehouse.frequency_rule_applied` remains unwritten -- see the note in
 section 5d on what it can and cannot check.
+
+## 5f. The envelope boundary, before any tool (15 Sept 2026)
+
+`tools/boundary.py` is where a raising library becomes a returned envelope. It ships
+with no tool behind it on purpose: a defect in the translation from a raised
+`LakehouseError` into a returned `invalid` would otherwise look, from the outside, like
+the lakehouse refusing the wrong thing.
+
+Section 2 says a tool returns rather than raises for expected failures. Every library
+under `src/peanottsmor/` does the opposite, correctly -- a library that returned a status
+object for each refusal would make its own callers write a status check around every
+line. One module holds the translation so no adapter invents its own.
+
+An exception is an **expected refusal** when it carries a non-empty string `error_code`;
+the check is structural, so the boundary does not import every library that has one. An
+exception carrying no code is a bug: `error` / `tool_crashed`, with only the exception
+class name crossing into `summary`. Messages carry absolute paths and sometimes the
+user's own question, and `summary` is the one field that enters model context.
+
+### Which refusal is which status
+
+`invalid` is the status the orchestrator may answer with one plan repair, so a refusal
+belongs there only when a different, still honest request would have worked.
+
+| Code | Status | Why |
+|---|---|---|
+| `arguments_invalid`, `series_not_registered`, `series_not_ready`, `panel_requires_entity`, `panel_entity_unknown`, `missing_context` | `invalid` | drop the unknown id, take the ready sibling, name the province |
+| `data_out_of_range` | `invalid` | the covered window is knowable from the registry before the call, and narrowing it is a repair the planner can make. `inconclusive` would tell the narrator nothing could be established, for a question the data still answers over a shorter period |
+| `series_not_materialised`, `data_precondition_failed`, `execution_failed` | `error`, `retryable=False` | ours, not the planner's: a ready series with no column behind it, a missing catalog file, two bindings for one id. No rephrasing fixes it and a retry reads the same bytes |
+
+A code the table has never seen becomes `error` with a warning, never a defaulted
+`invalid` — defaulting would hand the planner a repair attempt for a condition nobody
+classified. `tests/test_tool_boundary.py` parses `lakehouse/` and `evidence/artifacts.py`
+for the codes they actually raise and fails on any that is unclassified, because the
+libraries and this table grow on different days.
+
+### The summary budget is enforced, not advised
+
+Section 2's "under roughly 1 KB" is exactly 1024 bytes of compact, key-sorted UTF-8 —
+not `canonical_json`, which indents for a file someone reads and would charge the budget
+for whitespace. An oversized summary is **dropped and replaced by its own key list**, and
+the result goes to `error`. Truncating was rejected: a trimmed digest reads like a
+complete one, so the model would see three of six months with no sign the rest existed.
+
+A summary that cannot be serialised at all — a NaN mean, a stray date object — is refused
+the same way rather than raised. NaN is an ordinary outcome here, and the layer that
+promised never to raise is the worst place for a run to die.
+
+### Combining children
+
+`combine_script_results` folds child `ScriptResult` records into one `ToolResult` by
+severity: `error` > `invalid` > `inconclusive` > `ok`. A call asked for something it could
+not accept did not merely fail to establish a claim, so `invalid` outranks `inconclusive`.
+Artifact, evidence and source ids merge order-preserving and deduped, so the same children
+always fold to the same envelope. Child summaries are never merged in: each was written to
+its own script's budget, and concatenating three is the fastest way to break the 1 KB rule.
+The children stay in the run trace with their `script_ref` for replay.
 
 ## 6. Per-tool minimum I/O (v1)
 

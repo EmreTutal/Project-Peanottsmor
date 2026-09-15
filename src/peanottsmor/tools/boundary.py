@@ -1,0 +1,321 @@
+"""The public tool boundary: where a raising library becomes a returned envelope.
+
+`docs/TOOL_CONTRACT.md` section 2 says a tool returns `invalid` or `error` for
+expected failures and raises nothing at the orchestrator. Every library under
+`src/peanottsmor/` does the opposite, correctly: `LakehouseError` and
+`ArtifactStoreError` raise, because a library that returns a status object for
+each refusal makes its own callers write a status check around every line. This
+module is the single place the two conventions meet, so no tool adapter invents
+its own translation and drifts.
+
+Three rules are enforced here rather than trusted to each adapter:
+
+1. An exception that declares an `error_code` is an expected refusal and is
+   classified by the table below. An exception that declares none is a bug, and
+   becomes `error`/`tool_crashed` without its message ever reaching the model.
+2. `summary` is the only field that enters model context, so its serialised
+   size is checked here. An oversized summary is dropped, not truncated.
+3. Child `ScriptResult` records combine into one `ToolResult` by a fixed
+   severity order, so the same set of children always yields the same status.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+
+from ..contracts import ExecutionStatus, ScriptResult, ToolName, ToolResult
+
+# Section 2: "Keep it under roughly 1 KB." Made exact so it can be tested.
+SUMMARY_BYTE_LIMIT = 1024
+
+CRASH_ERROR_CODE = "tool_crashed"
+SUMMARY_TOO_LARGE_ERROR_CODE = "summary_too_large"
+SUMMARY_NOT_SERIALISABLE_ERROR_CODE = "summary_not_serialisable"
+UNCLASSIFIED_ERROR_CODE_WARNING = (
+    "Araç tanımadığı bir ret kodu bildirdi; hata olarak raporlandı."
+)
+SUMMARY_NOT_SERIALISABLE_WARNING = (
+    "Araç özeti JSON'a çevrilemedi; özet modele verilmedi."
+)
+
+
+# Which declared refusal becomes which envelope status.
+#
+# `invalid` is the status the orchestrator may answer with one plan repair, so
+# a refusal belongs there only when a different, still honest request would
+# have worked: drop the unknown id, pick the ready sibling, name the province,
+# ask for months the series covers.
+#
+# `data_out_of_range` sits on that line and is deliberately `invalid`. The
+# covered window is knowable from the registry before the call, and narrowing
+# it is exactly the repair a planner can make. Calling it `inconclusive` would
+# tell the narrator to report that nothing could be established, for a question
+# the data still answers over a shorter period.
+#
+# `series_not_materialised` and `data_precondition_failed` are ours, not the
+# planner's: a series a reviewer marked ready with no column behind it, or a
+# catalog file that is missing or carries two bindings for one id. No repair a
+# planner can make fixes either, and a retry reads the same bytes, so they are
+# `error` with `retryable=False`.
+_STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
+    # Wrong input, repairable by asking differently.
+    "arguments_invalid": ExecutionStatus.INVALID,
+    "series_not_registered": ExecutionStatus.INVALID,
+    "series_not_ready": ExecutionStatus.INVALID,
+    "panel_requires_entity": ExecutionStatus.INVALID,
+    "panel_entity_unknown": ExecutionStatus.INVALID,
+    "data_out_of_range": ExecutionStatus.INVALID,
+    "missing_context": ExecutionStatus.INVALID,
+    # Our storage or our repository, not the caller's request.
+    "series_not_materialised": ExecutionStatus.ERROR,
+    "data_precondition_failed": ExecutionStatus.ERROR,
+    "execution_failed": ExecutionStatus.ERROR,
+}
+
+# Worst status wins when child results combine. `invalid` outranks
+# `inconclusive`: a call that was asked for something it could not accept did
+# not merely fail to establish a claim, it never ran the asked-for work.
+_SEVERITY: dict[ExecutionStatus, int] = {
+    ExecutionStatus.OK: 0,
+    ExecutionStatus.INCONCLUSIVE: 1,
+    ExecutionStatus.INVALID: 2,
+    ExecutionStatus.ERROR: 3,
+}
+
+
+@dataclass(frozen=True)
+class ToolOutcome:
+    """What a tool adapter hands the boundary when it did not raise.
+
+    `status` defaults to `ok` but stays settable: a tool that ran correctly and
+    still cannot support a claim reports `inconclusive` itself, and the
+    contract is explicit that this is not a failure.
+    """
+
+    summary: dict[str, object] = field(default_factory=dict)
+    artifact_ids: Sequence[str] = ()
+    evidence_ids: Sequence[str] = ()
+    sources: Sequence[str] = ()
+    warnings_tr: Sequence[str] = ()
+    status: ExecutionStatus = ExecutionStatus.OK
+
+
+def declared_error_code(exc: BaseException) -> str | None:
+    """The refusal code an exception declares, or None if it declares none.
+
+    Deliberately structural rather than a list of exception classes: a library
+    opts into the expected-failure path by carrying a non-empty string
+    `error_code`, and this module does not have to import every library that
+    has one.
+    """
+
+    code = getattr(exc, "error_code", None)
+    return code if isinstance(code, str) and code else None
+
+
+def status_for_error_code(code: str) -> ExecutionStatus | None:
+    """Classify a declared refusal, or None when the code is unknown here."""
+
+    return _STATUS_BY_ERROR_CODE.get(code)
+
+
+def _summary_bytes(summary: dict[str, object]) -> int:
+    """Size the summary as the model will receive it.
+
+    Deliberately not `scripts.registry.canonical_json`: that one indents for a
+    file someone reads, and charging the budget for indentation would refuse a
+    digest the model could hold. Compact, key-sorted, and counted in UTF-8
+    bytes, so a Turkish warning costs what it actually costs.
+    """
+
+    compact = json.dumps(
+        summary,
+        ensure_ascii=False,
+        sort_keys=True,
+        allow_nan=False,
+        separators=(",", ":"),
+    )
+    return len(compact.encode("utf-8"))
+
+
+def _summary_keys(summary: dict[str, object]) -> list[str]:
+    return sorted(str(key) for key in summary)
+
+
+def _checked_summary(
+    summary: dict[str, object],
+) -> tuple[dict[str, object], str | None, str | None]:
+    """Return the summary to publish, plus an error code and warning if refused.
+
+    An oversized summary is replaced by its own shape, never truncated. A
+    truncated summary reads like a complete one: the model would see three of
+    six months with no sign that the rest existed. Dropping it loses the digest
+    and says so, which is recoverable; trimming it publishes a smaller claim
+    than the tool actually computed.
+    """
+
+    try:
+        size = _summary_bytes(summary)
+    except (ValueError, TypeError):
+        # A NaN mean or a stray date object. Common enough in this domain that
+        # letting it raise would make the one layer promising never to raise
+        # the place the run dies.
+        return (
+            {"dropped_keys": _summary_keys(summary)},
+            SUMMARY_NOT_SERIALISABLE_ERROR_CODE,
+            SUMMARY_NOT_SERIALISABLE_WARNING,
+        )
+    if size <= SUMMARY_BYTE_LIMIT:
+        return dict(summary), None, None
+    shape = {"dropped_keys": _summary_keys(summary), "bytes": size}
+    warning = (
+        f"Araç özeti {size} bayt ile {SUMMARY_BYTE_LIMIT} bayt sınırını aştı; "
+        "özet modele verilmedi."
+    )
+    return shape, SUMMARY_TOO_LARGE_ERROR_CODE, warning
+
+
+def _unique(values: Iterable[str]) -> list[str]:
+    """Order-preserving dedupe, so a combined result replays identically."""
+
+    seen: dict[str, None] = {}
+    for value in values:
+        seen.setdefault(value, None)
+    return list(seen)
+
+
+def tool_result(
+    tool_name: ToolName,
+    *,
+    status: ExecutionStatus,
+    summary: dict[str, object] | None = None,
+    artifact_ids: Sequence[str] = (),
+    evidence_ids: Sequence[str] = (),
+    sources: Sequence[str] = (),
+    warnings_tr: Sequence[str] = (),
+    error_code: str | None = None,
+    retryable: bool = False,
+) -> ToolResult:
+    """Build a `ToolResult` with the summary rule applied.
+
+    Every path in this module goes through here, so the size check cannot be
+    skipped by an adapter that assembles the envelope itself.
+    """
+
+    published, summary_error, summary_warning = _checked_summary(summary or {})
+    warnings = list(warnings_tr)
+    if summary_warning is not None:
+        warnings.append(summary_warning)
+    if summary_error is not None and status is not ExecutionStatus.ERROR:
+        # The numbers may well be right, but the envelope broke its own
+        # contract. Reporting `ok` here would publish a result whose digest
+        # silently went missing; `error` puts the defect where someone looks.
+        status = ExecutionStatus.ERROR
+        error_code = summary_error
+    return ToolResult(
+        tool_name=tool_name,
+        status=status,
+        summary=published,
+        artifact_ids=list(artifact_ids),
+        evidence_ids=list(evidence_ids),
+        sources=list(sources),
+        warnings_tr=_unique(warnings),
+        error_code=error_code,
+        retryable=retryable,
+    )
+
+
+def refusal_result(tool_name: ToolName, exc: BaseException) -> ToolResult:
+    """Translate one raised exception into the envelope the contract requires."""
+
+    code = declared_error_code(exc)
+    if code is None:
+        # A bug. The message can carry absolute paths or the user's own text,
+        # and `summary` is model-facing, so only the class name crosses.
+        return tool_result(
+            tool_name,
+            status=ExecutionStatus.ERROR,
+            summary={"exception": type(exc).__name__},
+            warnings_tr=["Araç beklenmeyen bir hatayla durdu."],
+            error_code=CRASH_ERROR_CODE,
+        )
+    status = status_for_error_code(code)
+    if status is None:
+        # A refusal this table has never seen. Defaulting it to `invalid` would
+        # hand the planner a repair attempt for a condition nobody classified;
+        # the test in tests/test_tool_boundary.py keeps this branch unreachable
+        # for the codes the libraries actually raise.
+        return tool_result(
+            tool_name,
+            status=ExecutionStatus.ERROR,
+            summary={"error_code": code},
+            warnings_tr=[UNCLASSIFIED_ERROR_CODE_WARNING],
+            error_code=code,
+        )
+    return tool_result(
+        tool_name,
+        status=status,
+        summary={"error_code": code},
+        warnings_tr=[str(exc)] if str(exc) else [],
+        error_code=code,
+    )
+
+
+def call_tool(tool_name: ToolName, handler: Callable[[], ToolOutcome]) -> ToolResult:
+    """Run one tool adapter and return an envelope, whatever happens inside."""
+
+    try:
+        outcome = handler()
+    except Exception as exc:  # noqa: BLE001 - the boundary absorbs by design
+        return refusal_result(tool_name, exc)
+    return tool_result(
+        tool_name,
+        status=outcome.status,
+        summary=outcome.summary,
+        artifact_ids=outcome.artifact_ids,
+        evidence_ids=outcome.evidence_ids,
+        sources=outcome.sources,
+        warnings_tr=outcome.warnings_tr,
+    )
+
+
+def combine_script_results(
+    tool_name: ToolName,
+    children: Sequence[ScriptResult],
+    *,
+    summary: dict[str, object] | None = None,
+    extra_warnings_tr: Sequence[str] = (),
+) -> ToolResult:
+    """Fold child script results into the one envelope the agent sees.
+
+    The children keep their own `script_ref` and stay in the run trace for
+    replay; what crosses into the tool result is their status, their artifacts
+    and their warnings. A child summary is never merged in: each was written to
+    a script's own size budget, and concatenating three of them is the fastest
+    way to break the 1 KB rule this boundary exists to hold.
+    """
+
+    if not children:
+        raise ValueError("combine_script_results needs at least one child result")
+    deciding = max(children, key=lambda child: _SEVERITY[ExecutionStatus(child.status)])
+    status = ExecutionStatus(deciding.status)
+    return tool_result(
+        tool_name,
+        status=status,
+        summary=summary or {},
+        artifact_ids=_unique(
+            artifact_id for child in children for artifact_id in child.artifact_ids
+        ),
+        evidence_ids=_unique(
+            evidence_id for child in children for evidence_id in child.evidence_ids
+        ),
+        sources=_unique(source for child in children for source in child.sources),
+        warnings_tr=[
+            *(warning for child in children for warning in child.warnings_tr),
+            *extra_warnings_tr,
+        ],
+        error_code=deciding.error_code if status is not ExecutionStatus.OK else None,
+        retryable=deciding.retryable if status is ExecutionStatus.ERROR else False,
+    )
