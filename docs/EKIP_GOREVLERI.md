@@ -84,7 +84,7 @@ Operatör kütüphanesi bu sırada indi (`fee047e`..`38a0dc3`): `delta`, `pct_ch
 TÜFE lakehouse'tan geliyor, yani `evds.cpi`'nin snapshot'ı kanıta giriyor. `docs/SOZLESMELER.md`
 içindeki `DerivedColumn` özeti güncel.
 
-## Kadir — veri paketi tüketimi ve bağımsız kontrol
+## Veri entegrasyon ve kalite sorumlusu — veri paketi tüketimi ve bağımsız kontrol
 
 Öncelik: bugün.
 
@@ -93,9 +93,9 @@ içindeki `DerivedColumn` özeti güncel.
 - Sütun adları, birimler ve BDDK aylıklaştırma kuralını `data/handoff/day1/README.md` ile karşılaştır.
 - En az ilk, orta ve son ayı kaynak/kalite kayıtlarıyla bağımsız gözden geçir; bulguyu PR notuna yaz.
 
-Bitti koşulu: doğrulama geçer, kullanılan dataset yolu tekilleşir ve Kadir'in modülü aynı dosya/hash'i referans eder.
+Bitti koşulu: doğrulama geçer, kullanılan dataset yolu tekilleşir ve veri tüketici modülü aynı dosya/hash'i referans eder.
 
-## Emre — repo ve entegrasyon gözden geçirmesi
+## Repo ve entegrasyon sorumlusu — entegrasyon gözden geçirmesi
 
 Öncelik: handoff PR'ı açıldıktan sonra.
 
@@ -125,7 +125,7 @@ Sahip: ekipçe atanmalı.
 
 Bitti koşulu: model bake-off gerçek seçeneklerle koşabilir ve 20 Eylül'de varsayılan saat riski kalmaz.
 
-## Veri ve bilimsel tasarım sahibi — Can
+## Can — veri ve bilimsel tasarım sahibi
 
 - Gün 2 açık kararlarını `grill-me` ile tamamla ve tasarım sürümünü açıkça kilitle.
 - Gate 0–7 çıktılarının aynı input hash'i ve karar kimliklerini taşımasını sağla.
@@ -135,7 +135,7 @@ Bitti koşulu: kilitli plan, feature mart, model/diagnostic/robustness tablolar�
 
 ## Takımın bugün birbirine bildirmesi gerekenler
 
-- Kadir'e ana dataset yolunu iletin.
-- Benchmark steward'ı isimle atayın.
+- Veri entegrasyon ve kalite sorumlusuna ana dataset yolunu iletin.
+- Benchmark bağımsız doğrulama sorumluluğunu atayın.
 - Kloudeks/model erişimi ve organizatör sorusu için bir sahip seçin.
 - Bu handoff PR'ını en az iki kişi gözden geçirsin.
