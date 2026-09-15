@@ -349,8 +349,7 @@ be shown to preserve every number rather than asserted to.
 
 Frequency conversion is still not performed here and still cannot be: the reviewed files
 arrive already at their target grain. Mixed grains in one table are refused rather than
-silently converted. `lakehouse.frequency_rule_applied` remains unwritten -- see the note in
-section 5d on what it can and cannot check.
+silently converted. `lakehouse.frequency_rule_applied` is now written -- see section 5g.
 
 ## 5f. The envelope boundary, before any tool (15 Sept 2026)
 
@@ -408,6 +407,55 @@ Artifact, evidence and source ids merge order-preserving and deduped, so the sam
 always fold to the same envelope. Child summaries are never merged in: each was written to
 its own script's budget, and concatenating three is the fastest way to break the 1 KB rule.
 The children stay in the run trace with their `script_ref` for replay.
+
+## 5g. `lakehouse.frequency_rule_applied` (15 Sept 2026)
+
+Section 5d promised this verifier: frequency conversion comes from the registry's
+`aggregation_rule` and the model does not choose it, so something has to check that the
+recorded rule is the rule that ran. The failure it closes is quiet by construction -- a
+weekly stock averaged instead of taken at month end has the right shape, the right unit
+and the right months, and is wrong in every one of them.
+
+It is a **recomputation, not an inspection**. Reading `aggregation_rule` back out of the
+catalog and reporting that it says `last_observation` would pass whatever the numbers
+are. The check reads the weekly rows, applies the rule itself -- written out in
+`verification/frequency.py` rather than imported from the lakehouse, like every other
+verifier -- and compares exact decimals.
+
+`series_bindings.csv` gained `recompute_dataset_id` and `recompute_column`: the
+finer-grained pair a rule can be replayed from, empty when that source is not in this
+repository. Guessing it from column names was available and rejected; the binding file
+is the one place a series-to-bytes link is written down, and a second, inferred one would
+be the harder to spot when it disagreed.
+
+Two entries fill it, and that is the honest size: both BDDK series were aggregated
+last-observation from the weekly bulletin day1 packaged. Measured, not assumed --
+day1's published monthly value equals the month's last weekly observation in 66 of 66
+months and the month's mean in 0 of 66, and a test pins both numbers, because a check
+that passed under either rule would be decoration.
+
+| Situation | Verdict |
+|---|---|
+| Converted series, finer source present, recomputation agrees | `PASSED` |
+| Converted series, recomputation disagrees in any month | `FAILED` / `frequency_rule_violated` |
+| Converted series, no finer source in the repository | `NOT_TESTABLE` / `frequency_source_unavailable` (blocking) |
+| Every series on the table is `as_is` | `NOT_APPLICABLE` |
+| No `series_ids` in evidence | `NOT_TESTABLE` (blocking) |
+
+One unprovable series blocks even beside a provable one. Reporting a partial pass would
+be exactly the assumption this check exists to remove. `evds.housing_loan_rate` is the
+standing case: a `mean` of weekly rates whose weekly source was never packaged.
+
+### It is registered but not yet in a plan
+
+Q01 and Q02 still read through `validation/dataset.py`. Q01's evidence carries
+`evds.housing_loan_rate`, so binding this check into that template today would block
+every Q01 run; Q02 carries only `as_is` series, where it could never do more than report
+`NOT_APPLICABLE`, and a verifier that cannot fail makes a plan look more verified than it
+is. So it sits in `PENDING_VERIFIERS` in `verification/registry.py` with that reason
+written down, and the "no unreachable entries" test now reads *reachable from a plan, or
+pending with a stated reason* rather than being deleted. It joins a template with the
+recipe migration.
 
 ## 6. Per-tool minimum I/O (v1)
 

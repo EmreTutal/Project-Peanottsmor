@@ -453,14 +453,26 @@ class RegistryTests(unittest.TestCase):
             require_registered_verifiers(["housing.row_count", "made.up"])
 
     def test_the_registry_has_no_unreachable_entries(self) -> None:
+        """Reachable from a plan, or listed as pending with a stated reason.
+
+        A verifier nobody runs is worse than a missing one: the registry reads
+        as coverage the plans do not have. `PENDING_VERIFIERS` is the only way
+        to be in the registry without a template, and it costs a written reason.
+        """
+
         from peanottsmor.orchestration.engine import PLAN_TEMPLATES
+        from peanottsmor.verification.registry import PENDING_VERIFIERS
 
         declared = {
             verifier_id
             for template in PLAN_TEMPLATES.values()
             for verifier_id in template.verifier_ids
         }
-        self.assertEqual(set(VERIFIERS), declared)
+        self.assertEqual(set(VERIFIERS), declared | set(PENDING_VERIFIERS))
+        self.assertEqual(declared & set(PENDING_VERIFIERS), set())
+        for verifier_id, reason in PENDING_VERIFIERS.items():
+            self.assertIn(verifier_id, VERIFIERS)
+            self.assertGreater(len(reason), 40, f"{verifier_id}: gerekce yazilmamis")
 
 
 class VerifyRecipePayloadTests(unittest.TestCase):

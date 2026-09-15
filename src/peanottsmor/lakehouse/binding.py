@@ -92,6 +92,8 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             series_id=series_id,
             dataset_id=(row.get("dataset_id") or "").strip(),
             column=(row.get("column") or "").strip(),
+            recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
+            recompute_column=(row.get("recompute_column") or "").strip(),
             notes=(row.get("notes") or "").strip(),
         )
     if not bindings:

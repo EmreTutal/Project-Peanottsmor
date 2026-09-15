@@ -93,7 +93,20 @@ class SeriesBinding(BaseModel):
     series_id: str
     dataset_id: str
     column: str
+
+    #: The finer-grained pair this series' aggregation rule can be replayed
+    #: from, empty when that source is not in this repository. A monthly value
+    #: reached by `last_observation` is only checkable against the weekly rows
+    #: it was taken from; without them the rule is assumed, and this pair is
+    #: what lets `lakehouse.frequency_rule_applied` say which of the two it is.
+    recompute_dataset_id: str = ""
+    recompute_column: str = ""
+
     notes: str = ""
+
+    @property
+    def recomputable(self) -> bool:
+        return bool(self.recompute_dataset_id and self.recompute_column)
 
 
 class TableColumn(BaseModel):

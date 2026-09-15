@@ -26,6 +26,10 @@ from .deflate import (
     verify_reference_month_matches_request,
     verify_row_keys_preserved,
 )
+from .frequency import (
+    VERIFIER_ID as FREQUENCY_RULE_ID,
+    verify_frequency_rule_applied,
+)
 from .series import VERIFIER_ID as SERIES_ID, verify_series_binding
 from .housing import (
     MONTH_KEYS_ID,
@@ -46,6 +50,7 @@ class VerifierRegistryError(RuntimeError):
 VERIFIERS: dict[str, Verifier] = {
     EVIDENCE_ID: verify_evidence_binding,
     SERIES_ID: verify_series_binding,
+    FREQUENCY_RULE_ID: verify_frequency_rule_applied,
     ROW_COUNT_ID: verify_row_count,
     MONTH_KEYS_ID: verify_month_keys,
     RATE_COUNTERS_ID: verify_rate_counters,
@@ -56,6 +61,22 @@ VERIFIERS: dict[str, Verifier] = {
     REFERENCE_MONTH_ID: verify_reference_month_matches_request,
     DIRECTION_ID: verify_real_vs_nominal_direction,
     INDEX_BASE_ID: verify_index_base,
+}
+
+
+#: Registered, executable, and not yet named by any plan template -- with the
+#: reason, so "unreachable" stays a stated decision instead of an oversight.
+#: `tests/test_verification.py` allows exactly these and no others.
+PENDING_VERIFIERS: dict[str, str] = {
+    FREQUENCY_RULE_ID: (
+        "Q01 and Q02 still read through validation/dataset.py. Q01's evidence "
+        "carries evds.housing_loan_rate, whose `mean` rule has no packaged "
+        "weekly source, so this check would report NOT_TESTABLE -- blocking -- "
+        "on every run. Q02 carries only as_is series, where it could never do "
+        "more than report NOT_APPLICABLE, and a verifier that cannot fail makes "
+        "a plan look more verified than it is. It joins a template with the "
+        "recipe migration, when a lakehouse table makes it able to do both."
+    ),
 }
 
 
