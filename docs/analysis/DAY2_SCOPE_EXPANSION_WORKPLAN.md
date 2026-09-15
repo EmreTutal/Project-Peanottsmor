@@ -34,8 +34,8 @@ specification remain regression baselines.
 |---|---|---|---|---|
 | W0 | Integrate catalog/lakehouse foundation | Complete handoff and feature branch available | **Passed:** catalog binding tests pass; Q01/Q02 values and hashes are unchanged | Backend/data integration |
 | W1 | Complete locked baseline: Q01, Q02, Q20, Q21 | W0 passes | **Passed:** four locked cases have deterministic disposition, evidence, and regression tests | Runtime + verification |
-| W2 | Deterministic expansion: Q04, Q05, Q13, Q14, Q15 | W1 passes | Ratios, categories, panel entity handling, units, and limitations verify independently | Runtime + QA |
-| W3 | Analytical operators: Q03, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
+| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | Ratios, categories, panel entity handling, units, and limitations verify independently | Runtime + QA |
+| W3 | Analytical operators: Q03, Q04, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
 | W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
 | W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
 
@@ -77,6 +77,6 @@ repository may claim full 21-question support.
 
 ## Immediate next action
 
-Begin TICKET-D2-012 with Q04 and Q05 as the first deterministic monthly-series slice, while an
+Begin TICKET-D2-012 with Q05 as the first deterministic monthly-series slice, while an
 independent QA owner reviews W1's reference computations. Do not activate Q13-Q15 until the
 panel entity and thousand/million-TL policies pass their dedicated tests.

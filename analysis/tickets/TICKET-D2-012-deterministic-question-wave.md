@@ -6,7 +6,7 @@ Blocked
 
 ## Objective
 
-Activate Q04, Q05, Q13, Q14, and Q15 using reviewed catalog operations for ratios,
+Activate Q05, Q13, Q14, and Q15 using reviewed catalog operations for ratios,
 decomposition, province panels, unit conversion, ranking, and typed limitations.
 
 ## Non-goals

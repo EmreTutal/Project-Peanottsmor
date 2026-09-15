@@ -6,7 +6,7 @@ Blocked
 
 ## Objective
 
-Activate Q03, Q06-Q12, and Q16 through registered, versioned analytical operators with
+Activate Q03, Q04, Q06-Q12, and Q16 through registered, versioned analytical operators with
 time-series safeguards and evidence-ladder claim control.
 
 ## Non-goals
