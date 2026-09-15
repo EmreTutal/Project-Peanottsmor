@@ -25,12 +25,19 @@ from peanottsmor.analytics.operators import (
     MEASURE_TYPE_UNSUPPORTED,
     PERCENT,
     PERCENTAGE_POINT,
+    PREDICATES,
+    DeflateParams,
     DeltaParams,
+    FilterMonthsParams,
     OperatorError,
     PctChangeParams,
+    RatioParams,
     RebaseIndexParams,
+    apply_deflate,
     apply_delta,
+    apply_filter_months,
     apply_pct_change,
+    apply_ratio,
     apply_rebase_index,
 )
 from peanottsmor.catalog import load_catalog
@@ -322,6 +329,361 @@ class RebaseIndexTests(unittest.TestCase):
         self.assertEqual(caught.exception.error_code, MEASURE_TYPE_UNSUPPORTED)
 
 
+def a_two_column_table(
+    left: list[float | None],
+    right: list[float | None],
+    *,
+    left_measure: MeasureType = MeasureType.STOCK,
+    right_measure: MeasureType = MeasureType.STOCK,
+    left_unit: str = "milyon TL",
+    right_unit: str = "milyon TL",
+) -> DerivedTable:
+    """Two stored columns over the same periods, for `ratio` and `deflate`."""
+
+    periods = tuple(f"2021-{index + 1:02d}" for index in range(len(left)))
+
+    def described(name: str, measure: MeasureType, unit: str) -> TableColumn:
+        return TableColumn(
+            name=name,
+            series_id=f"test.{name}",
+            source_column=name,
+            dataset_id="test_dataset",
+            snapshot_id="test_dataset@000000000000",
+            unit=unit,
+            measure_type=measure,
+            frequency=Frequency.MONTHLY,
+            aggregation_rule="as_is",
+        )
+
+    return DerivedTable(
+        periods=periods,
+        source_columns=(
+            described("part", left_measure, left_unit),
+            described("whole", right_measure, right_unit),
+        ),
+        rows=tuple(
+            {"period": period, "part": one, "whole": other}
+            for period, one, other in zip(periods, left, right, strict=True)
+        ),
+        snapshot_ids=("test_dataset@000000000000",),
+        series_ids=("test.part", "test.whole"),
+    )
+
+
+class RatioTests(unittest.TestCase):
+    def test_the_share_is_published_as_a_percentage(self) -> None:
+        # Not a 0-to-1 share: everything else here is in percent, and a 0.42
+        # beside a 42.0 is read wrong more often than it is read carefully.
+        table = a_two_column_table([25.0, 30.0], [100.0, 120.0])
+
+        result = apply_ratio(
+            RatioParams(numerator="part", denominator="whole"), table
+        ).table
+
+        self.assertEqual(
+            [row["part_share_of_whole"] for row in result.rows], [25.0, 25.0]
+        )
+        self.assertEqual(result.derived_columns[0].unit, PERCENT)
+        self.assertEqual(result.derived_columns[0].measure_type, MeasureType.RATIO)
+
+    def test_both_inputs_are_recorded_in_order(self) -> None:
+        table = a_two_column_table([25.0], [100.0])
+
+        result = apply_ratio(
+            RatioParams(numerator="part", denominator="whole"), table
+        ).table
+
+        self.assertEqual(result.derived_columns[0].inputs, ("part", "whole"))
+
+    def test_a_zero_denominator_is_left_empty_and_reported(self) -> None:
+        table = a_two_column_table([25.0, 30.0], [0.0, 120.0])
+
+        outcome = apply_ratio(RatioParams(numerator="part", denominator="whole"), table)
+
+        self.assertIsNone(outcome.table.rows[0]["part_share_of_whole"])
+        self.assertEqual(len(outcome.warnings_tr), 1)
+
+    def test_different_units_are_refused(self) -> None:
+        # A division always produces a number, and "yüzde" is always a
+        # plausible-looking label for it. TRY million over a branch count is
+        # not a share of anything.
+        table = a_two_column_table([25.0], [100.0], right_unit="adet")
+
+        with self.assertRaises(OperatorError) as caught:
+            apply_ratio(RatioParams(numerator="part", denominator="whole"), table)
+
+        self.assertEqual(caught.exception.error_code, "unit_mismatch")
+
+    def test_a_stock_over_a_flow_is_refused(self) -> None:
+        # A legitimate economic ratio that needs an annualisation decision
+        # nobody made; picking one silently would publish a number whose
+        # meaning rests on an unrecorded assumption.
+        table = a_two_column_table([25.0], [100.0], right_measure=MeasureType.FLOW)
+
+        with self.assertRaises(OperatorError) as caught:
+            apply_ratio(RatioParams(numerator="part", denominator="whole"), table)
+
+        self.assertEqual(caught.exception.error_code, MEASURE_TYPE_UNSUPPORTED)
+
+    def test_a_share_can_be_differenced_afterwards(self) -> None:
+        # The pipeline section 5d used as its example.
+        table = a_two_column_table([25.0, 36.0], [100.0, 120.0])
+
+        share = apply_ratio(
+            RatioParams(numerator="part", denominator="whole"), table
+        ).table
+        changed = apply_delta(DeltaParams(column="part_share_of_whole"), share).table
+
+        self.assertEqual(
+            [row["part_share_of_whole_delta"] for row in changed.rows], [None, 5.0]
+        )
+        # And the difference of two percentages is percentage points.
+        self.assertEqual(changed.derived_columns[-1].unit, PERCENTAGE_POINT)
+
+
+class DeltaOfAProportionTests(unittest.TestCase):
+    def test_the_difference_of_two_relative_changes_is_percentage_points(self) -> None:
+        # `pct_change` publishes a RATIO in percent. Before the measure table
+        # treated RATIO as a proportion, this column came out labelled "yüzde"
+        # -- the difference between two percentages wearing the unit of one.
+        table = a_made_up_table([100.0, 110.0, 121.0])
+
+        relative = apply_pct_change(PctChangeParams(column="value"), table).table
+        changed = apply_delta(DeltaParams(column="value_pct_change"), relative).table
+
+        self.assertEqual(changed.derived_columns[-1].unit, PERCENTAGE_POINT)
+        self.assertEqual(changed.derived_columns[-1].measure_type, MeasureType.FLOW)
+
+
+class DeflateTests(unittest.TestCase):
+    def _table(self, nominal: list[float | None], prices: list[float | None]):
+        return a_two_column_table(
+            nominal, prices, right_measure=MeasureType.INDEX, right_unit="2025=100"
+        )
+
+    def test_the_base_period_value_is_unchanged(self) -> None:
+        table = self._table([100.0, 200.0], [50.0, 100.0])
+
+        result = apply_deflate(
+            DeflateParams(column="part", price_column="whole", base_period="2021-01"),
+            table,
+        ).table
+
+        # 100 * 50/50 = 100 at the base; 200 * 50/100 = 100 in 2021-01 prices.
+        self.assertEqual(
+            [row["part_real_2021_01"] for row in result.rows], [100.0, 100.0]
+        )
+
+    def test_the_unit_says_which_prices_the_number_is_in(self) -> None:
+        # Two columns in one table in different years' money, with only the
+        # header to tell them apart.
+        table = self._table([100.0], [50.0])
+
+        result = apply_deflate(
+            DeflateParams(column="part", price_column="whole", base_period="2021-01"),
+            table,
+        ).table
+
+        column = result.derived_columns[0]
+        self.assertEqual(column.unit, "milyon TL (2021-01 fiyatlarıyla)")
+        self.assertEqual(column.measure_type, MeasureType.STOCK)
+
+    def test_a_price_column_that_is_not_an_index_is_refused(self) -> None:
+        table = a_two_column_table(
+            [100.0], [50.0], right_measure=MeasureType.RATE, right_unit="yüzde"
+        )
+
+        with self.assertRaises(OperatorError) as caught:
+            apply_deflate(
+                DeflateParams(
+                    column="part", price_column="whole", base_period="2021-01"
+                ),
+                table,
+            )
+
+        self.assertEqual(caught.exception.error_code, MEASURE_TYPE_UNSUPPORTED)
+
+    def test_a_month_with_no_price_is_empty_rather_than_nominal(self) -> None:
+        # Carrying the nominal value through would put a nominal number in a
+        # column labelled real -- the one mistake this operator exists to avoid.
+        table = self._table([100.0, 200.0], [50.0, None])
+
+        result = apply_deflate(
+            DeflateParams(column="part", price_column="whole", base_period="2021-01"),
+            table,
+        ).table
+
+        self.assertIsNone(result.rows[1]["part_real_2021_01"])
+
+    def test_a_base_period_outside_the_table_is_refused(self) -> None:
+        # Unlike Q02, which may default and warn: a plan that did not decide
+        # which prices to use has not decided what the number means.
+        table = self._table([100.0], [50.0])
+
+        with self.assertRaises(OperatorError) as caught:
+            apply_deflate(
+                DeflateParams(
+                    column="part", price_column="whole", base_period="2030-01"
+                ),
+                table,
+            )
+
+        self.assertEqual(caught.exception.error_code, BASE_PERIOD_OUT_OF_RANGE)
+
+    def test_it_reads_nothing_from_disk(self) -> None:
+        # The invariant the whole package rests on: `snapshot_ids` is complete
+        # when the lakehouse hands the table over. Q02 reads CPI itself; this
+        # takes the price column as an argument precisely so it cannot.
+        source = (
+            ROOT / "src" / "peanottsmor" / "analytics" / "operators" / "deflate.py"
+        ).read_text(encoding="utf-8")
+        imports = [
+            line
+            for line in source.splitlines()
+            if line.startswith(("import ", "from "))
+        ]
+
+        for line in imports:
+            self.assertNotIn("validation", line, line)
+            self.assertNotIn("lakehouse", line, line)
+            self.assertNotIn("pathlib", line, line)
+
+
+class FilterMonthsTests(unittest.TestCase):
+    def test_only_the_periods_meeting_the_condition_survive(self) -> None:
+        table = a_made_up_table([10.0, 40.0, 25.0, 5.0])
+
+        result = apply_filter_months(
+            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
+            table,
+        ).table
+
+        self.assertEqual([row["period"] for row in result.rows], ["2021-02", "2021-03"])
+
+    def test_the_period_list_shrinks_with_the_rows(self) -> None:
+        # A `periods` that still listed dropped months would make
+        # `rebase_index` report a base period as covered after the filter
+        # removed it.
+        table = a_made_up_table([10.0, 40.0, 25.0])
+
+        result = apply_filter_months(
+            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
+            table,
+        ).table
+
+        self.assertEqual(result.periods, ("2021-02", "2021-03"))
+
+    def test_it_records_a_step_that_produced_no_column(self) -> None:
+        # The reason `OperatorStep` exists apart from `DerivedColumn`.
+        table = a_made_up_table([10.0, 40.0])
+
+        result = apply_filter_months(
+            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
+            table,
+        ).table
+
+        self.assertEqual(result.lineage[-1].produced_column, "")
+        self.assertEqual(result.lineage[-1].producer.script_id, "filter_months")
+        self.assertEqual(result.derived_columns, ())
+
+    def test_decreased_reads_a_delta_column(self) -> None:
+        # How Q01's "faiz kaç ayda düştü" is expressed by composition.
+        table = a_made_up_table([100.0, 90.0, 95.0, 80.0])
+
+        changed = apply_delta(DeltaParams(column="value"), table).table
+        fell = apply_filter_months(
+            FilterMonthsParams(column="value_delta", predicate_id="decreased"),
+            changed,
+        ).table
+
+        self.assertEqual([row["period"] for row in fell.rows], ["2021-02", "2021-04"])
+
+    def test_a_period_with_no_value_is_dropped_and_counted(self) -> None:
+        # It cannot satisfy the condition, and keeping it would put a row in a
+        # "months where X" table that does not meet X.
+        table = a_made_up_table([10.0, None, 40.0])
+
+        outcome = apply_filter_months(
+            FilterMonthsParams(column="value", predicate_id="above", threshold=5.0),
+            table,
+        )
+
+        self.assertEqual(
+            [row["period"] for row in outcome.table.rows], ["2021-01", "2021-03"]
+        )
+        self.assertEqual(len(outcome.warnings_tr), 1)
+
+    def test_an_unknown_predicate_names_the_ones_that_exist(self) -> None:
+        with self.assertRaises(OperatorError) as caught:
+            apply_filter_months(
+                FilterMonthsParams(column="value", predicate_id="between"),
+                a_made_up_table([1.0]),
+            )
+
+        self.assertEqual(caught.exception.error_code, "predicate_unknown")
+        self.assertIn("at_least", str(caught.exception))
+
+    def test_a_predicate_needing_a_threshold_refuses_without_one(self) -> None:
+        with self.assertRaises(OperatorError) as caught:
+            apply_filter_months(
+                FilterMonthsParams(column="value", predicate_id="above"),
+                a_made_up_table([1.0]),
+            )
+
+        self.assertEqual(caught.exception.error_code, "arguments_invalid")
+
+    def test_a_threshold_given_to_a_predicate_that_ignores_it_is_refused(self) -> None:
+        # An ignored argument is how a planner comes to believe a threshold was
+        # applied when it never was.
+        with self.assertRaises(OperatorError) as caught:
+            apply_filter_months(
+                FilterMonthsParams(
+                    column="value", predicate_id="decreased", threshold=3.0
+                ),
+                a_made_up_table([1.0]),
+            )
+
+        self.assertEqual(caught.exception.error_code, "arguments_invalid")
+
+    def test_matching_nothing_is_a_named_refusal_carrying_the_count(self) -> None:
+        # A zero-row table breaks every operator after this one and the store
+        # cannot hold it, so "nowhere" is reported rather than returned.
+        table = a_made_up_table([1.0, 2.0, 3.0])
+
+        with self.assertRaises(OperatorError) as caught:
+            apply_filter_months(
+                FilterMonthsParams(
+                    column="value", predicate_id="above", threshold=100.0
+                ),
+                table,
+            )
+
+        self.assertEqual(caught.exception.error_code, "filter_matched_no_period")
+        self.assertIn("3 dönem", str(caught.exception))
+
+    def test_every_predicate_is_reachable(self) -> None:
+        table = a_made_up_table([-5.0, 0.0, 5.0])
+        cases = {
+            "above": 0.0,
+            "below": 0.0,
+            "at_least": 0.0,
+            "at_most": 0.0,
+            "increased": None,
+            "decreased": None,
+        }
+
+        self.assertEqual(set(cases), set(PREDICATES))
+        for predicate_id, threshold in cases.items():
+            with self.subTest(predicate_id):
+                outcome = apply_filter_months(
+                    FilterMonthsParams(
+                        column="value", predicate_id=predicate_id, threshold=threshold
+                    ),
+                    table,
+                )
+                self.assertTrue(outcome.table.rows)
+
+
 class RefusalsEveryOperatorSharesTests(unittest.TestCase):
     def test_an_unknown_column_names_the_ones_that_are_there(self) -> None:
         # The refusal a planner is most likely to hit and most able to repair:
@@ -431,7 +793,14 @@ class RegistrationTests(unittest.TestCase):
                 spec.script_ref.script_id
                 for spec in registry.descriptors(kind="operator")
             ],
-            ["delta", "pct_change", "rebase_index"],
+            [
+                "deflate",
+                "delta",
+                "filter_months",
+                "pct_change",
+                "ratio",
+                "rebase_index",
+            ],
         )
 
     def test_an_operator_cannot_be_looked_up_as_a_recipe(self) -> None:

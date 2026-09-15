@@ -33,11 +33,15 @@ from .base import VerificationInput, failed, not_applicable, not_testable, passe
 DELTA_ID = "operator.delta_recomputed"
 PCT_CHANGE_ID = "operator.pct_change_recomputed"
 REBASE_INDEX_ID = "operator.rebase_index_recomputed"
+RATIO_ID = "operator.ratio_recomputed"
+DEFLATE_ID = "operator.deflate_recomputed"
+FILTER_MONTHS_ID = "operator.filter_months_applied"
 LINEAGE_ID = "operator.lineage_intact"
 
 MISMATCH_CODE = "operator_value_mismatch"
 LINEAGE_CODE = "operator_lineage_broken"
 UNREADABLE_CODE = "operator_table_unreadable"
+FILTER_CODE = "operator_filter_mismatch"
 
 #: Published rounding, restated rather than imported. See the module docstring.
 DELTA_PLACES = "0.01"
@@ -238,6 +242,203 @@ def verify_rebase_index_recomputed(data: VerificationInput) -> VerificationCheck
 
     return _verdict(
         REBASE_INDEX_ID, REBASE_INDEX_RULE, data.derived_table, "rebase_index", check
+    )
+
+
+RATIO_RULE = (
+    "ratio kolonundaki her hücre, pay kolonunun payda kolonuna oranının "
+    "yüzdesi olmalı; paydanın değeri sıfır veya boşsa hücre boş olmalı"
+)
+
+
+def verify_ratio_recomputed(data: VerificationInput) -> VerificationCheck:
+    def check(table: DerivedTable) -> tuple[int, str | None]:
+        total = 0
+        for column in _columns_from(table, "ratio"):
+            numerator, denominator = column.inputs[0], column.inputs[1]
+            for row in table.rows:
+                top = _cell(row, numerator)
+                bottom = _cell(row, denominator)
+                published = _cell(row, column.name)
+                total += 1
+                if top is None or bottom is None or bottom == 0:
+                    if published is not None:
+                        return total, (
+                            f"{column.name}: {row.get(table.period_column)} "
+                            f"beklenen boş, yayımlanan {published}"
+                        )
+                    continue
+                expected = _quantized(top / bottom * _HUNDRED, RELATIVE_PLACES)
+                if published is None or expected != _quantized(
+                    published, RELATIVE_PLACES
+                ):
+                    return total, (
+                        f"{column.name}: {row.get(table.period_column)} beklenen "
+                        f"{expected}, yayımlanan {published}"
+                    )
+        return total, None
+
+    return _verdict(RATIO_ID, RATIO_RULE, data.derived_table, "ratio", check)
+
+
+DEFLATE_RULE = (
+    "deflate kolonundaki her hücre, nominal değerin baz dönem fiyat endeksiyle "
+    "çarpılıp o dönemin endeksine bölünmesine eşit olmalı; nominal değer veya "
+    "fiyat yoksa hücre boş olmalı"
+)
+
+
+def verify_deflate_recomputed(data: VerificationInput) -> VerificationCheck:
+    def check(table: DerivedTable) -> tuple[int, str | None]:
+        total = 0
+        for column in _columns_from(table, "deflate"):
+            source, price_column = column.inputs[0], column.inputs[1]
+            base_period = column.params.get("base_period")
+            base_rows = [
+                row for row in table.rows if row.get(table.period_column) == base_period
+            ]
+            if not base_rows:
+                return total, f"{column.name}: {base_period} baz dönemi tabloda yok"
+            base_price = _cell(base_rows[0], price_column)
+            if base_price is None or base_price == 0:
+                return total, f"{column.name}: baz fiyat boş veya sıfır"
+            for row in table.rows:
+                nominal = _cell(row, source)
+                price = _cell(row, price_column)
+                published = _cell(row, column.name)
+                total += 1
+                if nominal is None or price is None or price == 0:
+                    if published is not None:
+                        return total, (
+                            f"{column.name}: {row.get(table.period_column)} "
+                            "nominal veya fiyat yokken reel değer dolu"
+                        )
+                    continue
+                expected = _quantized(nominal * base_price / price, DELTA_PLACES)
+                if published is None or expected != _quantized(
+                    published, DELTA_PLACES
+                ):
+                    return total, (
+                        f"{column.name}: {row.get(table.period_column)} beklenen "
+                        f"{expected}, yayımlanan {published}"
+                    )
+            # The base period must come back as its own nominal value: at
+            # t = base the factor is exactly one, and a rounding or ordering
+            # mistake shows up here before it shows up anywhere subtle.
+            nominal_base = _cell(base_rows[0], source)
+            real_base = _cell(base_rows[0], column.name)
+            if nominal_base is not None and (
+                real_base is None
+                or _quantized(nominal_base, DELTA_PLACES)
+                != _quantized(real_base, DELTA_PLACES)
+            ):
+                return total, (
+                    f"{column.name}: baz dönemde nominal {nominal_base}, "
+                    f"reel {real_base}; eşit olmalıydı"
+                )
+        return total, None
+
+    return _verdict(DEFLATE_ID, DEFLATE_RULE, data.derived_table, "deflate", check)
+
+
+FILTER_RULE = (
+    "filter_months adımından sonra kalan her dönem koşulu sağlamalı; ana tablo "
+    "biliniyorsa koşulu sağlayan hiçbir dönem düşmüş olmamalı"
+)
+
+#: The predicates, restated. Importing `PREDICATES` would make this agree with
+#: the operator whatever either of them does.
+_PREDICATES = {
+    "above": lambda value, threshold: value > threshold,
+    "below": lambda value, threshold: value < threshold,
+    "at_least": lambda value, threshold: value >= threshold,
+    "at_most": lambda value, threshold: value <= threshold,
+    "increased": lambda value, _threshold: value > 0,
+    "decreased": lambda value, _threshold: value < 0,
+}
+
+
+def verify_filter_months_applied(data: VerificationInput) -> VerificationCheck:
+    """Check the surviving periods, and -- given the parent -- the dropped ones.
+
+    Kept rows alone can only prove nothing wrong survived. Whether something
+    right was dropped needs the table before the filter, which is exactly what
+    `parent_rows` is for; without it the check still runs and says which half it
+    could establish, rather than claiming both.
+    """
+
+    table = data.derived_table
+    steps = (
+        []
+        if table is None
+        else [
+            step
+            for step in table.lineage
+            if step.producer.script_id == "filter_months"
+        ]
+    )
+    if table is None or not steps:
+        return not_applicable(
+            FILTER_MONTHS_ID, FILTER_RULE, observed="filter_months adımı yok"
+        )
+
+    try:
+        for step in steps:
+            column = str(step.arguments.get("column", ""))
+            predicate_id = str(step.arguments.get("predicate_id", ""))
+            predicate = _PREDICATES.get(predicate_id)
+            if predicate is None:
+                return not_testable(
+                    FILTER_MONTHS_ID,
+                    FILTER_RULE,
+                    failure_code=UNREADABLE_CODE,
+                    observed=f"tanınmayan koşul: {predicate_id!r}",
+                )
+            raw_threshold = step.arguments.get("threshold")
+            threshold = None if raw_threshold is None else Decimal(str(raw_threshold))
+
+            for row in table.rows:
+                value = _cell(row, column)
+                if value is None or not predicate(value, threshold):
+                    return failed(
+                        FILTER_MONTHS_ID,
+                        FILTER_RULE,
+                        failure_code=FILTER_CODE,
+                        observed=(
+                            f"{row.get(table.period_column)} koşulu sağlamıyor "
+                            f"ama tabloda duruyor"
+                        ),
+                    )
+
+            if data.parent_rows is not None:
+                kept = {str(row.get(table.period_column)) for row in table.rows}
+                for row in data.parent_rows:
+                    value = _cell(row, column)
+                    period = str(row.get(table.period_column))
+                    if (
+                        value is not None
+                        and predicate(value, threshold)
+                        and period not in kept
+                    ):
+                        return failed(
+                            FILTER_MONTHS_ID,
+                            FILTER_RULE,
+                            failure_code=FILTER_CODE,
+                            observed=f"{period} koşulu sağlıyor ama düşürülmüş",
+                        )
+    except ValueError as exc:
+        return not_testable(
+            FILTER_MONTHS_ID,
+            FILTER_RULE,
+            failure_code=UNREADABLE_CODE,
+            observed=f"sayıya çevrilemeyen hücre: {exc}",
+        )
+
+    scope = "kalan ve düşen dönemler" if data.parent_rows else "yalnız kalan dönemler"
+    return passed(
+        FILTER_MONTHS_ID,
+        FILTER_RULE,
+        observed=f"{len(steps)} süzme adımı, {scope} kontrol edildi",
     )
 
 

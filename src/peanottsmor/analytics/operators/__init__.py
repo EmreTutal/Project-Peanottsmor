@@ -14,18 +14,29 @@ from .base import (
     BASE_PERIOD_OUT_OF_RANGE,
     COLUMN_ALREADY_EXISTS,
     COLUMN_NOT_FOUND,
+    FILTER_MATCHED_NO_PERIOD,
     MEASURE_TYPE_UNSUPPORTED,
+    PREDICATE_UNKNOWN,
+    UNIT_MISMATCH,
     OperatorError,
     OperatorOutcome,
     derived_name,
 )
+from .deflate import DeflateParams, SCRIPT_REF as DEFLATE_REF, apply_deflate
 from .delta import DeltaParams, SCRIPT_REF as DELTA_REF, apply_delta
+from .filter_months import (
+    PREDICATES,
+    FilterMonthsParams,
+    SCRIPT_REF as FILTER_MONTHS_REF,
+    apply_filter_months,
+)
 from .measures import PERCENT, PERCENTAGE_POINT
 from .pct_change import (
     PctChangeParams,
     SCRIPT_REF as PCT_CHANGE_REF,
     apply_pct_change,
 )
+from .ratio import RatioParams, SCRIPT_REF as RATIO_REF, apply_ratio
 from .rebase_index import (
     RebaseIndexParams,
     SCRIPT_REF as REBASE_INDEX_REF,
@@ -36,19 +47,32 @@ __all__ = [
     "BASE_PERIOD_OUT_OF_RANGE",
     "COLUMN_ALREADY_EXISTS",
     "COLUMN_NOT_FOUND",
+    "DEFLATE_REF",
     "DELTA_REF",
+    "DeflateParams",
     "DeltaParams",
+    "FILTER_MATCHED_NO_PERIOD",
+    "FILTER_MONTHS_REF",
+    "FilterMonthsParams",
     "MEASURE_TYPE_UNSUPPORTED",
     "OperatorError",
     "OperatorOutcome",
     "PCT_CHANGE_REF",
     "PERCENT",
     "PERCENTAGE_POINT",
+    "PREDICATES",
+    "PREDICATE_UNKNOWN",
     "PctChangeParams",
+    "RATIO_REF",
     "REBASE_INDEX_REF",
+    "RatioParams",
     "RebaseIndexParams",
+    "UNIT_MISMATCH",
+    "apply_deflate",
     "apply_delta",
+    "apply_filter_months",
     "apply_pct_change",
+    "apply_ratio",
     "apply_rebase_index",
     "derived_name",
 ]

@@ -16,11 +16,17 @@ import unittest
 from pathlib import Path
 
 from peanottsmor.analytics.operators import (
+    DeflateParams,
     DeltaParams,
+    FilterMonthsParams,
     PctChangeParams,
+    RatioParams,
     RebaseIndexParams,
+    apply_deflate,
     apply_delta,
+    apply_filter_months,
     apply_pct_change,
+    apply_ratio,
     apply_rebase_index,
 )
 from peanottsmor.contracts import (
@@ -33,16 +39,23 @@ from peanottsmor.contracts import (
 )
 from peanottsmor.verification.base import VerificationInput
 from peanottsmor.verification.operators import (
+    DEFLATE_ID,
     DELTA_ID,
+    FILTER_CODE,
+    FILTER_MONTHS_ID,
     LINEAGE_CODE,
     LINEAGE_ID,
     MISMATCH_CODE,
     PCT_CHANGE_ID,
+    RATIO_ID,
     REBASE_INDEX_ID,
     UNREADABLE_CODE,
+    verify_deflate_recomputed,
     verify_delta_recomputed,
+    verify_filter_months_applied,
     verify_lineage_intact,
     verify_pct_change_recomputed,
+    verify_ratio_recomputed,
     verify_rebase_index_recomputed,
 )
 from peanottsmor.verification.registry import PENDING_VERIFIERS, VERIFIERS
@@ -308,9 +321,207 @@ class LineageVerifierTests(unittest.TestCase):
         )
 
 
+def a_two_column_table(
+    left: list[float | None],
+    right: list[float | None],
+    *,
+    right_measure: MeasureType = MeasureType.STOCK,
+    right_unit: str = "milyon TL",
+) -> DerivedTable:
+    periods = tuple(f"2021-{index + 1:02d}" for index in range(len(left)))
+
+    def described(name: str, measure: MeasureType, unit: str) -> TableColumn:
+        return TableColumn(
+            name=name,
+            series_id=f"test.{name}",
+            source_column=name,
+            dataset_id="test_dataset",
+            snapshot_id="test_dataset@000000000000",
+            unit=unit,
+            measure_type=measure,
+            frequency=Frequency.MONTHLY,
+            aggregation_rule="as_is",
+        )
+
+    return DerivedTable(
+        periods=periods,
+        source_columns=(
+            described("part", MeasureType.STOCK, "milyon TL"),
+            described("whole", right_measure, right_unit),
+        ),
+        rows=tuple(
+            {"period": period, "part": one, "whole": other}
+            for period, one, other in zip(periods, left, right, strict=True)
+        ),
+        snapshot_ids=("test_dataset@000000000000",),
+        series_ids=("test.part", "test.whole"),
+    )
+
+
+class RatioVerifierTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.table = apply_ratio(
+            RatioParams(numerator="part", denominator="whole"),
+            a_two_column_table([25.0, 30.0], [100.0, 120.0]),
+        ).table
+
+    def test_a_correct_share_passes(self) -> None:
+        self.assertIs(
+            verify_ratio_recomputed(an_input(self.table)).status,
+            AssertionStatus.PASSED,
+        )
+
+    def test_a_wrong_cell_fails(self) -> None:
+        corrupted = with_cell(self.table, 1, "part_share_of_whole", 26.0)
+
+        check = verify_ratio_recomputed(an_input(corrupted))
+
+        self.assertIs(check.status, AssertionStatus.FAILED)
+        self.assertEqual(check.failure_code, MISMATCH_CODE)
+
+    def test_a_zero_denominator_filled_in_fails(self) -> None:
+        table = apply_ratio(
+            RatioParams(numerator="part", denominator="whole"),
+            a_two_column_table([25.0], [0.0]),
+        ).table
+        corrupted = with_cell(table, 0, "part_share_of_whole", 999.0)
+
+        self.assertIs(
+            verify_ratio_recomputed(an_input(corrupted)).status,
+            AssertionStatus.FAILED,
+        )
+
+    def test_a_table_with_no_share_is_not_applicable(self) -> None:
+        self.assertIs(
+            verify_ratio_recomputed(an_input(a_table([1.0, 2.0]))).status,
+            AssertionStatus.NOT_APPLICABLE,
+        )
+
+
+class DeflateVerifierTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.table = apply_deflate(
+            DeflateParams(
+                column="part", price_column="whole", base_period="2021-01"
+            ),
+            a_two_column_table(
+                [100.0, 200.0],
+                [50.0, 100.0],
+                right_measure=MeasureType.INDEX,
+                right_unit="2025=100",
+            ),
+        ).table
+
+    def test_a_correct_deflation_passes(self) -> None:
+        self.assertIs(
+            verify_deflate_recomputed(an_input(self.table)).status,
+            AssertionStatus.PASSED,
+        )
+
+    def test_a_wrong_cell_fails(self) -> None:
+        corrupted = with_cell(self.table, 1, "part_real_2021_01", 101.0)
+
+        check = verify_deflate_recomputed(an_input(corrupted))
+
+        self.assertIs(check.status, AssertionStatus.FAILED)
+        self.assertEqual(check.failure_code, MISMATCH_CODE)
+
+    def test_a_base_month_that_moved_off_its_nominal_value_fails(self) -> None:
+        # At t = base the factor is exactly one; this is where a rounding or
+        # ordering mistake shows up before it shows up anywhere subtle.
+        corrupted = with_cell(self.table, 0, "part_real_2021_01", 99.0)
+
+        self.assertIs(
+            verify_deflate_recomputed(an_input(corrupted)).status,
+            AssertionStatus.FAILED,
+        )
+
+    def test_a_nominal_value_carried_into_an_empty_price_month_fails(self) -> None:
+        table = apply_deflate(
+            DeflateParams(
+                column="part", price_column="whole", base_period="2021-01"
+            ),
+            a_two_column_table(
+                [100.0, 200.0],
+                [50.0, None],
+                right_measure=MeasureType.INDEX,
+                right_unit="2025=100",
+            ),
+        ).table
+        corrupted = with_cell(table, 1, "part_real_2021_01", 200.0)
+
+        self.assertIs(
+            verify_deflate_recomputed(an_input(corrupted)).status,
+            AssertionStatus.FAILED,
+        )
+
+
+class FilterMonthsVerifierTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.parent = a_table([10.0, 40.0, 25.0, 5.0])
+        self.table = apply_filter_months(
+            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
+            self.parent,
+        ).table
+
+    def test_a_correct_filter_passes(self) -> None:
+        self.assertIs(
+            verify_filter_months_applied(an_input(self.table)).status,
+            AssertionStatus.PASSED,
+        )
+
+    def test_a_surviving_period_that_fails_the_condition_is_caught(self) -> None:
+        rows = (*self.table.rows, {"period": "2021-04", "value": 5.0})
+        corrupted = self.table.model_copy(update={"rows": rows})
+
+        check = verify_filter_months_applied(an_input(corrupted))
+
+        self.assertIs(check.status, AssertionStatus.FAILED)
+        self.assertEqual(check.failure_code, FILTER_CODE)
+
+    def test_a_wrongly_dropped_period_is_caught_only_with_the_parent(self) -> None:
+        # Kept rows alone prove nothing wrong survived; whether something right
+        # was dropped needs the table before the filter.
+        short = self.table.model_copy(update={"rows": self.table.rows[:1]})
+
+        without_parent = verify_filter_months_applied(an_input(short))
+        with_parent = verify_filter_months_applied(
+            VerificationInput(
+                run_id="run_1",
+                script_ref=REF,
+                table_rows=tuple(dict(row) for row in short.rows),
+                derived_table=short,
+                parent_rows=tuple(dict(row) for row in self.parent.rows),
+            )
+        )
+
+        self.assertIs(without_parent.status, AssertionStatus.PASSED)
+        self.assertIs(with_parent.status, AssertionStatus.FAILED)
+
+    def test_the_verdict_says_which_half_it_established(self) -> None:
+        self.assertIn(
+            "yalnız kalan",
+            str(verify_filter_months_applied(an_input(self.table)).observed),
+        )
+
+    def test_a_table_with_no_filter_step_is_not_applicable(self) -> None:
+        self.assertIs(
+            verify_filter_months_applied(an_input(a_table([1.0, 2.0]))).status,
+            AssertionStatus.NOT_APPLICABLE,
+        )
+
+
 class RegistrationTests(unittest.TestCase):
     def test_all_four_are_registered_and_pending_with_a_reason(self) -> None:
-        for verifier_id in (DELTA_ID, PCT_CHANGE_ID, REBASE_INDEX_ID, LINEAGE_ID):
+        for verifier_id in (
+            DELTA_ID,
+            PCT_CHANGE_ID,
+            REBASE_INDEX_ID,
+            RATIO_ID,
+            DEFLATE_ID,
+            FILTER_MONTHS_ID,
+            LINEAGE_ID,
+        ):
             self.assertIn(verifier_id, VERIFIERS)
             self.assertIn(verifier_id, PENDING_VERIFIERS)
             self.assertGreater(len(PENDING_VERIFIERS[verifier_id]), 40)

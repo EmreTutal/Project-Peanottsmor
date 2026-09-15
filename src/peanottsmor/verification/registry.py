@@ -31,13 +31,19 @@ from .frequency import (
     verify_frequency_rule_applied,
 )
 from .operators import (
+    DEFLATE_ID as OPERATOR_DEFLATE_ID,
     DELTA_ID,
+    FILTER_MONTHS_ID,
     LINEAGE_ID,
     PCT_CHANGE_ID,
+    RATIO_ID,
     REBASE_INDEX_ID,
+    verify_deflate_recomputed,
     verify_delta_recomputed,
+    verify_filter_months_applied,
     verify_lineage_intact,
     verify_pct_change_recomputed,
+    verify_ratio_recomputed,
     verify_rebase_index_recomputed,
 )
 from .series import VERIFIER_ID as SERIES_ID, verify_series_binding
@@ -74,6 +80,9 @@ VERIFIERS: dict[str, Verifier] = {
     DELTA_ID: verify_delta_recomputed,
     PCT_CHANGE_ID: verify_pct_change_recomputed,
     REBASE_INDEX_ID: verify_rebase_index_recomputed,
+    RATIO_ID: verify_ratio_recomputed,
+    OPERATOR_DEFLATE_ID: verify_deflate_recomputed,
+    FILTER_MONTHS_ID: verify_filter_months_applied,
     LINEAGE_ID: verify_lineage_intact,
 }
 
@@ -118,6 +127,22 @@ PENDING_VERIFIERS: dict[str, str] = {
     REBASE_INDEX_ID: (
         f"{_OPERATOR_PENDING_REASON} No recipe rebases anything today, so "
         "unlike the two above it has no hand-written counterpart waiting."
+    ),
+    RATIO_ID: (
+        f"{_OPERATOR_PENDING_REASON} No recipe computes a share today, so it "
+        "has no hand-written counterpart waiting."
+    ),
+    OPERATOR_DEFLATE_ID: (
+        f"{_OPERATOR_PENDING_REASON} Q02 deflates and is verified by its own "
+        "four checks, which read the recipe's column names directly; they "
+        "cannot be pointed at a DerivedColumn, and this cannot be pointed at "
+        "Q02's output. The two meet when Q02 moves onto the operator."
+    ),
+    FILTER_MONTHS_ID: (
+        f"{_OPERATOR_PENDING_REASON} It also wants `parent_rows` to prove "
+        "nothing was wrongly dropped, and only a template that runs the filter "
+        "as a continuation supplies one; bound without that it would establish "
+        "half of its own rule."
     ),
     LINEAGE_ID: (
         f"{_OPERATOR_PENDING_REASON} It is the one that must bind first when "

@@ -10,10 +10,25 @@ from typing import Literal
 
 from pydantic import TypeAdapter
 
+from ..analytics.operators.deflate import (
+    DeflateParams,
+    SCRIPT_REF as DEFLATE_REF,
+    apply_deflate,
+)
 from ..analytics.operators.delta import (
     DeltaParams,
     SCRIPT_REF as DELTA_REF,
     apply_delta,
+)
+from ..analytics.operators.filter_months import (
+    FilterMonthsParams,
+    SCRIPT_REF as FILTER_MONTHS_REF,
+    apply_filter_months,
+)
+from ..analytics.operators.ratio import (
+    RatioParams,
+    SCRIPT_REF as RATIO_REF,
+    apply_ratio,
 )
 from ..analytics.operators.pct_change import (
     PctChangeParams,
@@ -236,6 +251,46 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=RebaseIndexParams,
                 handler=apply_rebase_index,
+            ),
+            RegisteredOperator(
+                spec=_operator_spec(
+                    script_ref=RATIO_REF,
+                    name_tr="Pay hesaplama",
+                    description_tr=(
+                        "Bir kolonun diğerine oranını yüzde olarak ekler; "
+                        "iki kolon aynı ölçü tipinde ve aynı birimde olmalıdır."
+                    ),
+                    params_model=RatioParams,
+                ),
+                params_model=RatioParams,
+                handler=apply_ratio,
+            ),
+            RegisteredOperator(
+                spec=_operator_spec(
+                    script_ref=DEFLATE_REF,
+                    name_tr="Reel hale getirme",
+                    description_tr=(
+                        "Nominal bir kolonu, tabloda bulunan bir fiyat endeksi "
+                        "kolonunu kullanarak seçilen baz dönemin fiyatlarıyla "
+                        "ifade eder."
+                    ),
+                    params_model=DeflateParams,
+                ),
+                params_model=DeflateParams,
+                handler=apply_deflate,
+            ),
+            RegisteredOperator(
+                spec=_operator_spec(
+                    script_ref=FILTER_MONTHS_REF,
+                    name_tr="Dönem süzme",
+                    description_tr=(
+                        "Adlandırılmış bir koşulu sağlayan dönemleri tutar; "
+                        "koşul kümesi kapalıdır, serbest ifade kabul edilmez."
+                    ),
+                    params_model=FilterMonthsParams,
+                ),
+                params_model=FilterMonthsParams,
+                handler=apply_filter_months,
             ),
         )
     )

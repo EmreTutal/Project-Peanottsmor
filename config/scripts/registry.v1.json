@@ -43,6 +43,49 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Nominal bir kolonu, tabloda bulunan bir fiyat endeksi kolonunu kullanarak seçilen baz dönemin fiyatlarıyla ifade eder.",
+      "kind": "operator",
+      "lifecycle": "stable",
+      "name_tr": "Reel hale getirme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "base_period": {
+            "minLength": 1,
+            "title": "Base Period",
+            "type": "string"
+          },
+          "column": {
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "price_column": {
+            "minLength": 1,
+            "title": "Price Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "price_column",
+          "base_period"
+        ],
+        "title": "DeflateParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "deflate",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aktif Q01 tablosunun nominal kolonlarını korur ve seçilen referans ay TÜFE'siyle reel konut kredisi kolonu ekler.",
       "kind": "recipe",
       "lifecycle": "stable",
@@ -111,6 +154,55 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Adlandırılmış bir koşulu sağlayan dönemleri tutar; koşul kümesi kapalıdır, serbest ifade kabul edilmez.",
+      "kind": "operator",
+      "lifecycle": "stable",
+      "name_tr": "Dönem süzme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "predicate_id": {
+            "minLength": 1,
+            "title": "Predicate Id",
+            "type": "string"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "column",
+          "predicate_id"
+        ],
+        "title": "FilterMonthsParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "filter_months",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Seçilen seviye kolonunun bir önceki döneme göre yüzde değişimini ekler; oran ve faiz kolonlarına uygulanamaz.",
       "kind": "operator",
       "lifecycle": "stable",
@@ -134,6 +226,43 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "pct_change",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Bir kolonun diğerine oranını yüzde olarak ekler; iki kolon aynı ölçü tipinde ve aynı birimde olmalıdır.",
+      "kind": "operator",
+      "lifecycle": "stable",
+      "name_tr": "Pay hesaplama",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "denominator": {
+            "minLength": 1,
+            "title": "Denominator",
+            "type": "string"
+          },
+          "numerator": {
+            "minLength": 1,
+            "title": "Numerator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "numerator",
+          "denominator"
+        ],
+        "title": "RatioParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "ratio",
         "version": "1.0.0"
       }
     },

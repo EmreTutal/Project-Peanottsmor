@@ -27,7 +27,7 @@ Refusing is cheap and `unsupported_question` is the designed answer (section
 from __future__ import annotations
 
 from ...contracts import DerivedColumn, MeasureType, TableColumn
-from .base import MEASURE_TYPE_UNSUPPORTED, OperatorError
+from .base import MEASURE_TYPE_UNSUPPORTED, UNIT_MISMATCH, OperatorError
 
 #: The unit a difference of two rates is in. Q01 already publishes
 #: `housing_rate_delta_percentage_point` under this rule; naming it here is what
@@ -43,9 +43,23 @@ AnyColumn = TableColumn | DerivedColumn
 #: comparable is meaningful, and the result is a change during a period.
 _DELTA_ACCEPTS = frozenset(MeasureType)
 
+#: Measures whose values are proportions, so a difference between two of them
+#: is in percentage points. `RATIO` belongs here as much as `RATE` does:
+#: `pct_change` publishes a RATIO in percent, and `delta` of it is the change
+#: between two percentages -- which is the quantity this module exists to keep
+#: from being labelled "yüzde".
+_PROPORTIONS = frozenset({MeasureType.RATE, MeasureType.RATIO})
+
 #: What a relative change or a rebasing may be taken of. A level may be
 #: rebased and compared proportionally; a rate or a ratio may not.
 _LEVEL_ONLY = frozenset({MeasureType.STOCK, MeasureType.FLOW, MeasureType.INDEX})
+
+#: What a ratio may be taken of, and only against its own kind. A stock over a
+#: flow -- debt to income, credit to GDP -- is a legitimate economic ratio and
+#: is refused anyway: it needs an annualisation decision about the flow, and an
+#: operator that picked one silently would publish a number whose meaning
+#: depends on an assumption nobody recorded.
+_RATIO_ACCEPTS = frozenset({MeasureType.STOCK, MeasureType.FLOW})
 
 
 def _refuse(operator: str, column: AnyColumn, accepted: frozenset[MeasureType]) -> None:
@@ -68,7 +82,7 @@ def delta_output(column: AnyColumn) -> tuple[str, MeasureType]:
 
     if column.measure_type not in _DELTA_ACCEPTS:  # pragma: no cover - all five
         _refuse("delta", column, _DELTA_ACCEPTS)
-    if column.measure_type is MeasureType.RATE:
+    if column.measure_type in _PROPORTIONS:
         return PERCENTAGE_POINT, MeasureType.FLOW
     return column.unit, MeasureType.FLOW
 
@@ -91,3 +105,63 @@ def rebase_index_output(column: AnyColumn, base_period: str) -> tuple[str, Measu
     if column.measure_type not in _LEVEL_ONLY:
         _refuse("rebase_index", column, _LEVEL_ONLY)
     return f"{base_period}=100", MeasureType.INDEX
+
+
+def ratio_output(
+    numerator: AnyColumn, denominator: AnyColumn
+) -> tuple[str, MeasureType]:
+    """Unit and measure for `numerator / denominator * 100`.
+
+    Two rules, and the second is the one that earns its place. Both columns must
+    be the same kind of measure -- see `_RATIO_ACCEPTS` -- **and the same unit**.
+    A share is only a share when the two quantities are commensurable: TRY
+    million over TRY million is a percentage of something, TRY million over a
+    count of branches is a number with no name that would nevertheless be
+    published as "yüzde" and read as a share of a whole.
+    """
+
+    for column in (numerator, denominator):
+        if column.measure_type not in _RATIO_ACCEPTS:
+            _refuse("ratio", column, _RATIO_ACCEPTS)
+    if numerator.measure_type is not denominator.measure_type:
+        raise OperatorError(
+            MEASURE_TYPE_UNSUPPORTED,
+            f"{numerator.name!r} ({numerator.measure_type.value}) ile "
+            f"{denominator.name!r} ({denominator.measure_type.value}) "
+            "oranlanamaz; stok bir akışa bölünürken yıllıklandırma kararı gerekir",
+        )
+    if numerator.unit != denominator.unit:
+        raise OperatorError(
+            UNIT_MISMATCH,
+            f"{numerator.name!r} birimi {numerator.unit!r}, "
+            f"{denominator.name!r} birimi {denominator.unit!r}; "
+            "farklı birimlerin oranı bir pay değildir",
+        )
+    return PERCENT, MeasureType.RATIO
+
+
+def deflate_output(
+    column: AnyColumn, prices: AnyColumn, base_period: str
+) -> tuple[str, MeasureType]:
+    """Unit and measure for `x_t * P_base / P_t`.
+
+    A deflated stock is still a stock and a deflated flow is still a flow: only
+    the prices it is expressed in changed. So the measure is carried through and
+    the unit gains the base period, because "TRY_million" alone no longer says
+    what the number is once two columns in the same table are in different
+    years' money.
+
+    The price column must be an index. A CPI is registered as one, and the
+    guard is here because dividing by anything else -- a rate, a level in TRY --
+    produces a number that is not a deflation and would be published as one.
+    """
+
+    if column.measure_type not in _LEVEL_ONLY - {MeasureType.INDEX}:
+        _refuse("deflate", column, _LEVEL_ONLY - {MeasureType.INDEX})
+    if prices.measure_type is not MeasureType.INDEX:
+        raise OperatorError(
+            MEASURE_TYPE_UNSUPPORTED,
+            f"{prices.name!r} bir fiyat endeksi değil "
+            f"({prices.measure_type.value}); deflatör olarak kullanılamaz",
+        )
+    return f"{column.unit} ({base_period} fiyatlarıyla)", column.measure_type

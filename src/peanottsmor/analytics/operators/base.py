@@ -40,6 +40,9 @@ COLUMN_NOT_FOUND = "column_not_found"
 COLUMN_ALREADY_EXISTS = "column_already_exists"
 MEASURE_TYPE_UNSUPPORTED = "measure_type_unsupported"
 BASE_PERIOD_OUT_OF_RANGE = "base_period_out_of_range"
+UNIT_MISMATCH = "unit_mismatch"
+PREDICATE_UNKNOWN = "predicate_unknown"
+FILTER_MATCHED_NO_PERIOD = "filter_matched_no_period"
 
 
 class OperatorError(ScriptExecutionError):
@@ -163,6 +166,37 @@ def append_derived_column(
         update={
             "rows": rows,
             "derived_columns": (*table.derived_columns, column),
+            "lineage": (*table.lineage, step),
+        }
+    )
+
+
+def replace_rows(
+    table: DerivedTable,
+    *,
+    rows: Sequence[dict[str, str | float | None]],
+    producer: ScriptRef,
+    arguments: dict[str, str | float],
+) -> DerivedTable:
+    """Return the table with fewer rows, every column kept and the step logged.
+
+    The counterpart of `append_derived_column` for an operator that selects
+    periods instead of computing a column. `periods` is recomputed from the rows
+    that survived, because a table whose `periods` still listed the months it
+    dropped would make `rebase_index` report a base period as covered when the
+    filter had just removed it.
+
+    `OperatorStep.produced_column` stays empty here, which is the reason that
+    field exists separately from `DerivedColumn`: a lineage that only listed
+    columns would lose this step without a trace.
+    """
+
+    kept = tuple(dict(row) for row in rows)
+    step = OperatorStep(producer=producer, arguments=arguments)
+    return table.model_copy(
+        update={
+            "rows": kept,
+            "periods": tuple(str(row[table.period_column]) for row in kept),
             "lineage": (*table.lineage, step),
         }
     )

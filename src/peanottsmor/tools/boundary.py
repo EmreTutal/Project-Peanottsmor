@@ -76,6 +76,14 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "column_already_exists": ExecutionStatus.INVALID,
     "measure_type_unsupported": ExecutionStatus.INVALID,
     "base_period_out_of_range": ExecutionStatus.INVALID,
+    "unit_mismatch": ExecutionStatus.INVALID,
+    "predicate_unknown": ExecutionStatus.INVALID,
+    # A true finding wearing a refusal's clothes, and deliberately `invalid`
+    # rather than `inconclusive`: the condition held in no period, which a
+    # different threshold or a wider window would change. The message carries
+    # how many periods were evaluated, so the narrator can report "nowhere"
+    # instead of "the question was wrong".
+    "filter_matched_no_period": ExecutionStatus.INVALID,
     # Our storage or our repository, not the caller's request.
     "series_not_materialised": ExecutionStatus.ERROR,
     "data_precondition_failed": ExecutionStatus.ERROR,
