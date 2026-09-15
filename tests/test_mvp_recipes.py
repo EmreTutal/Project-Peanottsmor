@@ -121,3 +121,80 @@ def test_defaulted_base_month_is_surfaced_in_answer_and_warnings() -> None:
     )
     assert explicit.result.summary["base_month_defaulted"] is False
     assert explicit.result.warnings_tr == []
+
+
+def test_q01_reads_its_numbers_through_the_catalog_not_a_named_column() -> None:
+    """The migration's actual claim, pinned value by value.
+
+    `tests/test_lakehouse_binding.py` already pins the lakehouse against the
+    reviewed gate. This pins the *recipe* against the lakehouse, so the two ends
+    of the move are held from both sides: the gate still decides which months
+    exist, and every published number is the one the catalog resolved.
+    """
+
+    from decimal import Decimal
+
+    from peanottsmor.catalog import load_catalog
+    from peanottsmor.lakehouse import build_series_table, column_name
+    from peanottsmor.analytics.recipes.housing_credit_rate import (
+        CREDIT_SERIES,
+        RATE_SERIES,
+        SERIES_IDS,
+    )
+
+    payload = analyze_housing_credit_rate(
+        HousingCreditRateParams(start_month="2021-02", end_month="2026-06"),
+        ExecutionContext(repo_root=ROOT),
+    )
+    table = build_series_table(
+        SERIES_IDS,
+        catalog=load_catalog(ROOT),
+        repo_root=ROOT,
+        start_period="2021-02",
+        end_period="2026-06",
+    )
+    by_month = {str(row["period"]): row for row in table.rows}
+
+    assert len(payload.table_rows) == len(by_month) == 65
+    for row in payload.table_rows:
+        month = str(row["month_start"])[:7]
+        source = by_month[month]
+        assert Decimal(str(row["housing_loans_total_try_million"])) == Decimal(
+            str(source[column_name(CREDIT_SERIES)])
+        )
+        assert Decimal(str(row["housing_loan_rate_percent"])) == Decimal(
+            str(source[column_name(RATE_SERIES)])
+        )
+
+
+def test_q01_evidence_names_the_snapshot_and_keeps_the_pinned_dataset_hash() -> None:
+    # The hash is pinned in the day 2 gate and in the L3 plan for Q03, so the
+    # migration is only value-preserving if it survives unchanged.
+    payload = analyze_housing_credit_rate(
+        HousingCreditRateParams(start_month="2021-02", end_month="2026-06"),
+        ExecutionContext(repo_root=ROOT),
+    )
+    dataset = load_housing_dataset(
+        ROOT, required_series=("bddk.housing_loans.total", "evds.housing_loan_rate")
+    )
+    assert payload.evidence["dataset_sha256"] == dataset.dataset_sha256
+    assert payload.evidence["snapshot_ids"] == ["day1.p0_monthly@27af3b282d65"]
+
+
+def test_a_lakehouse_refusal_reaches_the_run_as_its_catalog_code() -> None:
+    """Not as an exception nobody up the stack catches.
+
+    `execute_recipe` handles `ScriptExecutionError`; `LakehouseError` is not in
+    that tuple, so an unconverted refusal would crash the run instead of being
+    reported.
+    """
+
+    from peanottsmor.scripts.spec import ScriptExecutionError
+    from peanottsmor.analytics.recipes.housing_credit_rate import _lakehouse_values
+
+    try:
+        _lakehouse_values(ExecutionContext(repo_root=ROOT), "2026-06", "2021-02")
+    except ScriptExecutionError as exc:
+        assert exc.error_code == "arguments_invalid"
+    else:  # pragma: no cover - the call must refuse
+        raise AssertionError("ters sirali donem reddedilmedi")

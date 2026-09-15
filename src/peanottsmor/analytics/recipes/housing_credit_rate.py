@@ -1,4 +1,22 @@
-"""Q01 recipe: monthly housing-credit stock and loan-rate changes."""
+"""Q01 recipe: monthly housing-credit stock and loan-rate changes.
+
+The numbers come from the lakehouse now. This recipe used to name
+`housing_loans_total_try_million` directly, which is how one stored column
+ended up written into three recipes: the id a reviewer approves and the column
+that holds it were the same string by coincidence, so nothing broke until the
+day a second file used that name for something else. It asks for series ids and
+the catalog resolves them.
+
+The reviewed gate stays. `load_housing_dataset` is not a reader here any more --
+it verifies the package checksums, the quality files and the registry entries,
+none of which the lakehouse does -- and its month list defines the window,
+because it is the one that refuses a period with a hole in it.
+
+The published column names are unchanged on purpose. Four verifiers, the claims
+renderer, the UI and Q02's continuation all read `month_start` and
+`housing_loans_total_try_million`; renaming them is a migration of its own and
+has nothing to do with where the values were read.
+"""
 
 from __future__ import annotations
 
@@ -6,8 +24,10 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...catalog import load_catalog
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
-from ...scripts.spec import ExecutionContext
+from ...lakehouse import LakehouseError, build_series_table, column_name
+from ...scripts.spec import ExecutionContext, ScriptExecutionError
 from ...validation import load_housing_dataset, select_period
 
 
@@ -15,6 +35,10 @@ SCRIPT_REF = ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0")
 NOMINAL_WARNING_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
+
+CREDIT_SERIES = "bddk.housing_loans.total"
+RATE_SERIES = "evds.housing_loan_rate"
+SERIES_IDS = (CREDIT_SERIES, RATE_SERIES)
 
 
 class HousingCreditRateParams(BaseModel):
@@ -28,6 +52,43 @@ def _rounded(value: Decimal, places: str) -> float:
     return float(value.quantize(Decimal(places)))
 
 
+def _lakehouse_values(
+    context: ExecutionContext, start_month: str, end_month: str
+) -> tuple[dict[str, dict[str, Decimal]], tuple[str, ...]]:
+    """Read the two series by id, keyed by month.
+
+    Lakehouse refusals become `ScriptExecutionError` so the run reports the code
+    the catalog gave -- `series_not_ready` for a series a reviewer rejected -- in
+    place of an exception nobody up the stack is catching.
+    """
+
+    try:
+        table = build_series_table(
+            SERIES_IDS,
+            catalog=load_catalog(context.repo_root),
+            repo_root=context.repo_root,
+            start_period=start_month,
+            end_period=end_month,
+        )
+    except LakehouseError as exc:
+        raise ScriptExecutionError(exc.error_code, str(exc)) from exc
+
+    values: dict[str, dict[str, Decimal]] = {}
+    for row in table.rows:
+        month = str(row[table.period_column])
+        cells: dict[str, Decimal] = {}
+        for series_id in SERIES_IDS:
+            cell = row[column_name(series_id)]
+            if cell is None:
+                raise ScriptExecutionError(
+                    "data_precondition_failed",
+                    f"{series_id}: {month} için değer yok",
+                )
+            cells[series_id] = Decimal(str(cell))
+        values[month] = cells
+    return values, table.snapshot_ids
+
+
 def analyze_housing_credit_rate(
     params: BaseModel, context: ExecutionContext
 ) -> RecipePayload:
@@ -38,6 +99,9 @@ def analyze_housing_credit_rate(
         required_series=("bddk.housing_loans.total", "evds.housing_loan_rate"),
     )
     selected = select_period(dataset, params.start_month, params.end_month)
+    values, snapshot_ids = _lakehouse_values(
+        context, params.start_month, params.end_month
+    )
 
     output: list[dict[str, str | float | bool | None]] = []
     previous_credit: Decimal | None = None
@@ -47,8 +111,17 @@ def analyze_housing_credit_rate(
 
     for source_row in selected:
         month = source_row["month_start"][:7]
-        credit = Decimal(source_row["housing_loans_total_try_million"])
-        rate = Decimal(source_row["housing_loan_rate_percent"])
+        cells = values.get(month)
+        if cells is None:
+            # The gate accepted a complete window and the lakehouse is missing a
+            # month of it. That is a disagreement between the reviewed package
+            # and the catalog's view of it, not a gap in the data.
+            raise ScriptExecutionError(
+                "data_precondition_failed",
+                f"{month} lakehouse tablosunda yok ama incelenmiş pakette var",
+            )
+        credit = cells[CREDIT_SERIES]
+        rate = cells[RATE_SERIES]
         if previous_credit is None or previous_rate is None:
             credit_delta = None
             credit_change = None
@@ -114,7 +187,12 @@ def analyze_housing_credit_rate(
         evidence={
             "evidence_id": evidence_id,
             "dataset_sha256": dataset.dataset_sha256,
-            "series_ids": ["bddk.housing_loans.total", "evds.housing_loan_rate"],
+            # Which stored bytes the numbers came through, now that a catalog
+            # chose the file. Identical content to `dataset_sha256` today --
+            # both are day1's monthly package -- and they stop being identical
+            # the moment a series is rebound, which is when a reader needs both.
+            "snapshot_ids": list(snapshot_ids),
+            "series_ids": list(SERIES_IDS),
             "period": {"start": params.start_month, "end": params.end_month},
             "semantics": {
                 "housing_loans": "monthly end-of-period stock, TRY million, nominal",

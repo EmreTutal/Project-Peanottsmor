@@ -345,7 +345,8 @@ would retroactively falsify every artefact built on the other.
 Q01 and Q02 still read through `validation/dataset.py`. No recipe was migrated in this
 change, deliberately: moving them is a separate step with its own verification. One test
 pins the lakehouse and the Q01 gate to the same values month by month, so that migration can
-be shown to preserve every number rather than asserted to.
+be shown to preserve every number rather than asserted to. *(Q01 moved on 15
+Sept; see section 5h.)*
 
 Frequency conversion is still not performed here and still cannot be: the reviewed files
 arrive already at their target grain. Mixed grains in one table are refused rather than
@@ -448,14 +449,57 @@ standing case: a `mean` of weekly rates whose weekly source was never packaged.
 
 ### It is registered but not yet in a plan
 
-Q01 and Q02 still read through `validation/dataset.py`. Q01's evidence carries
-`evds.housing_loan_rate`, so binding this check into that template today would block
-every Q01 run; Q02 carries only `as_is` series, where it could never do more than report
+Q01 now reads through the lakehouse and still cannot take this check: its evidence
+carries `evds.housing_loan_rate`, so binding it into that template would block every
+Q01 run. The read path was never the obstacle -- the unpackaged weekly EVDS source is.
+Q02 still reads through `validation/dataset.py` and Q02 carries only `as_is` series, where it could never do more than report
 `NOT_APPLICABLE`, and a verifier that cannot fail makes a plan look more verified than it
 is. So it sits in `PENDING_VERIFIERS` in `verification/registry.py` with that reason
 written down, and the "no unreachable entries" test now reads *reachable from a plan, or
 pending with a stated reason* rather than being deleted. It joins a template with the
 recipe migration.
+
+## 5h. Q01 reads through the lakehouse (15 Sept 2026)
+
+The first recipe migration, and the smallest useful one. `analyze_housing_credit_rate`
+used to name `housing_loans_total_try_million` itself. That is how one stored column came
+to be written into three recipes: the id a reviewer approves and the column that holds it
+were the same string by coincidence, and nothing broke until a second file used that name
+for something else -- which `full_v1.bddk_weekly` now does. The recipe asks for
+`bddk.housing_loans.total` and `evds.housing_loan_rate`, and the catalog resolves them.
+
+**The reviewed gate stays.** `load_housing_dataset` verifies the package checksums, the
+quality files and the registry entries; the lakehouse verifies dataset integrity and
+nothing else. Dropping the gate would have bought a tidier read path with a weaker run, so
+the gate keeps deciding which months exist -- it is the one that refuses a window with a
+hole in it -- and the lakehouse supplies the numbers for those months. A month the gate
+accepts and the lakehouse lacks is `data_precondition_failed`: the reviewed package and
+the catalog's view of it disagree, which is not the same as missing data.
+
+**Value preservation is shown, not asserted.** The published table is identical
+row for row, and the only change anywhere in the payload is one added evidence key:
+
+| | before | after |
+|---|---|---|
+| 65 rows, every cell | — | identical |
+| summary, `answer_tr` | — | identical |
+| `dataset_sha256` | `27af3b28…` | `27af3b28…` (the hash pinned in the day 2 gate and in Q03's plan) |
+| `snapshot_ids` | absent | `["day1.p0_monthly@27af3b282d65"]` |
+
+`snapshot_ids` is the addition: which stored bytes the numbers came through, now that a
+catalog picks the file. It carries the same content as `dataset_sha256` today, and stops
+doing so the moment a series is rebound -- which is exactly when a reader needs both.
+
+Published column names did not change. Four verifiers, the claims renderer, the UI and
+Q02's continuation all read `month_start` and `housing_loans_total_try_million`. Renaming
+them is a migration of its own and has nothing to do with where the values were read.
+
+A `LakehouseError` now becomes a `ScriptExecutionError` carrying the catalog's own code,
+because `execute_recipe` catches that and not the other: an unconverted refusal would
+crash the run rather than report `series_not_ready`.
+
+Q02 still reads through `validation/dataset.py`. It continues from Q01's published table
+rather than from a dataset, so moving it is a different move with a different proof.
 
 ## 6. Per-tool minimum I/O (v1)
 

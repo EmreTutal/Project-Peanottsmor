@@ -69,13 +69,16 @@ VERIFIERS: dict[str, Verifier] = {
 #: `tests/test_verification.py` allows exactly these and no others.
 PENDING_VERIFIERS: dict[str, str] = {
     FREQUENCY_RULE_ID: (
-        "Q01 and Q02 still read through validation/dataset.py. Q01's evidence "
-        "carries evds.housing_loan_rate, whose `mean` rule has no packaged "
-        "weekly source, so this check would report NOT_TESTABLE -- blocking -- "
-        "on every run. Q02 carries only as_is series, where it could never do "
-        "more than report NOT_APPLICABLE, and a verifier that cannot fail makes "
-        "a plan look more verified than it is. It joins a template with the "
-        "recipe migration, when a lakehouse table makes it able to do both."
+        "Q01 now reads through the lakehouse, and it still cannot join that "
+        "template: its evidence carries evds.housing_loan_rate, whose `mean` "
+        "rule has no packaged weekly source, so the check would report "
+        "NOT_TESTABLE -- blocking -- on every run. The read path was never the "
+        "obstacle; the missing weekly EVDS source is. Q02 carries only as_is "
+        "series, where this could never do more than report NOT_APPLICABLE, and "
+        "a verifier that cannot fail makes a plan look more verified than it "
+        "is. It binds into a template when a plan leans on a series whose rule "
+        "is provable -- either a packaged weekly rate source, or a table built "
+        "on the two BDDK series that already have one."
     ),
 }
 
