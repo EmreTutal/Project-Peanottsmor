@@ -1,10 +1,10 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.4
+design_version: 1.5
 lock_status: locked
-locked_at: 2026-09-15T20:19:07.8674548+03:00
-lock_authorization: User message: "mesajı ilettim, onaylıyorum" (D2-D038)
+locked_at: 2026-09-16T00:25:53.6078070+03:00
+lock_authorization: User message: "1" (D2-D039)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
@@ -14,8 +14,10 @@ preserved scientific-design baseline. Version 1.1 adds the approved product-scop
 in D2-D028. Version 1.2 adds the Q05 denominator policy in D2-D029 after its pre-implementation
 source reconciliation passed. Version 1.3 locks the Q13 province-ranking contract in D2-D030
 through D2-D037. Version 1.4 locks the integration-first sequencing decision in D2-D038 and
-adopts the merged operator-backed Q05/Q13/Q21 baseline without changing their estimands; any
-further substantive change requires a preserved amendment and a user-approved new version.
+adopts the merged operator-backed Q05/Q13/Q21 baseline without changing their estimands.
+Version 1.5 keeps Q01 on its weekly-bulletin last-observation series and requires a separate
+acceptance record in D2-D039; any further substantive change requires a preserved amendment
+and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1393,3 +1395,39 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Supersedes / superseded by:** extends locked version 1.3; superseded by none
 - **Approval timestamp:** 2026-09-15T20:19:07.8674548+03:00
 - **Approval evidence:** User message: "mesajı ilettim, onaylıyorum"
+
+## D2-D039 — Preserve Q01 and independently accept its weekly source
+
+- **Status:** approved; included in locked version 1.5
+- **Question:** How should the D01 evidence gap for Q01's
+  `bddk.housing_loans.total` series be closed?
+- **Options considered:**
+  1. Preserve Q01's weekly-bulletin `last_observation` definition and produce a separate live
+     source acceptance record.
+  2. Migrate Q01 to the already accepted monthly-bulletin `month_end` series and rebaseline all
+     dependent outputs.
+  3. Support both series behind an explicit measure choice.
+  4. Temporarily disable Q01 and its Q02/Q21 continuation chain.
+- **Agent recommendation and tradeoffs:** Option 1, with a bounded attempt and option 2 only as
+  fallback if the official weekly source could not be retrieved. The repository already carries
+  the 286 weekly observations, a discriminating frequency-rule verifier, and 66/66 monthly
+  last-observation equality. A separate acceptance therefore closes provenance without changing
+  Q01, Q02, Q21, their artifact hashes, or their estimands. Option 2 retains functionality but
+  changes the measurement definition and every dependent baseline. Option 3 adds avoidable
+  product and verification complexity. Option 4 is containment, not closure.
+- **User decision:** Option 1.
+- **User rationale:** Not separately stated; the user selected option 1 after the cost and
+  fallback comparison.
+- **Scientific implication:** `bddk.housing_loans.total` remains a weekly BDDK stock reduced by
+  the last available observation in each calendar month. It is not interchangeable with
+  `bddk.housing_loans.month_end`; the two series keep separate identities and evidence records.
+- **Implementation record:** The official weekly `5690 / Krediler / a) Konut / Toplam (TL)`
+  response supplied 286 unique observations from 2021-01-08 through 2026-06-26. Declared
+  half-up two-decimal storage reconciled 286/286 weekly values, and independent calendar-month
+  reduction reconciled 66/66 values to both the BDDK monthly handoff and canonical P0 table.
+- **Artifacts affected:** Q01 D01 acceptance record and validator, D-gate status, tests, current
+  status, and workplan. Q01/Q02/Q21 outputs are intentionally unaffected.
+- **Timestamp:** 2026-09-16T00:25:53.6078070+03:00
+- **Supersedes / superseded by:** extends locked version 1.4; superseded by none
+- **Approval timestamp:** 2026-09-16T00:25:53.6078070+03:00
+- **Approval evidence:** User message: "1"

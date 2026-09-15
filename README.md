@@ -16,7 +16,7 @@ hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe
 **Uyarı — şu an çalışan arayüzde beş hesaplı soru ve bir guardrail akışı
 desteklenir.** Q01, Q02, Q05, Q13 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
 veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
-çalıştırılmadan reddedilir. Sürüm 1.4'ün
+çalıştırılmadan reddedilir. Sürüm 1.5'in
 kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
 geçtikçe kademeli olarak açılır. Q21'in deterministik fixture ve ürün akışı
 geçmektedir. Q05 ve Q13'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları

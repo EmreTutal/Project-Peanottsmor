@@ -1,9 +1,9 @@
 # Day 2 Scope Expansion Workplan
 
 ```text
-plan_version: 1.4
+plan_version: 1.5
 status: locked
-decision_basis: D2-D001 through D2-D038
+decision_basis: D2-D001 through D2-D039
 acceptance_target: Q01-Q21
 activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
@@ -78,8 +78,9 @@ repository may claim full 21-question support.
 
 ## Immediate next action
 
-Close the remaining D01 scope decision, then grill and implement Q14 on the integrated version
-1.4 baseline. Q05 passed under D2-D029; Q13 passed under D2-D030–D2-D037; the integration order
-is locked by D2-D038. Do not activate Q14-Q15 until their panel entity, joins,
+The remaining D01 scope decision is closed by D2-D039 without changing Q01. Grill and implement
+Q14 on the integrated version 1.5 baseline. Q05 passed under D2-D029; Q13 passed under
+D2-D030–D2-D037; the integration order is locked by D2-D038. Do not activate Q14-Q15 until
+their panel entity, joins,
 thousand/million-TL, ranking, frequency-alignment, and typed-limitation policies pass dedicated
 independent tests.

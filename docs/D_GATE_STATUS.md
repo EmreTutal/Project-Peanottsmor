@@ -1,6 +1,6 @@
 # D kapıları — güncel kapanış durumu
 
-Durum tarihi: **15 Eylül 2026**
+Durum tarihi: **16 Eylül 2026**
 
 Makinece okunabilir tek durum kaydı
 [`analysis/D_GATE_STATUS.json`](analysis/D_GATE_STATUS.json) dosyasıdır. Aşağıdaki tablo
@@ -10,7 +10,7 @@ yazılı dış bilgi beklendiğini ifade eder.
 
 | Kapı | Durum | Kanıt | Kalan iş |
 |---|---|---|---|
-| D01 BDDK gerçek çekim | **PASS (kapsamlı)** | [`D01_BDDK_ACCEPTANCE.json`](analysis/D01_BDDK_ACCEPTANCE.json), `scripts/validate_d01_bddk_gate.py` | Kanıt yalnız `bddk.housing_loans.month_end` içindir. Q01'in `bddk.housing_loans.total` serisi için ayrı kabul kaydı veya kullanıcı onaylı kaynak göçü gerekir. |
+| D01 BDDK gerçek çekim | **PASS** | Aylık [`D01_BDDK_ACCEPTANCE.json`](analysis/D01_BDDK_ACCEPTANCE.json), Q01 haftalık [`D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json`](analysis/D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json) ve doğrulayıcıları | Yok; `month_end` ve Q01'in `total` serileri ayrı kimliklerle doğrulandı. |
 | D02 EVDS erişimi | **PASS** | [`D02_EVDS_ACCEPTANCE.json`](analysis/D02_EVDS_ACCEPTANCE.json), `scripts/validate_d02_evds_gate.py` | Yok |
 | D03 MIA yetenekleri | **WAITING_EXTERNAL** | [`MIA_YETENEK.md`](MIA_YETENEK.md), [`D03_MIA_CAPABILITIES.json`](analysis/D03_MIA_CAPABILITIES.json), [`MIA_SELECTOR_PROBE.md`](analysis/MIA_SELECTOR_PROBE.md) | Organizatör/Kloudeks'ten kesin kota, concurrency ve context sınırları |
 | D04 kapsam/pencere | **WAITING_EXTERNAL** | [`D04_SCOPE_ACCEPTANCE.md`](analysis/D04_SCOPE_ACCEPTANCE.md); config/CLI `2021-01–2026-06`, 66 ay | Mentordan “EVDS tüm seriler” kabul tanımı |

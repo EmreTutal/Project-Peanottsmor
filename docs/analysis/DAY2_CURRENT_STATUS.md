@@ -1,8 +1,8 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-15T20:23:00+03:00
-design_version: 1.4
+status_at: 2026-09-16T00:25:53.6078070+03:00
+design_version: 1.5
 design_status: locked
 gate_0_status: pass
 scope_wave_w0: pass
@@ -19,7 +19,7 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   registry, quality files, manifests, and reproducible scripts.
 - The canonical analytical scope is 66 monthly observations from 2021-01 through 2026-06.
 - The result-blind housing-analysis design remains locked as version 1.0. Product-scope
-  decisions are recorded through version 1.4. The primary housing estimand is the
+  decisions are recorded through version 1.5. The primary housing estimand is the
   adjusted percentage association between a one-percentage-point monthly housing-loan-rate
   increase and total mortgaged sales over the following three months.
 - The `t+1`, `t+2`, and `t+3` local projections are secondary timing evidence. The maximum
@@ -43,18 +43,21 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   arithmetic, denominator, ranking, and scope errors. Q13 independently recomputes the FinTürk
   province panel, exact thousand-to-million-TL conversion, full-precision ratio ranking, boundary
   ties, aggregate exclusion, map limitation, and noncausal claim contract. The full repository
-  suite passes with 644 tests and 358 subtests; the deterministic narrow evaluation passes all
+  suite passes with 645 tests and 358 subtests; the deterministic narrow evaluation passes all
   six active cases. Q05/Q13 live MIA routing accuracy has not yet been measured and is not claimed.
 
 ## D-gate evidence closure
 
 - `docs/analysis/D_GATE_STATUS.json` is now the machine-readable source of truth; Markdown is
   an explanatory view and tests no longer depend on its Turkish prose.
-- D01 is a scoped pass for `bddk.housing_loans.month_end`. Its signed
+- D01 proves both BDDK housing-loan definitions under separate identities. For
+  `bddk.housing_loans.month_end`, the signed
   `TP + YP - Toplam` distribution is `-1: 4, 0: 52, +1: 10`, so the maximum one-million-TL
   discrepancy is consistent with bounded rounding rather than a one-sided systematic shift.
-- D01 does not cover Q01's `bddk.housing_loans.total` series. The existing Q01 values were not
-  changed; a separate acceptance record or a user-approved source migration is still required.
+- Q01's `bddk.housing_loans.total` is separately accepted from the live BDDK weekly
+  `5690 / a) Konut` response: 286/286 weekly values reconcile after the declared two-decimal
+  half-up storage rule, and 66/66 calendar-month last observations match both the BDDK monthly
+  handoff and canonical P0 table. Q01/Q02/Q21 values and hashes were not rebaselined.
 - D02 records the single `2026-07-03` weekly boundary observation and requires observations
   after the requested end to be discarded before calendar-month averaging.
 - D03 and D04 remain explicitly `waiting_external`; D05 remains `pass`.
@@ -120,9 +123,9 @@ model with conservative inference, run the bounded robustness suite, and publish
 audit/report. No model specification will be changed after results without a versioned user-
 approved amendment.
 
-For product-scope expansion, Q05 and Q13 are complete at the deterministic
-execution/evidence/verifier level. First close the Q01 source-acceptance choice, then continue
-TICKET-D2-012 with Q14 and Q15 on the integrated operator baseline. Do not describe
+For product-scope expansion, Q01's source-acceptance choice and Q05/Q13's deterministic
+execution/evidence/verifier gates are complete. Continue TICKET-D2-012 with Q14 and Q15 on the
+integrated operator baseline. Do not describe
 W2 as complete until both remaining panel/unit gates pass, and do not claim live MIA routing
 quality for Q05/Q13 until it is measured separately.
 

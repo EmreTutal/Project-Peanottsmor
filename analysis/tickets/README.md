@@ -1,10 +1,10 @@
 # Day 2 Ticket Index
 
-Design version: **1.4 (locked)**
+Design version: **1.5 (locked)**
 Created: **2026-09-13T21:16:49.4888311+03:00**
 
 These tickets are local implementation drafts derived from approved decisions D2-D001 through
-D2-D038. D2-D020 is preserved as superseded by D2-D026.
+D2-D039. D2-D020 is preserved as superseded by D2-D026.
 
 ## Execution order
 
@@ -57,7 +57,7 @@ different hash is intentional. Do not rewrite it to match the packaged dataset.
 
 Current status and handoff detail: `docs/analysis/DAY2_CURRENT_STATUS.md`.
 
-## Version 1.4 activation rule
+## Version 1.5 activation rule
 
 D2-D028 makes Q01-Q21 the acceptance target, not an immediate support claim. Execute
 TICKET-D2-010 through TICKET-D2-015 in order of their dependencies. A question enters the
@@ -65,3 +65,5 @@ supported set only when its own execution, evidence, and independent verificatio
 D2-D029 activates Q05 after direct BDDK total reconciliation; this advances W2 but does not
 activate Q14-Q15 or imply that W2 is complete. D2-D030–D2-D037 activate Q13, and D2-D038
 requires the operator-backed integration baseline to pass before Q14 design and implementation.
+D2-D039 preserves Q01's weekly-last-observation definition and closes its separate live-source
+acceptance record without rebaselining Q01/Q02/Q21.

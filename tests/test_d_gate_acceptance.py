@@ -80,6 +80,68 @@ def test_d01_acceptance_record_matches_the_curated_table() -> None:
         assert Decimal(anchor["curated_total"]) == Decimal(curated[anchor["month"]])
 
 
+def test_d01_q01_weekly_acceptance_proves_the_published_series() -> None:
+    record = json.loads(
+        (
+            ROOT
+            / "docs"
+            / "analysis"
+            / "D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json"
+        ).read_text(encoding="utf-8")
+    )
+    config = json.loads(
+        (ROOT / "config" / "metrics" / "housing_first_slice.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    expected_months = config["requested_period"]["expected_months"]
+    assert record["gate_id"] == "D01-Q01"
+    assert record["status"] == "pass"
+    assert record["series_id"] == "bddk.housing_loans.total"
+    assert record["request"] == {
+        "start_date": "2021-01-08",
+        "end_date": "2026-06-26",
+        "item_id": "5690",
+        "item_label": "Krediler / a) Konut",
+        "party": "10001",
+        "party_label": "Sektör",
+        "currency": "TL",
+        "value_column": "Toplam",
+    }
+    weekly = record["weekly_reconciliation"]
+    assert weekly["source_rows"] == weekly["packaged_rows"] == 286
+    assert weekly["exact_matches_after_rounding"] == weekly["source_rows"]
+    assert Decimal(weekly["maximum_pre_rounding_delta_try_million"]) <= Decimal(
+        "0.005"
+    )
+    assert weekly["status"] == "pass"
+    monthly = record["monthly_reconciliation"]
+    assert monthly["expected_months"] == expected_months
+    assert monthly["source_months"] == expected_months
+    assert monthly["matches_bddk_monthly"] == expected_months
+    assert monthly["matches_p0_monthly"] == expected_months
+    assert monthly["status"] == "pass"
+    assert len(record["raw_sha256"]) == 64
+    assert record["credential_recorded"] is False
+
+    checksums = {}
+    with (ROOT / "data" / "handoff" / "day1" / "CHECKSUMS.sha256").open(
+        encoding="utf-8"
+    ) as handle:
+        for line in handle:
+            digest, path = line.strip().split(maxsplit=1)
+            checksums[path] = digest
+    assert record["curated_hashes"] == {
+        "weekly_sha256": checksums[
+            "data/handoff/day1/bddk_credit_stocks_weekly.csv"
+        ],
+        "monthly_sha256": checksums[
+            "data/handoff/day1/bddk_credit_stocks_monthly.csv"
+        ],
+        "p0_sha256": checksums["data/handoff/day1/p0_monthly_dataset.csv"],
+    }
+
+
 def test_d02_acceptance_record_proves_live_header_only_evds_access() -> None:
     record = json.loads(
         (ROOT / "docs" / "analysis" / "D02_EVDS_ACCEPTANCE.json").read_text(
@@ -201,10 +263,9 @@ def test_gate_status_does_not_claim_external_dependencies_are_closed() -> None:
         "D05": "pass",
     }
     assert gates["D01"]["scope"]["verified_series_ids"] == [
-        "bddk.housing_loans.month_end"
-    ]
-    assert gates["D01"]["scope"]["not_verified_series_ids"] == [
+        "bddk.housing_loans.month_end",
         "bddk.housing_loans.total"
     ]
-    assert gates["D01"]["remaining_actions"]
+    assert gates["D01"]["scope"]["not_verified_series_ids"] == []
+    assert gates["D01"]["remaining_actions"] == []
     assert gates["D02"]["scope"]["boundary_extension_guard_recorded"] is True

@@ -7,14 +7,14 @@ Durum tarihi: 13 Eylül 2026; Can bölümü 15 Eylül 2026'da eklendi. Aşağıd
 Öncelik: D01 ilk, gerisi sırayla. Kapıların kendisi (`e48be56`) sağlam; aşağıdakiler kaydın
 neyi kanıtladığını daraltan boşluklar.
 
-**15 Eylül entegrasyon durumu:** 2–5 numaralı kanıt boşlukları kapatıldı. D01 kaydı artık
+**16 Eylül kapanış durumu:** Beş kanıt boşluğu kapatıldı. D01 kaydı artık
 kanıtladığı `bddk.housing_loans.month_end` serisini ve Q01'in kullandığı
-`bddk.housing_loans.total` serisini kapsamadığını makinece bildiriyor; işaretli yuvarlama
-dağılımı `-1: 4, 0: 52, +1: 10` olarak kaydedildi. Pencere sayısı merkezi config'den
-okunuyor, D02 sınır taşması ve düşürme kuralı kayıtlı, kapı durumlarının tek kaynağı
-`docs/analysis/D_GATE_STATUS.json`, testler belge düzyazısına bağlı değil. Açık kalan tek
-tasarım kararı Q01 için ayrı `total` kabul kaydı üretmek ile Q01'i kullanıcı onayıyla
-`month_end` serisine taşımak arasındadır; mevcut sayılar onaysız değiştirilmemiştir.
+`bddk.housing_loans.total` serisini ayrı kabul kayıtlarıyla makinece bildiriyor. Aylık bülten
+için işaretli yuvarlama dağılımı `-1: 4, 0: 52, +1: 10`; Q01 haftalık bülteni için canlı
+`5690 / a) Konut` yanıtı 286/286 haftalık ve 66/66 aylık son-gözlem eşleşmesiyle doğrulandı.
+Pencere sayısı merkezi config'den okunuyor, D02 sınır taşması ve düşürme kuralı kayıtlı,
+kapı durumlarının tek kaynağı `docs/analysis/D_GATE_STATUS.json`, testler belge düzyazısına
+bağlı değil. Q01 değerleri ve kaynak tanımı değiştirilmedi.
 
 ### 1. D01 hangi seriyi kanıtladığını söylemiyor — ve Q01'in kullandığı seri o değil
 
