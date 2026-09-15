@@ -37,6 +37,16 @@ from .housing import (
     verify_rate_counters,
     verify_row_count,
 )
+from .mortgaged_share import (
+    ARITHMETIC_ID as MORTGAGE_SHARE_ARITHMETIC_ID,
+    COLUMNS_ID as MORTGAGE_SHARE_COLUMNS_ID,
+    RELATION_ID as MORTGAGE_SHARE_RELATION_ID,
+    ROWS_ID as MORTGAGE_SHARE_ROWS_ID,
+    verify_columns_preserved as verify_mortgage_share_columns_preserved,
+    verify_rate_down_relation,
+    verify_row_keys_preserved as verify_mortgage_share_row_keys_preserved,
+    verify_share_arithmetic,
+)
 
 
 class VerifierRegistryError(RuntimeError):
@@ -56,6 +66,10 @@ VERIFIERS: dict[str, Verifier] = {
     REFERENCE_MONTH_ID: verify_reference_month_matches_request,
     DIRECTION_ID: verify_real_vs_nominal_direction,
     INDEX_BASE_ID: verify_index_base,
+    MORTGAGE_SHARE_COLUMNS_ID: verify_mortgage_share_columns_preserved,
+    MORTGAGE_SHARE_ROWS_ID: verify_mortgage_share_row_keys_preserved,
+    MORTGAGE_SHARE_ARITHMETIC_ID: verify_share_arithmetic,
+    MORTGAGE_SHARE_RELATION_ID: verify_rate_down_relation,
 }
 
 
@@ -102,7 +116,7 @@ def verify_recipe_payload(
         check.verifier_id for check in checks
         if check.status is AssertionStatus.PASSED
     }
-    verified: dict[str, int | str] = {}
+    verified: dict[str, int | float | str | bool] = {}
     if script_ref.script_id == "analyze_housing_credit_rate":
         if ROW_COUNT_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -123,6 +137,19 @@ def verify_recipe_payload(
             verified["real_column"] = str(data.summary["real_column"])
         if INDEX_BASE_ID in passed_ids:
             verified["cpi_index_base"] = str(data.summary["cpi_index_base"])
+    elif script_ref.script_id == "append_mortgaged_sales_share":
+        if MORTGAGE_SHARE_ROWS_ID in passed_ids:
+            verified["month_count"] = len(data.table_rows)
+        if MORTGAGE_SHARE_COLUMNS_ID in passed_ids:
+            verified["share_column"] = str(data.summary["share_column"])
+        if MORTGAGE_SHARE_RELATION_ID in passed_ids:
+            for name in (
+                "rate_down_month_count",
+                "share_increased_month_count",
+                "share_decreased_month_count",
+                "share_unchanged_month_count",
+            ):
+                verified[name] = int(data.summary[name])
 
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(
@@ -131,7 +158,7 @@ def verify_recipe_payload(
             unit=(
                 "month" if isinstance(value, int)
                 else "index_base" if name == "cpi_index_base"
-                else "column_id" if name == "real_column"
+                else "column_id" if name in {"real_column", "share_column"}
                 else "YYYY-MM"
             ),
             artifact_ref=evidence_id,

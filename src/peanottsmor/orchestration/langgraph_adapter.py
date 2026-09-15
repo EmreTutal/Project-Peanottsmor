@@ -90,7 +90,7 @@ DATABASE_RELATIVE_PATH = Path("runtime") / "state" / "orchestrator.sqlite3"
 _PLAN_FAILURES: dict[str, tuple[str, str]] = {
     "unsupported_question": (
         "unsupported_question",
-        "Bu soru mevcut iki MVP scripti tarafından desteklenmiyor.",
+        "Bu soru mevcut kayitli scriptler tarafindan desteklenmiyor.",
     ),
     "script_not_registered": (
         "script_not_registered",

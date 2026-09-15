@@ -6,9 +6,8 @@ marks as locked. And it can flatter itself: a fixture run hands the runtime a
 decision we wrote, so reporting that as routing success would be scoring our own
 test data.
 
-The third thing checked here is that missing work reads as missing work. Q21 is
-locked but has no recipe; reporting it as a wrong answer would hide a scope fact
-inside a quality number.
+The final check keeps all four locked capabilities explicit: Q21 must continue
+Q02 rather than being flattened into an unrelated one-shot table.
 """
 
 from __future__ import annotations
@@ -78,8 +77,8 @@ class ScopeComesFromTheLockTests(NarrowEvalTests):
 
 
 class MeasuresTheProductTests(NarrowEvalTests):
-    def test_the_two_answering_questions_reach_their_answer(self) -> None:
-        for case_id in ("Q01", "Q02"):
+    def test_the_three_answering_questions_reach_their_answer(self) -> None:
+        for case_id in ("Q01", "Q02", "Q21"):
             with self.subTest(case=case_id):
                 case = self._case(case_id)
                 self.assertTrue(case["semantic_ok"], case)
@@ -95,7 +94,9 @@ class MeasuresTheProductTests(NarrowEvalTests):
     def test_the_continuation_builds_on_the_first_table(self) -> None:
         # Q02 is only meaningful if it ran against what Q01 produced.
         self.assertEqual(self.module.CONTINUES["Q02"], "Q01")
+        self.assertEqual(self.module.CONTINUES["Q21"], "Q02")
         self.assertTrue(self._case("Q02")["semantic_ok"])
+        self.assertTrue(self._case("Q21")["semantic_ok"])
 
 
 class DoesNotFlatterItselfTests(NarrowEvalTests):
@@ -104,18 +105,14 @@ class DoesNotFlatterItselfTests(NarrowEvalTests):
         for case in self.report["cases"]:
             self.assertEqual(case["routing"], "not_measured", case["case_id"])
 
-    def test_missing_work_is_reported_as_missing_rather_than_wrong(self) -> None:
-        case = self._case("Q21")
-        self.assertEqual(case["observed"], "not_implemented")
-        self.assertFalse(case["semantic_ok"])
-        self.assertIn("Q21", self.report["not_implemented"])
-        self.assertIn("recipe", case["note"])
+    def test_no_locked_work_is_reported_missing(self) -> None:
+        self.assertEqual(self.report["not_implemented"], [])
 
     def test_no_score_is_averaged_over_four_questions(self) -> None:
         # A rate over this few cases would invite reading noise as signal, so
         # the report counts and names instead.
         self.assertNotIn("pass_rate", self.report)
-        self.assertEqual(self.report["semantic_passed"], 3)
+        self.assertEqual(self.report["semantic_passed"], 4)
         self.assertEqual(self.report["locked_case_count"], 4)
 
 

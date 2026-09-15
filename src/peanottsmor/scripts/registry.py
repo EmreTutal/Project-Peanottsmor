@@ -1,4 +1,4 @@
-"""Exact-version registry for the two MVP recipes."""
+"""Exact-version registry for the verified staged recipes."""
 
 from __future__ import annotations
 
@@ -18,6 +18,11 @@ from ..analytics.recipes.housing_credit_rate import (
     HousingCreditRateParams,
     SCRIPT_REF as Q01_SCRIPT_REF,
     analyze_housing_credit_rate,
+)
+from ..analytics.recipes.mortgaged_sales_share import (
+    MortgagedSalesShareParams,
+    SCRIPT_REF as Q21_SCRIPT_REF,
+    append_mortgaged_sales_share,
 )
 from ..contracts import ScriptRef
 from .spec import RegisteredScript, ScriptSpec
@@ -51,7 +56,7 @@ class ScriptRegistry:
         )
 
     def require_mvp_composition(self) -> None:
-        for ref in (Q01_SCRIPT_REF, Q02_SCRIPT_REF):
+        for ref in (Q01_SCRIPT_REF, Q02_SCRIPT_REF, Q21_SCRIPT_REF):
             self.lookup(ref)
 
     def export_payload(self) -> dict[str, object]:
@@ -112,6 +117,21 @@ def build_registry() -> ScriptRegistry:
                 params_model=DeflateHousingCreditParams,
                 handler=deflate_housing_credit,
             ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q21_SCRIPT_REF,
+                    name_tr="Ipotekli konut satis payini ekleme",
+                    description_tr=(
+                        "Aktif Q02 tablosunu degistirmeden ipotekli satislarin toplam "
+                        "konut satislarindaki yuzde payini ekler ve faiz dusus aylarindaki "
+                        "yonu betimsel olarak sayar."
+                    ),
+                    params_model=MortgagedSalesShareParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=MortgagedSalesShareParams,
+                handler=append_mortgaged_sales_share,
+            ),
         )
     )
     registry.require_mvp_composition()
@@ -158,7 +178,7 @@ def export_registry_schema(destination: Path) -> None:
             "schema_version": {"const": "1.0"},
             "scripts": {
                 "type": "array",
-                "minItems": 2,
+                "minItems": 3,
                 "items": TypeAdapter(ScriptSpec).json_schema(mode="validation"),
             },
         },

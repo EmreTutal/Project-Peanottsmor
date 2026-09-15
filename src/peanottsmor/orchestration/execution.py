@@ -116,7 +116,7 @@ def run_selection(
             answer_tr=(
                 "Bu işlem için önce Q01 ile oluşturulmuş aktif tablo gerekiyor."
                 if missing
-                else "Bu soru mevcut iki MVP scripti tarafından desteklenmiyor."
+                else "Bu soru mevcut kayitli scriptler tarafindan desteklenmiyor."
             ),
         )
 

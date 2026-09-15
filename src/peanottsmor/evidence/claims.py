@@ -11,7 +11,7 @@ from ..contracts import (
 )
 
 
-RENDERER_VERSION = "q01_q02@1.0.0"
+RENDERER_VERSION = "q01_q02_q21@1.1.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -66,7 +66,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     required = [GRADE_CAVEATS[EvidenceGrade.DESCRIPTIVE]]
     if script_id == "analyze_housing_credit_rate":
         required.insert(0, NOMINAL_CAVEAT_TR)
-    elif script_id != "deflate_housing_credit":
+    elif script_id not in {"deflate_housing_credit", "append_mortgaged_sales_share"}:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -156,7 +156,7 @@ def _month(values: dict[str, VerifiedValue], name: str) -> str:
 def render_verified_payload(
     payload: RecipePayload, report: VerificationReport
 ) -> RecipePayload:
-    """Build Q01/Q02 text from VerifiedValue records; never pass recipe prose."""
+    """Build registered answer text from VerifiedValue records; never pass recipe prose."""
 
     script = payload.result.script_ref
     if payload.result.status is not ExecutionStatus.OK or payload.result.error_code:
@@ -218,6 +218,45 @@ def render_verified_payload(
                 f"Referans ay belirtilmediği için aktif tablonun son ayı ({base}) baz alındı."
             )
             answer += f" Referans ay belirtilmedi; aktif tablonun son ayı ({base}) kullanıldı."
+    elif script.script_id == "append_mortgaged_sales_share":
+        requirement_id = "R_mortgaged_sales_share_column"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "mortgage_share.columns_preserved",
+                "mortgage_share.row_keys_preserved",
+                "mortgage_share.arithmetic",
+                "mortgage_share.rate_down_relation",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        count = _count(values, "month_count")
+        down = _count(values, "rate_down_month_count")
+        increased = _count(values, "share_increased_month_count")
+        decreased = _count(values, "share_decreased_month_count")
+        unchanged = _count(values, "share_unchanged_month_count")
+        column = values.get("share_column")
+        if column is None or column.value != "mortgaged_housing_sales_share_percent":
+            raise UnsafeSynthesis("Dogrulanmis ipotekli satis payi sutunu eksik")
+        if increased + decreased + unchanged != down:
+            raise UnsafeSynthesis("Faiz dusus ayi pay yonu sayilari tutarsiz")
+        answer = (
+            f"Ipotekli satis payi {count} aylik tabloya eklendi. Faizin dustugu "
+            f"{down} ayin {increased} tanesinde pay artti, {decreased} tanesinde "
+            f"azaldi, {unchanged} tanesinde degismedi."
+        )
+        used_names = (
+            "month_count",
+            "rate_down_month_count",
+            "share_increased_month_count",
+            "share_decreased_month_count",
+            "share_unchanged_month_count",
+            "share_column",
+        )
+        caveats = [GRADE_CAVEATS[grade]]
     else:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
 

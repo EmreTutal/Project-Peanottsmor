@@ -101,7 +101,7 @@
         "title": "ScriptSpec",
         "type": "object"
       },
-      "minItems": 2,
+      "minItems": 3,
       "type": "array"
     }
   },

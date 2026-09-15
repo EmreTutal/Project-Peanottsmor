@@ -1,10 +1,12 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-15T03:33:47.4690149+03:00
+status_at: 2026-09-15T04:00:30.2643694+03:00
 design_version: 1.1
 design_status: locked
 gate_0_status: pass
+scope_wave_w0: pass
+scope_wave_w1: pass
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: data/day1-day2-handoff
 pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
@@ -25,10 +27,16 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   Data availability alone does not mark a question supported; each question must pass its own
   execution, evidence, and verification gate.
 - The complete handoff reports 19 data-ready and two guardrail-ready questions. The runtime
-  still executes Q01/Q02; Q20 is a locked guardrail and Q21 is locked but not implemented.
+  executes Q01/Q02/Q21 and Q20's clarification-then-limitation path; all four locked baseline
+  cases pass. Other questions remain unsupported until their activation gate passes.
 - `origin/feat/catalog-series-bindings` contains the reviewed catalog/lakehouse bridge and is
   additively integrated with the handoff branch. W0 passes: the Day 1 validator, 54 focused
   runtime/catalog tests, and 21 handoff/scope checks all pass.
+- W1 passes in the product runner: Q21 continues Q02 immutably, independently recomputes the
+  mortgaged-sales ratio and rate-down direction counts, and Q20 retains its conflict-first
+  clarification/limitation path. The full repository suite passes with 403 tests and 308
+  subtests. Q21's deterministic fixture routing passes; live MIA routing accuracy for the new
+  intent has not yet been measured and is not claimed.
 
 ## Gate 0 verification
 

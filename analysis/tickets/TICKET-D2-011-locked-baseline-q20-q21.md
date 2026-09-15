@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready
+Gate passed
 
 ## Objective
 
@@ -53,4 +53,6 @@ Plan 1.1; D2-D002, D2-D007, D2-D010, D2-D012, D2-D013, D2-D028; workplan W1.
 
 ## Blockers / open questions
 
-None for implementation; QA ownership is still required for independent reference checks.
+No implementation blocker. Full-suite evidence: 403 tests and 308 subtests pass; Q21-specific
+fault injection blocks a wrong ratio and a wrong rate-down relation summary. Independent QA
+ownership remains required before the sealed W5 release gate.

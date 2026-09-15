@@ -117,6 +117,21 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    "append_mortgaged_sales_share": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="append_mortgaged_sales_share", version="1.0.0"
+        ),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_mortgaged_sales_share_column",),
+        verifier_ids=(
+            "mortgage_share.columns_preserved",
+            "mortgage_share.row_keys_preserved",
+            "mortgage_share.arithmetic",
+            "mortgage_share.rate_down_relation",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
 }
 
 

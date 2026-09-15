@@ -43,6 +43,29 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Aktif Q02 tablosunu degistirmeden ipotekli satislarin toplam konut satislarindaki yuzde payini ekler ve faiz dusus aylarindaki yonu betimsel olarak sayar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Ipotekli konut satis payini ekleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "Q21 has no free analytical choices; it inherits the active table period.",
+        "properties": {},
+        "title": "MortgagedSalesShareParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "append_mortgaged_sales_share",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aktif Q01 tablosunun nominal kolonlarını korur ve seçilen referans ay TÜFE'siyle reel konut kredisi kolonu ekler.",
       "kind": "recipe",
       "lifecycle": "stable",

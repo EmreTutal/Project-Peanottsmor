@@ -20,7 +20,7 @@ D2-D001 through D2-D027. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-008 | Sealed cross-domain benchmark | Blocked | D2-006, D2-007, benchmark steward |
 | TICKET-D2-009 | Model bake-off and release gate | Blocked | D2-008, Kloudeks model/quota list |
 | TICKET-D2-010 | Catalog/lakehouse branch integration | Gate passed | D2-001 |
-| TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Ready | D2-010 |
+| TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Gate passed | D2-010 |
 | TICKET-D2-012 | Deterministic question wave (Q04/Q05/Q13-Q15) | Blocked | D2-011, D2-007 verifier contracts |
 | TICKET-D2-013 | Analytical-operator wave (Q03/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
 | TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Blocked | D2-010, safe fetch/OCR/PDF/Excel contracts |

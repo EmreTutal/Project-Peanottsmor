@@ -13,26 +13,31 @@ streamlit run src/peanottsmor/ui/app.py
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
-**Uyarı — şu an çalışan arayüzde yalnız iki soru yanıtlanabilir.** Kayıtlı iki recipe
-vardır; bunların dışındaki her soru script çalıştırılmadan reddedilir. Sürüm 1.1'in
+**Uyarı — şu an çalışan arayüzde üç hesaplı soru ve bir guardrail akışı
+desteklenir.** Q01, Q02 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
+veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
+çalıştırılmadan reddedilir. Sürüm 1.1'in
 kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
-geçtikçe kademeli olarak açılır. Soruların birebir aynısını yazmak zorunda
-değilsiniz; benzer ifadeler de yönlendirilir (50 farklı ifadeyle ölçümde 48 doğru
-yönlendirme).
+geçtikçe kademeli olarak açılır. Q21'in deterministik fixture ve ürün akışı
+geçmektedir; yeni Q21 niyetinin canlı MIA yönlendirmesi henüz ayrıca ölçülmemiştir.
+Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
+ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
 
 1. `2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi
    bakiyesini ve konut kredisi faiz oranını aylık göster.`
 2. `Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir.`
+3. `Aynı tabloya toplam konut satışları içindeki ipotekli satışların payını
+   aylık yüzde olarak ekle; faizin düştüğü aylardaki yönünü göster.`
 
-İkinci soru birincinin ürettiği aktif tabloyu genişletir; önce birinci soru
-çalıştırılmalıdır. Aktif tablo yokken sorulursa `missing_context` döner. Ölçüm
+İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
+sıra Q01→Q02→Q21'dir. Gerekli aktif tablo yokken `missing_context` döner. Ölçüm
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
 
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
-seri–sütun bağları, zaman-serisi/panel okuma katmanı ve Q01/Q02 uygulama akışı bulunur.
+seri–sütun bağları, zaman-serisi/panel okuma katmanı ve Q01/Q02/Q21 uygulama akışı bulunur.
 Genel 21-soru runtime'ı, analitik operatörler ve güvenli URL/dosya sınırı kademeli
 aktivasyon planına göre tamamlanmaktadır.
 
@@ -65,9 +70,13 @@ peanottsmor-ingest first-slice --start 2021-08 --end 2026-07
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
 
-## Q01→Q02 MVP
+## Q01→Q02→Q21 doğrulanmış temel akış
 
-İki-recipe tek geçişli borunun kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir; Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonu ekler. Offline testler gerçek handoff CSV'sini kullanır. Canlı seçim için MIA anahtarı yalnız ortamda tutulur.
+Üç tarifli kontrollü zincirin kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir;
+Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonunu, Q21 ise ipotekli
+satışların toplam satışlardaki yüzde payını ekler. Q21'in oranı ve faiz düşüş
+aylarındaki yön sayıları recipe'den bağımsız olarak yeniden hesaplanır. Offline testler
+gerçek handoff CSV'sini kullanır. Canlı seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell
 python -m pip install -e ".[orchestration]"

@@ -52,17 +52,18 @@ DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
 
 #: What a fixture run should decide for each case that reaches the selector.
 #: Q20 never does — the contradiction is settled before any model call — and
-#: Q21 has no registered recipe yet, which the report states as its own result.
+#: Q21 continues the verified Q02 table; Q20 never reaches the selector.
 FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
     "Q01": (
         "analyze_housing_credit_rate",
         {"start_month": "2021-01", "end_month": "2025-12"},
     ),
     "Q02": ("deflate_housing_credit", {"base_month": "2025-12"}),
+    "Q21": ("append_mortgaged_sales_share", {}),
 }
 
 #: Cases whose answer continues the table an earlier case produced.
-CONTINUES: dict[str, str] = {"Q02": "Q01"}
+CONTINUES: dict[str, str] = {"Q02": "Q01", "Q21": "Q02"}
 
 
 class _FixtureSelector:

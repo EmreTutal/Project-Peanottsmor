@@ -1,4 +1,4 @@
-"""Small atomic artifact store for the Q01/Q02 MVP."""
+"""Small atomic artifact store for the verified continuation runtime."""
 
 from __future__ import annotations
 
