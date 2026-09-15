@@ -68,6 +68,14 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "panel_entity_unknown": ExecutionStatus.INVALID,
     "data_out_of_range": ExecutionStatus.INVALID,
     "missing_context": ExecutionStatus.INVALID,
+    # Operator refusals. All four name something a planner can state
+    # differently: a column that is actually in the table, an output name not
+    # already taken, an operator whose measure type accepts this column, a base
+    # period inside the window. None of them is a defect in our storage.
+    "column_not_found": ExecutionStatus.INVALID,
+    "column_already_exists": ExecutionStatus.INVALID,
+    "measure_type_unsupported": ExecutionStatus.INVALID,
+    "base_period_out_of_range": ExecutionStatus.INVALID,
     # Our storage or our repository, not the caller's request.
     "series_not_materialised": ExecutionStatus.ERROR,
     "data_precondition_failed": ExecutionStatus.ERROR,

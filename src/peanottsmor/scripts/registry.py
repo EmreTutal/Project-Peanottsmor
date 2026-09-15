@@ -1,4 +1,4 @@
-"""Exact-version registry for the two MVP recipes."""
+"""Exact-version registry for the MVP recipes and the operator library."""
 
 from __future__ import annotations
 
@@ -6,9 +6,25 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import Literal
 
 from pydantic import TypeAdapter
 
+from ..analytics.operators.delta import (
+    DeltaParams,
+    SCRIPT_REF as DELTA_REF,
+    apply_delta,
+)
+from ..analytics.operators.pct_change import (
+    PctChangeParams,
+    SCRIPT_REF as PCT_CHANGE_REF,
+    apply_pct_change,
+)
+from ..analytics.operators.rebase_index import (
+    RebaseIndexParams,
+    SCRIPT_REF as REBASE_INDEX_REF,
+    apply_rebase_index,
+)
 from ..analytics.recipes.deflate_housing_credit import (
     DeflateHousingCreditParams,
     SCRIPT_REF as Q02_SCRIPT_REF,
@@ -20,7 +36,7 @@ from ..analytics.recipes.housing_credit_rate import (
     analyze_housing_credit_rate,
 )
 from ..contracts import ScriptRef
-from .spec import RegisteredScript, ScriptSpec
+from .spec import RegisteredOperator, RegisteredScript, ScriptSpec
 
 
 class RegistryError(RuntimeError):
@@ -28,8 +44,8 @@ class RegistryError(RuntimeError):
 
 
 class ScriptRegistry:
-    def __init__(self, entries: tuple[RegisteredScript, ...]) -> None:
-        by_key: dict[tuple[str, str], RegisteredScript] = {}
+    def __init__(self, entries: tuple[RegisteredScript | RegisteredOperator, ...]) -> None:
+        by_key: dict[tuple[str, str], RegisteredScript | RegisteredOperator] = {}
         for entry in entries:
             key = (entry.spec.script_ref.script_id, entry.spec.script_ref.version)
             if key in by_key:
@@ -38,16 +54,53 @@ class ScriptRegistry:
         self._by_key = by_key
 
     def lookup(self, ref: ScriptRef) -> RegisteredScript:
+        """A registered recipe, by exact version.
+
+        Operators are refused here rather than returned: the caller is about to
+        pass an `ExecutionContext` to a handler that takes a table, and the
+        mismatch would surface as a `TypeError` inside the operator.
+        """
+
+        entry = self._entry(ref)
+        if not isinstance(entry, RegisteredScript):
+            raise RegistryError(
+                f"{ref.script_id}@{ref.version} bir operatör; recipe olarak çağrılamaz"
+            )
+        return entry
+
+    def lookup_operator(self, ref: ScriptRef) -> RegisteredOperator:
+        """A registered operator, by exact version."""
+
+        entry = self._entry(ref)
+        if not isinstance(entry, RegisteredOperator):
+            raise RegistryError(
+                f"{ref.script_id}@{ref.version} bir recipe; operatör olarak çağrılamaz"
+            )
+        return entry
+
+    def _entry(self, ref: ScriptRef) -> RegisteredScript | RegisteredOperator:
         key = (ref.script_id, ref.version)
         try:
             return self._by_key[key]
         except KeyError as exc:
             raise RegistryError(f"Script is not registered: {ref.script_id}@{ref.version}") from exc
 
-    def descriptors(self) -> tuple[ScriptSpec, ...]:
+    def descriptors(
+        self, *, kind: Literal["recipe", "operator"] | None = "recipe"
+    ) -> tuple[ScriptSpec, ...]:
+        """Registered specs, recipes only unless asked otherwise.
+
+        The default is not a convenience. Every existing caller feeds this to
+        the selector, which must choose exactly one recipe for a question; an
+        operator appearing in that list is an option the selector would take and
+        the run has no way to execute. Operators are composed by a plan, not
+        picked by the selector, so they are opt-in here.
+        """
+
         return tuple(
             entry.spec
             for _, entry in sorted(self._by_key.items(), key=lambda item: item[0])
+            if kind is None or entry.spec.kind == kind
         )
 
     def require_mvp_composition(self) -> None:
@@ -55,11 +108,19 @@ class ScriptRegistry:
             self.lookup(ref)
 
     def export_payload(self) -> dict[str, object]:
+        """The committed record of what is registered -- every kind of it.
+
+        `kind=None` rather than the selector's default: this file is the
+        registry, and a registry that listed only what the selector may pick
+        would leave three executable operators with no written record of their
+        exact versions or parameter schemas.
+        """
+
         return {
             "schema_version": "1.0",
             "scripts": [
                 spec.model_dump(mode="json", exclude_none=True)
-                for spec in self.descriptors()
+                for spec in self.descriptors(kind=None)
             ],
         }
 
@@ -79,6 +140,31 @@ def _spec(
         allowed_phases=("recipe_execution",),
         parameters_schema=params_model.model_json_schema(mode="validation"),
         requires_active_artifact=requires_active_artifact,
+    )
+
+
+def _operator_spec(
+    *,
+    script_ref: ScriptRef,
+    name_tr: str,
+    description_tr: str,
+    params_model: type,
+) -> ScriptSpec:
+    """An operator's spec: same fields, `kind` and never an active artifact.
+
+    `requires_active_artifact` stays False for every operator by construction.
+    An operator is handed its table by the step before it in the pipeline; one
+    that reached for the session's active artifact instead would read a table
+    nobody in this plan produced.
+    """
+
+    return ScriptSpec(
+        kind="operator",
+        script_ref=script_ref,
+        name_tr=name_tr,
+        description_tr=description_tr,
+        allowed_phases=("recipe_execution",),
+        parameters_schema=params_model.model_json_schema(mode="validation"),
     )
 
 
@@ -111,6 +197,45 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=DeflateHousingCreditParams,
                 handler=deflate_housing_credit,
+            ),
+            RegisteredOperator(
+                spec=_operator_spec(
+                    script_ref=DELTA_REF,
+                    name_tr="Dönemlik değişim",
+                    description_tr=(
+                        "Seçilen kolonun bir önceki döneme göre farkını ekler; "
+                        "faiz kolonlarında birim yüzde puandır."
+                    ),
+                    params_model=DeltaParams,
+                ),
+                params_model=DeltaParams,
+                handler=apply_delta,
+            ),
+            RegisteredOperator(
+                spec=_operator_spec(
+                    script_ref=PCT_CHANGE_REF,
+                    name_tr="Dönemlik yüzde değişim",
+                    description_tr=(
+                        "Seçilen seviye kolonunun bir önceki döneme göre yüzde "
+                        "değişimini ekler; oran ve faiz kolonlarına uygulanamaz."
+                    ),
+                    params_model=PctChangeParams,
+                ),
+                params_model=PctChangeParams,
+                handler=apply_pct_change,
+            ),
+            RegisteredOperator(
+                spec=_operator_spec(
+                    script_ref=REBASE_INDEX_REF,
+                    name_tr="Baz döneme endeksleme",
+                    description_tr=(
+                        "Seçilen seviye kolonunu verilen baz dönem 100 olacak "
+                        "şekilde endeksler; baz dönem tabloda olmalıdır."
+                    ),
+                    params_model=RebaseIndexParams,
+                ),
+                params_model=RebaseIndexParams,
+                handler=apply_rebase_index,
             ),
         )
     )

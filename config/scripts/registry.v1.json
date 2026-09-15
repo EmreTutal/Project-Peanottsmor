@@ -74,6 +74,105 @@
         "script_id": "deflate_housing_credit",
         "version": "1.0.0"
       }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Seçilen kolonun bir önceki döneme göre farkını ekler; faiz kolonlarında birim yüzde puandır.",
+      "kind": "operator",
+      "lifecycle": "stable",
+      "name_tr": "Dönemlik değişim",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "DeltaParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "delta",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Seçilen seviye kolonunun bir önceki döneme göre yüzde değişimini ekler; oran ve faiz kolonlarına uygulanamaz.",
+      "kind": "operator",
+      "lifecycle": "stable",
+      "name_tr": "Dönemlik yüzde değişim",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "PctChangeParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "pct_change",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Seçilen seviye kolonunu verilen baz dönem 100 olacak şekilde endeksler; baz dönem tabloda olmalıdır.",
+      "kind": "operator",
+      "lifecycle": "stable",
+      "name_tr": "Baz döneme endeksleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "base_period": {
+            "minLength": 1,
+            "title": "Base Period",
+            "type": "string"
+          },
+          "column": {
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "base_period"
+        ],
+        "title": "RebaseIndexParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "rebase_index",
+        "version": "1.0.0"
+      }
     }
   ]
 }

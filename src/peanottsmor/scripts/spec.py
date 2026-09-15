@@ -1,4 +1,12 @@
-"""Typed registry entries and execution context for internal MVP recipes."""
+"""Typed registry entries and execution context for internal scripts.
+
+`docs/SCRIPT_REGISTRY_PLANI.md` declares `script_id` a single namespace for
+primitives, recipes **and operators**, so operators register here rather than in
+a second book. What separates them is `kind`, and what `kind` really decides is
+the handler's shape: a recipe reads the world through an `ExecutionContext` and
+returns a payload with an answer in it; an operator reads nothing, takes the
+table it was handed and returns the table plus one column.
+"""
 
 from __future__ import annotations
 
@@ -8,13 +16,13 @@ from typing import Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..contracts import ActiveArtifactRef, RecipePayload, ScriptRef
+from ..contracts import ActiveArtifactRef, DerivedTable, RecipePayload, ScriptRef
 
 
 class ScriptSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["recipe"] = "recipe"
+    kind: Literal["recipe", "operator"] = "recipe"
     script_ref: ScriptRef
     name_tr: str = Field(min_length=3)
     description_tr: str = Field(min_length=20)
@@ -36,12 +44,32 @@ class ExecutionContext:
 
 ScriptHandler = Callable[[BaseModel, ExecutionContext], RecipePayload]
 
+#: An operator's handler. The return is `OperatorOutcome`
+#: (`analytics/operators/base.py`) and is spelled `object` here because naming
+#: it would make this module import the package that imports it.
+OperatorHandler = Callable[[BaseModel, DerivedTable], object]
+
 
 @dataclass(frozen=True)
 class RegisteredScript:
     spec: ScriptSpec
     params_model: type[BaseModel]
     handler: ScriptHandler
+
+
+@dataclass(frozen=True)
+class RegisteredOperator:
+    """Same book, different handler shape.
+
+    Kept as a separate dataclass rather than a union-typed `handler` field on
+    `RegisteredScript`, so a caller that reaches for `.handler` on a recipe
+    cannot be silently handed an operator's -- the two take different second
+    arguments and the mistake would only surface at call time.
+    """
+
+    spec: ScriptSpec
+    params_model: type[BaseModel]
+    handler: OperatorHandler
 
 
 class ScriptExecutionError(RuntimeError):
