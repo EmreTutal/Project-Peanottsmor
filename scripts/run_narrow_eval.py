@@ -50,15 +50,19 @@ from peanottsmor.scripts.registry import build_registry  # noqa: E402
 QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
 DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
 
-#: What a fixture run should decide for each case that reaches the selector.
+#: What a fixture run should decide for each activated case that reaches the selector.
 #: Q20 never does — the contradiction is settled before any model call — and
-#: Q21 continues the verified Q02 table; Q20 never reaches the selector.
+#: Q21 continues the verified Q02 table.
 FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
     "Q01": (
         "analyze_housing_credit_rate",
         {"start_month": "2021-01", "end_month": "2025-12"},
     ),
     "Q02": ("deflate_housing_credit", {"base_month": "2025-12"}),
+    "Q05": (
+        "analyze_consumer_loan_composition",
+        {"start_year": 2021, "end_year": 2025},
+    ),
     "Q21": ("append_mortgaged_sales_share", {}),
 }
 
@@ -105,9 +109,14 @@ class CaseOutcome:
         }
 
 
-def locked_cases() -> list[dict]:
+def evaluation_cases() -> list[dict]:
     suite = json.loads(QUESTION_FIXTURE.read_text(encoding="utf-8"))
-    return [case for case in suite["cases"] if case.get("scope") == "locked_v1"]
+    return [
+        case
+        for case in suite["cases"]
+        if case.get("scope") == "locked_v1"
+        or case.get("activation_status") == "supported_w2"
+    ]
 
 
 def _question_sha256(text: str) -> str:
@@ -311,7 +320,7 @@ def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
             return _FixtureSelector(_decision(case_id))
 
     produced: dict[str, ActiveArtifactRef] = {}
-    cases = locked_cases()
+    cases = evaluation_cases()
     outcomes = [
         run_case(
             case,
@@ -328,7 +337,8 @@ def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
     return {
         "suite_id": "agent_questions_v1",
         "mode": "live" if live else "fixture",
-        "locked_case_count": len(cases),
+        "locked_case_count": sum(case.get("scope") == "locked_v1" for case in cases),
+        "active_case_count": len(cases),
         "semantic_passed": sum(1 for outcome in outcomes if outcome.semantic_ok),
         "not_implemented": [
             outcome.case_id
@@ -347,7 +357,10 @@ def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
 
 def _print_summary(report: dict[str, object]) -> None:
     cases: list[dict] = report["cases"]  # type: ignore[assignment]
-    print(f"mod: {report['mode']} | kilitli vaka: {report['locked_case_count']}")
+    print(
+        f"mod: {report['mode']} | aktif vaka: {report['active_case_count']} "
+        f"(v1 kilidi: {report['locked_case_count']})"
+    )
     for case in cases:
         mark = "OK  " if case["semantic_ok"] else "FAIL"
         note = f"  ({case['note']})" if case["note"] else ""
@@ -357,7 +370,7 @@ def _print_summary(report: dict[str, object]) -> None:
             f"{case['duration_ms']}ms{note}"
         )
     print(
-        f"semantik geçen: {report['semantic_passed']}/{report['locked_case_count']}"
+        f"semantik geçen: {report['semantic_passed']}/{report['active_case_count']}"
         + ("" if report["routing_measured"] else " | routing ölçülmedi (fixture)")
     )
     missing: list[str] = report["not_implemented"]  # type: ignore[assignment]

@@ -60,6 +60,8 @@ _TCMB_URL = "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Temel+
 # aggregation_rule, status, url, notes
 CURATION: tuple[tuple[str, ...], ...] = (
     # --- BDDK Aylik Bulten: month-end stocks, whole million TRY ---
+    ("bddk.consumer_loans.month_end", "bddk", "1533", "Tuketici kredileri toplam (ay sonu, kredi kartlari haric)", "full_v1.bddk_monthly", "consumer_loans_total_month_end_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL,
+     "Aylik Bulten ay sonu kontrol serisi. Konut + tasit + ihtiyac kimligi 66 ayin tamaminda mutlak 1 milyon TL yuvarlama toleransi icinde dogrulandi; bireysel kredi kartlari dahil degildir."),
     ("bddk.housing_loans.month_end", "bddk", "BultenAylik/konut", "Konut kredileri (ay sonu, Aylik Bulten)", "full_v1.bddk_monthly", "housing_loans_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL,
      "Aylik Bulten ay sonu degeri. bddk.housing_loans.total ile ayni sey degil: o Haftalik Bulten'in ay icindeki son Cuma gozlemi. Iki seri 66 ayin hicbirinde esit degil (ort 315 milyon TL, max 5067)."),
     ("bddk.total_credit.month_end", "bddk", "BultenAylik/toplam_kredi", "Toplam krediler (ay sonu)", "full_v1.bddk_monthly", "total_credit_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL, ""),

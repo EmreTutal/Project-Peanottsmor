@@ -1,9 +1,9 @@
 # Day 2 Scope Expansion Workplan
 
 ```text
-plan_version: 1.1
+plan_version: 1.2
 status: locked
-decision_basis: D2-D001 through D2-D028
+decision_basis: D2-D001 through D2-D029
 acceptance_target: Q01-Q21
 activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
@@ -23,8 +23,8 @@ specification remain regression baselines.
 - `origin/feat/catalog-series-bindings` supplies the missing dataset registry, series-to-column
   bindings, series/panel readers, and value-parity tests. It diverged from the handoff branch at
   `origin/main`, so it must be merged with explicit conflict review.
-- The public runtime has executable deterministic recipes for Q01, Q02, and Q21. Q20 has a
-  tested clarification-then-limitation path; the four locked baseline cases pass.
+- The public runtime has executable deterministic recipes for Q01, Q02, Q05, and Q21. Q20 has
+  a tested clarification-then-limitation path; the four locked baseline cases and Q05 pass.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
   chain; this plan adds activation waves rather than replacing those contracts.
 
@@ -34,7 +34,7 @@ specification remain regression baselines.
 |---|---|---|---|---|
 | W0 | Integrate catalog/lakehouse foundation | Complete handoff and feature branch available | **Passed:** catalog binding tests pass; Q01/Q02 values and hashes are unchanged | Backend/data integration |
 | W1 | Complete locked baseline: Q01, Q02, Q20, Q21 | W0 passes | **Passed:** four locked cases have deterministic disposition, evidence, and regression tests | Runtime + verification |
-| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | Ratios, categories, panel entity handling, units, and limitations verify independently | Runtime + QA |
+| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **In progress:** Q05 passed direct-total reconciliation, execution, evidence, and independent verification; Q13-Q15 remain closed | Runtime + QA |
 | W3 | Analytical operators: Q03, Q04, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
 | W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
 | W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
@@ -77,6 +77,6 @@ repository may claim full 21-question support.
 
 ## Immediate next action
 
-Begin TICKET-D2-012 with Q05 as the first deterministic monthly-series slice, while an
-independent QA owner reviews W1's reference computations. Do not activate Q13-Q15 until the
-panel entity and thousand/million-TL policies pass their dedicated tests.
+Continue TICKET-D2-012 with Q13. Q05 has passed as the first deterministic monthly-series slice
+under D2-D029. Do not activate Q13-Q15 until their panel entity, joins, thousand/million-TL,
+ranking, and typed-limitation policies pass dedicated independent tests.

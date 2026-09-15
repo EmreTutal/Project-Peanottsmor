@@ -22,6 +22,11 @@
   ],
   "bddk_monthly": [
     {
+      "metric": "consumer_loans_total_month_end_try_million",
+      "series_ids": ["1533"],
+      "value_column": "total"
+    },
+    {
       "metric": "total_credit_try_million",
       "series_ids": ["1888", "1806", "217", "1172"],
       "value_column": "total"

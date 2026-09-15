@@ -61,16 +61,30 @@ class NarrowEvalTests(unittest.TestCase):
 
 
 class ScopeComesFromTheLockTests(NarrowEvalTests):
-    def test_the_eval_runs_exactly_the_locked_questions(self) -> None:
+    def test_the_eval_runs_the_locked_baseline_and_verified_activations(self) -> None:
         lock = json.loads(FIXTURE.read_text(encoding="utf-8"))["scope_lock"]
+        fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        activated = [
+            case["id"]
+            for case in fixture["cases"]
+            if case.get("activation_status") == "supported_w2"
+        ]
         self.assertEqual(
-            [case["case_id"] for case in self.report["cases"]], lock["locked_ids"]
+            [case["case_id"] for case in self.report["cases"]],
+            [
+                case["id"]
+                for case in fixture["cases"]
+                if case["id"] in set(lock["locked_ids"]) | set(activated)
+            ],
         )
 
     def test_a_gated_or_excluded_question_is_never_run(self) -> None:
         suite = json.loads(FIXTURE.read_text(encoding="utf-8"))
         excluded = {
-            case["id"] for case in suite["cases"] if case["scope"] != "locked_v1"
+            case["id"]
+            for case in suite["cases"]
+            if case["scope"] != "locked_v1"
+            and case.get("activation_status") != "supported_w2"
         }
         ran = {case["case_id"] for case in self.report["cases"]}
         self.assertFalse(ran & excluded)
@@ -78,7 +92,7 @@ class ScopeComesFromTheLockTests(NarrowEvalTests):
 
 class MeasuresTheProductTests(NarrowEvalTests):
     def test_the_three_answering_questions_reach_their_answer(self) -> None:
-        for case_id in ("Q01", "Q02", "Q21"):
+        for case_id in ("Q01", "Q02", "Q05", "Q21"):
             with self.subTest(case=case_id):
                 case = self._case(case_id)
                 self.assertTrue(case["semantic_ok"], case)
@@ -108,12 +122,13 @@ class DoesNotFlatterItselfTests(NarrowEvalTests):
     def test_no_locked_work_is_reported_missing(self) -> None:
         self.assertEqual(self.report["not_implemented"], [])
 
-    def test_no_score_is_averaged_over_four_questions(self) -> None:
+    def test_no_score_is_averaged_over_the_small_active_set(self) -> None:
         # A rate over this few cases would invite reading noise as signal, so
         # the report counts and names instead.
         self.assertNotIn("pass_rate", self.report)
-        self.assertEqual(self.report["semantic_passed"], 4)
+        self.assertEqual(self.report["semantic_passed"], 5)
         self.assertEqual(self.report["locked_case_count"], 4)
+        self.assertEqual(self.report["active_case_count"], 5)
 
 
 class ReportKeepsNoQuestionTextTests(NarrowEvalTests):
@@ -125,5 +140,8 @@ class ReportKeepsNoQuestionTextTests(NarrowEvalTests):
         serialized = json.dumps(self.report, ensure_ascii=False)
         suite = json.loads(FIXTURE.read_text(encoding="utf-8"))
         for case in suite["cases"]:
-            if case["scope"] == "locked_v1":
+            if (
+                case["scope"] == "locked_v1"
+                or case.get("activation_status") == "supported_w2"
+            ):
                 self.assertNotIn(case["question_tr"], serialized)

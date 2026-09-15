@@ -89,6 +89,22 @@ class PlanTemplate(BaseModel):
 #: Plans the runtime knows how to build. The first slice has one step each; Q03
 #: adds the only multi-step entry, and it arrives here rather than from a model.
 PLAN_TEMPLATES: dict[str, PlanTemplate] = {
+    "analyze_consumer_loan_composition": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="analyze_consumer_loan_composition", version="1.0.0"
+        ),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_consumer_loan_composition_table",),
+        verifier_ids=(
+            "consumer_loan.year_end_shape",
+            "consumer_loan.denominator_reconciliation",
+            "consumer_loan.arithmetic",
+            "consumer_loan.ranking",
+            "consumer_loan.semantics",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
     "analyze_housing_credit_rate": PlanTemplate(
         script_ref=ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0"),
         requires_active_artifact=False,

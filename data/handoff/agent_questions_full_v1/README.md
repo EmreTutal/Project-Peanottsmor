@@ -13,7 +13,7 @@ serisi de EVDS politika faizi kaydının yerine geçirilmez.
 
 | Dosya | Frekans / kapsam | Ana içerik |
 |---|---|---|
-| `bddk_monthly.csv` | Aylık, 2021-01–2026-06, 66 satır | Toplam kredi/mevduat, YP mevduat, konut/taşıt/ihtiyaç/KOBİ, bireysel kart, takipteki alacak, menkul değer, aktif |
+| `bddk_monthly.csv` | Aylık, 2021-01–2026-06, 66 satır | Tüketici kredileri toplamı, toplam kredi/mevduat, YP mevduat, konut/taşıt/ihtiyaç/KOBİ, bireysel kart, takipteki alacak, menkul değer, aktif |
 | `bddk_weekly.csv` | Haftalık, 2021-01-08–2026-06-26, 286 satır | Toplam kredi, toplam mevduat, net genel YP pozisyonu |
 | `evds_monthly.csv` | Aylık, 66 satır | Konut ve ticari faiz, TÜFE, KFE, konut satışları, USD/TL, gram altın |
 | `evds_usd_weekly.csv` | Haftalık, 286 satır | USD döviz alış; EVDS frekans dönüşümü `Bitiş`, BDDK gözlem tarihlerine hizalı |
@@ -31,6 +31,11 @@ BDDK tutar serileri milyon TL, FinTürk tutar serileri bin TL'dir. Bu ölçekler
 ## Temizleme ve hizalama kararları
 
 - BDDK tarihsel seri kimlikleri tek bir kanonik sütunda öncelik sırasıyla birleştirildi; her aylık metrikte 66/66 gözlem vardır.
+- Q05 için tüketici kredileri toplamı BDDK Aylık Bülten kalemi `1533` ile ay sonu
+  stok olarak tutulur. Konut (`1534`) + taşıt (`1535`) + ihtiyaç (`1536`) toplamı
+  66 ayın tamamında doğrudan toplamla mutlak 1 milyon TL yuvarlama toleransı içinde
+  uzlaşır; beş 2021–2025 yıl sonu birebir eşleşir. Bireysel kredi kartları paydaya
+  dahil edilmez ve haftalık bültenin ay içindeki son gözlemi Q05 ile karıştırılmaz.
 - FinTürk özgün üç aylık frekansta tutuldu. Kredi, mevduat, sektör ve altın dosyalarında 81 il ile `YURT DIŞI` vardır; nüfus/şube dosyasında yalnız 81 il bulunur. Bu pakette `TOPLAM` il satırı yoktur. İl sıralamalarında `YURT DIŞI` açıkça dışlanmalı; dosyalar birleştirilirken il anahtarları doğrulanmalıdır.
 - EVDS aylık tablo `Düzey`, haftalık USD/TL ise `Bitiş` yöntemiyle dışa aktarıldı. Normal haftalarda tarihler birebir eşleşir; tatil veya kısa hafta nedeniyle ayrılan 14 tarih `evds_usd_weekly_alignment_exceptions.csv` içinde açıkça kaydedildi ve veri BDDK gözlem tarihine hizalandı.
 - Politika faizi TCMB ağırlıklı fonlama maliyeti değildir. Resmî 1 hafta repo karar tablosundan ay sonuna ileri taşınmıştır.

@@ -6,6 +6,45 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri içindeki payını ve nominal/reel yıllık değişimini hesaplar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Tüketici kredileri yıl sonu dağılımı",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_year": {
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "End Year",
+            "type": "integer"
+          },
+          "start_year": {
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "Start Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_year",
+          "end_year"
+        ],
+        "title": "ConsumerLoanCompositionParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_consumer_loan_composition",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aylık konut kredisi stoku ile konut kredisi faizini gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
       "kind": "recipe",
       "lifecycle": "stable",

@@ -2,7 +2,7 @@
 
 ## Status
 
-Blocked
+In progress — Q05 passed; Q13-Q15 pending
 
 ## Objective
 
@@ -16,7 +16,8 @@ decomposition, province panels, unit conversion, ranking, and typed limitations.
 
 ## Dependencies
 
-TICKET-D2-011 and stable D2-007 verification contracts.
+TICKET-D2-011 has passed. Q05's independent verifier contract is implemented; Q13-Q15 still
+require their panel, entity, unit, and limitation verifiers before activation.
 
 ## Acceptance criteria
 
@@ -25,7 +26,18 @@ TICKET-D2-011 and stable D2-007 verification contracts.
 - Q14 returns a verified result only where population/deflator alignment is valid; otherwise it
   returns the fixture-approved typed limitation.
 - Independent recomputation catches wrong rows, units, joins, denominators, and ordering.
-- Capability matrix changes only these five cases after their gates pass.
+- Capability matrix changes only these four cases after their individual gates pass.
+
+## Q05 gate result
+
+- BDDK monthly item 1533 was reconciled against items 1534 + 1535 + 1536 for all 66 months.
+- All observations passed the predeclared absolute tolerance of 1 million TL; 45 were exact
+  and the maximum difference was 1 million TL.
+- The recipe and independent verifier cover year-end shares, nominal and CPI-deflated annual
+  changes, ranking changes, stock semantics, card exclusion, evidence lineage, and corruption
+  tests.
+- Deterministic fixture selection, execution, rendering, and narrow evaluation pass. Live MIA
+  routing accuracy is unmeasured and is not part of this gate result.
 
 ## Scientific validation
 
@@ -39,8 +51,9 @@ unit mismatches, and the `YURT DIŞI` outer-join case. Disable only the failing 
 
 ## Traceability
 
-Plan 1.1; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028; workplan W2.
+Plan 1.2; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028, D2-D029; workplan W2.
 
 ## Blockers / open questions
 
-Independent verifier owner must confirm reference functions do not reuse executor logic.
+Q13-Q15 remain closed until independent reference functions confirm panel entities, joins,
+units, denominators, ranking, and typed limitations without reusing executor calculations.

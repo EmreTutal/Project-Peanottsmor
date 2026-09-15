@@ -99,7 +99,12 @@ def write_raw_bytes(source: str, key: str, data: bytes, extension: str) -> tuple
 def write_csv(path: Path, rows: list[dict], fieldnames: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=fieldnames,
+            extrasaction="ignore",
+            lineterminator="\n",
+        )
         writer.writeheader()
         writer.writerows(rows)
 
@@ -511,13 +516,19 @@ def main() -> int:
         },
     }
     manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     data_files = sorted(PACKAGE_DIR.glob("*.csv"))
     checksums = "".join(
         f"{sha256(path)}  {path.relative_to(ROOT).as_posix()}\n" for path in data_files
     )
-    (PACKAGE_DIR / "checksums.sha256").write_text(checksums, encoding="utf-8")
+    (PACKAGE_DIR / "checksums.sha256").write_text(
+        checksums,
+        encoding="utf-8",
+        newline="\n",
+    )
     print(json.dumps({"package": str(PACKAGE_DIR), "files": len(data_files)}, ensure_ascii=False))
     return 0
 

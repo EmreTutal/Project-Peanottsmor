@@ -11,7 +11,7 @@ from ..contracts import (
 )
 
 
-RENDERER_VERSION = "q01_q02_q21@1.1.0"
+RENDERER_VERSION = "q01_q02_q05_q21@1.2.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -66,7 +66,11 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     required = [GRADE_CAVEATS[EvidenceGrade.DESCRIPTIVE]]
     if script_id == "analyze_housing_credit_rate":
         required.insert(0, NOMINAL_CAVEAT_TR)
-    elif script_id not in {"deflate_housing_credit", "append_mortgaged_sales_share"}:
+    elif script_id not in {
+        "analyze_consumer_loan_composition",
+        "deflate_housing_credit",
+        "append_mortgaged_sales_share",
+    }:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -153,6 +157,18 @@ def _month(values: dict[str, VerifiedValue], name: str) -> str:
     return item.value
 
 
+def _year(values: dict[str, VerifiedValue], name: str) -> int:
+    item = values.get(name)
+    if (
+        item is None
+        or isinstance(item.value, bool)
+        or not isinstance(item.value, int)
+        or not 1900 <= item.value <= 2100
+    ):
+        raise UnsafeSynthesis(f"Doğrulanmış yıl eksik: {name}")
+    return item.value
+
+
 def render_verified_payload(
     payload: RecipePayload, report: VerificationReport
 ) -> RecipePayload:
@@ -188,6 +204,54 @@ def render_verified_payload(
             "rate_down_credit_not_increased_month_count",
         )
         caveats = [NOMINAL_CAVEAT_TR, GRADE_CAVEATS[grade]]
+    elif script.script_id == "analyze_consumer_loan_composition":
+        requirement_id = "R_consumer_loan_composition_table"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "consumer_loan.year_end_shape",
+                "consumer_loan.denominator_reconciliation",
+                "consumer_loan.arithmetic",
+                "consumer_loan.ranking",
+                "consumer_loan.semantics",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start, end = _year(values, "start_year"), _year(values, "end_year")
+        year_count = _count(values, "year_count")
+        row_count = _count(values, "row_count")
+        ranking_changes = _count(values, "ranking_change_count")
+        difference = values.get("reconciliation_max_abs_diff_try_million")
+        if (
+            difference is None
+            or isinstance(difference.value, bool)
+            or not isinstance(difference.value, (int, float))
+            or difference.value < 0
+        ):
+            raise UnsafeSynthesis("Doğrulanmış toplam uzlaşma farkı eksik")
+        answer = (
+            f"{start}–{end} yıl sonları için {row_count} bileşen satırı hesaplandı. "
+            f"Pay sıralaması {ranking_changes} kez değişti. BDDK doğrudan toplamı ile "
+            f"bileşen toplamı en fazla {difference.value:g} milyon TL farkla uzlaştı."
+        )
+        used_names = (
+            "start_year",
+            "end_year",
+            "year_count",
+            "row_count",
+            "ranking_change_count",
+            "reconciliation_max_abs_diff_try_million",
+        )
+        caveats = [
+            "İlk yılın nominal ve reel yıllık değişimi, önceki yıl sonu paket dışında olduğu için kullanılamaz.",
+            "Değerler BDDK ay sonu stokudur; dönem içi kredi kullandırımını göstermez.",
+            "Bireysel kredi kartları tüketici kredileri paydasına dahil değildir.",
+            "Reel yıllık değişim TÜFE 2025=100 endeksiyle hesaplanmıştır.",
+            GRADE_CAVEATS[grade],
+        ]
     elif script.script_id == "deflate_housing_credit":
         requirement_id = "R_real_housing_credit_column"
         values = _verified_values(

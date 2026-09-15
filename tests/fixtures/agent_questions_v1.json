@@ -157,7 +157,10 @@
         "reel degisim icin TUFE bazini belgeler"
       ],
       "scope": "out_of_scope_v1",
-      "out_of_scope_reason": "Tasit ve ihtiyac kredileri 2024-06 oncesini kapsamiyor (series_registry: insufficient_coverage); 2021-2025 karsilastirmasi yapilamaz."
+      "out_of_scope_reason": "Tasit ve ihtiyac kredileri 2024-06 oncesini kapsamiyor (series_registry: insufficient_coverage); 2021-2025 karsilastirmasi yapilamaz.",
+      "activation_status": "supported_w2",
+      "activation_decision": "D2-D029",
+      "activation_note": "BDDK Aylik Bulten 1533-1536 serileriyle 2021-2025 yil sonlari ve TUFE 2025=100 kullanilarak bagimsiz dogrulama kapisi gecti."
     },
     {
       "id": "Q06",

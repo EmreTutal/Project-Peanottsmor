@@ -12,6 +12,18 @@ from ..contracts import (
 )
 from .base import VerificationInput, Verifier
 from .common import VERIFIER_ID as EVIDENCE_ID, verify_evidence_binding
+from .consumer_loan_composition import (
+    ARITHMETIC_ID as CONSUMER_LOAN_ARITHMETIC_ID,
+    RANKING_ID as CONSUMER_LOAN_RANKING_ID,
+    RECONCILIATION_ID as CONSUMER_LOAN_RECONCILIATION_ID,
+    SEMANTICS_ID as CONSUMER_LOAN_SEMANTICS_ID,
+    SHAPE_ID as CONSUMER_LOAN_SHAPE_ID,
+    verify_arithmetic as verify_consumer_loan_arithmetic,
+    verify_denominator_reconciliation as verify_consumer_loan_denominator,
+    verify_ranking as verify_consumer_loan_ranking,
+    verify_semantics as verify_consumer_loan_semantics,
+    verify_year_end_shape as verify_consumer_loan_shape,
+)
 from .deflate import (
     BASE_MONTH_IDENTITY_ID,
     COLUMNS_PRESERVED_ID,
@@ -54,6 +66,11 @@ class VerifierRegistryError(RuntimeError):
 
 
 VERIFIERS: dict[str, Verifier] = {
+    CONSUMER_LOAN_SHAPE_ID: verify_consumer_loan_shape,
+    CONSUMER_LOAN_RECONCILIATION_ID: verify_consumer_loan_denominator,
+    CONSUMER_LOAN_ARITHMETIC_ID: verify_consumer_loan_arithmetic,
+    CONSUMER_LOAN_RANKING_ID: verify_consumer_loan_ranking,
+    CONSUMER_LOAN_SEMANTICS_ID: verify_consumer_loan_semantics,
     EVIDENCE_ID: verify_evidence_binding,
     SERIES_ID: verify_series_binding,
     ROW_COUNT_ID: verify_row_count,
@@ -129,6 +146,18 @@ def verify_recipe_payload(
                 "rate_down_credit_not_increased_month_count",
             ):
                 verified[name] = int(data.summary[name])
+    elif script_ref.script_id == "analyze_consumer_loan_composition":
+        if CONSUMER_LOAN_SHAPE_ID in passed_ids:
+            for name in ("start_year", "end_year", "year_count", "row_count"):
+                verified[name] = int(data.summary[name])
+        if CONSUMER_LOAN_RECONCILIATION_ID in passed_ids:
+            verified["reconciliation_max_abs_diff_try_million"] = float(
+                data.summary["reconciliation_max_abs_diff_try_million"]
+            )
+        if CONSUMER_LOAN_RANKING_ID in passed_ids:
+            verified["ranking_change_count"] = int(
+                data.summary["ranking_change_count"]
+            )
     elif script_ref.script_id == "deflate_housing_credit":
         if ROW_KEYS_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -156,7 +185,10 @@ def verify_recipe_payload(
         VerifiedValue(
             value_id=f"{run_id}:{name}", name=name, value=value,
             unit=(
-                "month" if isinstance(value, int)
+                "year" if name in {"start_year", "end_year"}
+                else "TRY_million" if name == "reconciliation_max_abs_diff_try_million"
+                else "count" if script_ref.script_id == "analyze_consumer_loan_composition"
+                else "month" if isinstance(value, int)
                 else "index_base" if name == "cpi_index_base"
                 else "column_id" if name in {"real_column", "share_column"}
                 else "YYYY-MM"

@@ -22,9 +22,10 @@ from peanottsmor.validation import load_housing_dataset
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_registry_has_three_exact_stable_recipes_and_deterministic_export() -> None:
+def test_registry_has_four_exact_stable_recipes_and_deterministic_export() -> None:
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
+        "analyze_consumer_loan_composition",
         "analyze_housing_credit_rate",
         "append_mortgaged_sales_share",
         "deflate_housing_credit",

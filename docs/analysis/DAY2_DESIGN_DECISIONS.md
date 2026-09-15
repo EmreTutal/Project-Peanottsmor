@@ -1,18 +1,19 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.1
+design_version: 1.2
 lock_status: locked
-locked_at: 2026-09-15T03:33:47.4690149+03:00
-lock_authorization: User message: "1" (D2-D028)
+locked_at: 2026-09-15T04:12:42.8933676+03:00
+lock_authorization: User message: "1 fakat uygulamadan önce birkaç değeri 3. maddedeki bddk verileriyle karşılaştır. tutuyorsa uygula" (D2-D029)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
 
 Only decisions explicitly approved by the user are executable. Version 1.0 remains the
 preserved scientific-design baseline. Version 1.1 adds the approved product-scope activation
-in D2-D028; any further substantive change requires a preserved amendment and a user-approved
-new version.
+in D2-D028. Version 1.2 adds the Q05 denominator policy in D2-D029 after its pre-implementation
+source reconciliation passed; any further substantive change requires a preserved amendment
+and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1086,3 +1087,41 @@ dependencies, not silent design choices and not reasons to alter the scientific 
   scientific design and claim limits of version 1.0
 - **Approval timestamp:** 2026-09-15T03:33:47.4690149+03:00
 - **Approval evidence:** User message: "1"
+
+## D2-D029 — Q05 consumer-loan denominator and direct-source control
+
+- **Status:** approved
+- **Question:** Which denominator should Q05 use for the year-end shares of housing, vehicle,
+  and personal loans within consumer loans?
+- **Options considered:**
+  1. Use the sum of the three monthly BDDK component stocks as the operational denominator,
+     but activate it only after reconciling that sum to BDDK's direct monthly consumer-loans
+     total.
+  2. Use the Day 1 weekly-bulletin series monthly last observation, accepting that it is a
+     different observation date from the monthly component stocks.
+  3. Use only BDDK's direct monthly consumer-loans total as the denominator and do not retain
+     a component-sum control.
+- **Agent recommendation and tradeoffs:** Option 1. It keeps numerator and denominator on the
+  same BDDK monthly, month-end basis and makes the classification identity independently
+  testable. Option 2 mixes the last Friday with month-end stocks. Option 3 is authoritative but
+  would lose the explicit component reconciliation that detects scope drift or accidental
+  inclusion of individual credit cards.
+- **User decision:** Option 1, conditional on comparing several values with the direct BDDK
+  monthly total and proceeding only if they agree.
+- **User rationale:** The user required the direct-source comparison before implementation.
+- **Pre-implementation evidence:** BDDK monthly item `1533`, Sector / Total (TL), was compared
+  with items `1534 + 1535 + 1536` over all 66 months from 2021-01 through 2026-06. The
+  pre-specified pass rule was absolute difference at most 1 million TL because each published
+  component is rounded to whole millions. All 66 months passed; 45 were exact and the maximum
+  absolute difference was 1 million TL. The five requested-period year ends, 2021-12 through
+  2025-12, matched exactly: 776,748; 1,084,553; 1,517,449; 2,022,087; and 2,939,960 million TL.
+- **Scientific implication:** Q05 uses monthly month-end stocks only. The operational share
+  denominator is `housing + vehicle + personal`; the direct item is a mandatory terminal
+  reconciliation and never includes individual credit cards. The Day 1 weekly-last total is
+  not mixed into Q05.
+- **Artifacts affected:** BDDK monthly source configuration and handoff, catalog binding,
+  Q05 recipe, verifier, capability matrix, benchmark, and ticket D2-012.
+- **Timestamp:** 2026-09-15T04:12:42.8933676+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-15T04:12:42.8933676+03:00
+- **Approval evidence:** User message: "1 fakat uygulamadan önce birkaç değeri 3. maddedeki bddk verileriyle karşılaştır. tutuyorsa uygula"
