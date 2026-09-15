@@ -50,6 +50,13 @@ from .mvp import (
     UnsupportedSelection,
 )
 from .observation import Observation
+from .operators import (
+    DerivedCell,
+    DerivedColumn,
+    DerivedTable,
+    OperatorStep,
+    lift_series_table,
+)
 from .plan import (
     AnalysisPlan,
     ExecutionRef,
@@ -106,6 +113,9 @@ __all__ = [
     "ClarificationOption",
     "ClarificationView",
     "CumulationType",
+    "DerivedCell",
+    "DerivedColumn",
+    "DerivedTable",
     "EvidenceBinding",
     "EvidenceGrade",
     "ExecutionStatus",
@@ -127,6 +137,7 @@ __all__ = [
     "ExecutePlannedStep",
     "FinishInconclusive",
     "NextAction",
+    "OperatorStep",
     "RequestPlanRevision",
     "RunBudget",
     "SessionState",
@@ -134,6 +145,7 @@ __all__ = [
     "VerificationCheck",
     "VerificationReport",
     "execution_fingerprint",
+    "lift_series_table",
     "verification_subject_sha256",
     "Phase",
     "TERMINAL_PHASES",
