@@ -1,6 +1,88 @@
 # Önerilen ekip görevleri
 
-Durum tarihi: 13 Eylül 2026. Aşağıdaki sahiplikler öneridir; ekip kısa bir mesajla onaylamalı veya yeniden atamalıdır. Her görev ölçülebilir bir teslim ve ikinci göz gerektirir.
+Durum tarihi: 13 Eylül 2026; Can bölümü 15 Eylül 2026'da eklendi. Aşağıdaki sahiplikler öneridir; ekip kısa bir mesajla onaylamalı veya yeniden atamalıdır. Her görev ölçülebilir bir teslim ve ikinci göz gerektirir.
+
+## Can — D kapılarının kanıt kaydında kapanmayan beş nokta
+
+Öncelik: D01 ilk, gerisi sırayla. Kapıların kendisi (`e48be56`) sağlam; aşağıdakiler kaydın
+neyi kanıtladığını daraltan boşluklar.
+
+### 1. D01 hangi seriyi kanıtladığını söylemiyor — ve Q01'in kullandığı seri o değil
+
+`D01_BDDK_ACCEPTANCE.json` 2021-01 için `276785` diyor ve bunu `bddk_monthly.csv` ile
+eşleştiriyor. Ölçüldü:
+
+```
+bddk.housing_loans.month_end   2021-01 = 276785.0     <- D01'in kanıtladığı
+bddk.housing_loans.total       2021-01 = 276870.67    <- Q01'in yayımladığı
+```
+
+`series_bindings.csv`'ye göre `month_end` → `full_v1.bddk_monthly` (Aylık Bülten),
+`total` → `day1.p0_monthly` (Haftalık Bülten, last-observation). 13 Eylül notu ikisinin
+66 ayın hepsinde ayrıştığını, ortalama farkın 315 milyon TL olduğunu zaten kaydetmişti.
+Yani kapı gerçek ama **başlık recipe'inin sayılarını kapsamıyor**, ve `D_GATE_STATUS.md`
+**PASS** derken bu ayrım görünmüyor.
+
+- Kayda `series_id` alanı ekle: bu kanıt hangi kayıtlı seriyi kapsıyor.
+- `D_GATE_STATUS.md`'de D01'in kapsamını tek cümleyle daralt.
+- Karar: `bddk.housing_loans.total` için ayrı bir kabul kaydı mı üretilecek, yoksa
+  Q01'in `month_end`'e taşınması mı tercih edilecek? İkincisi veri kararı, tek başına
+  alınmamalı.
+
+Bitti koşulu: kaydı okuyan biri hangi serinin doğrulandığını ve hangisinin doğrulanmadığını
+kayıttan görebiliyor.
+
+### 2. Testler Türkçe düzyazıya assert ediyor
+
+`tests/test_d_gate_acceptance.py` şu dizgeleri arıyor: `"dış yanıt bekliyor"`,
+`"Bekleniyor"`, `"en az bir ekip arkadaşı"`, `"| D01 BDDK gerçek çekim | **PASS** |"`.
+Bir yazım düzeltmesi veya tablo biçimi değişikliği suite'i kırar ve kırılma neyin geriye
+gittiğini söylemez. Daha kötüsü, düzeltmenin kolay yolu belgeyi teste uydurmak olur —
+yetki yönü tersine döner.
+
+- `D_GATE_STATUS`'ü D01–D03 gibi makine okunabilir hale getir (`docs/analysis/D_GATE_STATUS.json`).
+- Markdown tablo o kayıttan üretilsin ya da ona atıf yapsın.
+- Test JSON'daki `status` alanlarını okusun, Markdown'ı değil.
+
+Bitti koşulu: bir belgeyi yeniden yazmak testi kırmıyor; bir kapının durumunu değiştirmek kırıyor.
+
+### 3. D01'de tolerans ölçümün kendisine eşit
+
+`maximum_absolute_delta_try_million: "1"` ve `rounding_tolerance_try_million: "1"`; test
+`<=` kontrol ediyor, yani sınırda geçiyor. Kaynak tam milyona yuvarlıyorsa ±1 beklenir, ama
+bu haliyle **sistematik +1 sapması ile rastgele yuvarlama ayırt edilemiyor**.
+
+- Kayda dağılımı yaz: `TP+YP−Toplam` farkının kaç ayda `-1`, `0`, `+1` olduğu.
+- İşaret dengesizse (örneğin 66 ayın 60'ı `+1`) bu yuvarlama değil, sistematik bir fark;
+  o durumda kapı PASS kalmamalı.
+
+Bitti koşulu: kayıt farkın yuvarlama olduğunu gösteriyor, yalnızca toleransın içinde olduğunu değil.
+
+### 4. Pencere `66` testte sabit yazılmış
+
+`test_d04` pencereyi `config/metrics/housing_first_slice.json`'dan okuyor ama `test_d01`
+`66`'yı gömüyor. Pencere bir daha değişirse dört yerde düzeltme gerekiyor.
+
+- `test_d01` beklenen ay sayısını `expected_months`'tan alsın.
+
+Bitti koşulu: pencere tek dosyada değişiyor, test kendiliğinden takip ediyor.
+
+### 5. D02 istenen pencerenin dışına taşıyor, kayıt bunu açıklamıyor
+
+`observed_period.end = 2026-07-03` > istenen `2026-06-30`. Haftalık seride ay sonunu aşan
+hafta için beklenen bir durum, ama kayıt bunu söylemiyor; test yalnızca `>=` ile geçiriyor.
+Aylığa indirgeyen bir adım bu taşmayı tek gözlemlik bir 2026-07 ayına çevirebilir.
+
+- Kayda taşmanın neden beklendiğini ve aylıklaştırmada hangi kuralın onu düşürdüğünü yaz.
+
+Bitti koşulu: taşma açıklanmış bir özellik, testin sessizce kabul ettiği bir artık değil.
+
+### Bağlam
+
+Operatör kütüphanesi bu sırada indi (`fee047e`..`38a0dc3`): `delta`, `pct_change`,
+`rebase_index`, `ratio`, `deflate`, `filter_months`. Q02 artık `deflate@1.0.0` çağırıyor ve
+TÜFE lakehouse'tan geliyor, yani `evds.cpi`'nin snapshot'ı kanıta giriyor. `docs/SOZLESMELER.md`
+içindeki `DerivedColumn` özeti güncel.
 
 ## Kadir — veri paketi tüketimi ve bağımsız kontrol
 
