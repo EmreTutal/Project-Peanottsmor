@@ -15,7 +15,7 @@ Makinece tüketilecek kanonik sürüm `tests/fixtures/agent_questions_v1.json` d
 
 Q01-Q03 tek konuşmanın ilk üç ardışık turudur. Q02, Q01'in; Q03 de Q02'nin tablo sürümünü devam ettirir. Q21 de Q02 tablosuna bağlıdır ve gated Q03 çalışmadan yürüyebilir.
 
-V1 teslim kapsamı `Q01`, `Q02`, `Q20` ve `Q21` için kilitlidir. `Q03` 18 Eylül kapısında tutulur. Q04-Q19 tarihsel fixture kapsamını ve gerekçelerini korur; bunlardan Q05, D2-D029 uyarınca W2 aktivasyon kapısını ayrıca geçmiştir. Bu aktivasyon, kalan soruları otomatik olarak desteklenen kapsama almaz.
+V1 teslim kapsamı `Q01`, `Q02`, `Q20` ve `Q21` için kilitlidir. `Q03` 18 Eylül kapısında tutulur. Q04-Q19 tarihsel fixture kapsamını ve gerekçelerini korur; bunlardan Q05, D2-D029 uyarınca, Q13 ise D2-D030–D2-D037 uyarınca W2 aktivasyon kapısını ayrıca geçmiştir. Bu aktivasyonlar, kalan soruları otomatik olarak desteklenen kapsama almaz.
 
 ## B. Ulusal aylık ve haftalık analizler
 

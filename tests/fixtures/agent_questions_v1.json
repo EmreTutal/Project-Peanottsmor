@@ -403,7 +403,10 @@
         "sifir veya eksik paydayi guvenli ele alir"
       ],
       "scope": "out_of_scope_v1",
-      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi."
+      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi.",
+      "activation_status": "supported_w2",
+      "activation_decision": "D2-D037",
+      "activation_note": "FinTurk 2026 ikinci ceyrek kredi ve mevduat panelleriyle il siralamasi, birim donusumu, Yurt Disi ayrimi, esitik ve iddia kapilari bagimsiz dogrulamadan gecti; guvenilir geometri olmadigi icin harita typed limitation olarak kayitlidir."
     },
     {
       "id": "Q14",

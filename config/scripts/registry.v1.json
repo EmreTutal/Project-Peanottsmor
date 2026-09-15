@@ -82,6 +82,45 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Bir FinTürk çeyreğinde il bazında toplam nakdi kredi, toplam mevduat ve kredi/mevduat oranını hesaplayıp ilk ve son grupları gösterir.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "İllere göre kredi/mevduat dengesi",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "quarter": {
+            "maximum": 4,
+            "minimum": 1,
+            "title": "Quarter",
+            "type": "integer"
+          },
+          "year": {
+            "maximum": 2100,
+            "minimum": 1900,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "quarter"
+        ],
+        "title": "ProvinceCreditDepositParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_province_credit_deposit",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aktif Q02 tablosunu degistirmeden ipotekli satislarin toplam konut satislarindaki yuzde payini ekler ve faiz dusus aylarindaki yonu betimsel olarak sayar.",
       "kind": "recipe",
       "lifecycle": "stable",

@@ -21,7 +21,7 @@ D2-D029. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-009 | Model bake-off and release gate | Blocked | D2-008, Kloudeks model/quota list |
 | TICKET-D2-010 | Catalog/lakehouse branch integration | Gate passed | D2-001 |
 | TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Gate passed | D2-010 |
-| TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | In progress: Q05 passed | D2-011; per-question verifier contracts |
+| TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | In progress: Q05/Q13 passed | D2-011; per-question verifier contracts |
 | TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
 | TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Blocked | D2-010, safe fetch/OCR/PDF/Excel contracts |
 | TICKET-D2-015 | Sealed 21-question release gate | Blocked | D2-008, D2-009, D2-013, D2-014 |
@@ -63,4 +63,4 @@ D2-D028 makes Q01-Q21 the acceptance target, not an immediate support claim. Exe
 TICKET-D2-010 through TICKET-D2-015 in order of their dependencies. A question enters the
 supported set only when its own execution, evidence, and independent verification gates pass.
 D2-D029 activates Q05 after direct BDDK total reconciliation; this advances W2 but does not
-activate Q13-Q15 or imply that W2 is complete.
+activate Q14-Q15 or imply that W2 is complete.

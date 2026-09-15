@@ -29,6 +29,11 @@ from ..analytics.recipes.mortgaged_sales_share import (
     SCRIPT_REF as Q21_SCRIPT_REF,
     append_mortgaged_sales_share,
 )
+from ..analytics.recipes.province_credit_deposit import (
+    ProvinceCreditDepositParams,
+    SCRIPT_REF as Q13_SCRIPT_REF,
+    analyze_province_credit_deposit,
+)
 from ..contracts import ScriptRef
 from .spec import RegisteredScript, ScriptSpec
 
@@ -61,7 +66,13 @@ class ScriptRegistry:
         )
 
     def require_mvp_composition(self) -> None:
-        for ref in (Q01_SCRIPT_REF, Q02_SCRIPT_REF, Q05_SCRIPT_REF, Q21_SCRIPT_REF):
+        for ref in (
+            Q01_SCRIPT_REF,
+            Q02_SCRIPT_REF,
+            Q05_SCRIPT_REF,
+            Q13_SCRIPT_REF,
+            Q21_SCRIPT_REF,
+        ):
             self.lookup(ref)
 
     def export_payload(self) -> dict[str, object]:
@@ -95,6 +106,19 @@ def _spec(
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q13_SCRIPT_REF,
+                    name_tr="İllere göre kredi/mevduat dengesi",
+                    description_tr=(
+                        "Bir FinTürk çeyreğinde il bazında toplam nakdi kredi, toplam "
+                        "mevduat ve kredi/mevduat oranını hesaplayıp ilk ve son grupları gösterir."
+                    ),
+                    params_model=ProvinceCreditDepositParams,
+                ),
+                params_model=ProvinceCreditDepositParams,
+                handler=analyze_province_credit_deposit,
+            ),
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q05_SCRIPT_REF,
@@ -196,7 +220,7 @@ def export_registry_schema(destination: Path) -> None:
             "schema_version": {"const": "1.0"},
             "scripts": {
                 "type": "array",
-                "minItems": 4,
+                "minItems": 5,
                 "items": TypeAdapter(ScriptSpec).json_schema(mode="validation"),
             },
         },

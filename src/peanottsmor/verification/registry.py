@@ -59,6 +59,16 @@ from .mortgaged_share import (
     verify_row_keys_preserved as verify_mortgage_share_row_keys_preserved,
     verify_share_arithmetic,
 )
+from .province_credit_deposit import (
+    ARITHMETIC_ID as PROVINCE_ARITHMETIC_ID,
+    RANKING_ID as PROVINCE_RANKING_ID,
+    SEMANTICS_ID as PROVINCE_SEMANTICS_ID,
+    SHAPE_ID as PROVINCE_SHAPE_ID,
+    verify_arithmetic_units as verify_province_arithmetic,
+    verify_map_claim_semantics as verify_province_semantics,
+    verify_panel_shape as verify_province_shape,
+    verify_ranking_ties as verify_province_ranking,
+)
 
 
 class VerifierRegistryError(RuntimeError):
@@ -66,6 +76,10 @@ class VerifierRegistryError(RuntimeError):
 
 
 VERIFIERS: dict[str, Verifier] = {
+    PROVINCE_SHAPE_ID: verify_province_shape,
+    PROVINCE_ARITHMETIC_ID: verify_province_arithmetic,
+    PROVINCE_RANKING_ID: verify_province_ranking,
+    PROVINCE_SEMANTICS_ID: verify_province_semantics,
     CONSUMER_LOAN_SHAPE_ID: verify_consumer_loan_shape,
     CONSUMER_LOAN_RECONCILIATION_ID: verify_consumer_loan_denominator,
     CONSUMER_LOAN_ARITHMETIC_ID: verify_consumer_loan_arithmetic,
@@ -158,6 +172,19 @@ def verify_recipe_payload(
             verified["ranking_change_count"] = int(
                 data.summary["ranking_change_count"]
             )
+    elif script_ref.script_id == "analyze_province_credit_deposit":
+        if PROVINCE_SHAPE_ID in passed_ids:
+            for name in (
+                "year",
+                "quarter",
+                "valid_province_count",
+                "top_row_count",
+                "bottom_row_count",
+                "aggregate_context_count",
+                "coverage_status",
+            ):
+                value = data.summary[name]
+                verified[name] = int(value) if name not in {"coverage_status"} else str(value)
     elif script_ref.script_id == "deflate_housing_credit":
         if ROW_KEYS_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -187,7 +214,13 @@ def verify_recipe_payload(
             unit=(
                 "year" if name in {"start_year", "end_year"}
                 else "TRY_million" if name == "reconciliation_max_abs_diff_try_million"
-                else "count" if script_ref.script_id == "analyze_consumer_loan_composition"
+                else "year" if name == "year"
+                else "quarter" if name == "quarter"
+                else "coverage_status" if name == "coverage_status"
+                else "count" if script_ref.script_id in {
+                    "analyze_consumer_loan_composition",
+                    "analyze_province_credit_deposit",
+                }
                 else "month" if isinstance(value, int)
                 else "index_base" if name == "cpi_index_base"
                 else "column_id" if name in {"real_column", "share_column"}

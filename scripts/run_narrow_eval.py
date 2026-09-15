@@ -63,6 +63,10 @@ FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
         "analyze_consumer_loan_composition",
         {"start_year": 2021, "end_year": 2025},
     ),
+    "Q13": (
+        "analyze_province_credit_deposit",
+        {"year": 2026, "quarter": 2},
+    ),
     "Q21": ("append_mortgaged_sales_share", {}),
 }
 

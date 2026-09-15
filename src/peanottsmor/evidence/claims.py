@@ -11,7 +11,7 @@ from ..contracts import (
 )
 
 
-RENDERER_VERSION = "q01_q02_q05_q21@1.2.0"
+RENDERER_VERSION = "q01_q02_q05_q13_q21@1.3.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -68,6 +68,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         required.insert(0, NOMINAL_CAVEAT_TR)
     elif script_id not in {
         "analyze_consumer_loan_composition",
+        "analyze_province_credit_deposit",
         "deflate_housing_credit",
         "append_mortgaged_sales_share",
     }:
@@ -250,6 +251,59 @@ def render_verified_payload(
             "Değerler BDDK ay sonu stokudur; dönem içi kredi kullandırımını göstermez.",
             "Bireysel kredi kartları tüketici kredileri paydasına dahil değildir.",
             "Reel yıllık değişim TÜFE 2025=100 endeksiyle hesaplanmıştır.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "analyze_province_credit_deposit":
+        requirement_id = "R_province_credit_deposit_ranking"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "province_credit_deposit.panel_shape",
+                "province_credit_deposit.arithmetic_units",
+                "province_credit_deposit.ranking_ties",
+                "province_credit_deposit.map_claim_semantics",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        year = _year(values, "year")
+        quarter = _count(values, "quarter")
+        province_count = _count(values, "valid_province_count")
+        top_count = _count(values, "top_row_count")
+        bottom_count = _count(values, "bottom_row_count")
+        aggregate_count = _count(values, "aggregate_context_count")
+        coverage = values.get("coverage_status")
+        if coverage is None or coverage.value not in {"complete", "partial_result"}:
+            raise UnsafeSynthesis("Doğrulanmış kapsama durumu eksik")
+        if coverage.value == "complete":
+            answer = (
+                f"{year} yılının {quarter}. çeyreğinde {province_count} il hesaplandı. "
+                f"Kredi/mevduat oranı en yüksek {top_count} ve en düşük {bottom_count} "
+                f"il, yuvarlanmamış oranla sıralandı; {aggregate_count} yurt dışı/toplam "
+                "satırı sıralamadan ayrı gösterildi."
+            )
+        else:
+            answer = (
+                f"{year} yılının {quarter}. çeyreği için kısmi sonuç üretildi: "
+                f"{province_count} geçerli il arasında en yüksek {top_count} ve en düşük "
+                f"{bottom_count} satır gösterildi; tam il evreni iddiası yapılmadı. "
+                f"{aggregate_count} yurt dışı/toplam satırı sıralamadan ayrı tutuldu."
+            )
+        used_names = (
+            "year",
+            "quarter",
+            "valid_province_count",
+            "top_row_count",
+            "bottom_row_count",
+            "aggregate_context_count",
+            "coverage_status",
+        )
+        caveats = [
+            "Kaynak değerler bin TL, gösterim değerleri milyon TL ölçeğindedir; oran aynı ölçekli ham değerlerden hesaplanmıştır.",
+            "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
+            "Araştırma hipotezleri test edilmemiştir ve il bazında neden atfetmez.",
             GRADE_CAVEATS[grade],
         ]
     elif script.script_id == "deflate_housing_credit":
