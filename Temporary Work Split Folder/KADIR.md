@@ -1,0 +1,39 @@
+# KADIR — Payload P1: Recipes
+
+Before doing anything: read every file in this folder, especially `STATUS_AND_WORK_SPLIT.md`, then compare it with the current state of the repository and with what you have already done. Something listed here may already be solved, partly solved, or solved differently; say which before you start, and update this file as items close.
+
+Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00.
+
+## Problems to solve
+
+### 1. Q03 has no agreed scope (task T05, Easy) — do this first, today
+- Problem: Q03 ("add the house price index, test whether price growth explains why credit did not respond to lower rates, say if untestable") is blocked on the full Day 2 scientific plan (D2-002), which nobody has started and which will not exist before the freeze. There is no written decision on what the demo version of Q03 is allowed to claim.
+- Solved when: a design decision is written in `docs/analysis/DAY2_DESIGN_DECISIONS.md` and referenced from `analysis/tickets/TICKET-D2-013-analytical-operator-wave.md`, stating what Q03 computes for the demo, what grade ceiling it may report, and what it explicitly does not claim. Can must sign off, since the design lock is theirs.
+- Hands off to: item 3 below cannot start until this is written.
+
+### 2. Q09 and Q04 cannot be answered because no step can build their ratio (task T01, Medium)
+- Problem: Q09 needs non-performing loans divided by total credit, Q04 needs total credit divided by total deposits, both from the catalog series that already exist. The Lakehouse tool builds the two-column table, but nothing in the runtime can compute the ratio column on it: operators only run inside fixed pipeline recipes and no pipeline exists for these series. Change detection then has no column to run on. Details and hashes of the failed attempt are in `docs/analysis/W3_Q09_ACTIVATION.md`.
+- Solved when: a user can type the Q09 question and the Q04 question and get a verified ratio table published as a versioned artifact with sources, so that a second turn asking where the level changed runs change detection on the ratio column and returns a verified answer. Both must pass the full test suite and the registry test that pins script ids.
+- Where it lives: `src/peanottsmor/analytics/recipes/`, `src/peanottsmor/verification/`, `src/peanottsmor/scripts/registry.py`, `src/peanottsmor/orchestration/engine.py`, `config/scripts/registry.v1.json`.
+- Hands off to: EMIR (P2) needs the new script ids registered on `main` before measuring live routing. Tell EMIR the moment they land.
+
+### 3. Q03 cannot be answered because the Q02 table has no house price index column (task T06, Medium)
+- Problem: the Q03 demo turn needs the Q02 table (nominal and real housing credit) extended with the EVDS house price index, preserving every existing cell, so that the causality tool can run on it as the next turn. The series is registered and bound; no continuation recipe adds it.
+- Solved when: a third turn after Q01 and Q02 publishes version 3 of the same artifact with the index column appended, every previous column byte-identical, verifiers green, and the causality tool accepts that table as its active input.
+- Where it lives: same folders as item 2; the Q21 continuation recipe is the closest existing pattern.
+- Depends on: item 1. Hands off to: EMIR (P2) for routing measurement and CAN (P4) for the demo script.
+
+### 4. Q08 cannot be answered because there is no deflated credit-card series to run anomaly on (task T08, Medium)
+- Problem: Q08 asks for real growth of individual credit-card balances with unusual months flagged. The card balance, CPI and policy rate series exist in the catalog; no step produces the deflated growth table the anomaly tool needs.
+- Solved when: the Q08 question publishes a verified table with the deflated card balance and its growth, and a second turn flags unusual months through the anomaly tool with verifiers green.
+- Where it lives: same folders as item 2; the real housing credit index pipeline is the closest existing pattern.
+- Depends on: item 2 done first.
+
+## Not yours, but you will be asked
+- Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them.
+- Q06, Q07, Q16 recipes are cut. Q10 belongs to EMIR only if time allows.
+
+## Deadlines
+- 16 Sept: item 1 written and signed off; item 2 started with a failing test in place.
+- 17 Sept: items 2 and 3 answering on a laptop with all verifiers green.
+- 18 Sept 18:00: item 4 done or declared out.
