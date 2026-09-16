@@ -76,7 +76,7 @@ None. TICKET-D2-001 passed and D2-002 was independently verified.
 
 ## Gate result
 
-- Run: `20260916T171738`
+- Run: `20260916T173242`
 - Canonical input: 66 rows, 2021-01–2026-06,
   SHA-256 `27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5`
 - Feature mart: 66 rows, 42 columns; quality status `pass`
