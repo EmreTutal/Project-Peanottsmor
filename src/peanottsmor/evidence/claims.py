@@ -11,7 +11,7 @@ from ..contracts import (
 )
 
 
-RENDERER_VERSION = "q01_q02_q05_q13_q14_q21@1.4.0"
+RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q21@1.5.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -70,6 +70,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "analyze_consumer_loan_composition",
         "analyze_province_credit_deposit",
         "analyze_province_real_per_capita_growth",
+        "analyze_province_sector_concentration",
         "deflate_housing_credit",
         "append_mortgaged_sales_share",
     }:
@@ -362,6 +363,108 @@ def render_verified_payload(
             "Ulusal TÜFE bütün illere ortak uygulandığı için reel ve nominal büyüme sıralaması aynıdır.",
             "Sonuç il bazlı fiyat veya yaşam maliyeti farkını ölçmez.",
             "TÜİK nüfusu yıllık ve son doğrulanmış referans tarihi 2025 yıl sonu olduğu için 2026 ikinci çeyrek sağlamlık hesabı yapılmadı.",
+            "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "analyze_province_sector_concentration":
+        requirement_id = "R_province_sector_concentration"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "province_sector_concentration.panel_coverage",
+                "province_sector_concentration.share_concentration",
+                "province_sector_concentration.endpoint_rankings",
+                "province_sector_concentration.robustness_claims",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start = values.get("start_period")
+        end = values.get("end_period")
+        broad = values.get("broad_exposure_status")
+        map_status = values.get("map_status")
+        if (
+            start is None
+            or end is None
+            or not isinstance(start.value, str)
+            or not isinstance(end.value, str)
+            or broad is None
+            or broad.value != "not_testable"
+            or map_status is None
+            or map_status.value != "limitation"
+        ):
+            raise UnsafeSynthesis("Doğrulanmış Q15 dönem/sınırlama bilgisi eksik")
+        period_count = _count(values, "period_count")
+        province_count = _count(values, "province_count")
+        tourism_tracked = _count(values, "tourism_tracked_count")
+        agriculture_tracked = _count(values, "agriculture_tracked_count")
+        hhi_names = (
+            "start_tourism_hhi",
+            "start_agriculture_hhi",
+            "end_tourism_hhi",
+            "end_agriculture_hhi",
+        )
+        hhi_values: dict[str, float] = {}
+        for name in hhi_names:
+            item = values.get(name)
+            if (
+                item is None
+                or isinstance(item.value, bool)
+                or not isinstance(item.value, (int, float))
+                or not 0 <= item.value <= 10_000
+            ):
+                raise UnsafeSynthesis(f"Doğrulanmış Q15 HHI değeri eksik: {name}")
+            hhi_values[name] = float(item.value)
+        start_sector = values.get("start_more_concentrated_sector")
+        end_sector = values.get("end_more_concentrated_sector")
+        allowed_sectors = {"tourism", "agriculture", "equal"}
+        if (
+            start_sector is None
+            or end_sector is None
+            or start_sector.value not in allowed_sectors
+            or end_sector.value not in allowed_sectors
+        ):
+            raise UnsafeSynthesis("Doğrulanmış Q15 yoğunlaşma karşılaştırması eksik")
+        sector_tr = {"tourism": "turizm", "agriculture": "tarım"}
+        start_comparison = (
+            "iki sektörün HHI'sı eşitti"
+            if start_sector.value == "equal"
+            else f"{sector_tr[str(start_sector.value)]} daha yoğundu"
+        )
+        end_comparison = (
+            "iki sektörün HHI'sı eşitti"
+            if end_sector.value == "equal"
+            else f"{sector_tr[str(end_sector.value)]} daha yoğundu"
+        )
+        answer = (
+            f"{start.value}–{end.value} arasında {province_count} il ve {period_count} çeyrek "
+            f"incelendi. HHI (0–10.000) başlangıçta turizm için "
+            f"{hhi_values['start_tourism_hhi']:.2f}, tarım için "
+            f"{hhi_values['start_agriculture_hhi']:.2f}; bitişte turizm için "
+            f"{hhi_values['end_tourism_hhi']:.2f}, tarım için "
+            f"{hhi_values['end_agriculture_hhi']:.2f}. HHI'ya göre başlangıçta "
+            f"{start_comparison}, bitişte {end_comparison}; uç-dönem birleşiminde turizm için "
+            f"{tourism_tracked}, tarım için "
+            f"{agriculture_tracked} il izlendi."
+        )
+        used_names = (
+            "start_period",
+            "end_period",
+            "period_count",
+            "province_count",
+            "tourism_tracked_count",
+            "agriculture_tracked_count",
+            *hhi_names,
+            "start_more_concentrated_sector",
+            "end_more_concentrated_sector",
+            "broad_exposure_status",
+            "map_status",
+        )
+        caveats = [
+            "Değerler nominal sektör kredi stokudur; yeni kredi kullandırımını veya reel büyümeyi göstermez.",
+            "Geniş maruziyet bileşenlerinin ayrık olduğu doğrulanmadığı için ikincil kontrol test edilemedi.",
             "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
             GRADE_CAVEATS[grade],
         ]

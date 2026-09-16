@@ -468,7 +468,10 @@
         "stok degisimini yeni kredi kullandirimi gibi anlatmaz"
       ],
       "scope": "out_of_scope_v1",
-      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi."
+      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi.",
+      "activation_status": "supported_w2",
+      "activation_decision": "D2-D063",
+      "activation_note": "FinTurk turizm ve ziraat/balikcilik panelleriyle 81 il ve 22 ceyreklik tam kapsam; YURT DISI ayrimi, il paylari, uc-donem siralamalari, CR10/HHI, stok/birim ve iddia kapilari bagimsiz dogrulamadan gecti. Genis maruziyet kontrolu metadata yetersizligiyle not_testable; guvenilir geometri olmadigi icin harita typed limitation olarak kayitlidir."
     },
     {
       "id": "Q16",

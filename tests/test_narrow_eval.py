@@ -92,7 +92,7 @@ class ScopeComesFromTheLockTests(NarrowEvalTests):
 
 class MeasuresTheProductTests(NarrowEvalTests):
     def test_the_three_answering_questions_reach_their_answer(self) -> None:
-        for case_id in ("Q01", "Q02", "Q05", "Q13", "Q14", "Q21"):
+        for case_id in ("Q01", "Q02", "Q05", "Q13", "Q14", "Q15", "Q21"):
             with self.subTest(case=case_id):
                 case = self._case(case_id)
                 self.assertTrue(case["semantic_ok"], case)
@@ -126,9 +126,9 @@ class DoesNotFlatterItselfTests(NarrowEvalTests):
         # A rate over this few cases would invite reading noise as signal, so
         # the report counts and names instead.
         self.assertNotIn("pass_rate", self.report)
-        self.assertEqual(self.report["semantic_passed"], 7)
+        self.assertEqual(self.report["semantic_passed"], 8)
         self.assertEqual(self.report["locked_case_count"], 4)
-        self.assertEqual(self.report["active_case_count"], 7)
+        self.assertEqual(self.report["active_case_count"], 8)
 
 
 class ReportKeepsNoQuestionTextTests(NarrowEvalTests):

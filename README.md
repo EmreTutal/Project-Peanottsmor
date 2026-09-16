@@ -13,14 +13,14 @@ streamlit run src/peanottsmor/ui/app.py
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
-**Uyarı — şu an çalışan arayüzde altı hesaplı soru ve bir guardrail akışı
-desteklenir.** Q01, Q02, Q05, Q13, Q14 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
+**Uyarı — şu an çalışan arayüzde yedi hesaplı soru ve bir guardrail akışı
+desteklenir.** Q01, Q02, Q05, Q13, Q14, Q15 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
 veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
-çalıştırılmadan reddedilir. Sürüm 1.5'in
+çalıştırılmadan reddedilir. Sürüm 1.7'nin
 kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
 geçtikçe kademeli olarak açılır. Q21'in deterministik fixture ve ürün akışı
-geçmektedir. Q05, Q13 ve Q14'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
-geçmektedir; Q05, Q13, Q14 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
+geçmektedir. Q05, Q13, Q14 ve Q15'in de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
+geçmektedir; Q05, Q13, Q14, Q15 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
 Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
 ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
 
@@ -33,10 +33,14 @@ ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
    kredileri içindeki payını, nominal ve reel yıllık değişimini karşılaştır.`
 5. `2026 ikinci çeyrekte illeri kredi/mevduat oranına göre sırala; en yüksek ve en
    düşük illeri göster.`
+6. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında illerin kişi başına reel kredi
+   ve mevduat değişimini karşılaştır.`
+7. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında turizm ve tarım kredilerinin
+   il paylarını ve yoğunlaşmasını karşılaştır.`
 
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
 sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
-soruları `missing_context` döner. Q05 ve Q13 bağımsız çalışır. Ölçüm
+soruları `missing_context` döner. Q05, Q13, Q14 ve Q15 bağımsız çalışır. Ölçüm
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
@@ -44,12 +48,12 @@ ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
 seri–sütun bağları, lakehouse erişimi, sürümlü recipe/operator registry'si, bağımsız
-doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q21 ürün
+doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q15/Q21 ürün
 akışları bulunur. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
 aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
 [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
-## Güncel ekip devri — 15 Eylül 2026
+## Güncel ekip devri — 16 Eylül 2026
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
@@ -78,7 +82,7 @@ peanottsmor-ingest first-slice --start 2021-01 --end 2026-06
 
 Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
 
-## Q01→Q02→Q21 zinciri ve bağımsız Q05/Q13/Q14 akışları
+## Q01→Q02→Q21 zinciri ve bağımsız Q05/Q13/Q14/Q15 akışları
 
 Üç tarifli kontrollü zincirin kodu bulunur: Q01 konut kredisi/faiz tablosunu üretir;
 Q02 aktif tabloya deterministik referans ayıyla reel kredi kolonunu, Q21 ise ipotekli
@@ -89,7 +93,8 @@ stoklarını doğrudan tüketici kredisi toplamıyla uzlaştırır; yıl sonu pa
 ve TÜFE ile reel yıllık değişimleri ve sıralama değişimlerini üretir. Bağımsız Q13
 tarifi FinTürk il panelinde kredi/mevduat oranlarını hesaplayıp sıralar; Q14 tarifi
 kişi başı kredi ve mevduatı tam çeyrek-sonu TÜFE'siyle reel hale getirip ayrı büyüme
-sıralamalarını ve kesişimini üretir. Canlı
+sıralamalarını ve kesişimini üretir. Q15 tarifi turizm ve tarım kredi stoklarının 81 il
+içindeki paylarını, uç-dönem liderlerini ve çeyreklik CR10/HHI yoğunlaşmasını doğrular. Canlı
 seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell

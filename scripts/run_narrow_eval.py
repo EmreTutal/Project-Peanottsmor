@@ -76,6 +76,15 @@ FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
             "end_quarter": 2,
         },
     ),
+    "Q15": (
+        "analyze_province_sector_concentration",
+        {
+            "start_year": 2021,
+            "start_quarter": 1,
+            "end_year": 2026,
+            "end_quarter": 2,
+        },
+    ),
     "Q21": ("append_mortgaged_sales_share", {}),
 }
 

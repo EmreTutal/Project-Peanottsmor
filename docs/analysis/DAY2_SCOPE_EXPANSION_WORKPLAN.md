@@ -1,9 +1,9 @@
 # Day 2 Scope Expansion Workplan
 
 ```text
-plan_version: 1.5
+plan_version: 1.7
 status: locked
-decision_basis: D2-D001 through D2-D039
+decision_basis: D2-D001 through D2-D063
 acceptance_target: Q01-Q21
 activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
@@ -24,8 +24,9 @@ specification remain regression baselines.
   branch is synchronized with `origin/main` through `5955b56`. The merged baseline includes
   typed series/panel readers, six reusable operators, immutable operator lineage, and independent
   operator verification.
-- The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, and Q21. Q20
-  has a tested clarification-then-limitation path; the four locked baseline cases plus Q05/Q13/Q14 pass.
+- The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, Q14, Q15,
+  and Q21. Q20 has a tested clarification-then-limitation path; the four locked baseline cases
+  plus all four W2 cases pass.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
   chain; this plan adds activation waves rather than replacing those contracts.
 
@@ -35,7 +36,7 @@ specification remain regression baselines.
 |---|---|---|---|---|
 | W0 | Integrate catalog/lakehouse foundation | Complete handoff and feature branch available | **Passed:** catalog binding tests pass; Q01/Q02 values and hashes are unchanged | Backend/data integration |
 | W1 | Complete locked baseline: Q01, Q02, Q20, Q21 | W0 passes | **Passed:** four locked cases have deterministic disposition, evidence, and regression tests | Runtime + verification |
-| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **In progress:** Q05, Q13, and Q14 passed execution, evidence, fault injection, and independent verification; Q15 remains closed | Runtime + QA |
+| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **Passed:** all four questions passed execution, evidence, fault injection, independent verification, rendering, and deterministic evaluation | Runtime + QA |
 | W3 | Analytical operators: Q03, Q04, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
 | W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
 | W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
@@ -68,8 +69,8 @@ repository may claim full 21-question support.
 
 ## Team coordination points
 
-- **Now:** the integration gate in D2-D038 has passed. Emre should review the published handoff
-  branch; Kadir/QA should use the merged operator-backed baseline for further recipe work.
+- **Now:** W2 is complete under D2-D063. Emre should review the updated handoff branch;
+  backend/QA should stabilize D2-007 so W3 can begin, while safe-fetch owners may prepare W4.
 - **After W0:** Kadir and QA receive the capability matrix and run the four locked cases before
   broader activation.
 - **Before W5:** an independent benchmark steward freezes gold answers, tolerances, and split
@@ -78,9 +79,8 @@ repository may claim full 21-question support.
 
 ## Immediate next action
 
-The remaining D01 scope decision is closed by D2-D039 without changing Q01. Continue with Q15
-on the integrated version 1.6 baseline. Q05 passed under D2-D029; Q13 passed under
-D2-D030–D2-D037; Q14 passed under D2-D040–D2-D049; the integration order is locked by D2-D038.
-Do not activate Q15 until its panel entity, joins,
-thousand/million-TL, ranking, frequency-alignment, and typed-limitation policies pass dedicated
-independent tests.
+W2 is closed: Q05 passed under D2-D029, Q13 under D2-D030–D2-D037, Q14 under
+D2-D040–D2-D049, and Q15 under D2-D050–D2-D063. Continue with W3 only after D2-007 supplies
+the shared analytical verification/evidence contract. W4 may proceed in parallel once safe
+fetch, OCR, PDF, and Excel boundary contracts exist. The data-analysis owner can independently
+start D2-002 from the immutable Day 1 snapshot.

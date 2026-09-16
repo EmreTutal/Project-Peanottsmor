@@ -32,6 +32,7 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
         "analyze_housing_credit_rate",
         "analyze_province_credit_deposit",
         "analyze_province_real_per_capita_growth",
+        "analyze_province_sector_concentration",
         "append_mortgaged_sales_share",
         "deflate_housing_credit",
         "housing_credit_share",

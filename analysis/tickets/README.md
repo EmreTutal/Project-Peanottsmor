@@ -1,6 +1,6 @@
 # Day 2 Ticket Index
 
-Design version: **1.6 (locked)**
+Design version: **1.7 (locked)**
 Created: **2026-09-13T21:16:49.4888311+03:00**
 
 These tickets are local implementation drafts derived from approved decisions D2-D001 through
@@ -21,8 +21,8 @@ D2-D049. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-009 | Model bake-off and release gate | Blocked | D2-008, Kloudeks model/quota list |
 | TICKET-D2-010 | Catalog/lakehouse branch integration | Gate passed | D2-001 |
 | TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Gate passed | D2-010 |
-| TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | In progress: Q05/Q13/Q14 passed | D2-011; per-question verifier contracts |
-| TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
+| TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | Gate passed | D2-011; per-question verifier contracts |
+| TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-007 |
 | TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Blocked | D2-010, safe fetch/OCR/PDF/Excel contracts |
 | TICKET-D2-015 | Sealed 21-question release gate | Blocked | D2-008, D2-009, D2-013, D2-014 |
 
@@ -57,7 +57,7 @@ different hash is intentional. Do not rewrite it to match the packaged dataset.
 
 Current status and handoff detail: `docs/analysis/DAY2_CURRENT_STATUS.md`.
 
-## Version 1.6 activation rule
+## Version 1.7 activation rule
 
 D2-D028 makes Q01-Q21 the acceptance target, not an immediate support claim. Execute
 TICKET-D2-010 through TICKET-D2-015 in order of their dependencies. A question enters the
@@ -67,5 +67,6 @@ imply that W2 is complete. D2-D030–D2-D037 activate Q13, and D2-D038 requires 
 operator-backed integration baseline to pass before Q14 design and implementation.
 D2-D039 preserves Q01's weekly-last-observation definition and closes its separate live-source
 acceptance record without rebaselining Q01/Q02/Q21. D2-D040–D2-D049 activate Q14 with exact
-endpoint/deflator alignment, separate credit and deposit rankings, and typed TÜİK robustness;
-Q15 remains pending, so W2 is not complete.
+endpoint/deflator alignment, separate credit and deposit rankings, and typed TÜİK robustness.
+D2-D050–D2-D063 activate Q15 with a complete domestic panel, endpoint-union tracking, CR10/HHI,
+bounded broad-exposure robustness, map limitations, and descriptive claim gates. W2 is complete.
