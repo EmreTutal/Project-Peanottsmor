@@ -96,19 +96,34 @@ Difficulty: Easy under 2 hours for someone who knows the module, Medium half a d
 - D2-002 to D2-005 scientific chain: out of reach before the 20th; T05 locks the smaller slice instead.
 - Ingestion retry and backoff: not on any demo path.
 
-## 6. Proposed split for four people
+## 6. Task groups and the four payloads
 
-| lakehouse-operators + data | orchestration-runtime | analytics + web | UI-deploy + docs-demo |
-|---|---|---|---|
-| T01 ratio pipelines (16–17) | T03 tool-table loading (16–17) | T05 Q03 slice decision (16) | T13 deployment with public URL (16–17) |
-| T06 house price index recipe (17) | T07 live routing for the three tools (17–18) | T10 Q18 PDF extractor (17–18) | T12 UI charts (17) |
-| T08 credit-card anomaly pipeline (18) | T19 matrix alignment (19) | T11 Q19 OCR smoke (18) | T14 clean install (18) |
-| T09 Q10 pipeline, only if T08 is done by noon on the 18th | Verification of Q09, Q04, Q03 answers on the deployed app (18) | T17 mentor answers (16–17) | T15 demo script and rehearsals (18–19) |
-| — | — | T18 DuckDB decision text (19) | T16 diagram and package (19) |
+The seventeen kept tasks fall into five groups by the folders they touch and the knowledge they need. Effort is scored Easy = 1, Medium = 3, so the payloads can be checked to be equal. Total kept effort is 41 points, so each payload is about 10.
 
-Load check: nobody holds more than two Medium tasks plus one Easy on any day; the two Hard items are cut.
+### 6a. Groups
 
-**Critical path, in order:** T05 → T01 → T06 → T07 → T13 → T15. T01 gives one multi-step question (Q09 as ratio table then change_detection) by the 17th; T06 gives Q03 end to end as a third turn on Q02 by the 18th; T07 proves the model routes to them; T13 puts it behind a URL; T15 makes it repeatable on stage.
+| Group | Working logic | Folders and files | Tasks | Points |
+|---|---|---|---|---|
+| G1 Recipes and registration | Write a pipeline recipe, its verifiers and plan template; register it; export the registry. Same pattern four times. | `analytics/recipes/`, `verification/`, `scripts/registry.py`, `orchestration/engine.py`, `config/scripts/registry.v1.json` | T01, T06, T08, T09 | 12 |
+| G2 Runtime and routing | Make the graph continue from tool tables and prove the model routes to the analytics tools; verify the new questions on the running app. | `evidence/artifacts.py`, `orchestration/execution.py`, `llm/`, `scripts/probe_mia_*`, `docs/analysis/MIA_*` | T03, T07 | 6 |
+| G3 Web activation | Register the PDF and OCR flows behind the safe fetch, with a verifier each. | `web/parsers`, `web/ocr.py`, `analytics/recipes/`, `verification/` | T10, T11 | 6 |
+| G4 UI and deployment | Charts, container, server, public URL, clean install. | `ui/app.py`, new `Dockerfile`, `.streamlit/`, README, `pyproject.toml` | T12, T13, T14 | 7 |
+| G5 Decisions, documents, demo | Design decisions, mentor answers, matrix and status alignment, diagram, submission package, demo script. | `docs/`, `docs/analysis/`, `analysis/tickets/`, README | T05, T15, T16, T17, T18, T19 | 10 |
+
+### 6b. Four equal payloads
+
+Groups stay whole where they fit. G1 is too large for one person and G5 is only documents, so one recipe and the two documents that feed the recipes move: the Q03 slice decision (T05) goes with the recipes it unblocks, the optional Q10 recipe (T09) goes to the runtime owner who will be verifying the new questions anyway, and the small alignment documents (T18, T19) go with the runtime work they describe.
+
+| Payload | Owner profile | Tasks | Points | Order |
+|---|---|---|---|---|
+| P1 Recipes | lakehouse-operators + analytics | T05 Q03 slice decision, T01 ratio pipelines (Q09, Q04), T06 house price index recipe, T08 credit-card anomaly pipeline | 10 | T05 → T01 → T06 → T08 |
+| P2 Runtime | orchestration-runtime | T03 tool-table loading, T07 live routing for the three tools, T09 Q10 pipeline (optional), T18 DuckDB decision text, T19 matrix and status alignment | 11 (8 without T09) | T03 → T07 (after P1's T01 and T06 are registered) → T09 → T18 → T19 |
+| P3 Web and package | web + docs-demo | T17 mentor answers, T10 Q18 PDF extractor, T11 Q19 OCR smoke, T16 architecture diagram and submission package | 10 | T17 → T10 → T11 → T16 |
+| P4 Ship and show | UI-deploy + docs-demo | T13 deployment with public URL, T12 UI charts, T14 clean install, T15 demo script and rehearsals | 10 | T13 → T12 → T14 → T15 |
+
+Hand-offs between payloads: P1 tells P2 as soon as T01 and T06 are on `main`, because T07 measures routing against the registered descriptors; P4 tells everyone when the URL is up, because the 18 Sept rehearsal and P2's verification run there; P3's T16 is last and takes the final states from all four.
+
+**Critical path, in order:** T05 → T01 → T06 → T07 → T13 → T15, spread over P1, P2 and P4. T01 gives one multi-step question (Q09 as ratio table then change_detection) by the 17th; T06 gives Q03 end to end as a third turn on Q02 by the 18th; T07 proves the model routes to them; T13 puts it behind a URL; T15 makes it repeatable on stage.
 
 ## 7. Day plan
 
