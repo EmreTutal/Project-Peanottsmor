@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-09-16T15:26:51+03:00",
+  "as_of": "2026-09-16T20:43:36+03:00",
   "baseline": {
     "branch": "main",
-    "commit": "098fbea",
-    "design_version": "1.6",
+    "commit": "af5aa5a",
+    "design_version": "1.7",
     "design_status": "locked"
   },
   "status_definitions": {
@@ -15,11 +15,11 @@
   },
   "summary": {
     "question_count": 21,
-    "supported": 6,
+    "supported": 7,
     "guardrail": 1,
-    "blocked": 14,
+    "blocked": 13,
     "unsupported": 0,
-    "active_behavior_count": 7,
+    "active_behavior_count": 8,
     "full_q01_q21_release": false
   },
   "questions": [
@@ -114,9 +114,10 @@
     },
     {
       "id": "Q15",
-      "status": "blocked",
+      "status": "supported",
       "wave": "W2",
-      "blockers": ["user-approved Q15 design decisions are not locked", "execution, evidence, and independent verification gates have not passed"]
+      "decision_refs": ["D2-D050", "D2-D058"],
+      "evidence_refs": ["docs/analysis/Q15_ACCEPTANCE.md"]
     },
     {
       "id": "Q16",
@@ -158,10 +159,8 @@
     }
   ],
   "current_critical_path": [
-    "Q15 design approval",
-    "W2 Q15 execution/evidence/independent verification",
     "D2-002 plan/DAG/feature mart",
-    "W3 analytical operators and W4 URL/file activation",
+    "W3 question-level activation on the landed analytical tools and W4 URL/file activation",
     "live MIA evaluation",
     "W5 — sealed Q01-Q21 release"
   ]

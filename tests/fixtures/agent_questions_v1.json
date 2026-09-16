@@ -459,7 +459,7 @@
         "stok degisimini yeni kredi kullandirimi gibi anlatmaz"
       ],
       "scope": "out_of_scope_v1",
-      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi."
+      "out_of_scope_reason": "BDDK FinTurk il bazli kaynagi hic ingest edilmedi. Bu tarihsel v1 kapsam kaydidir; guncel urun durumu capability matrix'te tutulur."
     },
     {
       "id": "Q16",

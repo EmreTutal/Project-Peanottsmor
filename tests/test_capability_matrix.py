@@ -32,17 +32,17 @@ def test_matrix_summary_is_derived_from_question_statuses() -> None:
 
     assert set(counts) <= set(matrix["status_definitions"])
     assert counts == {
-        "supported": 6,
+        "supported": 7,
         "guardrail": 1,
-        "blocked": 14,
+        "blocked": 13,
     }
     assert matrix["summary"] == {
         "question_count": 21,
-        "supported": 6,
+        "supported": 7,
         "guardrail": 1,
-        "blocked": 14,
+        "blocked": 13,
         "unsupported": 0,
-        "active_behavior_count": 7,
+        "active_behavior_count": 8,
         "full_q01_q21_release": False,
     }
 
@@ -60,41 +60,49 @@ def test_only_verified_product_behaviors_are_active() -> None:
         if question["status"] == "blocked":
             assert question["blockers"], question["id"]
 
-    assert by_status["supported"] == ["Q01", "Q02", "Q05", "Q13", "Q14", "Q21"]
+    assert by_status["supported"] == [
+        "Q01",
+        "Q02",
+        "Q05",
+        "Q13",
+        "Q14",
+        "Q15",
+        "Q21",
+    ]
     assert by_status["guardrail"] == ["Q20"]
-    assert "Q15" in by_status["blocked"]
+    assert "Q15" not in by_status["blocked"]
 
 
 def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
     assert _matrix()["baseline"] == {
         "branch": "main",
-        "commit": "098fbea",
-        "design_version": "1.6",
+        "commit": "af5aa5a",
+        "design_version": "1.7",
         "design_status": "locked",
     }
 
     aligned_docs = {
-        "README.md": ("main@098fbea", "1.6 (locked)", "677/677", "14 `blocked`"),
+        "README.md": ("main@af5aa5a", "1.7 (locked)", "1.026/1.026", "13 `blocked`"),
         "docs/analysis/DAY2_CURRENT_STATUS.md": (
-            "baseline_commit: 098fbea",
+            "baseline_commit: af5aa5a",
             "branch: main",
-            "design_version: 1.6",
+            "design_version: 1.7",
             "phase_0_status: pass",
-            "677/677",
-            "14 blocked",
+            "1,026/1,026",
+            "13 blocked",
         ),
         "docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md": (
-            "plan_version: 1.6",
-            "repository_baseline: main@098fbea",
+            "plan_version: 1.7",
+            "repository_baseline: main@af5aa5a",
             "phase_0_status: pass",
-            "677/677",
-            "14 blocked",
+            "1,026/1,026",
+            "13 blocked",
         ),
         "analysis/tickets/README.md": (
-            "main@098fbea",
-            "1.6 (locked)",
-            "677/677",
-            "14 blocked",
+            "main@af5aa5a",
+            "1.7 (locked)",
+            "1,026/1,026",
+            "13 blocked",
         ),
     }
     for relative_path, needles in aligned_docs.items():

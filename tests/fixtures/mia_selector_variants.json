@@ -995,6 +995,86 @@
         "end_month": "2025-12",
         "base_month": "2025-12"
       }
+    },
+    {
+      "id": "Q15V01",
+      "family": "Q15",
+      "question_tr": "2021 ilk ceyrekten 2026 ikinci ceyrege turizm ve tarim kredilerinin illere gore yogunlasmasini HHI ile goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V02",
+      "family": "Q15",
+      "question_tr": "Turizm ile ziraat ve balikcilik kredi stoklarinin 81 ildeki paylarini 2021 Q1-2026 Q2 icin karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V03",
+      "family": "Q15",
+      "question_tr": "Il bazinda turizm ve tarim kredisi paylarini, HHI degisimlerini ve illerin katkilarini tum 22 ceyrek icin hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V04",
+      "family": "Q15",
+      "question_tr": "2021-Q1 ile 2026-Q2 arasinda turizm ve ziraat kredilerinin cografi konsantrasyonu en cok hangi ceyrekte artti?",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V05",
+      "family": "Q15",
+      "question_tr": "Turizm ve tarim sektoru nakdi kredi bakiyelerinin il dagilimini ve yogunlasma endeksini 2021-2026 ceyreklik ver.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V06",
+      "family": "Q15",
+      "question_tr": "Her ceyrekte turizm ve ziraat-balikcilik kredilerinde en yuksek payli illeri ve HHI artisina katkilarini goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V07",
+      "family": "Q15",
+      "question_tr": "2021'in birinci ceyreginden 2026'nin ikinci ceyregine il bazli turizm ve tarim kredi konsantrasyonunu incele.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V08",
+      "family": "Q15",
+      "question_tr": "Turizm ve ziraat kredilerinin iller arasindaki dagilimi zamanla yogunlasti mi? HHI ve ceyreklik farklari listele.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V09",
+      "family": "Q15",
+      "question_tr": "Il kredi panelinden turizm ile tarim icin pay, sira, HHI ve en buyuk yogunlasma artis donemlerini cikar.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V10",
+      "family": "Q15",
+      "question_tr": "2021/1C-2026/2C doneminde turizm ve ziraat-balikcilik kredi stoklarinin il yogunlasmasini karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
     }
   ]
 }

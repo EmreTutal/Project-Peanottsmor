@@ -90,6 +90,22 @@ class PlanTemplate(BaseModel):
 #: Plans the runtime knows how to build. The first slice has one step each; Q03
 #: adds the only multi-step entry, and it arrives here rather than from a model.
 PLAN_TEMPLATES: dict[str, PlanTemplate] = {
+    "analyze_province_sector_concentration": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="analyze_province_sector_concentration", version="1.0.0"
+        ),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_province_sector_concentration_table",),
+        verifier_ids=(
+            "province_sector_concentration.panel_shape",
+            "province_sector_concentration.shares_hhi",
+            "province_sector_concentration.change_contributions",
+            "province_sector_concentration.ranking_ties",
+            "province_sector_concentration.units_population_claims",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
     "analyze_province_real_per_capita_growth": PlanTemplate(
         script_ref=ScriptRef(
             script_id="analyze_province_real_per_capita_growth", version="1.0.0"

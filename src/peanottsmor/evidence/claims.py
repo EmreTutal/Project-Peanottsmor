@@ -12,7 +12,7 @@ from ..contracts import (
 from .analytics_claims import ANALYTICS_RENDERERS, ANALYTICS_SCRIPT_IDS
 
 
-RENDERER_VERSION = "q01_q02_q05_q13_q14_q21@1.4.0"
+RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q21@1.5.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -74,6 +74,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "analyze_consumer_loan_composition",
         "analyze_province_credit_deposit",
         "analyze_province_real_per_capita_growth",
+        "analyze_province_sector_concentration",
         "deflate_housing_credit",
         "append_mortgaged_sales_share",
     } and script_id not in ANALYTICS_SCRIPT_IDS:
@@ -374,6 +375,76 @@ def render_verified_payload(
             "Ulusal TÜFE bütün illere ortak uygulandığı için reel ve nominal büyüme sıralaması aynıdır.",
             "Sonuç il bazlı fiyat veya yaşam maliyeti farkını ölçmez.",
             "TÜİK nüfusu yıllık ve son doğrulanmış referans tarihi 2025 yıl sonu olduğu için 2026 ikinci çeyrek sağlamlık hesabı yapılmadı.",
+            "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "analyze_province_sector_concentration":
+        requirement_id = "R_province_sector_concentration_table"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "province_sector_concentration.panel_shape",
+                "province_sector_concentration.shares_hhi",
+                "province_sector_concentration.change_contributions",
+                "province_sector_concentration.ranking_ties",
+                "province_sector_concentration.units_population_claims",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start = values.get("start_period")
+        end = values.get("end_period")
+        coverage = values.get("coverage_status")
+        tourism_periods = values.get("tourism_max_increase_periods")
+        agriculture_periods = values.get("agriculture_max_increase_periods")
+        tourism_change = values.get("tourism_max_hhi_change")
+        agriculture_change = values.get("agriculture_max_hhi_change")
+        if (
+            start is None
+            or end is None
+            or not isinstance(start.value, str)
+            or not isinstance(end.value, str)
+            or coverage is None
+            or coverage.value != "complete"
+            or tourism_periods is None
+            or agriculture_periods is None
+            or not isinstance(tourism_periods.value, str)
+            or not isinstance(agriculture_periods.value, str)
+            or tourism_change is None
+            or agriculture_change is None
+            or isinstance(tourism_change.value, bool)
+            or isinstance(agriculture_change.value, bool)
+            or not isinstance(tourism_change.value, (int, float))
+            or not isinstance(agriculture_change.value, (int, float))
+        ):
+            raise UnsafeSynthesis("Doğrulanmış Q15 dönem/HHI özeti eksik")
+        period_count = _count(values, "period_count")
+        province_count = _count(values, "expected_province_count")
+        sector_count = _count(values, "sector_count")
+        answer = (
+            f"{start.value}–{end.value} arasında {period_count} çeyrekte "
+            f"{province_count} il ve {sector_count} sektör incelendi. "
+            f"Turizmde en yüksek çeyreklik HHI değişimi {tourism_periods.value} "
+            f"döneminde {tourism_change.value:g} puan; Ziraat ve Balıkçılıkta "
+            f"{agriculture_periods.value} döneminde {agriculture_change.value:g} "
+            "puan oldu. Tam il payları ve değişime katkılar tabloda korunmuştur."
+        )
+        used_names = (
+            "start_period",
+            "end_period",
+            "period_count",
+            "expected_province_count",
+            "sector_count",
+            "tourism_max_increase_periods",
+            "tourism_max_hhi_change",
+            "agriculture_max_increase_periods",
+            "agriculture_max_hhi_change",
+        )
+        caveats = [
+            "Kaynak değerler çeyrek sonu stok bakiyeleridir; yeni kredi kullandırımını göstermez.",
+            "YURT DIŞI bakiyesi yurt içi il HHI hesabından ayrılmış ve kanıtta korunmuştur.",
             "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
             GRADE_CAVEATS[grade],
         ]

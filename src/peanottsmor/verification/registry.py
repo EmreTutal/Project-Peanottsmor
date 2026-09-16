@@ -125,6 +125,18 @@ from .province_real_per_capita_growth import (
     verify_ranking_ties as verify_province_real_growth_ranking,
     verify_robustness_claims as verify_province_real_growth_semantics,
 )
+from .province_sector_concentration import (
+    ARITHMETIC_ID as PROVINCE_SECTOR_ARITHMETIC_ID,
+    CHANGE_ID as PROVINCE_SECTOR_CHANGE_ID,
+    RANKING_ID as PROVINCE_SECTOR_RANKING_ID,
+    SEMANTICS_ID as PROVINCE_SECTOR_SEMANTICS_ID,
+    SHAPE_ID as PROVINCE_SECTOR_SHAPE_ID,
+    verify_change_contributions as verify_province_sector_change,
+    verify_panel_shape as verify_province_sector_shape,
+    verify_ranking_ties as verify_province_sector_ranking,
+    verify_shares_hhi as verify_province_sector_arithmetic,
+    verify_units_population_claims as verify_province_sector_semantics,
+)
 
 
 class VerifierRegistryError(RuntimeError):
@@ -132,6 +144,11 @@ class VerifierRegistryError(RuntimeError):
 
 
 VERIFIERS: dict[str, Verifier] = {
+    PROVINCE_SECTOR_SHAPE_ID: verify_province_sector_shape,
+    PROVINCE_SECTOR_ARITHMETIC_ID: verify_province_sector_arithmetic,
+    PROVINCE_SECTOR_CHANGE_ID: verify_province_sector_change,
+    PROVINCE_SECTOR_RANKING_ID: verify_province_sector_ranking,
+    PROVINCE_SECTOR_SEMANTICS_ID: verify_province_sector_semantics,
     PROVINCE_REAL_GROWTH_SHAPE_ID: verify_province_real_growth_shape,
     PROVINCE_REAL_GROWTH_ARITHMETIC_ID: verify_province_real_growth_arithmetic,
     PROVINCE_REAL_GROWTH_RANKING_ID: verify_province_real_growth_ranking,
@@ -316,6 +333,36 @@ def verify_recipe_payload(
             ):
                 value = data.summary[name]
                 verified[name] = int(value) if name.endswith("_count") else str(value)
+    elif script_ref.script_id == "analyze_province_sector_concentration":
+        if PROVINCE_SECTOR_SHAPE_ID in passed_ids:
+            for name in (
+                "start_period",
+                "end_period",
+                "period_count",
+                "expected_province_count",
+                "sector_count",
+                "row_count",
+                "top_group_row_count",
+                "max_increase_transition_count",
+                "coverage_status",
+                "tourism_max_increase_periods",
+                "tourism_max_hhi_change",
+                "agriculture_max_increase_periods",
+                "agriculture_max_hhi_change",
+            ):
+                value = data.summary[name]
+                if name.endswith("_count") or name in {
+                    "period_count",
+                    "sector_count",
+                    "row_count",
+                    "top_group_row_count",
+                    "max_increase_transition_count",
+                }:
+                    verified[name] = int(value)
+                elif name.endswith("_hhi_change"):
+                    verified[name] = float(value)
+                else:
+                    verified[name] = str(value)
     elif script_ref.script_id == "deflate_housing_credit":
         if ROW_KEYS_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -403,10 +450,13 @@ def verify_recipe_payload(
                 else "coverage_status" if name == "coverage_status"
                 else "robustness_status" if name == "population_robustness_status"
                 else "quarter" if name in {"start_period", "end_period"}
+                else "quarter_transition" if name.endswith("_max_increase_periods")
+                else "HHI_point" if name.endswith("_hhi_change")
                 else "count" if script_ref.script_id in {
                     "analyze_consumer_loan_composition",
                     "analyze_province_credit_deposit",
                     "analyze_province_real_per_capita_growth",
+                    "analyze_province_sector_concentration",
                 }
                 else "month" if isinstance(value, int)
                 else "index_base" if name == "cpi_index_base"

@@ -15,8 +15,8 @@
       "family": "near_miss",
       "question_tr": "Illere gore sektorel kredi yogunlasmasini goster; hangi ilde insaat kredisi agirligi en yuksek?",
       "active": false,
-      "near_recipe": "analyze_province_credit_deposit",
-      "note": "FinTurk sektorel seriler bagli, tarif yok. Q13 il panelini kullandigi icin en yuksek kayma riski."
+      "near_recipe": "analyze_province_sector_concentration",
+      "note": "Q15 ayni panel yapisini yalniz turizm ve ziraat-balikcilik icin destekliyor; insaat sektoru bu kilitli tarifin disinda."
     },
     {
       "id": "N02",

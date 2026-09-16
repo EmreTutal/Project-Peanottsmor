@@ -104,7 +104,7 @@ def test_historical_v1_scope_does_not_double_as_current_capability_status() -> N
         assert "activation_decision" not in case
         assert "activation_note" not in case
 
-    for case_id in ("Q05", "Q13", "Q14"):
+    for case_id in ("Q05", "Q13", "Q14", "Q15"):
         assert cases[case_id]["scope"] == "out_of_scope_v1"
         assert "capability matrix" in cases[case_id]["out_of_scope_reason"]
 

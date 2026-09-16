@@ -85,6 +85,11 @@ from ..analytics.recipes.province_real_per_capita_growth import (
     SCRIPT_REF as Q14_SCRIPT_REF,
     analyze_province_real_per_capita_growth,
 )
+from ..analytics.recipes.province_sector_concentration import (
+    ProvinceSectorConcentrationParams,
+    SCRIPT_REF as Q15_SCRIPT_REF,
+    analyze_province_sector_concentration,
+)
 from ..analytics.recipes.housing_credit_share import (
     HousingCreditShareParams,
     SCRIPT_REF as SHARE_SCRIPT_REF,
@@ -170,6 +175,7 @@ class ScriptRegistry:
             Q05_SCRIPT_REF,
             Q13_SCRIPT_REF,
             Q14_SCRIPT_REF,
+            Q15_SCRIPT_REF,
             Q21_SCRIPT_REF,
         ):
             self.lookup(ref)
@@ -235,9 +241,27 @@ def _operator_spec(
     )
 
 
+def _q15_registration() -> RegisteredScript:
+    return RegisteredScript(
+        spec=_spec(
+            script_ref=Q15_SCRIPT_REF,
+            name_tr="İllerde sektörel kredi yoğunlaşması",
+            description_tr=(
+                "Turizm ile ziraat ve balıkçılık nakdi kredi stoklarının "
+                "81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il "
+                "katkılarını hesaplar; YURT DIŞI satırını ayrı tutar."
+            ),
+            params_model=ProvinceSectorConcentrationParams,
+        ),
+        params_model=ProvinceSectorConcentrationParams,
+        handler=analyze_province_sector_concentration,
+    )
+
+
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
+            _q15_registration(),
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q14_SCRIPT_REF,

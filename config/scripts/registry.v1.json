@@ -172,6 +172,54 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Turizm ile ziraat ve balıkçılık nakdi kredi stoklarının 81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il katkılarını hesaplar; YURT DIŞI satırını ayrı tutar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "İllerde sektörel kredi yoğunlaşması",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "The locked Q15 horizon; alternative windows require a design amendment.",
+        "properties": {
+          "end_quarter": {
+            "const": 2,
+            "default": 2,
+            "title": "End Quarter",
+            "type": "integer"
+          },
+          "end_year": {
+            "const": 2026,
+            "default": 2026,
+            "title": "End Year",
+            "type": "integer"
+          },
+          "start_quarter": {
+            "const": 1,
+            "default": 1,
+            "title": "Start Quarter",
+            "type": "integer"
+          },
+          "start_year": {
+            "const": 2021,
+            "default": 2021,
+            "title": "Start Year",
+            "type": "integer"
+          }
+        },
+        "title": "ProvinceSectorConcentrationParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_province_sector_concentration",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez.",
       "kind": "recipe",
       "lifecycle": "stable",

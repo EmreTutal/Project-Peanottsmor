@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress — Q05/Q13/Q14 passed; Q15 pending
+Gate passed — Q05/Q13/Q14/Q15 activated
 
 ## Objective
 
@@ -16,8 +16,9 @@ decomposition, province panels, unit conversion, ranking, and typed limitations.
 
 ## Dependencies
 
-TICKET-D2-011 has passed. Q05, Q13, and Q14 independent verifier contracts are implemented; Q15
-still requires its panel, entity, unit, and limitation verifiers before activation.
+TICKET-D2-011 has passed. Q05, Q13, Q14, and Q15 independent verifier contracts are
+implemented. Q15's separately reported live MIA routing smoke also passed, and Q15 is in the
+default product registry.
 
 ## Acceptance criteria
 
@@ -72,6 +73,23 @@ ranking or ratio is interpreted causally.
   overlap, projected population, map fallback, and causal wording. The verified financial table
   passes while the map remains a typed limitation.
 
+## Q15 local gate result
+
+- D2-D050–D2-D058 lock the source fields, 81-province universe, separate `YURT DIŞI`
+  evidence, 0–10,000 HHI formula, quarter-to-quarter change/contribution formulas, complete
+  grid, ranking/tie rules, and descriptive claim ceiling as design version 1.7.
+- The recipe publishes 3,564 rows covering 22 quarters, 81 provinces, and two sectors. The
+  independent raw-CSV path recomputes every balance, share, HHI, change, contribution, rank,
+  tie, foreign row, and unit conversion without importing the executor's calculations.
+- Injected wrong denominators, shares, HHI values, units, periods, contributions, rankings,
+  missing/duplicate rows, aggregate membership, sector identity, map fallback, and causal
+  language all fail closed.
+- The explicit Q15 fixture reaches the expected `answer` disposition (`1/1`) while
+  correctly reporting routing as unmeasured. Day 1 validation, Q01/Q02 parity, and the full
+  1,026/1,026 code suite pass; see `docs/analysis/Q15_ACCEPTANCE.md`.
+- With explicit user approval, the live MIA Q15 routing smoke selected the expected recipe,
+  reached `answer`, and reported `routing=ok` (`1/1`). Q15 is activated and W2 passes.
+
 ## Review and rollback
 
 Run property tests over shuffled rows, missing provinces, duplicate periods, zero denominators,
@@ -79,9 +97,9 @@ unit mismatches, and the `YURT DIŞI` outer-join case. Disable only the failing 
 
 ## Traceability
 
-Plan 1.6; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D049; workplan W2.
+Plan 1.7; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D058; workplan W2.
 
 ## Blockers / open questions
 
-Q15 remains closed until independent reference functions confirm panel entities, joins, units,
-denominators, ranking, and typed limitations without reusing executor calculations.
+None for W2. Live MIA routing quality for Q05, Q13, and Q14 remains a separate measurement and
+does not reopen their deterministic acceptance gates.
