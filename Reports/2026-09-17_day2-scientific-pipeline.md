@@ -1,52 +1,51 @@
-# Day 2 scientific pipeline: feature mart and descriptive diagnostics
+# Day 2 scientific pipeline: locked design to pre-model diagnostics
 
 **Date:** 2026-09-17   **Owner:** Can Yüzbey   **Status:** done with limits
 
 ## What it does now
 
-The system can now turn the 66-month housing-finance dataset into a documented, leak-free feature mart and a full set of descriptive statistics and pre-model diagnostics, without fitting any model or picking a result. Anyone can regenerate the same 42 derived columns, the same 61-row primary sample, the same four labelled charts, and the same correlation and stationarity tables from the canonical input, and get byte-identical numbers back. This closes Gates 0–4 of the locked Day 2 analysis design and unblocks the primary model.
+The project now has one result-blind scientific path from the approved research question to a leak-free feature mart and reproducible pre-model diagnostics. Before any coefficient was inspected, the design fixed the exposure, three-month outcome, adjustment set, uncertainty policy, robustness checks, practical threshold, and claim ceiling. The implementation regenerates 42 derived columns, a 61-row primary sample, four labelled charts, and fixed correlation and stationarity tables from the canonical 66-month input.
 
 ## How it works
 
-1. Gate 0 recomputes row count, coverage, duplicates, and hashes of the canonical 66-month dataset and stops if they do not match the locked plan.
-2. Gate 2/3 turns the approved causal graph into 42 derived columns (real credit indices, rate changes, log sales, seasonality terms, lags) in a transformation ledger, each with a formula, unit, and time-availability rule.
-3. Forward-looking sums (t+1 to t+3 mortgaged sales) are built only from information available at each date, which structurally drops the last few months and caps the primary sample at 61 rows.
-4. A feature-quality report checks positivity of log inputs and denominators, the 0–100 bound on mortgage share, and that no lag reaches into the future.
-5. Gate 4 produces four labelled SVG figures (canonical levels, nominal vs. real credit, sales/rate/share, transformed series), a correlation table restricted to the 61-row common sample, and summary statistics over all 66 months.
-6. ADF and KPSS tests run as a complementary pair per series rather than a single verdict, because 66 months gives low power to either test alone.
-7. Candidate unusual months are flagged with a predeclared Tukey-fence rule and a fixed early/late split is recorded, both without excluding or redefining any month.
-8. A closed report generator writes only from the verified statistics, diagnostics, and manifest hashes — it cannot invent a number that is not in those files.
+1. The locked plan defines monthly housing-loan-rate change as the exposure and the log of total mortgaged sales over `t+1:t+3` as the primary outcome.
+2. The adjustment set uses lagged sales, annual Fourier seasonality, lagged CPI change, and lagged real consumer-loan growth; contemporaneous or future housing-credit stock is excluded as a potential mechanism variable.
+3. Gate 0 recomputes row count, coverage, duplicates, and hashes of the canonical dataset and stops on any mismatch.
+4. The causal graph is materialized as 42 derived columns with a ledger of formulas, units, roles, and time-availability rules; structural lag/lead gaps are never filled.
+5. Forward three-month outcomes and two-period histories cap the common primary sample at 61 rows from 2021-03 through 2026-03.
+6. Gate 4 writes fixed summary statistics, a 61-row correlation table, persistence measures, complementary ADF/KPSS diagnostics, and four labelled SVG figures.
+7. A predeclared Tukey-fence rule and fixed early/late split flag unusual periods without deleting, reweighting, or redefining observations.
+8. Independent verifiers re-derive both stages and bind every result to input and output hashes before the closed report generator may use it.
 
 ## How we know it works
 
-- Independent verifiers re-derive the feature mart and the descriptive package from the raw CSV and compare row counts, sample boundaries, and hashes against the run's own output, not against the generating code.
-- 11 tests cover the feature mart and the descriptive/diagnostic package (`tests/test_day2_feature_mart.py`, `tests/test_day2_descriptives.py`); rerun with `PYTHONPATH=src python -m pytest tests/test_day2_feature_mart.py tests/test_day2_descriptives.py -q`.
-- `python scripts/validate_day2_feature_mart.py` and `PYTHONPATH=src python scripts/validate_day2_descriptives.py --run-id 20260916T180000` both report `status: pass`.
-- On real data: feature mart is 66 rows × 42 columns with a 61-row primary sample (2021-03–2026-03); the descriptive package has 234 statistic rows, 28 correlation rows, and 61 diagnostic rows across 4 figures; the raw (non-adjusted) correlation between the monthly rate change and log next-three-month sales is -0.448.
+- The feature mart and descriptive package pass independent hash, schema, boundary, formula, and sample checks; 11 dedicated tests cover the two executable stages. Rerun with `PYTHONPATH=src python -m pytest tests/test_day2_feature_mart.py tests/test_day2_descriptives.py -q`.
+- `python scripts/validate_day2_feature_mart.py --run-id 20260916T173242` and `PYTHONPATH=src python scripts/validate_day2_descriptives.py --run-id 20260916T180000` both report `status: pass`.
+- Run `20260916T173242` contains 66 rows × 42 columns and a 61-row primary sample; run `20260916T180000` contains 234 statistic rows, 28 correlation rows, 61 diagnostic rows, and four figures.
+- The raw common-sample correlation between monthly rate change and log next-three-month mortgaged sales is -0.448. This is descriptive, not the locked adjusted estimate. The latest integrated repository run passes 666 tests plus 360 subprocess subtests.
 
 ## What it does not do
 
-- Does not estimate the primary rate-to-sales association or any coefficient — that is Gate 5 (TICKET-D2-004), still to come.
-- Does not decide whether the data are stationary; ADF and KPSS disagree on roughly half the series (10 non-rejections vs. 9 rejections) and that ambiguity is recorded, not resolved.
-- Does not drop or reweight the 9 flagged unusual months (2021-11, 2021-12, 2022-06, 2023-03, 2023-06 to 2023-09, 2025-05) — they stay in the sample.
-- Does not use causal language anywhere; every statement in this pipeline is labelled descriptive.
+- Does not estimate or publish the primary coefficient; Gate 5 (TICKET-D2-004) remains pending the locked diagnostic-downgrade rule.
+- Does not resolve ADF/KPSS ambiguity by choosing the test with the preferred result.
+- Does not drop or reweight the nine flagged unusual months; all remain in the sample.
+- Does not claim an identified causal effect because important common causes remain unmeasured.
 
 ## How to show it
 
-Run `PYTHONPATH=src python scripts/validate_day2_descriptives.py --run-id 20260916T180000` and show the `"status": "pass"` JSON, then open `output/day2-analysis/20260916T180000/day2_descriptive_report.md` and the four SVGs in `output/day2-analysis/20260916T180000/figures/` next to it.
+Open `docs/analysis/DAY2_DESIGN_DECISIONS.md` at D2-D015 and D2-D026, run both validators, then show the `status: pass` outputs beside `output/day2-analysis/20260916T180000/day2_descriptive_report.md` and its four SVG figures. This demonstrates that the estimand was fixed before the diagnostics were inspected.
 
 ## Decisions worth knowing
 
-- The primary common sample is capped at 61 of 66 rows because forward 3-month sums cannot be computed for the last months — this loss is structural, not a data-quality drop.
-- Nominal and CPI-deflated credit series are kept under separate column names; nothing is silently deflated for you.
-- Unusual months and the stationarity ambiguity are surfaced but never used to change the locked model spec — that rule is enforced by TICKET-D2-004's "hard diagnostic-downgrade" contract, not by this pipeline.
-- Both gate outputs are dated `2026-09-16` (build) and committed `2026-09-17` (this session) after independent re-validation.
+- The goal is adjusted association, not forecasting or an identified causal effect.
+- The direct arithmetic three-month sales total avoids mislabelling a sum of log-response coefficients.
+- The five-row sample loss is structural: two early rows lack lag histories and three late rows lack the full future outcome.
+- Diagnostics may withhold the numerical headline, but they cannot change the locked outcome, controls, window, or claim wording after results are seen.
 
 ## Files
 
+- Design: `docs/analysis/DAY2_DESIGN_DECISIONS.md`, `analysis/plans/day2_analysis_plan.md`, `analysis/plans/day2_causal_edges.csv`
 - Feature mart: `src/peanottsmor/analytics/day2_features.py`, `src/peanottsmor/verification/day2_features.py`
-- Descriptive/diagnostic package: `src/peanottsmor/analytics/day2_descriptives.py`, `src/peanottsmor/verification/day2_descriptives.py`
-- Scripts: `scripts/build_day2_feature_mart.py`, `scripts/validate_day2_feature_mart.py`, `scripts/build_day2_descriptives.py`, `scripts/validate_day2_descriptives.py`
-- Tests: `tests/test_day2_feature_mart.py`, `tests/test_day2_descriptives.py`
-- Tickets and status: `analysis/tickets/TICKET-D2-002-plan-dag-feature-mart.md`, `analysis/tickets/TICKET-D2-003-descriptive-diagnostics.md`, `docs/analysis/DAY2_CURRENT_STATUS.md`
-- Run artifacts: `output/day2-analysis/20260916T173242/` (D2-002), `output/day2-analysis/20260916T180000/` (D2-003)
+- Diagnostics: `src/peanottsmor/analytics/day2_descriptives.py`, `src/peanottsmor/verification/day2_descriptives.py`
+- Scripts and tests: `scripts/build_day2_feature_mart.py`, `scripts/validate_day2_feature_mart.py`, `scripts/build_day2_descriptives.py`, `scripts/validate_day2_descriptives.py`, `tests/test_day2_feature_mart.py`, `tests/test_day2_descriptives.py`
+- Tickets and artifacts: `analysis/tickets/TICKET-D2-002-plan-dag-feature-mart.md`, `analysis/tickets/TICKET-D2-003-descriptive-diagnostics.md`, `output/day2-analysis/20260916T173242/`, `output/day2-analysis/20260916T180000/`
