@@ -17,6 +17,7 @@ from pathlib import Path
 from openai import OpenAI
 
 from peanottsmor.config import Settings
+from peanottsmor.config.settings import load_dotenv
 from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, QuestionRequest
 from peanottsmor.llm import MiaSelector
 from peanottsmor.scripts.registry import build_registry, canonical_json
@@ -51,18 +52,29 @@ def call_with_probe_backoff(call, *, max_429_retries: int, base_delay: float):
     raise AssertionError("unreachable")
 
 
-def _active_metadata() -> dict[str, object]:
+def _active_metadata(case: dict[str, object]) -> dict[str, object] | None:
+    """Describe the table the question continues, shaped per producer.
+
+    Q02 continues Q01's nominal table; Q21 continues Q02's, which carries the
+    deflated column and a different producer. Handing Q21 a Q01-shaped table
+    would measure a situation the product never reaches, and `requires_active
+    _artifact` would refuse it before the model's choice mattered.
+    """
+
+    if not case["active"]:
+        return None
+    producer = str(case.get("active_producer", "analyze_housing_credit_rate"))
+    columns = [
+        "month_start",
+        "housing_loans_total_try_million",
+        "housing_loan_rate_percent",
+    ]
+    if producer == "deflate_housing_credit":
+        columns.append("housing_loans_real_2025_12_try_million")
     return {
-        "producer": {
-            "script_id": "analyze_housing_credit_rate",
-            "version": "1.0.0",
-        },
+        "producer": {"script_id": producer, "version": "1.0.0"},
         "version": 1,
-        "columns": [
-            "month_start",
-            "housing_loans_total_try_million",
-            "housing_loan_rate_percent",
-        ],
+        "columns": columns,
         "start_month": "2021-01",
         "end_month": "2025-12",
     }
@@ -78,8 +90,25 @@ def _request(case: dict[str, object]) -> QuestionRequest:
 
 
 def _correct(case: dict[str, object], selection: object) -> bool:
+    """Right recipe and right arguments.
+
+    Two scoring paths on purpose. Cases added with the six-recipe registry
+    declare `expected_script_id` and `expected_arguments`, which is the form
+    worth having: the fixture states the answer and this function only
+    compares. The Q01/Q02 branch below is the original inline rule, kept as
+    written so the M00 numbers stay comparable to a re-run rather than being
+    re-derived through a new code path.
+    """
+
     if not isinstance(selection, ExecuteSelection):
         return False
+    expected_script_id = case.get("expected_script_id")
+    if expected_script_id is not None:
+        return (
+            selection.script_ref.script_id == expected_script_id
+            and selection.script_ref.version == "1.0.0"
+            and selection.arguments == case["expected_arguments"]
+        )
     if case["family"] == "Q01":
         return (
             selection.script_ref.script_id == "analyze_housing_credit_rate"
@@ -111,12 +140,40 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-429-retries", type=int, default=4)
     parser.add_argument("--backoff-base-seconds", type=float, default=1.0)
     parser.add_argument(
+        "--repeats",
+        type=int,
+        default=3,
+        help=(
+            "Ask each case this many times. Full runs of this same fixture came "
+            "back 109, 108, 106 and 110 at temperature 0, so a single pass "
+            "cannot tell a correct routing from a lucky one."
+        ),
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Run only the first N shuffled cases. For a cheap smoke check.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=MODES,
+        default=None,
+        help=(
+            "Skip the capability probe and run this mode. The four-mode probe "
+            "spends quota re-establishing a finding M00 already recorded."
+        ),
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "runtime" / "logs" / "mia_selector_probe.json",
     )
     args = parser.parse_args(argv)
 
+    # Before reading the key: the rest of the app reaches MIA through
+    # `Settings.from_env`, which loads .env itself.
+    load_dotenv(ROOT)
     key = os.getenv("MIA_API_KEY")
     if not key:
         print("MIA_API_KEY is missing; no API request was sent.", file=sys.stderr)
@@ -131,13 +188,17 @@ def main(argv: list[str] | None = None) -> int:
     registry = build_registry()
     descriptors = registry.descriptors()
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    cases = fixture["cases"]
-    random.Random(20260913).shuffle(cases)
+    all_cases = fixture["cases"]
+    random.Random(20260913).shuffle(all_cases)
+    cases = all_cases[: args.limit] if args.limit is not None else all_cases
 
     capabilities: dict[str, dict[str, object]] = {}
-    selected_mode: str | None = None
-    sample = next(case for case in cases if case["family"] == "Q01")
-    for mode in MODES:
+    selected_mode: str | None = args.mode
+    # Taken before `--limit` truncates the list: this one only feeds the mode
+    # probe, and a smoke run that happens to shuffle Q01 out of its first three
+    # cases should not crash before making a single call.
+    sample = next(case for case in all_cases if case["family"] == "Q01")
+    for mode in () if args.mode else MODES:
         selector = MiaSelector(
             replace(settings, selection_mode=mode, enable_format_repair=False),
             client=client,
@@ -177,39 +238,68 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict[str, object]] = []
     latencies: list[float] = []
     for case in cases:
-        started = time.perf_counter()
-        error_type: str | None = None
-        correct = False
-        parsed = False
-        try:
-            outcome = call_with_probe_backoff(
-                lambda current=case: selector.select(
-                    _request(current),
-                    descriptors,
-                    _active_metadata() if current["active"] else None,
-                ),
-                max_429_retries=args.max_429_retries,
-                base_delay=args.backoff_base_seconds,
+        attempts: list[dict[str, object]] = []
+        for _ in range(args.repeats):
+            started = time.perf_counter()
+            error_type: str | None = None
+            correct = False
+            parsed = False
+            reached: str | None = None
+            try:
+                outcome = call_with_probe_backoff(
+                    lambda current=case: selector.select(
+                        _request(current),
+                        descriptors,
+                        _active_metadata(current),
+                    ),
+                    max_429_retries=args.max_429_retries,
+                    base_delay=args.backoff_base_seconds,
+                )
+                parsed = True
+                correct = _correct(case, outcome.decision)
+                decision = outcome.decision
+                reached = (
+                    decision.script_ref.script_id
+                    if isinstance(decision, ExecuteSelection)
+                    else "unsupported"
+                )
+            except Exception as exc:
+                error_type = exc.__class__.__name__
+            elapsed = time.perf_counter() - started
+            latencies.append(elapsed)
+            attempts.append(
+                {
+                    "parsed": parsed,
+                    "correct": correct,
+                    "reached": reached,
+                    "error_type": error_type,
+                    "elapsed_seconds": round(elapsed, 3),
+                }
             )
-            parsed = True
-            correct = _correct(case, outcome.decision)
-        except Exception as exc:
-            error_type = exc.__class__.__name__
-        elapsed = time.perf_counter() - started
-        latencies.append(elapsed)
+            time.sleep(args.delay_seconds)
+
+        # Correct only when it was correct every time. A case that routes
+        # rightly two runs out of three is the one that will embarrass a live
+        # demo, and averaging it away is how a lucky run gets published.
+        correct_count = sum(bool(a["correct"]) for a in attempts)
         rows.append(
             {
                 "case_id": case["id"],
+                "family": case["family"],
                 "question_sha256": hashlib.sha256(
                     str(case["question_tr"]).encode("utf-8")
                 ).hexdigest(),
-                "parsed": parsed,
-                "correct": correct,
-                "error_type": error_type,
-                "elapsed_seconds": round(elapsed, 3),
+                "attempt_count": len(attempts),
+                "parsed": all(bool(a["parsed"]) for a in attempts),
+                "correct": correct_count == len(attempts),
+                "correct_attempt_count": correct_count,
+                "stable": correct_count in (0, len(attempts)),
+                "reached": sorted({str(a["reached"]) for a in attempts if a["reached"]}),
+                "error_types": sorted(
+                    {str(a["error_type"]) for a in attempts if a["error_type"]}
+                ),
             }
         )
-        time.sleep(args.delay_seconds)
 
     parsed_count = sum(bool(row["parsed"]) for row in rows)
     correct_count = sum(bool(row["correct"]) for row in rows)
@@ -220,6 +310,10 @@ def main(argv: list[str] | None = None) -> int:
         "selected_mode": selected_mode,
         "capabilities": capabilities,
         "sample_count": len(rows),
+        "repeats": args.repeats,
+        "unstable_case_ids": sorted(
+            str(row["case_id"]) for row in rows if not row["stable"]
+        ),
         "parse_success_count": parsed_count,
         "correct_routing_and_arguments_count": correct_count,
         "latency_seconds": {
@@ -233,7 +327,9 @@ def main(argv: list[str] | None = None) -> int:
     args.output.write_text(canonical_json(report), encoding="utf-8", newline="\n")
     print(
         f"mode={selected_mode} parsed={parsed_count}/{len(rows)} "
-        f"correct={correct_count}/{len(rows)} p95={report['latency_seconds']['p95']}s"
+        f"correct={correct_count}/{len(rows)} repeats={args.repeats} "
+        f"unstable={len(report['unstable_case_ids'])} "
+        f"p95={report['latency_seconds']['p95']}s"
     )
     return 0 if parsed_count == len(rows) and correct_count == len(rows) else 1
 

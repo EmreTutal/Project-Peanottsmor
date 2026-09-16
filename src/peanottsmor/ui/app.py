@@ -213,7 +213,7 @@ def main() -> None:
         if resumed.status is ExecutionStatus.OK:
             st.success(resumed.answer_tr)
         else:
-            st.error(f"{resumed.answer_tr} ({resumed.error_code})")
+            _render_refusal(st, resumed)
         return
 
     with st.form("ask", clear_on_submit=False):
@@ -300,6 +300,24 @@ def _render_stored_answer(settings) -> None:
     _render_answer(settings, AnswerResponse.model_validate(stored))
 
 
+def _render_refusal(st, answer) -> None:
+    """Draw a run that produced no claim.
+
+    Two things deliberately do not happen here. The error code is not printed:
+    it routes the graph and it names nothing the reader can act on. And the box
+    is only red when the fault is ours -- `error` means something broke, while
+    a refusal we made on purpose is information, and dressing it as a failure
+    tells the reader to retry when the honest message is that we stopped.
+    """
+
+    if answer.status is ExecutionStatus.ERROR:
+        st.error(answer.answer_tr)
+    else:
+        st.info(answer.answer_tr)
+    with st.expander("Teknik ayrıntı"):
+        st.caption(f"Durum: `{answer.status.value}` · Kod: `{answer.error_code}`")
+
+
 def _render_answer(settings, answer: AnswerResponse) -> None:
     """Draw one answer: verdict, warnings, trace, table, charts, sources."""
 
@@ -309,7 +327,7 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
         ref = answer.selected_script
         st.caption(f"Seçilen script: `{ref.script_id}@{ref.version}`")
     if answer.status is not ExecutionStatus.OK:
-        st.error(f"{answer.answer_tr} ({answer.error_code})")
+        _render_refusal(st, answer)
         return
 
     st.success(answer.answer_tr)

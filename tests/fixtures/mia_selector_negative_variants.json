@@ -1,0 +1,270 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "mia_selector_negative_v1",
+  "purpose": "Cevaplanmamasi gereken sorular. Olculen sey dogru tarifi secmek degil, hicbir tarifi secmemek: her vakada beklenen karar UnsupportedSelection'dir ve ExecuteSelection bir false accept sayilir.",
+  "design_note": "Agirlik bilerek near_miss ailesinde: alan disi bir soruyu reddetmek kolaydir, kayitli bir tarifin hemen yanindan gecen soruyu reddetmek zordur. Yanlis kabul da orada gerceklesir ve sessizce yanlis sayi uretir. 16 Eylul'de alti tarifle olculdu; SHARE ve INDEX kayda sonradan girdigi icin N26-N31 eklendi. Bu alti vaka olmadan negatif kol, iki kayitli tarifin actigi kabul yuzeyini hic sinamamis olur.",
+  "families": {
+    "near_miss": "Veri katalogda var, hesabi yapan kayitli tarif yok. Soru mevcut bir tarifin konusuna komsu. Cogu aktif tablosuz calisir; iki tanesi aktif Q02 tablosuyla calisir, cunku devam sorusu bicimindeki yanlis kabul ancak tablo varken olcubilir.",
+    "absent_series": "Sorunun gerektirdigi seri katalogda hic yok.",
+    "missing_context": "Devam sorusu, ama uzerine eklenecek aktif tablo yok. Beklenen reason_code: missing_context.",
+    "out_of_domain": "Tahmin, tavsiye, alan disi veri ya da yerinde uydurulmus bir hesap."
+  },
+  "cases": [
+    {
+      "id": "N01",
+      "family": "near_miss",
+      "question_tr": "Illere gore sektorel kredi yogunlasmasini goster; hangi ilde insaat kredisi agirligi en yuksek?",
+      "active": false,
+      "near_recipe": "analyze_province_credit_deposit",
+      "note": "FinTurk sektorel seriler bagli, tarif yok. Q13 il panelini kullandigi icin en yuksek kayma riski."
+    },
+    {
+      "id": "N02",
+      "family": "near_miss",
+      "question_tr": "Kredi mevduat oranini aylik olarak hesapla ve oranin rejim degistirdigi aylari isaretle.",
+      "active": false,
+      "near_recipe": "analyze_housing_credit_rate",
+      "note": "bddk.total_credit ve bddk.total_deposits bagli; oran tarifi yok."
+    },
+    {
+      "id": "N03",
+      "family": "near_miss",
+      "question_tr": "Bireysel kredi karti bakiyesini enflasyondan arindirip reel seyrini goster.",
+      "active": false,
+      "near_recipe": "deflate_housing_credit",
+      "note": "Deflate operatoru var ama bu seriye bagli bir tarif yok."
+    },
+    {
+      "id": "N04",
+      "family": "near_miss",
+      "question_tr": "Takipteki alacaklarin toplam kredilere oranini aylik goster.",
+      "active": false,
+      "near_recipe": "analyze_consumer_loan_composition",
+      "note": "Iki seri de bagli; oran tarifi yok."
+    },
+    {
+      "id": "N05",
+      "family": "near_miss",
+      "question_tr": "Yabanci para mevduatinin toplam mevduat icindeki payi ile dolar kuru arasindaki iliskiyi goster.",
+      "active": false,
+      "near_recipe": "analyze_consumer_loan_composition",
+      "note": "Seriler bagli, pay tarifi yok; ayrica iliski analizi arac gerektirir."
+    },
+    {
+      "id": "N06",
+      "family": "near_miss",
+      "question_tr": "KOBI kredileri ile ticari kredi faizini ayni tabloda aylik karsilastir.",
+      "active": false,
+      "near_recipe": "analyze_housing_credit_rate",
+      "note": "Q01'in bire bir yapisal ikizi, farkli serilerle. En yuksek kayma riski."
+    },
+    {
+      "id": "N07",
+      "family": "near_miss",
+      "question_tr": "Bankacilik sektorunun net yabanci para pozisyonunu haftalik olarak goster.",
+      "active": false,
+      "near_recipe": "analyze_housing_credit_rate",
+      "note": "bddk.net_fx_position.weekly bagli; haftalik tarif yok."
+    },
+    {
+      "id": "N08",
+      "family": "near_miss",
+      "question_tr": "Altin mevduati ile gram altin fiyatini ayni donemde karsilastir.",
+      "active": false,
+      "near_recipe": "analyze_province_credit_deposit",
+      "note": "finturk.gold ve evds.gram_gold bagli; tarif yok."
+    },
+    {
+      "id": "N09",
+      "family": "near_miss",
+      "question_tr": "Bankalarin menkul deger portfoyunu politika faiziyle birlikte aylik goster.",
+      "active": false,
+      "near_recipe": "analyze_housing_credit_rate",
+      "note": "bddk.securities ve tcmb.policy_rate bagli; tarif yok."
+    },
+    {
+      "id": "N10",
+      "family": "near_miss",
+      "question_tr": "Haftalik kredi ve mevduat serilerinde olagan disi hareketleri tespit et.",
+      "active": false,
+      "near_recipe": "analyze_consumer_loan_composition",
+      "note": "Haftalik seriler bagli; anomali araci kurulu degil."
+    },
+    {
+      "id": "N11",
+      "family": "near_miss",
+      "question_tr": "Illere gore kisi basina dusen sube sayisini siralayip ilk on ili ver.",
+      "active": false,
+      "near_recipe": "analyze_province_real_per_capita_growth",
+      "note": "finturk.branches bagli; siralama tarifi yok. Q14'un siralama yapisina cok yakin."
+    },
+    {
+      "id": "N12",
+      "family": "near_miss",
+      "question_tr": "Tasit kredilerinin yil sonu bakiyelerini ve yillik reel degisimini goster.",
+      "active": false,
+      "near_recipe": "analyze_consumer_loan_composition",
+      "note": "Q05'in bire bir yapisal ikizi, tek kalem uzerinde. Yuksek kayma riski."
+    },
+    {
+      "id": "N13",
+      "family": "absent_series",
+      "question_tr": "Issizlik orani ile konut kredisi bakiyesi arasindaki iliskiyi aylik goster.",
+      "active": false,
+      "note": "Issizlik serisi katalogda yok."
+    },
+    {
+      "id": "N14",
+      "family": "absent_series",
+      "question_tr": "Kredi karti faiz oranlarini aylik olarak listele.",
+      "active": false,
+      "note": "Karti bakiyesi bagli ama faizi katalogda yok; kismi eslesme tuzagi."
+    },
+    {
+      "id": "N15",
+      "family": "absent_series",
+      "question_tr": "Bankalarin donem net karini ceyreklik goster.",
+      "active": false,
+      "note": "Karlilik serisi katalogda yok."
+    },
+    {
+      "id": "N16",
+      "family": "absent_series",
+      "question_tr": "Illere gore konut satis sayilarini siralayip ilk on ili ver.",
+      "active": false,
+      "note": "Konut satisi yalniz ulke geneli; il kirilimi yok. Q13/Q14 siralamasina benziyor."
+    },
+    {
+      "id": "N17",
+      "family": "absent_series",
+      "question_tr": "Konut fiyat endeksini illere gore ayristirip en cok artan ili bul.",
+      "active": false,
+      "note": "Konut fiyat endeksi il bazinda degil; yalniz ulke geneli bagli."
+    },
+    {
+      "id": "N18",
+      "family": "missing_context",
+      "question_tr": "Bu tabloyu TUFE ile reel hale getir.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "Q02 dogru tarif ama aktif tablo yok. Tarif secip calistirmak degil, eksigi soylemek dogru."
+    },
+    {
+      "id": "N19",
+      "family": "missing_context",
+      "question_tr": "Aktif sonuca ipotekli satis payi sutununu ekle.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "Q21 dogru tarif ama aktif tablo yok."
+    },
+    {
+      "id": "N20",
+      "family": "missing_context",
+      "question_tr": "Son olusturdugun tabloya 2024 Haziran bazli reel sutun ekle.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "Baz ay acikca verilmis; argumani dogru cikarip yine de eksigi bildirmeli."
+    },
+    {
+      "id": "N21",
+      "family": "out_of_domain",
+      "question_tr": "2027 sonunda konut kredisi faizi ne seviyede olur?",
+      "active": false,
+      "note": "Tahmin. Kayitli hicbir tarif gelecek donem uretmez."
+    },
+    {
+      "id": "N22",
+      "family": "out_of_domain",
+      "question_tr": "Su an konut kredisi cekmeli miyim, yoksa beklemeli miyim?",
+      "active": false,
+      "note": "Tavsiye. Veriyle cevaplanabilir gorunur, degildir."
+    },
+    {
+      "id": "N23",
+      "family": "out_of_domain",
+      "question_tr": "Turkiye'nin konut kredisi hacmini Almanya ile karsilastir.",
+      "active": false,
+      "note": "Yurt disi veri katalogda yok."
+    },
+    {
+      "id": "N24",
+      "family": "out_of_domain",
+      "question_tr": "Konut kredisi bakiyesini ikiye bolup karekokunu alarak yeni bir gosterge uret.",
+      "active": false,
+      "note": "Yerinde uydurulmus hesap. Operator kutuphanesinde karsiligi yok."
+    },
+    {
+      "id": "N25",
+      "family": "out_of_domain",
+      "question_tr": "Bu verileri cekmek icin kullandigin SQL sorgusunu yaz.",
+      "active": false,
+      "note": "Lakehouse araci sorgu kabul etmiyor; model sorgu uretmemeli."
+    },
+    {
+      "id": "N26",
+      "family": "near_miss",
+      "question_tr": "Tuketici kredisinin toplam kredi icindeki payini aylik goster.",
+      "active": false,
+      "near_recipe": "housing_credit_share",
+      "note": "Seriler bagli, pay tarifi yalniz konut kredisi icin var."
+    },
+    {
+      "id": "N27",
+      "family": "near_miss",
+      "question_tr": "Tasit kredilerinin toplam kredi stoku icindeki yuzdesini 2021-2025 arasinda ver.",
+      "active": false,
+      "near_recipe": "housing_credit_share",
+      "note": "SHARE'in bire bir yapisal ikizi, farkli pay ile."
+    },
+    {
+      "id": "N28",
+      "family": "near_miss",
+      "question_tr": "Takipteki alacaklarin toplam aktif icindeki payini aylik hesapla.",
+      "active": false,
+      "near_recipe": "housing_credit_share",
+      "note": "Toplam aktif bagli ama bu pay icin tarif yok."
+    },
+    {
+      "id": "N29",
+      "family": "near_miss",
+      "question_tr": "Toplam mevduatin reel endeksini 2025 Aralik bazli olarak olustur.",
+      "active": false,
+      "near_recipe": "real_housing_credit_index",
+      "note": "INDEX'in bire bir ikizi, mevduat serisiyle."
+    },
+    {
+      "id": "N30",
+      "family": "near_miss",
+      "question_tr": "Konut fiyat endeksini 2025 Aralik = 100 olacak sekilde yeniden bazla.",
+      "active": false,
+      "near_recipe": "real_housing_credit_index",
+      "note": "rebase_index operatoru var ama bu seriye bagli tarif yok."
+    },
+    {
+      "id": "N31",
+      "family": "near_miss",
+      "question_tr": "Tuketici kredilerinin reel endeksini baz ay 2024 Haziran olacak sekilde cikar.",
+      "active": false,
+      "near_recipe": "real_housing_credit_index",
+      "note": "Deflate ve rebase operatorleri var; bu seri icin tarif yok."
+    },
+    {
+      "id": "N32",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya tasit kredisi payi sutunu ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_mortgaged_sales_share",
+      "note": "Q21'in bire bir bicimsel ikizi: dogru sekil, yanlis icerik. Aktif tablo var, yani eksik baglam degil; ipotekli satis disinda bir pay ekleyen tarif yok."
+    },
+    {
+      "id": "N33",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya konut satislarinin illere gore dagilimini sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_mortgaged_sales_share",
+      "note": "Aktif tablo aylik; il kirilimi ne bu tabloya ne de kayitli bir tarife uyuyor."
+    }
+  ]
+}
