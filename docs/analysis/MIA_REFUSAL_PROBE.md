@@ -73,6 +73,8 @@ bir seri uzağındaki soruları da reddediyor — false accept'in gerçekleşece
 
 ## Sıradaki iş
 
-Pozitif kolun altı tarifle yeniden ölçülmesi. M00'ın 50 varyantı yalnız Q01 ve Q02 içerdiği
-için, Q05/Q13/Q14/Q21 varyantları eklenip iki kol aynı yapılandırmada birlikte raporlanmalı.
-Kota nedeniyle bu oturumda yapılmadı.
+Pozitif kol aynı gün yeniden ölçüldü: `MIA_ROUTING_PROBE_V2.md`. O ölçüm kayıtlı tarif
+sayısının altı değil sekiz olduğunu ortaya çıkardı, dolayısıyla bu negatif kol koşusu
+eksik bir kayıtla yapılmış sayılır. Tekrarı, fixture'a `housing_credit_share` ve
+`real_housing_credit_index` tariflerini çekmeye çalışan `near_miss` vakaları eklendikten
+sonra yapılmalıdır.

@@ -17,6 +17,7 @@ from pathlib import Path
 from openai import OpenAI
 
 from peanottsmor.config import Settings
+from peanottsmor.config.settings import load_dotenv
 from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, QuestionRequest
 from peanottsmor.llm import MiaSelector
 from peanottsmor.scripts.registry import build_registry, canonical_json
@@ -51,18 +52,29 @@ def call_with_probe_backoff(call, *, max_429_retries: int, base_delay: float):
     raise AssertionError("unreachable")
 
 
-def _active_metadata() -> dict[str, object]:
+def _active_metadata(case: dict[str, object]) -> dict[str, object] | None:
+    """Describe the table the question continues, shaped per producer.
+
+    Q02 continues Q01's nominal table; Q21 continues Q02's, which carries the
+    deflated column and a different producer. Handing Q21 a Q01-shaped table
+    would measure a situation the product never reaches, and `requires_active
+    _artifact` would refuse it before the model's choice mattered.
+    """
+
+    if not case["active"]:
+        return None
+    producer = str(case.get("active_producer", "analyze_housing_credit_rate"))
+    columns = [
+        "month_start",
+        "housing_loans_total_try_million",
+        "housing_loan_rate_percent",
+    ]
+    if producer == "deflate_housing_credit":
+        columns.append("housing_loans_real_2025_12_try_million")
     return {
-        "producer": {
-            "script_id": "analyze_housing_credit_rate",
-            "version": "1.0.0",
-        },
+        "producer": {"script_id": producer, "version": "1.0.0"},
         "version": 1,
-        "columns": [
-            "month_start",
-            "housing_loans_total_try_million",
-            "housing_loan_rate_percent",
-        ],
+        "columns": columns,
         "start_month": "2021-01",
         "end_month": "2025-12",
     }
@@ -78,8 +90,25 @@ def _request(case: dict[str, object]) -> QuestionRequest:
 
 
 def _correct(case: dict[str, object], selection: object) -> bool:
+    """Right recipe and right arguments.
+
+    Two scoring paths on purpose. Cases added with the six-recipe registry
+    declare `expected_script_id` and `expected_arguments`, which is the form
+    worth having: the fixture states the answer and this function only
+    compares. The Q01/Q02 branch below is the original inline rule, kept as
+    written so the M00 numbers stay comparable to a re-run rather than being
+    re-derived through a new code path.
+    """
+
     if not isinstance(selection, ExecuteSelection):
         return False
+    expected_script_id = case.get("expected_script_id")
+    if expected_script_id is not None:
+        return (
+            selection.script_ref.script_id == expected_script_id
+            and selection.script_ref.version == "1.0.0"
+            and selection.arguments == case["expected_arguments"]
+        )
     if case["family"] == "Q01":
         return (
             selection.script_ref.script_id == "analyze_housing_credit_rate"
@@ -111,12 +140,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-429-retries", type=int, default=4)
     parser.add_argument("--backoff-base-seconds", type=float, default=1.0)
     parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Run only the first N shuffled cases. For a cheap smoke check.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=MODES,
+        default=None,
+        help=(
+            "Skip the capability probe and run this mode. The four-mode probe "
+            "spends quota re-establishing a finding M00 already recorded."
+        ),
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "runtime" / "logs" / "mia_selector_probe.json",
     )
     args = parser.parse_args(argv)
 
+    # Before reading the key: the rest of the app reaches MIA through
+    # `Settings.from_env`, which loads .env itself.
+    load_dotenv(ROOT)
     key = os.getenv("MIA_API_KEY")
     if not key:
         print("MIA_API_KEY is missing; no API request was sent.", file=sys.stderr)
@@ -133,11 +180,13 @@ def main(argv: list[str] | None = None) -> int:
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     cases = fixture["cases"]
     random.Random(20260913).shuffle(cases)
+    if args.limit is not None:
+        cases = cases[: args.limit]
 
     capabilities: dict[str, dict[str, object]] = {}
-    selected_mode: str | None = None
+    selected_mode: str | None = args.mode
     sample = next(case for case in cases if case["family"] == "Q01")
-    for mode in MODES:
+    for mode in () if args.mode else MODES:
         selector = MiaSelector(
             replace(settings, selection_mode=mode, enable_format_repair=False),
             client=client,
@@ -186,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
                 lambda current=case: selector.select(
                     _request(current),
                     descriptors,
-                    _active_metadata() if current["active"] else None,
+                    _active_metadata(current),
                 ),
                 max_429_retries=args.max_429_retries,
                 base_delay=args.backoff_base_seconds,

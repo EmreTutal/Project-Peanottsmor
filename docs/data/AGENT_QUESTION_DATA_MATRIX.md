@@ -23,4 +23,4 @@ tam hassasiyetli sıralama, `YURT DIŞI` ayrımı ve harita/iddia sınırlarıyl
 doğrulama kapılarını geçmiştir. Q14 de FinTürk kişi-başı paneli, tam uç dönem TÜFE eşlemesi,
 ortak il evreni, ayrı kredi/mevduat sıralamaları ve typed TÜİK nüfus sınırlamasıyla geçmiştir.
 Q15 ve diğer veri-hazır sorular, kendi kapıları tamamlanana kadar ürün tarafından desteklenmiş
-sayılmaz. Q05/Q13/Q14'ün canlı MIA yönlendirme başarımı henüz ölçülmemiştir; ölçülen, bu tariflerin yanlışlıkla seçilmediğidir. 16 Eylül'deki negatif kol ölçümü 25 cevaplanamaz soruda sıfır yanlış kabul verdi (`docs/analysis/MIA_REFUSAL_PROBE.md`).
+sayılmaz. Q05, Q13, Q14 ve Q21'in canlı MIA yönlendirmesi 16 Eylül'de ölçüldü ve dördü de 10/10 doğru geldi; aynı koşuda 110 varyantta 109 doğru, 25 cevaplanamaz soruda sıfır yanlış kabul kaydedildi (`docs/analysis/MIA_ROUTING_PROBE_V2.md`). Tek hata Q01'de, `housing_credit_share` tarifiyle çakışan bir ifadede.

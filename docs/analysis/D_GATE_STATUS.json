@@ -47,7 +47,8 @@
         "docs/MIA_YETENEK.md",
         "docs/analysis/D03_MIA_CAPABILITIES.json",
         "docs/analysis/MIA_SELECTOR_PROBE.md",
-        "docs/analysis/MIA_REFUSAL_PROBE.md"
+        "docs/analysis/MIA_REFUSAL_PROBE.md",
+        "docs/analysis/MIA_ROUTING_PROBE_V2.md"
       ],
       "remaining_actions": [
         "Obtain exact quota, concurrency, and context limits from the organizer or Kloudeks."
