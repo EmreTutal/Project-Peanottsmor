@@ -1,0 +1,206 @@
+"""Input handling shared by the anomaly and lagged_association recipes.
+
+These are the steps every analytics recipe takes before its own method runs:
+read the month keys, resolve the window, parse one column, refuse a gap, pick
+the transform the registry dictates, and bind the column to its sources. They
+were written first inside change_point; that module keeps its own copy so its
+verified behaviour is not disturbed by later tools.
+
+Every refusal is a `ScriptExecutionError` whose code the runtime maps to
+`invalid`, never a fill or a guess.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import math
+from collections.abc import Callable
+from pathlib import Path
+
+from ...scripts.spec import ScriptExecutionError
+from ...validation import load_housing_dataset
+from ..column_semantics import ColumnSemantics, lineage, resolve
+from ..primitives import TransformKind, apply_transform
+
+
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+ROW_KEY = "month_start"
+
+
+def table_sha256(rows: tuple[dict[str, str], ...]) -> str:
+    """Hash the rows exactly as `ArtifactStore.publish` serialises them."""
+
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return hashlib.sha256(buffer.getvalue().encode("utf-8")).hexdigest()
+
+
+def month_keys(rows: tuple[dict[str, str], ...]) -> list[str]:
+    """`YYYY-MM` per row; refuses unreadable, unsorted or repeated months."""
+
+    months: list[str] = []
+    for index, row in enumerate(rows):
+        raw = str(row.get(ROW_KEY, ""))
+        if len(raw) < 7 or raw[4] != "-" or raw[8:10] not in {"", "01"}:
+            raise ScriptExecutionError(
+                "data_precondition_failed", f"Row {index} has no readable month_start: {raw!r}"
+            )
+        months.append(raw[:7])
+    if months != sorted(months) or len(set(months)) != len(months):
+        raise ScriptExecutionError(
+            "data_precondition_failed", "Active table months are not unique and ascending"
+        )
+    return months
+
+
+def resolve_window(
+    months: list[str], start_month: str | None, end_month: str | None
+) -> tuple[str, str, list[int]]:
+    """Return `(start, end, row indices)`; the window must be inside the table and gap-free."""
+
+    start = start_month or months[0]
+    end = end_month or months[-1]
+    if start > end:
+        raise ScriptExecutionError("arguments_invalid", "start_month must not be after end_month")
+    if start not in months or end not in months:
+        raise ScriptExecutionError(
+            "data_out_of_range", f"Window {start}..{end} is outside the active table"
+        )
+    window = [index for index, month in enumerate(months) if start <= month <= end]
+    for previous, current in zip(window, window[1:]):
+        expected = next_month(months[previous])
+        if months[current] != expected:
+            raise ScriptExecutionError(
+                "missing_observation",
+                f"Month {expected} is missing from the active table; the tool never fills gaps",
+            )
+    return start, end, window
+
+
+def next_month(month: str) -> str:
+    year, index = (int(part) for part in month.split("-"))
+    index += 1
+    if index == 13:
+        year, index = year + 1, 1
+    return f"{year:04d}-{index:02d}"
+
+
+def require_series_column(rows: tuple[dict[str, str], ...], column: str) -> None:
+    if column not in rows[0]:
+        raise ScriptExecutionError(
+            "arguments_invalid", f"Column is not in the active table: {column}"
+        )
+    if column == ROW_KEY:
+        raise ScriptExecutionError("arguments_invalid", "month_start is the row key, not a series")
+
+
+def cell_value(raw: object, column: str, month: str) -> float | None:
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if text == "" or text.lower() == "nan":
+        return None
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise ScriptExecutionError(
+            "arguments_invalid", f"{column} is not numeric at {month}: {text!r}"
+        ) from exc
+    return None if math.isnan(value) else value
+
+
+def column_values(
+    rows: tuple[dict[str, str], ...], months: list[str], window: list[int], column: str
+) -> list[float | None]:
+    return [cell_value(rows[index][column], column, months[index]) for index in window]
+
+
+def require_no_gaps(
+    values: list[float | None], months: list[str], window: list[int], column: str
+) -> None:
+    for offset, value in enumerate(values):
+        if value is None:
+            raise ScriptExecutionError(
+                "missing_observation",
+                f"{column} has no observation for {months[window[offset]]}; "
+                "the tool never fills gaps",
+            )
+
+
+def resolve_semantics(column: str, repo_root: Path) -> ColumnSemantics | None:
+    """Registered semantics, or the first lineage source for a derived column."""
+
+    direct = resolve(column, repo_root=repo_root)
+    if direct is not None:
+        return direct
+    sources = lineage(column, repo_root=repo_root)
+    return sources[0] if sources else None
+
+
+def choose_transform(
+    column: str,
+    requested: str,
+    semantics: ColumnSemantics | None,
+    rule: Callable[[str], TransformKind],
+) -> tuple[TransformKind, str]:
+    """`(kind, origin)`; `auto` needs registered semantics and a `ready` series."""
+
+    if semantics is not None and semantics.status != "ready":
+        raise ScriptExecutionError(
+            "arguments_invalid",
+            f"{column} is registered with status {semantics.status!r}; only ready "
+            "series may be analysed",
+        )
+    if requested != "auto":
+        return requested, "explicit"  # type: ignore[return-value]
+    if semantics is None:
+        raise ScriptExecutionError(
+            "arguments_invalid",
+            f"{column} is not a registered series, so 'auto' cannot choose a "
+            "transform; state transform explicitly",
+        )
+    return rule(semantics.stock_or_flow), "registry"
+
+
+def transformed_series(
+    values: list[float], months_in_window: list[str], column: str, kind: TransformKind
+) -> tuple[list[float], list[float], list[str], list[int]]:
+    """Apply `kind`; drop the undefined first element; refuse any other hole.
+
+    Returns `(transformed, original, months, offsets)` over the analysed rows,
+    where `offsets` index into the window.
+    """
+
+    transformed = apply_transform(values, kind)
+    offsets = [offset for offset in range(len(values)) if offset > 0 or kind == "none"]
+    for offset in offsets:
+        if transformed[offset] is None:
+            raise ScriptExecutionError(
+                "transform_undefined",
+                f"{kind} is undefined for {column} at {months_in_window[offset]}",
+            )
+    return (
+        [float(transformed[offset]) for offset in offsets],  # type: ignore[arg-type]
+        [values[offset] for offset in offsets],
+        [months_in_window[offset] for offset in offsets],
+        offsets,
+    )
+
+
+def handoff_sha256(repo_root: Path) -> str:
+    """The pinned day-1 dataset hash that `common.evidence_binding` requires."""
+
+    return load_housing_dataset(repo_root, required_series=()).dataset_sha256
+
+
+def evidence_binding(columns: list[str], repo_root: Path) -> tuple[list[str], list[str]]:
+    """`(series_ids, source urls)` for the registered series behind the columns."""
+
+    items = [item for column in columns for item in lineage(column, repo_root=repo_root)]
+    series_ids = list(dict.fromkeys(item.series_id for item in items))
+    sources = list(dict.fromkeys(item.source_url for item in items))
+    return series_ids, sources

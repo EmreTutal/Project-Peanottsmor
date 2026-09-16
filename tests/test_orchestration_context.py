@@ -126,13 +126,16 @@ class ManifestDescribesSourcesTests(unittest.TestCase):
         self.assertEqual(
             named,
             [
-"analyze_consumer_loan_composition@1.0.0",
+                "analyze_consumer_loan_composition@1.0.0",
                 "analyze_housing_credit_rate@1.0.0",
                 "analyze_province_credit_deposit@1.0.0",
                 "analyze_province_real_per_capita_growth@1.0.0",
+                "anomaly@1.0.0",
                 "append_mortgaged_sales_share@1.0.0",
+                "change_point@1.0.0",
                 "deflate_housing_credit@1.0.0",
                 "housing_credit_share@1.0.0",
+                "lagged_association@1.0.0",
                 "real_housing_credit_index@1.0.0",
             ],
         )

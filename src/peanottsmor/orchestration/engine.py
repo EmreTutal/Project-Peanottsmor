@@ -217,6 +217,42 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    "change_point": PlanTemplate(
+        script_ref=ScriptRef(script_id="change_point", version="1.0.0"),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_change_points",),
+        verifier_ids=(
+            "change_point.recompute",
+            "change_point.parent_columns_unchanged",
+            "change_point.regime_column_wellformed",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "anomaly": PlanTemplate(
+        script_ref=ScriptRef(script_id="anomaly", version="1.0.0"),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_anomalies",),
+        verifier_ids=(
+            "anomaly.recompute",
+            "anomaly.parent_columns_unchanged",
+            "anomaly.flag_column_wellformed",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "lagged_association": PlanTemplate(
+        script_ref=ScriptRef(script_id="lagged_association", version="1.0.0"),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_lagged_association",),
+        verifier_ids=(
+            "causality.recompute",
+            "causality.table_unchanged",
+            "causality.vocabulary",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
 }
 
 

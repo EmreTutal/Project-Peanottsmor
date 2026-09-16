@@ -9,6 +9,7 @@ from ..contracts import (
     AssertionStatus, EvidenceGrade, ExecutionStatus, RecipePayload, ReportedClaim,
     VerificationReport, VerifiedValue, verification_subject_sha256,
 )
+from .analytics_claims import ANALYTICS_RENDERERS, ANALYTICS_SCRIPT_IDS
 
 
 RENDERER_VERSION = "q01_q02_q05_q13_q14_q21@1.4.0"
@@ -63,7 +64,10 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     """
 
     script_id = payload.result.script_ref.script_id
-    required = [GRADE_CAVEATS[EvidenceGrade.DESCRIPTIVE]]
+    grade = EvidenceGrade.DESCRIPTIVE
+    if script_id in ANALYTICS_SCRIPT_IDS and payload.result.status is ExecutionStatus.INCONCLUSIVE:
+        grade = EvidenceGrade.INCONCLUSIVE
+    required = [GRADE_CAVEATS[grade]]
     if script_id == "analyze_housing_credit_rate":
         required.insert(0, NOMINAL_CAVEAT_TR)
     elif script_id not in {
@@ -72,7 +76,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "analyze_province_real_per_capita_growth",
         "deflate_housing_credit",
         "append_mortgaged_sales_share",
-    }:
+    } and script_id not in ANALYTICS_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -177,7 +181,15 @@ def render_verified_payload(
     """Build registered answer text from VerifiedValue records; never pass recipe prose."""
 
     script = payload.result.script_ref
-    if payload.result.status is not ExecutionStatus.OK or payload.result.error_code:
+    # An analytics tool that ran and found nothing defensible is a finding;
+    # for the two MVP recipes anything but `ok` still cannot become a claim.
+    inconclusive_finding = (
+        script.script_id in ANALYTICS_SCRIPT_IDS
+        and payload.result.status is ExecutionStatus.INCONCLUSIVE
+    )
+    if (
+        payload.result.status is not ExecutionStatus.OK and not inconclusive_finding
+    ) or payload.result.error_code:
         raise UnsafeSynthesis("Başarılı olmayan recipe sonucu claim olarak yayımlanamaz")
     grade = EvidenceGrade.DESCRIPTIVE
     if script.version != "1.0.0":
@@ -434,6 +446,16 @@ def render_verified_payload(
             "share_column",
         )
         caveats = [GRADE_CAVEATS[grade]]
+    elif script.script_id in ANALYTICS_SCRIPT_IDS:
+        requirement_id, required_verifiers, render = ANALYTICS_RENDERERS[script.script_id]
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers=set(required_verifiers),
+        )
+        try:
+            answer, used_names, caveats, grade = render(values, payload.result, GRADE_CAVEATS)
+        except ValueError as exc:
+            raise UnsafeSynthesis(str(exc)) from exc
     else:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
 
