@@ -5,7 +5,7 @@
 Mini arayüz `peanøttsmør` adıyla yerel makinede çalışır:
 
 ```powershell
-python -m pip install -e ".[ui,orchestration]"   # uv: uv pip install -e ".[ui,orchestration]"
+python -m pip install -e ".[ui,orchestration,web]"   # uv: uv pip install -e ".[ui,orchestration,web]"
 $env:MIA_API_KEY = "..."           # veya repo kökündeki .env dosyasına yazın
 streamlit run src/peanottsmor/ui/app.py
 ```

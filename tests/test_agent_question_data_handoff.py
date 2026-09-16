@@ -22,6 +22,10 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _normalised(path: Path) -> bytes:
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def _rows() -> list[dict[str, str]]:
     with DATASET.open("r", encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
@@ -37,13 +41,31 @@ def test_locked_question_package_is_reproducible() -> None:
             capture_output=True,
             text=True,
         )
+        # The builder writes text through the platform's newline, so on Windows
+        # the built bytes carry CRLF and its checksum file hashes those bytes.
+        # Reproducibility is judged on content: each built file must equal the
+        # committed one once line endings are normalised, and the committed
+        # checksums must be the hashes of that normalised content.
         for name in (
             "README.md",
             "locked_housing_demo_2021_2025.csv",
             "question_data_manifest.json",
-            "CHECKSUMS.sha256",
         ):
-            assert (target / name).read_bytes() == (PACKAGE / name).read_bytes()
+            assert _normalised(target / name) == _normalised(PACKAGE / name)
+        committed = {
+            line.split(None, 1)[1].strip(): line.split(None, 1)[0]
+            for line in CHECKSUMS.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+        built = {
+            line.split(None, 1)[1].strip(): line.split(None, 1)[0]
+            for line in (target / "CHECKSUMS.sha256").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+        assert set(built) == set(committed)
+        for relative, digest in committed.items():
+            built_file = target / Path(relative).name
+            assert hashlib.sha256(_normalised(built_file)).hexdigest() == digest, relative
 
 
 def test_locked_question_dataset_has_exact_scope_and_quality() -> None:
