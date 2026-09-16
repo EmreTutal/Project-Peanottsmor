@@ -19,6 +19,27 @@ FIXTURE = ROOT / "tests" / "fixtures" / "mia_selector_variants.json"
 #: Their counts are pinned so a re-run stays comparable to the recorded numbers.
 M00_FAMILIES = {"Q01": 25, "Q02": 25}
 
+#: Recipes that are registered and selectable but have no variants here yet,
+#: each with the reason. The list exists so the gap is a recorded decision
+#: rather than a silent hole -- the same shape `verification.registry` uses for
+#: `PENDING_VERIFIERS`. A recipe added without either variants or an entry here
+#: still fails the coverage test, which is the point.
+UNMEASURED_RECIPES: dict[str, str] = {
+    "anomaly": (
+        "16 Eylül'de merge ile geldi. Üçü de aktif tablo üzerine çalışıyor ve "
+        "varyantları, hangi seri üzerinde hangi parametrelerle çağrıldığının "
+        "kararlaştırılmasını gerektiriyor; ölçüm o karardan sonra anlamlı."
+    ),
+    "change_point": (
+        "Aynı merge. Aynı gerekçe: aktif tablo bağımlı ve parametre yüzeyi "
+        "henüz varyant yazacak kadar oturmadı."
+    ),
+    "lagged_association": (
+        "Aynı merge. Ek olarak dereceli bir hüküm döndürüyor; doğru yönlendirme "
+        "ölçütünün yalnız tarif seçimi mi yoksa derece de mi olduğu kararlaşmadı."
+    ),
+}
+
 
 @pytest.fixture(scope="module")
 def cases() -> list[dict]:
@@ -66,7 +87,12 @@ def test_every_registered_recipe_has_variants(cases):
         case["expected_script_id"] for case in cases if "expected_script_id" in case
     } | {"analyze_housing_credit_rate", "deflate_housing_credit"}
 
-    assert registered - covered == set(), f"varyantı olmayan tarif: {registered - covered}"
+    uncovered = registered - covered
+
+    assert uncovered == set(UNMEASURED_RECIPES), (
+        f"varyantı da kaydı da olmayan tarif: {sorted(uncovered - set(UNMEASURED_RECIPES))}"
+    )
+    assert all(UNMEASURED_RECIPES.values()), "her bekleyen tarif bir gerekçe taşımalı"
 
 
 def test_continuation_variants_declare_the_table_they_continue(cases):

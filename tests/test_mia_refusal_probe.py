@@ -21,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "mia_selector_negative_variants.json"
 FAMILIES = {"near_miss", "absent_series", "missing_context", "out_of_domain"}
 
+#: Mirrors `tests/test_mia_probe.py`: registered, selectable, and not yet
+#: aimed at by any near miss -- with the reason, so it stays a decision.
+UNMEASURED_RECIPES = {"anomaly", "change_point", "lagged_association"}
+
 
 @pytest.fixture(scope="module")
 def cases() -> list[dict]:
@@ -111,8 +115,11 @@ def test_every_registered_recipe_is_someone_s_attractor(cases):
         case["near_recipe"] for case in cases if case["family"] == "near_miss"
     }
 
-    assert registered - attracted == set(), (
-        f"hiçbir near_miss vakasının hedeflemediği tarif: {sorted(registered - attracted)}"
+    unaimed = registered - attracted
+
+    assert unaimed == UNMEASURED_RECIPES, (
+        "hiçbir near_miss vakasının hedeflemediği ve kayda geçmemiş tarif: "
+        f"{sorted(unaimed - UNMEASURED_RECIPES)}"
     )
 
 

@@ -201,6 +201,120 @@ EXPLANATIONS: dict[str, str] = {
         "sonucu size vermedim. Bu bizim tarafımızdaki bir sorun; düzeltildikten "
         "sonra aynı soru çalışır."
     ),
+    # --- Web boundary: what the caller asked for ---------------------------
+    "url_invalid": (
+        "Verdiğiniz bağlantıyı okuyamadım; adres geçerli bir biçimde değil. "
+        "Bağlantıyı olduğu gibi yapıştırırsanız yeniden deneyebilirim."
+    ),
+    "url_policy_denied": (
+        "Bu adres, dışarı çıkmama izin verilen yerler arasında değil, bu yüzden "
+        "istek göndermedim. Yalnızca önceden onaylanmış kaynaklara bağlanıyorum; "
+        "sınır, veriyi nereden aldığımın izlenebilir kalması için var."
+    ),
+    "unsafe_redirect": (
+        "Bağlantı beni izin verilmeyen başka bir adrese yönlendirdi ve "
+        "yönlendirmeyi izlemedim. Başladığım yerden farklı bir yere varmak, "
+        "kaynağını gösteremeyeceğim bir veri getirmek olurdu."
+    ),
+    "mime_mismatch": (
+        "Adres bir dosya türü vaat ediyor, gelen içerik başka türden. Bu "
+        "uyuşmazlıkta içeriği yorumlamayı denemiyorum; yanlış biçimde okunmuş "
+        "bir belge, sessizce yanlış sayılar üretir."
+    ),
+    "unsupported_media_type": (
+        "Bu dosya türünü okuyamıyorum. Desteklediklerim Excel, PDF, CSV ve "
+        "görsel; bunlardan biri olarak verirseniz işleyebilirim."
+    ),
+    "unsupported_content_encoding": (
+        "Belgenin sıkıştırma ya da kodlama biçimini çözemedim, bu yüzden "
+        "içeriğini okumadım. Sıkıştırılmamış bir sürümü işe yarar."
+    ),
+    "unsupported_active_content": (
+        "Belge makro ya da çalıştırılabilir içerik taşıyor; böyle bir dosyayı "
+        "açmıyorum. Bu bir güvenlik sınırı ve dosyaya özel bir şüphe değil."
+    ),
+    "candidate_not_found": (
+        "Belgeyi açtım ama içinde aradığınız tabloyu ya da değeri bulamadım. "
+        "Belgedeki hangi bölüm ya da sayfa olduğunu söylerseniz oraya bakabilirim."
+    ),
+    "malformed_document": (
+        "Belge açıldı ama yapısı beklediğim gibi değil ve doğru okuduğumdan emin "
+        "olamadım. Emin olmadığım bir okumadan sayı türetmiyorum."
+    ),
+    # --- Web boundary: the source, not the request -------------------------
+    "search_backend_unavailable": (
+        "Arama servisine şu an ulaşamıyorum, bu yüzden kaynak aramadım. "
+        "Sorunuzda bir sorun yok; servis döndüğünde aynı istek çalışır."
+    ),
+    "search_no_results": (
+        "Arama hiçbir sonuç döndürmedi, dolayısıyla dayanacağım bir kaynak "
+        "bulamadım. Aradığınız şeyi farklı sözcüklerle tarif ederseniz yeniden "
+        "deneyebilirim."
+    ),
+    "resource_unavailable": (
+        "Bağlantıdaki kaynağa ulaşamadım; adres yanıt vermedi ya da içerik "
+        "kaldırılmış. Erişebildiğim bir kopyası varsa onunla çalışabilirim."
+    ),
+    "fetch_timeout": (
+        "Kaynak ayrılan sürede yanıt vermedi ve yarım inen bir belgeden sayı "
+        "okumadım. Daha küçük bir dosya ya da sonraki bir deneme sonuç verebilir."
+    ),
+    "content_too_large": (
+        "Belge işleyebileceğim boyutun üzerinde, bu yüzden indirmeyi tamamlamadım. "
+        "Sınır bilinçli: sınırsız bir indirme, ne aldığımı size gösteremem demek."
+    ),
+    "ocr_required": (
+        "Belgedeki sayılar metin olarak değil, görüntü olarak duruyor. Okumak "
+        "için önce görüntüden metin çıkarmam gerekiyor; bu adım atlanırsa "
+        "sayfadaki rakamlara hiç erişemem."
+    ),
+    "ocr_unavailable": (
+        "Görüntüden metin çıkarma aracı bu kurulumda yok, dolayısıyla görseldeki "
+        "sayıları okuyamadım. Bu bizim tarafımızdaki bir eksiklik."
+    ),
+    "ocr_failed": (
+        "Görüntüden metin çıkarmayı denedim ama sonuca güvenemedim. Yanlış "
+        "okunmuş bir rakam, hiç okunmamış olmasından daha zararlıdır."
+    ),
+    "parser_unavailable": (
+        "Bu dosya türünü okuyan bileşen bu kurulumda yok. Bizim tarafımızdaki "
+        "bir eksiklik; dosyanızda ya da sorunuzda bir sorun yok."
+    ),
+    "parser_timeout": (
+        "Belgeyi okuma işlemi ayrılan sürede bitmedi ve yarım kalmış bir "
+        "çıkarımı kullanmadım. Bu bizim tarafımızdaki bir sorun."
+    ),
+    "parser_failed": (
+        "Belgeyi okurken beklemediğim bir durumla karşılaştım ve eksik "
+        "çıkardığım veriyi kullanmadım. Bu bizim tarafımızdaki bir sorun."
+    ),
+    # --- Measure semantics -------------------------------------------------
+    "data_limitation_stock_flow": (
+        "Sorunuz bir dönem içindeki akışı soruyor, elimdeki seri ise dönem "
+        "sonundaki birikmiş bakiyeyi veriyor. İki ardışık bakiyenin farkını yeni "
+        "kullandırım gibi sunmak yanlış olurdu: aradaki fark geri ödemeleri ve "
+        "silinen alacakları da içerir."
+    ),
+    "measure_type_mismatch": (
+        "Birleştirmek istediğim iki sütun farklı türde ölçüler; örneğin biri "
+        "birikmiş bir bakiye, diğeri bir oran. Bunları aynı işleme sokmak sayı "
+        "üretir ama anlam üretmez."
+    ),
+    "period_unit_mismatch": (
+        "Karşılaştırılan seriler farklı dönem uzunluklarında; biri aylık, diğeri "
+        "çeyreklik. Dönem dönüştürmeyi kendiliğimden yapmıyorum, çünkü hangi "
+        "kuralla toplanacağı seriye göre değişir ve tahmin edilecek bir şey değil."
+    ),
+    "value_invalid": (
+        "Hesaba giren değerlerden biri beklediğim aralıkta ya da biçimde değil. "
+        "Bu değeri olduğu gibi kullanmak, sonucun nereden geldiğini "
+        "savunamayacağım bir sayı üretirdi."
+    ),
+    "division_by_zero": (
+        "Oranın paydası sıfır olduğu için sonuç tanımsız; bu dönem için sayı "
+        "üretmedim. Sıfıra bölümü büyük bir sayı gibi göstermek, olmayan bir "
+        "hareketi varmış gibi anlatmak olurdu."
+    ),
     # --- Clarification protocol -------------------------------------------
     "clarification_required": (
         "Devam etmeden önce bir seçim yapmanız gerekiyor. Sizin adınıza "
@@ -238,6 +352,11 @@ _DETAIL_CODES = frozenset(
         "column_not_found",
         "base_period_out_of_range",
         "filter_matched_no_period",
+        # Web refusals name the address or the document the asker handed over,
+        # which is theirs and worth repeating back.
+        "candidate_not_found",
+        "unsupported_media_type",
+        "url_policy_denied",
     }
 )
 

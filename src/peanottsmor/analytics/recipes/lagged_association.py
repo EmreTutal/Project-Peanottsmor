@@ -398,7 +398,7 @@ def _granger(effect: list[float], cause: list[float], max_lag: int) -> tuple[dic
     with _warnings.catch_warnings():
         _warnings.simplefilter("ignore")
         results = grangercausalitytests(
-            np.column_stack([np.asarray(effect), np.asarray(cause)]), maxlag=ceiling, verbose=False
+            np.column_stack([np.asarray(effect), np.asarray(cause)]), maxlag=ceiling
         )
     return {int(k): float(results[k][0]["ssr_ftest"][1]) for k in results}, ceiling
 
