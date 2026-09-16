@@ -50,6 +50,7 @@ from pathlib import Path
 from openai import OpenAI
 
 from peanottsmor.config import Settings
+from peanottsmor.config.settings import load_dotenv
 from peanottsmor.contracts import ExecuteSelection, QuestionRequest, UnsupportedSelection
 from peanottsmor.llm import MiaSelector
 from peanottsmor.scripts.registry import build_registry, canonical_json
@@ -143,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    # Before reading the key, not after: the rest of the app reaches MIA
+    # through `Settings.from_env`, which loads .env itself. Checking the bare
+    # process environment first would refuse to run for someone whose key is
+    # exactly where this repo tells them to put it.
+    load_dotenv(ROOT)
     key = os.getenv("MIA_API_KEY")
     if not key:
         print("MIA_API_KEY is missing; no API request was sent.", file=sys.stderr)
