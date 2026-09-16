@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import pathlib
 from pathlib import Path
 
 import pytest
@@ -43,10 +44,21 @@ def test_every_case_is_distinct_and_in_a_declared_family(cases):
     assert {case["family"] for case in cases} == FAMILIES
 
 
-def test_no_negative_case_is_handed_an_active_table(cases):
-    """The continuation cases measure the absence; an artifact would erase it."""
+def test_only_declared_near_misses_are_handed_an_active_table(cases):
+    """The continuation cases measure an absence; an artifact would erase it.
 
-    assert all(case["active"] is False for case in cases)
+    The exception is deliberate and narrow: a `near_miss` may carry a table so
+    the arm can catch a continuation-shaped false accept. Without one, every
+    wrong answer to "aktif tabloya X ekle" is excused as a missing table and
+    that surface goes untested.
+    """
+
+    for case in cases:
+        if case["family"] == "missing_context":
+            assert case["active"] is False, case["id"]
+        elif case["active"]:
+            assert case["family"] == "near_miss", case["id"]
+            assert case["active_producer"] == "deflate_housing_credit", case["id"]
 
 
 def test_the_hard_families_carry_the_sample(cases):
@@ -79,6 +91,43 @@ def test_near_miss_cases_name_a_registered_recipe_as_their_attractor(cases):
     }
 
     assert named <= registered, f"kayıtlı olmayan tarif: {sorted(named - registered)}"
+
+
+def test_every_registered_recipe_is_someone_s_attractor(cases):
+    """Each recipe needs a near miss aimed at it, not just coverage in total.
+
+    The first negative run missed this: it was built when six recipes were
+    registered, and `housing_credit_share` and `real_housing_credit_index`
+    joined later. Nothing failed -- the arm simply never tested the two
+    acceptance surfaces those recipes opened. Comparing the registered set
+    against the attracted set is what turns that silence into a failure.
+    """
+
+    registered = {
+        descriptor.script_ref.script_id
+        for descriptor in build_registry().descriptors()
+    }
+    attracted = {
+        case["near_recipe"] for case in cases if case["family"] == "near_miss"
+    }
+
+    assert registered - attracted == set(), (
+        f"hiçbir near_miss vakasının hedeflemediği tarif: {sorted(registered - attracted)}"
+    )
+
+
+def test_repeats_default_to_more_than_one(probe):
+    """A single pass cannot tell a refusal from a lucky one.
+
+    The accept arm measured +-3 cases of drift between identical runs at
+    temperature 0. This default is what keeps that lesson from having to be
+    re-learned by whoever runs this next.
+    """
+
+    source = pathlib.Path(probe.__file__).read_text(encoding="utf-8")
+
+    assert '"--repeats"' in source
+    assert "default=3," in source
 
 
 def test_only_missing_context_cases_declare_an_expected_reason_code(cases):

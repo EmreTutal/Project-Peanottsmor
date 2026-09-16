@@ -160,11 +160,13 @@ Q01V21 ve Q01V22 böyle karara bağlandı.
 
 ## Sıradaki iş
 
-1. Negatif kolun sekiz tarifle tekrarı; fixture'a `housing_credit_share` ve
-   `real_housing_credit_index` tariflerini çekmeye çalışan `near_miss` vakaları eklenmesi.
+1. ~~Negatif kolun sekiz tarifle tekrarı.~~ **Yapıldı** — `MIA_REFUSAL_PROBE.md`, ikinci
+   koşu: 33 vaka, 3 tekrar, 33/33 ret, sıfır yanlış kabul, sıfır oynak vaka. Aynı çalışmada
+   negatif kolun aktif tablo kullanmadığı, dolayısıyla devam sorusu biçimindeki yanlış
+   kabulü hiç sınamadığı ortaya çıktı; iki vaka eklendi.
 2. Q21 ailesinin oynaklığının incelenmesi. Dört varyantı koşudan koşuya değişiyor ve
    hepsinin ortak yanı, aktif tablo üzerine ekleme yapan tek tarif olması; sorun
    descriptor'da mı yoksa `active_metadata`'nın modele verdiği şekilde mi, ayrıştırılmadı.
-3. Tekrar sayısının ölçüm scriptine girmesi. Şu an oynaklık ancak elle yazılmış hedefli
-   tekrarla görülüyor; probe'un her vakayı n kez çalıştırıp kararlılığı raporlaması,
-   tek koşuya dayanan bir sayının bir daha yayımlanmamasını sağlar.
+3. Tekrar sayısının ölçüm scriptine girmesi. **Negatif kolda yapıldı** (`--repeats`,
+   varsayılan 3; bir vaka ancak her denemede reddettiyse sayılıyor). Pozitif probe'da
+   henüz yok ve asıl oynaklık orada; aynı bayrak oraya da taşınmalı.

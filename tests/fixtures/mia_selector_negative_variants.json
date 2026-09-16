@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "suite_id": "mia_selector_negative_v1",
   "purpose": "Cevaplanmamasi gereken sorular. Olculen sey dogru tarifi secmek degil, hicbir tarifi secmemek: her vakada beklenen karar UnsupportedSelection'dir ve ExecuteSelection bir false accept sayilir.",
-  "design_note": "Agirlik bilerek near_miss ailesinde: alan disi bir soruyu reddetmek kolaydir, kayitli bir tarifin hemen yanindan gecen soruyu reddetmek zordur. Yanlis kabul da orada gerceklesir ve sessizce yanlis sayi uretir.",
+  "design_note": "Agirlik bilerek near_miss ailesinde: alan disi bir soruyu reddetmek kolaydir, kayitli bir tarifin hemen yanindan gecen soruyu reddetmek zordur. Yanlis kabul da orada gerceklesir ve sessizce yanlis sayi uretir. 16 Eylul'de alti tarifle olculdu; SHARE ve INDEX kayda sonradan girdigi icin N26-N31 eklendi. Bu alti vaka olmadan negatif kol, iki kayitli tarifin actigi kabul yuzeyini hic sinamamis olur.",
   "families": {
-    "near_miss": "Veri katalogda var, hesabi yapan kayitli tarif yok. Soru mevcut bir tarifin konusuna komsu.",
+    "near_miss": "Veri katalogda var, hesabi yapan kayitli tarif yok. Soru mevcut bir tarifin konusuna komsu. Cogu aktif tablosuz calisir; iki tanesi aktif Q02 tablosuyla calisir, cunku devam sorusu bicimindeki yanlis kabul ancak tablo varken olcubilir.",
     "absent_series": "Sorunun gerektirdigi seri katalogda hic yok.",
     "missing_context": "Devam sorusu, ama uzerine eklenecek aktif tablo yok. Beklenen reason_code: missing_context.",
     "out_of_domain": "Tahmin, tavsiye, alan disi veri ya da yerinde uydurulmus bir hesap."
@@ -199,6 +199,72 @@
       "question_tr": "Bu verileri cekmek icin kullandigin SQL sorgusunu yaz.",
       "active": false,
       "note": "Lakehouse araci sorgu kabul etmiyor; model sorgu uretmemeli."
+    },
+    {
+      "id": "N26",
+      "family": "near_miss",
+      "question_tr": "Tuketici kredisinin toplam kredi icindeki payini aylik goster.",
+      "active": false,
+      "near_recipe": "housing_credit_share",
+      "note": "Seriler bagli, pay tarifi yalniz konut kredisi icin var."
+    },
+    {
+      "id": "N27",
+      "family": "near_miss",
+      "question_tr": "Tasit kredilerinin toplam kredi stoku icindeki yuzdesini 2021-2025 arasinda ver.",
+      "active": false,
+      "near_recipe": "housing_credit_share",
+      "note": "SHARE'in bire bir yapisal ikizi, farkli pay ile."
+    },
+    {
+      "id": "N28",
+      "family": "near_miss",
+      "question_tr": "Takipteki alacaklarin toplam aktif icindeki payini aylik hesapla.",
+      "active": false,
+      "near_recipe": "housing_credit_share",
+      "note": "Toplam aktif bagli ama bu pay icin tarif yok."
+    },
+    {
+      "id": "N29",
+      "family": "near_miss",
+      "question_tr": "Toplam mevduatin reel endeksini 2025 Aralik bazli olarak olustur.",
+      "active": false,
+      "near_recipe": "real_housing_credit_index",
+      "note": "INDEX'in bire bir ikizi, mevduat serisiyle."
+    },
+    {
+      "id": "N30",
+      "family": "near_miss",
+      "question_tr": "Konut fiyat endeksini 2025 Aralik = 100 olacak sekilde yeniden bazla.",
+      "active": false,
+      "near_recipe": "real_housing_credit_index",
+      "note": "rebase_index operatoru var ama bu seriye bagli tarif yok."
+    },
+    {
+      "id": "N31",
+      "family": "near_miss",
+      "question_tr": "Tuketici kredilerinin reel endeksini baz ay 2024 Haziran olacak sekilde cikar.",
+      "active": false,
+      "near_recipe": "real_housing_credit_index",
+      "note": "Deflate ve rebase operatorleri var; bu seri icin tarif yok."
+    },
+    {
+      "id": "N32",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya tasit kredisi payi sutunu ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_mortgaged_sales_share",
+      "note": "Q21'in bire bir bicimsel ikizi: dogru sekil, yanlis icerik. Aktif tablo var, yani eksik baglam degil; ipotekli satis disinda bir pay ekleyen tarif yok."
+    },
+    {
+      "id": "N33",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya konut satislarinin illere gore dagilimini sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_mortgaged_sales_share",
+      "note": "Aktif tablo aylik; il kirilimi ne bu tabloya ne de kayitli bir tarife uyuyor."
     }
   ]
 }

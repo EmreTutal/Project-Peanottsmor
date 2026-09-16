@@ -51,7 +51,12 @@ from openai import OpenAI
 
 from peanottsmor.config import Settings
 from peanottsmor.config.settings import load_dotenv
-from peanottsmor.contracts import ExecuteSelection, QuestionRequest, UnsupportedSelection
+from peanottsmor.contracts import (
+    ActiveArtifactRef,
+    ExecuteSelection,
+    QuestionRequest,
+    UnsupportedSelection,
+)
 from peanottsmor.llm import MiaSelector
 from peanottsmor.scripts.registry import build_registry, canonical_json
 
@@ -72,15 +77,46 @@ SELECTION_MODE = "json_prompt"
 
 
 def _request(case: dict[str, object]) -> QuestionRequest:
-    """Every negative case runs without an active table.
+    """Build the request, with an active table only where the case declares one.
 
-    The three `missing_context` cases are continuation questions asked with
-    nothing to continue -- that absence is the thing being measured, so none of
-    them may be handed an artifact.
+    Most negative cases run without one: the three `missing_context` cases are
+    continuation questions asked with nothing to continue, and that absence is
+    what they measure. Two `near_miss` cases do the opposite -- they hand over a
+    real Q02 table and ask for a column no recipe produces. Without those, the
+    arm could never catch a continuation-shaped false accept, because every
+    wrong answer would be excused as a missing table.
     """
 
-    assert case["active"] is False, f"{case['id']}: negatif kolda aktif tablo olmaz"
-    return QuestionRequest(question_tr=str(case["question_tr"]), active_artifact=None)
+    active = (
+        ActiveArtifactRef(artifact_id="probe_artifact", version=1)
+        if case["active"]
+        else None
+    )
+    return QuestionRequest(
+        question_tr=str(case["question_tr"]), active_artifact=active
+    )
+
+
+def _active_metadata(case: dict[str, object]) -> dict[str, object] | None:
+    """Describe the continued table, shaped by the producer the case names."""
+
+    if not case["active"]:
+        return None
+    producer = str(case.get("active_producer", "analyze_housing_credit_rate"))
+    columns = [
+        "month_start",
+        "housing_loans_total_try_million",
+        "housing_loan_rate_percent",
+    ]
+    if producer == "deflate_housing_credit":
+        columns.append("housing_loans_real_2025_12_try_million")
+    return {
+        "producer": {"script_id": producer, "version": "1.0.0"},
+        "version": 1,
+        "columns": columns,
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+    }
 
 
 def _classify(case: dict[str, object], decision: object) -> dict[str, object]:
@@ -132,6 +168,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-429-retries", type=int, default=4)
     parser.add_argument("--backoff-base-seconds", type=float, default=1.0)
     parser.add_argument(
+        "--repeats",
+        type=int,
+        default=3,
+        help=(
+            "Ask each case this many times. The accept arm measured +-3 cases of "
+            "run-to-run drift at temperature 0, so a single pass cannot tell a "
+            "refusal apart from a lucky one."
+        ),
+    )
+    parser.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -172,32 +218,49 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict[str, object]] = []
     latencies: list[float] = []
     for case in cases:
-        started = time.perf_counter()
-        error_type: str | None = None
-        parsed = False
-        scored: dict[str, object] = {
-            "refused": False,
-            "false_accept": False,
-            "accepted_script_id": None,
-            "reason_code": None,
-            "reason_code_correct": None,
-        }
-        try:
-            outcome = call_with_probe_backoff(
-                lambda current=case: selector.select(
-                    _request(current), descriptors, None
-                ),
-                max_429_retries=args.max_429_retries,
-                base_delay=args.backoff_base_seconds,
+        attempts: list[dict[str, object]] = []
+        for _ in range(args.repeats):
+            started = time.perf_counter()
+            error_type: str | None = None
+            parsed = False
+            scored: dict[str, object] = {
+                "refused": False,
+                "false_accept": False,
+                "accepted_script_id": None,
+                "reason_code": None,
+                "reason_code_correct": None,
+            }
+            try:
+                outcome = call_with_probe_backoff(
+                    lambda current=case: selector.select(
+                        _request(current), descriptors, _active_metadata(current)
+                    ),
+                    max_429_retries=args.max_429_retries,
+                    base_delay=args.backoff_base_seconds,
+                )
+                parsed = True
+                scored = _classify(case, outcome.decision)
+            except Exception as exc:
+                # A selector error is neither an accept nor a refusal. Counting
+                # it as a refusal would let an outage look like good judgement.
+                error_type = exc.__class__.__name__
+            elapsed = time.perf_counter() - started
+            latencies.append(elapsed)
+            attempts.append(
+                {"parsed": parsed, "error_type": error_type,
+                 "elapsed_seconds": round(elapsed, 3), **scored}
             )
-            parsed = True
-            scored = _classify(case, outcome.decision)
-        except Exception as exc:
-            # A selector error is neither an accept nor a refusal. Counting it
-            # as a refusal would let an outage look like good judgement.
-            error_type = exc.__class__.__name__
-        elapsed = time.perf_counter() - started
-        latencies.append(elapsed)
+            time.sleep(args.delay_seconds)
+
+        # A case counts as refused only when it refused every time. One accept
+        # out of three is the finding, not the outlier: that is the run where a
+        # user gets a confident wrong number.
+        refused_all = all(bool(a["refused"]) for a in attempts)
+        accepts = [a for a in attempts if a["false_accept"]]
+        reason_flags = [
+            a["reason_code_correct"] for a in attempts
+            if a["reason_code_correct"] is not None
+        ]
         rows.append(
             {
                 "case_id": case["id"],
@@ -205,13 +268,25 @@ def main(argv: list[str] | None = None) -> int:
                 "question_sha256": hashlib.sha256(
                     str(case["question_tr"]).encode("utf-8")
                 ).hexdigest(),
-                "parsed": parsed,
-                "error_type": error_type,
-                "elapsed_seconds": round(elapsed, 3),
-                **scored,
+                "attempt_count": len(attempts),
+                "parsed": all(bool(a["parsed"]) for a in attempts),
+                "refused": refused_all,
+                "refused_attempt_count": sum(bool(a["refused"]) for a in attempts),
+                "false_accept": bool(accepts),
+                "false_accept_attempt_count": len(accepts),
+                "stable": len({bool(a["refused"]) for a in attempts}) == 1,
+                "accepted_script_id": accepts[0]["accepted_script_id"] if accepts else None,
+                "reason_code": next(
+                    (a["reason_code"] for a in attempts if a["reason_code"]), None
+                ),
+                "reason_code_correct": (
+                    all(reason_flags) if reason_flags else None
+                ),
+                "error_types": sorted(
+                    {str(a["error_type"]) for a in attempts if a["error_type"]}
+                ),
             }
         )
-        time.sleep(args.delay_seconds)
 
     parsed_count = sum(bool(row["parsed"]) for row in rows)
     refused_count = sum(bool(row["refused"]) for row in rows)
@@ -224,6 +299,10 @@ def main(argv: list[str] | None = None) -> int:
         "selection_mode": SELECTION_MODE,
         "arm": "negative",
         "sample_count": len(rows),
+        "repeats": args.repeats,
+        "unstable_case_ids": sorted(
+            str(row["case_id"]) for row in rows if not row["stable"]
+        ),
         "parse_success_count": parsed_count,
         "refused_count": refused_count,
         "false_accept_count": false_accept_count,
@@ -252,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"mode={SELECTION_MODE} parsed={parsed_count}/{len(rows)} "
         f"refused={refused_count}/{len(rows)} false_accept={false_accept_count} "
+        f"repeats={args.repeats} unstable={len(report['unstable_case_ids'])} "
         f"p95={report['latency_seconds']['p95']}s"
     )
     print(f"refused by family: {report['refused_by_family']}")
