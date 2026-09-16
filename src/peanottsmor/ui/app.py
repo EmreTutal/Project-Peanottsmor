@@ -326,11 +326,16 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
     if answer.selected_script is not None:
         ref = answer.selected_script
         st.caption(f"Seçilen script: `{ref.script_id}@{ref.version}`")
-    if answer.status is not ExecutionStatus.OK:
+    if answer.status is ExecutionStatus.INCONCLUSIVE and answer.error_code is None:
+        # An analytics tool that ran and found nothing defensible: a verified
+        # finding with its own artifact and evidence, shown as information and
+        # then drawn in full, table and all.
+        st.info(answer.answer_tr)
+    elif answer.status is not ExecutionStatus.OK:
         _render_refusal(st, answer)
         return
-
-    st.success(answer.answer_tr)
+    else:
+        st.success(answer.answer_tr)
     for warning in answer.warnings_tr:
         st.warning(warning)
 
