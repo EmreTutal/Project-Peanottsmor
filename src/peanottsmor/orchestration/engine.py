@@ -32,6 +32,7 @@ from ..contracts import (
     SynthesizeVerifiedClaims,
     VerificationReport,
 )
+from .refusal import explain_refusal
 
 
 class PlanCompilationError(RuntimeError):
@@ -340,18 +341,13 @@ def decide(
     pending_step = plan.next_step(completed_step_ids)
     if pending_step is not None:
         if budget.remaining("script_executions") <= 0:
-            return _stop(
-                "budget_exhausted",
-                "Script çalıştırma bütçesi doldu; sıradaki adım çalıştırılmadı.",
-            )
+            return _stop("budget_exhausted", explain_refusal("budget_exhausted"))
         return ExecutePlannedStep(step_id=pending_step.step_id)
 
     if uncovered_requirement_ids:
-        return _stop(
-            "data_limitation",
-            "Şu gereksinimler doğrulanmış bir iddiaya bağlanamadı: "
-            + ", ".join(uncovered_requirement_ids),
-        )
+        # The uncovered requirement ids stay out of `detail_tr`: they name
+        # internal gates, and the asker needs why-we-stopped, not which gate.
+        return _stop("data_limitation", explain_refusal("data_limitation"))
 
     return SynthesizeVerifiedClaims(report_ids=(*report_ids, report.report_id))
 
@@ -370,26 +366,26 @@ def _decide_after_failure(
         if pending_clarification is None:
             return _stop(
                 "no_registered_remediation",
-                f"{failure_code!r} kullanıcı tercihi gerektiriyor ama sorulacak "
-                "netleştirme hazırlanmadı.",
+                explain_refusal("no_registered_remediation"),
             )
         if budget.remaining("clarification_rounds") <= 0:
             return _stop(
                 "budget_exhausted",
-                "Netleştirme hakkı doldu; aynı soru ikinci kez sorulmaz.",
+                explain_refusal("clarification_budget_exhausted"),
             )
         return AskClarification(request=pending_clarification)
 
     candidate = remediations.get(failure_code)
     if candidate is None:
+        # `failure_code` stays out of the text: it names a verifier rule, and
+        # a rule id is not something the asker can act on.
         return _stop(
             "no_registered_remediation",
-            f"{failure_code!r} için kayıtlı bir çözüm yok.",
+            explain_refusal("no_registered_remediation"),
         )
     if budget.remaining("plan_revisions") <= 0:
         return _stop(
-            "budget_exhausted",
-            "Plan revizyonu hakkı doldu; kayıtlı çözüm uygulanmadı.",
+            "budget_exhausted", explain_refusal("revision_budget_exhausted")
         )
     return RequestPlanRevision(
         report_id=report.report_id,

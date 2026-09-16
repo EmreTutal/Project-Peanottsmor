@@ -29,6 +29,7 @@ from ..llm import Selector, SelectorError
 from ..scripts.registry import RegistryError, ScriptRegistry
 from ..scripts.spec import ExecutionContext, ScriptExecutionError
 from ..validation import DatasetValidationError
+from .refusal import explain_refusal
 
 
 class RunFailure(RuntimeError):
@@ -81,7 +82,7 @@ def load_active_artifact(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code=exc.error_code,
-            answer_tr="Aktif tablo bulunamadı veya doğrulanamadı.",
+            answer_tr=explain_refusal("active_artifact_unavailable"),
         ) from exc
 
 
@@ -105,7 +106,7 @@ def run_selection(
                 else ExecutionStatus.INVALID
             ),
             error_code=exc.error_code,
-            answer_tr="Soru için geçerli bir script seçilemedi.",
+            answer_tr=explain_refusal(exc.error_code),
         ) from exc
 
     if isinstance(outcome.decision, UnsupportedSelection):
@@ -113,10 +114,8 @@ def run_selection(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="missing_context" if missing else "unsupported_question",
-            answer_tr=(
-                "Bu işlem için önce Q01 ile oluşturulmuş aktif tablo gerekiyor."
-                if missing
-                else "Bu soru mevcut kayitli scriptler tarafindan desteklenmiyor."
+            answer_tr=explain_refusal(
+                "missing_context" if missing else "unsupported_question"
             ),
         )
 
@@ -124,7 +123,7 @@ def run_selection(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="selection_invalid",
-            answer_tr="Modelin seçim çıktısı tanınmadı.",
+            answer_tr=explain_refusal("selection_invalid"),
         )
     return outcome
 
@@ -169,13 +168,13 @@ def execute_recipe(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="script_not_registered",
-            answer_tr="Seçilen script kayıtlı değil.",
+            answer_tr=explain_refusal("script_not_registered"),
         ) from exc
     except ValidationError as exc:
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="arguments_invalid",
-            answer_tr="Seçilen script parametreleri geçerli değil.",
+            answer_tr=explain_refusal("arguments_invalid"),
         ) from exc
     except (DatasetValidationError, ScriptExecutionError) as exc:
         raise RunFailure(
@@ -185,7 +184,7 @@ def execute_recipe(
                 else ExecutionStatus.INVALID
             ),
             error_code=exc.error_code,
-            answer_tr=str(exc),
+            answer_tr=explain_refusal(exc.error_code, str(exc)),
         ) from exc
 
 
@@ -216,7 +215,7 @@ def publish_recipe_payload(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="script_not_registered",
-            answer_tr="Seçilen script kayıtlı değil.",
+            answer_tr=explain_refusal("script_not_registered"),
         ) from exc
     except ArtifactStoreError as exc:
         raise RunFailure(
@@ -226,11 +225,11 @@ def publish_recipe_payload(
                 else ExecutionStatus.INVALID
             ),
             error_code=exc.error_code,
-            answer_tr=str(exc),
+            answer_tr=explain_refusal(exc.error_code, str(exc)),
         ) from exc
     except Exception as exc:
         raise RunFailure(
             status=ExecutionStatus.ERROR,
             error_code="execution_failed",
-            answer_tr="Script çalıştırılırken beklenmeyen bir hata oluştu.",
+            answer_tr=explain_refusal("execution_failed"),
         ) from exc
