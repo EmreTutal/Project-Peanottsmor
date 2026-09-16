@@ -18,6 +18,7 @@ dependencies = [
 [project.optional-dependencies]
 # Only needed once the L2/L3 analysis tools land; keeps the ingestion path light.
 analysis = [
+    "numpy>=2.0",
     "statsmodels>=0.14",
     "scipy>=1.13",
     "ruptures>=1.1",

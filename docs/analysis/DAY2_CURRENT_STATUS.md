@@ -9,6 +9,7 @@ scope_wave_w0: pass
 scope_wave_w1: pass
 scope_wave_w2: pass (Q05/Q13/Q14/Q15 independently verified)
 scientific_gate_3: pass (D2-002 plan/DAG/feature mart independently verified)
+scientific_gate_4: pass (D2-003 descriptives/pre-model diagnostics independently verified)
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: data/day1-day2-handoff
 pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
@@ -105,22 +106,24 @@ The locked workplan and stop conditions are in
 
 ### Data and scientific analysis
 
-`D2-001 input integrity (Gate passed)` → `D2-002 plan/DAG/features (Gate passed)` → `D2-003 descriptives (ready)` →
-`D2-004 primary model` → `D2-005 robustness/report`
+`D2-001 input integrity (Gate passed)` → `D2-002 plan/DAG/features (Gate passed)` →
+`D2-003 descriptives (Gate passed)` → `D2-004 primary model (ready with hard downgrade)` →
+`D2-005 robustness/report`
 
 ### Global agent and evaluation
 
 `D2-006 typed runtime` → `D2-007 verifier/evidence` → `D2-008 sealed benchmark` →
 `D2-009 model bake-off/release`
 
-D2-002 has passed and D2-003 may start while D2-006 proceeds in parallel. D2-004 remains
-dependent on the descriptive diagnostics rather than on any unresolved integrity issue.
+D2-002 and D2-003 have passed while D2-006 may proceed in parallel. D2-004 is ready, but the
+observed stationarity ambiguity and fixed-window differences make its pre-approved hard
+diagnostic-downgrade rule consequential.
 
 ## Inputs and owners needed from the team
 
 | Need | Required role | Expected contribution | Blocks |
 |---|---|---|---|
-| Descriptive evidence and pre-model diagnostics | Data-analysis owner | Start D2-003 from the verified 61-row primary common sample; do not fit or revise the primary model yet | D2-004–D2-005 |
+| Primary model and conservative inference | Data-analysis owner | Start D2-004 on the verified 61-row sample; preserve the locked model and withhold the headline if material diagnostics fail | D2-005 |
 | Typed planner and controlled tool runtime | Backend / agent-runtime engineer | Own D2-006; implement typed state graph, guarded universal tools, immutable handles, budgets, and fail-closed recovery | D2-007–D2-009 |
 | Independent numerical and evidence checks | Verification / QA engineer | Own D2-007 after runtime contracts stabilize; build reference computations, invariants, claim gate, and fault-injection tests | D2-008–D2-009 |
 | Hidden-case and gold-answer custody | Benchmark steward independent of model tuning | Own D2-008; freeze datasets, splits, gold answers, tolerances, and first-run records without tuning leakage | D2-008–D2-009 |
@@ -129,11 +132,11 @@ dependent on the descriptive diagnostics rather than on any unresolved integrity
 
 ## What the data-analysis owner will do next
 
-Gates 0–3 have passed. D2-002 materialized the locked plan, causal graph, 66-row feature mart,
-and 61-row primary common sample without fitting a model. Continue with D2-003 descriptive
-evidence and pre-model diagnostics, then estimate the direct three-month model with conservative
-inference in D2-004. No model specification will be changed after results without a versioned
-user-approved amendment.
+Gates 0–4 have passed. D2-002 materialized the locked plan, causal graph, 66-row feature mart,
+and 61-row primary common sample. D2-003 produced descriptive statistics, common-sample
+correlations, four labelled figures, and complementary ADF/KPSS diagnostics without fitting the
+primary exposure coefficient. Continue with conservative inference in D2-004. No model
+specification will be changed after results without a versioned user-approved amendment.
 
 For product-scope expansion, Q01's source-acceptance choice and Q05/Q13/Q14/Q15's deterministic
 execution/evidence/verifier gates are complete, so W2 is closed. Continue TICKET-D2-013 after

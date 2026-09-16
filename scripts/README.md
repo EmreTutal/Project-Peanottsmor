@@ -20,6 +20,10 @@ kapısı doğrulaması ve dar eval komutlarını içerir. Ürün iş mantığı
   kalite kaydını, girdi manifestini ve dönüşüm defterini üretir.
 - `validate_day2_feature_mart.py`: üretici kodunu kullanmadan beş sabit örnek ayı,
   tüm sınır aylarını, hashleri ve dönüşüm defteri kapsamını doğrular.
+- `build_day2_descriptives.py`: D2-003 betimleyici tablolarını, ortak-örnek
+  korelasyonlarını, ADF/KPSS tanılarını, SVG grafikleri ve kısa raporu üretir.
+- `validate_day2_descriptives.py`: D2-003 hesaplarını, 61 satırlık örnek bağını,
+  figür etiketlerini ve manifest hashlerini üreticiden bağımsız denetler.
 
 Komutların kabul anlamı ilgili `docs/analysis/` kaydında ve kök README'de
 açıklanır. Script çıktısı başarılı görünse bile bu kayıt olmadan kapı `PASS`

@@ -1,0 +1,235 @@
+section,variable,unit,transformation,source,group,statistic,value,n_obs,period_start,period_end
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,count,66,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,mean,1589643.87348,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,std_dev,787715.00569,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,minimum,676635.97,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,p25,876995.05,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,median,1453254.425,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,p75,2103599.105,66,2021-01,2026-06
+overall,consumer_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,maximum,3371318.26,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,count,66,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,mean,448692.418333,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,std_dev,144208.915482,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,minimum,275198.64,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,p25,333945.915,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,median,439676.905,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,p75,532191.74,66,2021-01,2026-06
+overall,housing_loans_total_try_million,TRY million,level,BDDK weekly; month-end,all_months,maximum,800464.01,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,count,66,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,mean,2922653.12026,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,std_dev,617888.938423,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,minimum,2291357.56982,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,p25,2409750.07697,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,median,2690094.9895,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,p75,3172037.71202,66,2021-01,2026-06
+overall,real_consumer_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,maximum,4194891.32052,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,count,66,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,mean,936603.926311,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,std_dev,376396.824938,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,minimum,585065.156904,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,p25,601193.987436,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,median,823227.574358,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,p75,1126997.12531,66,2021-01,2026-06
+overall,real_housing_loans_2025_try_million,2025 TRY million,CPI-deflated level,BDDK + TCMB EVDS CPI,all_months,maximum,1716495.16429,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,count,66,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,mean,30.466969697,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,std_dev,11.0658195803,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,minimum,17.1,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,p25,18.2625,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,median,35.69,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,p75,41.0375,66,2021-01,2026-06
+overall,housing_loan_rate_percent,percent,monthly mean level,TCMB EVDS,all_months,maximum,44.72,66,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,count,65,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,mean,0.337692307692,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,std_dev,1.84857611524,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,minimum,-3.4,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,p25,-0.51,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,median,-0.06,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,p75,0.72,65,2021-01,2026-06
+overall,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,all_months,maximum,10.95,65,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,count,66,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,mean,60.1383333333,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,std_dev,35.5582325676,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,minimum,16.13,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,p25,29.6325,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,median,54.035,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,p75,90.0875,66,2021-01,2026-06
+overall,cpi_2025_100,2025=100 index,level,TCMB EVDS,all_months,maximum,129.99,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,count,66,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,mean,110.534242424,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,std_dev,68.8433566665,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,minimum,16.49,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,p25,45.8025,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,median,117.68,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,p75,169.3825,66,2021-01,2026-06
+overall,housing_price_index,index,level,TCMB EVDS,all_months,maximum,231.34,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,count,66,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,mean,129924.818182,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,std_dev,38290.0123442,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,minimum,65497,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,p25,104123.5,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,median,124289.5,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,p75,148290.25,66,2021-01,2026-06
+overall,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,maximum,265223,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,count,66,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,mean,20719.5,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,std_dev,8874.32769155,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,minimum,5668,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,p25,15505.25,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,median,19976,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,p75,24947.25,66,2021-01,2026-06
+overall,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,all_months,maximum,48262,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,count,66,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,mean,15.966762607,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,std_dev,5.22536119521,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,minimum,4.43304375891,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,p25,12.8472419016,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,median,15.3066569247,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,p75,20.081760069,66,2021-01,2026-06
+overall,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,all_months,maximum,26.6872417803,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,count,66,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,mean,9.83774529575,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,std_dev,0.478491903475,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,minimum,8.64259160081,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,p25,9.64880921117,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,median,9.90222507503,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,p75,10.1245002284,66,2021-01,2026-06
+overall,log_mortgaged_sales,natural log count,natural log,TCMB EVDS / TÜİK,all_months,maximum,10.7843997805,66,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,count,63,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,mean,10.9617935575,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,std_dev,0.436356687235,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,minimum,9.81972543643,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,p25,10.8930099705,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,median,11.0231272084,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,p75,11.2203706395,63,2021-01,2026-06
+overall,log_forward_mortgaged_sales_total_1_3,natural log count,log of t+1:t+3 total,TCMB EVDS / TÜİK,all_months,maximum,11.6981012778,63,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,count,64,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,mean,3.24524782898,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,std_dev,2.354274754,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,minimum,0.0489596093011,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,p25,1.76475757821,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,median,2.87458425817,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,p75,3.55987460174,64,2021-01,2026-06
+overall,lag1_monthly_log_cpi_change_pct,log percent,monthly log change ending t-1,TCMB EVDS,all_months,maximum,12.7327980664,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,count,64,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,mean,-0.796550664195,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,std_dev,2.90552814796,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,minimum,-10.5749919425,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,p25,-2.10744217241,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,median,-0.466471666194,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,p75,0.708137421751,64,2021-01,2026-06
+overall,lag1_monthly_log_real_consumer_loans_change_pct,log percent,real monthly log change ending t-1,BDDK + TCMB EVDS CPI,all_months,maximum,4.90038876711,64,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_01,mean,97492.3333333,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_01,median,98022.5,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_01,std_dev,15912.6561914,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_02,mean,102924.333333,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_02,median,101497.5,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_02,std_dev,15872.1390703,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_03,mean,119655.833333,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_03,median,114577.5,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_03,std_dev,13204.5678978,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_04,mean,112720.333333,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_04,median,112894,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_04,std_dev,25833.9024514,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_05,mean,113187.833333,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_05,median,125673,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_05,std_dev,28215.5536924,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_06,mean,120358,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_06,median,121087.5,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_06,std_dev,30991.1098156,6,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_07,mean,122666.6,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_07,median,117058,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_07,std_dev,18719.5605931,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_08,mean,140744.2,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_08,median,139411,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_08,std_dev,9207.66239064,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_09,mean,139226.8,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_09,median,146557,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_09,std_dev,20921.5053402,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_10,mean,145606.8,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_10,median,152228,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_10,std_dev,28555.3586425,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_11,mean,146141.2,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_11,median,146989,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_11,std_dev,34228.9470653,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_12,mean,221015.6,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_12,median,225623,5,2021-01,2026-06
+month_of_year,housing_sales_total_count,count,monthly flow,TCMB EVDS / TÜİK,month_12,std_dev,43885.311259,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_01,mean,15342.8333333,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_01,median,17337.5,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_01,std_dev,5381.79410296,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_02,mean,17889.3333333,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_02,median,17961,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_02,std_dev,5244.3421958,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_03,mean,23617.3333333,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_03,median,24874.5,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_03,std_dev,6518.35128439,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_04,mean,21478.6666667,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_04,median,20870,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_04,std_dev,9288.27774491,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_05,mean,20752.3333333,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_05,median,20039.5,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_05,std_dev,9012.60860499,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_06,mean,22726.6666667,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_06,median,20547,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_06,std_dev,13121.1262423,6,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_07,mean,17720.4,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_07,median,19315,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_07,std_dev,3974.9563897,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_08,mean,20967,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_08,median,20646,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_08,std_dev,5747.92727859,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_09,mean,19508.8,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_09,median,18139,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_09,std_dev,8285.18851324,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_10,mean,19975,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_10,median,21979,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_10,std_dev,9070.4906703,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_11,mean,22344.2,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_11,median,22523,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_11,std_dev,13011.0292714,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_12,mean,26813.4,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_12,median,24480,5,2021-01,2026-06
+month_of_year,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,month_12,std_dev,14966.0598956,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_01,mean,15.5353852874,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_01,median,15.9807186132,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_01,std_dev,4.52132446499,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_02,mean,17.4449195868,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_02,median,19.100477203,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_02,std_dev,4.57525634141,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_03,mean,19.6196435361,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_03,median,21.0040943434,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_03,std_dev,4.48992316846,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_04,mean,18.5351208874,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_04,median,19.3470951298,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_04,std_dev,5.76542367867,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_05,mean,18.2317821199,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_05,median,19.1951460058,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_05,std_dev,5.62395063067,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_06,mean,17.628573126,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_06,median,17.9629256549,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_06,std_dev,6.33950253461,6,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_07,mean,14.8548213878,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_07,median,13.1242631858,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_07,std_dev,4.62453296276,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_08,mean,14.8540655244,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_08,median,13.8155781585,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_08,std_dev,3.68976134329,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_09,mean,13.6501481014,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_09,median,14.1883021706,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_09,std_dev,4.41144386829,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_10,mean,13.2319232049,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_10,median,13.3712189785,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_10,std_dev,4.9995026749,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_11,mean,14.2725953811,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_11,median,14.3679173722,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_11,std_dev,5.74497930974,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_12,mean,11.5032033597,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_12,median,11.0214666475,5,2021-01,2026-06
+month_of_year,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,month_12,std_dev,5.48150304363,5,2021-01,2026-06
+fixed_stability_window,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,early,mean,23989.2424242,33,2021-01,2023-09
+fixed_stability_window,housing_sales_mortgaged_count,count,monthly flow,TCMB EVDS / TÜİK,late,mean,17449.7575758,33,2023-10,2026-06
+fixed_stability_window,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,early,mean,0.683125,32,2021-01,2023-09
+fixed_stability_window,rate_change_pp,percentage points,monthly first difference,TCMB EVDS,late,mean,0.00272727272727,33,2023-10,2026-06
+fixed_stability_window,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,early,mean,18.7464673306,33,2021-01,2023-09
+fixed_stability_window,mortgaged_sales_share_pct,percent,monthly ratio,TCMB EVDS / TÜİK,late,mean,13.1870578833,33,2023-10,2026-06
