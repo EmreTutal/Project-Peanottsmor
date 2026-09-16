@@ -23,7 +23,7 @@ D2-D049. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Gate passed | D2-010 |
 | TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | In progress: Q05/Q13/Q14 passed | D2-011; per-question verifier contracts |
 | TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
-| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Blocked | D2-010, safe fetch/OCR/PDF/Excel contracts |
+| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | In progress: boundary landed, activation blocked | W2 Q14/Q15, live search, Q17-Q19 recipe/evidence smoke |
 | TICKET-D2-015 | Sealed 21-question release gate | Blocked | D2-008, D2-009, D2-013, D2-014 |
 
 ## Parallel start

@@ -24,7 +24,7 @@ from ..contracts.evidence import AnalysisAssertion, Finding
 #: Public tools and internal orchestrator actions allowed in each phase.
 ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
     Phase.CLASSIFY: frozenset(),
-    Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search", "web_url"}),
+    Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search"}),
     Phase.METHOD_GROUNDING: frozenset({"resolve_series", "inspect_artifact"}),
     Phase.PLAN_VALIDATION: frozenset(),
     # `apply_operator` is here and nowhere else. An operator produces a derived
@@ -39,6 +39,7 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
             "causality",
             "change_detection",
             "lakehouse",
+            "web_url",
         }
     ),
     Phase.RESULT_VERIFICATION: frozenset({"verify", "inspect_artifact"}),

@@ -33,6 +33,11 @@ orchestration = [
     "langgraph-checkpoint==4.2.0",
     "langgraph-checkpoint-sqlite==3.1.1",
 ]
+web = [
+    "Pillow>=10.0",
+    "PyMuPDF>=1.24",
+    "xlrd>=2.0",
+]
 
 [project.scripts]
 peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
@@ -43,4 +48,3 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-

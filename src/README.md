@@ -19,8 +19,8 @@ doğrulamayı Python yapar.**
 | `evidence/` | Kanıt defteri; her bulguyu veri/dönüşüm/yönteme bağlar | **MVP artifact store yazıldı** |
 | `orchestration/` | Faz durum makinesi, izinli aksiyonlar, completion politikası | **Faz muhafızı + single-pass runner yazıldı** |
 | `llm/` | Sağlayıcı adapter'ı (MIA), planner, narrator, context compiler | **MIA selector yazıldı; canlı probe anahtar bekliyor** |
-| `tools/` | Tipli tool registry; modelin görebildiği tek yüzey | Boş |
-| `web/` | URL indirme, format çıkarımı, OCR/vision, web araması | Boş |
+| `tools/` | Tipli tool registry; modelin görebildiği tek yüzey | **Lakehouse + Web Search/Web URL handler'ları yazıldı** |
+| `web/` | URL indirme, format çıkarımı, OCR/vision, web araması | **Güvenli fetch, dört parser ailesi, fixture search ve MIA OCR adapter'ı yazıldı; canlı search backend'i bekliyor** |
 | `ui/` | Soru, tablo, grafik, kanıt paneli | **Mini Streamlit ekranı yazıldı** |
 
 Eski `agent/` paketi kaldırıldı; sorumlulukları bilinçli olarak üçe bölündü:
@@ -39,6 +39,18 @@ yetki verme" hatasının kod düzeyindeki kaynağıydı.
 4. Büyük tablolar model bağlamına girmez; model şema, kısa özet ve opak
    `artifact_id` görür.
 5. Her modül graph/framework olmadan birim test edilebilir kalır.
+
+Web sınırında `web_search` yalnız en fazla beş kaynak adayı üretir; snippet ve aday
+listesi kanıt değildir. Seçilen URL, doğrulanmış plan sonrasında `web_url` ile yeniden
+okunur. Üretim fetch yolu yalnız public HTTPS'e gider; local HTTP fixture yalnız exact
+URL ve enjekte test transport'u ile çalışabilir. HTML JavaScript çalıştırmaz, Excel
+formül/makro/external link çalıştırmaz. Parser alt süreci anahtar taşımaz ve soket
+açamaz. PDF ve eski `.xls` okuyucuları `pip install -e '.[web]'` grubundadır; bunlar
+kurulu değilse araç sessizce eksik sonuç vermek yerine `parser_unavailable` döndürür.
+
+Bu kodun varlığı W4 desteği anlamına gelmez. Canlı search backend smoke'u, Q17-Q19'un
+recipe/evidence entegrasyonu ve bağımsız kabul kapıları geçmeden ilgili sorular
+"supported" olarak ilan edilmez.
 
 Bunlar ayrı servis değildir; tek modüler Python uygulamasının mantıksal
 sınırlarıdır. UI hesap yapmaz, `tools/` doğrudan dosya yolu almaz.

@@ -25,6 +25,8 @@ from .lakehouse import (
     LakehouseToolRequest,
     run_lakehouse,
 )
+from .web_search import WebSearchCall, run_web_search
+from .web_url import WebUrlCall, run_web_url
 
 __all__ = [
     "CRASH_ERROR_CODE",
@@ -42,4 +44,8 @@ __all__ = [
     "run_lakehouse",
     "status_for_error_code",
     "tool_result",
+    "WebSearchCall",
+    "WebUrlCall",
+    "run_web_search",
+    "run_web_url",
 ]

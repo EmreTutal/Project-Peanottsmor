@@ -88,6 +88,35 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "series_not_materialised": ExecutionStatus.ERROR,
     "data_precondition_failed": ExecutionStatus.ERROR,
     "execution_failed": ExecutionStatus.ERROR,
+    # Web boundary: caller-policy refusals.
+    "url_invalid": ExecutionStatus.INVALID,
+    "url_policy_denied": ExecutionStatus.INVALID,
+    "unsafe_redirect": ExecutionStatus.INVALID,
+    "mime_mismatch": ExecutionStatus.INVALID,
+    "unsupported_media_type": ExecutionStatus.INVALID,
+    "unsupported_content_encoding": ExecutionStatus.INVALID,
+    "unsupported_active_content": ExecutionStatus.INVALID,
+    "candidate_not_found": ExecutionStatus.INVALID,
+    "malformed_document": ExecutionStatus.INVALID,
+    # A valid request for which the external source or extraction path could
+    # not establish a claim. These are not planner bugs.
+    "search_backend_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "search_no_results": ExecutionStatus.INCONCLUSIVE,
+    "resource_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "fetch_timeout": ExecutionStatus.INCONCLUSIVE,
+    "content_too_large": ExecutionStatus.INCONCLUSIVE,
+    "ocr_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "ocr_failed": ExecutionStatus.INCONCLUSIVE,
+    "ocr_required": ExecutionStatus.INCONCLUSIVE,
+    "data_limitation_stock_flow": ExecutionStatus.INCONCLUSIVE,
+    "measure_type_mismatch": ExecutionStatus.INCONCLUSIVE,
+    "period_unit_mismatch": ExecutionStatus.INCONCLUSIVE,
+    "value_invalid": ExecutionStatus.INVALID,
+    "division_by_zero": ExecutionStatus.INCONCLUSIVE,
+    # Deployment/parser defects are product errors, not facts about the data.
+    "parser_unavailable": ExecutionStatus.ERROR,
+    "parser_timeout": ExecutionStatus.ERROR,
+    "parser_failed": ExecutionStatus.ERROR,
 }
 
 # Worst status wins when child results combine. `invalid` outranks
@@ -116,6 +145,8 @@ class ToolOutcome:
     sources: Sequence[str] = ()
     warnings_tr: Sequence[str] = ()
     status: ExecutionStatus = ExecutionStatus.OK
+    error_code: str | None = None
+    retryable: bool = False
 
 
 def declared_error_code(exc: BaseException) -> str | None:
@@ -294,6 +325,8 @@ def call_tool(tool_name: ToolName, handler: Callable[[], ToolOutcome]) -> ToolRe
         evidence_ids=outcome.evidence_ids,
         sources=outcome.sources,
         warnings_tr=outcome.warnings_tr,
+        error_code=outcome.error_code,
+        retryable=outcome.retryable,
     )
 
 

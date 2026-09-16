@@ -592,13 +592,53 @@ fixes it, and the envelope is not the place to make it look routine.
 A refused call in the publishing phase writes nothing: the table is built before it is
 published, so a refusal never reaches the store.
 
+## 5l. Web discovery and document boundary as built (16 Sept 2026)
+
+`web_search` and `web_url` now use the same `ToolResult` boundary as Lakehouse; there is
+no second agent runtime or dispatcher. Four public schemas were added:
+`WebSearchArgs`, `WebUrlArgs`, `SearchCandidate`, and `SourceLocation`.
+`ArtifactRef.kind` gained the backwards-compatible `document` value.
+
+The phase split is strict: `web_search` is allowed only in `SERIES_GROUNDING`, and
+`web_url` only in `RECIPE_EXECUTION`. Search returns at most five typed candidates and
+sets neither `sources` nor `evidence_ids`; a candidate becomes a source only after a
+full `web_url` fetch. An unconfigured live backend returns
+`inconclusive/search_backend_unavailable`. The deterministic fixture backend is for
+tests and does not make Web Search a released capability.
+
+`SafeFetcher` permits public HTTPS GET only, uses no cookies or credentials, resolves
+and rejects every non-global address, pins the inspected IP for TLS, and rechecks every
+redirect. Its ceilings are two redirects, 15 seconds, 10 MiB transferred and 25 MiB
+expanded; constructed limits may only lower these values. Local HTTP is possible only
+for an exact URL with an injected test transport, so Q19's fixture cannot relax the
+production policy. MIME disagreement and unsafe redirects are explicit refusals.
+
+The parser registry covers static HTML/text, `.xlsx`/`.xls`, PDF and images. HTML
+extracts visible text, tables and links without JavaScript. `.xlsx` is read with a
+bounded ZIP/XML parser; formulas become null, and macros/external links are never run.
+Old `.xls` and PDF readers are declared in the `web` optional dependency group. Images
+are dimension-checked before OCR; MIA Unlimited-OCR receives a data URL made from the
+validated bytes, never the remote URL. Deterministic parsing runs in a keyless,
+socket-denied subprocess with CPU, memory, file-descriptor and wall-clock limits.
+
+`web_url` atomically publishes the raw bytes as immutable `document.bin`, plus
+`extraction.json` and `metadata.json`. The metadata binds URL, raw SHA-256, fetch time
+and extraction method. Extracted Excel cells retain `sheet!cell`; PDF text retains page
+markers. This document artifact is not itself a verified numeric claim and therefore
+does not populate `evidence_ids`. Q17-Q19 still need their registered recipe/evidence
+binding and live acceptance smoke before W4 can close.
+
+The web verification helpers already pin three refusal rules: an end-of-period stock
+cannot answer a new-lending flow request; OCR and lakehouse mismatches retain both
+values; and values with different unit, currency or measure type cannot be compared.
+
 ## 6. Per-tool minimum I/O (v1)
 
 | Tool | Input (beyond common fields) | Produces |
 |---|---|---|
 | Lakehouse | catalog query or plan steps, optional base `ArtifactRef` | table artifact |
-| Web URL Agent | `url`, expected content hint | `document` artifact + optional table artifact; `source` evidence with page/cell |
-| Web Search | query, date range, max results | list of candidate sources in `summary`, `document` artifacts for fetched pages |
+| Web URL Agent | exactly one of `url`/`candidate_id`, expected content hint | immutable `document` artifact + parsed extraction; source URL/hash/location metadata |
+| Web Search | query, optional date range/source policy, max results ≤ 5 | candidate metadata only; no artifact, source or evidence |
 | Anomaly | `ArtifactRef`, column(s), method, params | new table version with flag columns, findings in `summary`, evidence per flagged period |
 | Change Detection | `ArtifactRef`, column, method, min segment / penalty | breakpoints in `summary`, evidence per breakpoint |
 | Causality | `ArtifactRef`, cause column, effect column, max lag, hypothesis text | verdict in `summary` restricted to `not_testable / inconclusive / weak_association / hypothesis_supported / causal_claim_not_identified`; assumption-check results in `warnings_tr` |
