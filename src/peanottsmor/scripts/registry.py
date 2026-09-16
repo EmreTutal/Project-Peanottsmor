@@ -266,10 +266,30 @@ def build_registry() -> ScriptRegistry:
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q01_SCRIPT_REF,
-                    name_tr="Konut kredisi ve faiz değişimi",
+                    name_tr="Konut kredisi bakiyesi ve faiz oranı",
+                    # "Oran" tek başına iki tarifi birden çağırıyordu: 16 Eylül
+                    # ölçümünde "bakiyesi ve oranı" diyen bir soru üç denemede de
+                    # paya gitti ve bakiyeyi düşürdü. Düzeltme "stoku"yu "stokunu
+                    # (bakiye, TL)" ve "faizini"yi "faiz oranını (%)" yapmaktan
+                    # ibaret: eklenen tek şey, döndürülen iki şeyin birimiyle adı.
+                    #
+                    # Geri kalan her sözcük bilerek olduğu gibi duruyor. Daha
+                    # akıcı bir yeniden yazım denendi ve geri alındı: "faiz
+                    # düşüşleri" ve "kredi stokunun artmadığı aylar" ifadeleri
+                    # değiştirilince, tam o sözcüklerle soran bir varyant beş
+                    # denemede de reddedildi. Descriptor bir tarif değil, bir
+                    # eşleşme yüzeyidir; soruların kullandığı sözcükleri atmak
+                    # yüzeyi daraltır.
+                    #
+                    # Ayrıca denenip geri alınan: "bu tarif değil, şu kullanılır"
+                    # biçiminde bir dışlama cümlesi. Bu modelde yönlendirme değil
+                    # ret üretti -- eklendiğinde aynı soru üç denemede de tümden
+                    # reddedildi. Yanlış kabulü yanlış retle değişmek düzeltme
+                    # sayılmaz; ikisi de cevapsız kalır.
                     description_tr=(
-                        "Aylık konut kredisi stoku ile konut kredisi faizini gösterir; "
-                        "faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler."
+                        "Aylık konut kredisi stokunu (bakiye, TL) ve konut kredisi "
+                        "faiz oranını (%) gösterir; faiz düşüşlerini ve kredi stokunun "
+                        "artmadığı ayları işaretler."
                     ),
                     params_model=HousingCreditRateParams,
                 ),
@@ -294,6 +314,8 @@ def build_registry() -> ScriptRegistry:
                 spec=_spec(
                     script_ref=SHARE_SCRIPT_REF,
                     name_tr="Konut kredisinin toplam kredi içindeki payı",
+                    # Dışlama cümlesi burada da denendi ve geri alındı; gerekçe
+                    # Q01'in açıklamasındaki notta.
                     description_tr=(
                         "Konut kredisi stokunun toplam kredi stokuna oranını yüzde "
                         "olarak verir ve payın aydan aya farkını yüzde puan olarak "

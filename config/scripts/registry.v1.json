@@ -45,10 +45,10 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Aylık konut kredisi stoku ile konut kredisi faizini gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
+      "description_tr": "Aylık konut kredisi stokunu (bakiye, TL) ve konut kredisi faiz oranını (%) gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
       "kind": "recipe",
       "lifecycle": "stable",
-      "name_tr": "Konut kredisi ve faiz değişimi",
+      "name_tr": "Konut kredisi bakiyesi ve faiz oranı",
       "parameters_schema": {
         "additionalProperties": false,
         "properties": {

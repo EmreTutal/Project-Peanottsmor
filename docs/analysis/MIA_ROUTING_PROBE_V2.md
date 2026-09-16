@@ -1,6 +1,12 @@
 # MIA yönlendirme ölçümü V2 — iki kol, sekiz tarif, tek yapılandırma
 
-Durum: **canlı ölçüm tamamlandı** — 16 Eylül 2026.
+Durum: **canlı ölçüm tamamlandı, sonuçları aşağıdaki tekrar koşularıyla düzeltildi** —
+16 Eylül 2026.
+
+> **Düzeltme.** Bu belgenin ilk hâli 109/110'u tek koşuya dayanarak bildirdi. Aynı gün
+> yapılan üç tekrar koşusu bu hassasiyetin bulunmadığını gösterdi: aynı kayıtla alınan
+> sonuçlar 106 ile 110 arasında değişiyor. "Koşu koşu oynaklık" bölümü sayıları ve neyin
+> gerçekten değiştiğini veriyor.
 
 M00 (13 Eylül, `MIA_SELECTOR_PROBE.md`) yalnız pozitif kolu ve yalnız iki kayıtlı tarifi
 ölçmüştü. Negatif kol 16 Eylül'de eklendi (`MIA_REFUSAL_PROBE.md`) ama altı tarif kayıtlıyken
@@ -107,11 +113,58 @@ arasındaki bir çakışma.
 - Descriptor metinleri bu koşudaki hâliyle ölçüldü; aşağıdaki düzeltme uygulanırsa ölçüm
   yeniden koşulmalıdır.
 
+## Descriptor düzeltmesi ve dört koşu
+
+Q01V21 için önerilen düzeltme uygulandı ve iki kez geri alındı. Uygulanan son hâli asgari:
+`analyze_housing_credit_rate` açıklamasında `stoku` → `stokunu (bakiye, TL)` ve `faizini`
+→ `faiz oranını (%)`. Eklenen tek şey, döndürülen iki şeyin birimiyle adı; geri kalan her
+sözcük olduğu gibi kaldı.
+
+Geri alınan iki yol, ikisi de ölçülerek:
+
+1. **Dışlama cümlesi işe yaramıyor.** "Bu tarif değil, payı veren tarif kullanılır"
+   biçiminde bir cümle eklendiğinde model Q01V21'i üç denemede de **tümden reddetti**.
+   Yanlış kabul, yanlış retle değişmiş oldu — ikisi de cevapsız kalır, dolayısıyla bu bir
+   düzeltme değil. Aynı yaklaşım `housing_credit_share` tarafında da denendi ve geri alındı.
+2. **Soruların kullandığı sözcükleri atmak yüzeyi daraltıyor.** Açıklama daha akıcı olsun
+   diye "faiz düşüşlerini" ve "kredi stokunun artmadığı ayları" ifadeleri yeniden yazılınca,
+   tam o sözcüklerle soran Q01V22 **beş denemede de reddedildi** (önceki hâlinde doğruydu).
+   Descriptor bir tarif değil, bir eşleşme yüzeyidir.
+
+Son hâlde hedefli tekrar: Q01V21 **5/5**, Q01V22 **5/5**.
+
+## Koşu koşu oynaklık
+
+Aynı fixture, aynı mod, `temperature=0`:
+
+| Koşu | Descriptor | Doğru | p95 |
+|---|---|---|---|
+| v2 | düzeltme öncesi | 109/110 | 1.72 s |
+| v3 | Q01 + SHARE dışlama cümleli | 108/110 | 1.87 s |
+| v4 | dışlama cümleleri kaldırıldı | 106/110 | 7.37 s |
+| v5 | asgari düzeltme (son hâl) | **110/110** | 3.46 s |
+
+Bu tablodan çıkan asıl sonuç 110/110 değil, **sütunların birbiriyle karşılaştırılamaz
+olduğudur**. Düzeltme sonrası üç koşuda (v3, v4, v5) 105 vaka her seferinde doğru; beş vaka
+koşudan koşuya değişiyor. Hiçbiri üç koşunun hepsinde yanlış değil.
+
+Oynak beş vakanın dördü **Q21 ailesinden** ve Q21'in açıklamasına hiç dokunulmadı. Yani
+oynaklık yaptığım değişikliğin sonucu değil; hedefli tekrarda Q21V02 **4/5** geldi. Bunun
+sonucu şudur: **Q21'in V2'de bildirilen 10/10'u kısmen şanstır.** v4'ün p95'inin 7.37 s
+olması, kalitenin uç nokta yüküyle birlikte bozulduğunu düşündürüyor ama tek gözlemle
+kanıtlanamaz.
+
+Pratik kural: bu ölçümde ±3 vakalık fark gürültüdür. Bir değişikliğin işe yarayıp
+yaramadığı tam koşu farkıyla değil, **hedefli tekrarla** (aynı vaka 5 kez) karara bağlanır.
+Q01V21 ve Q01V22 böyle karara bağlandı.
+
 ## Sıradaki iş
 
-1. `analyze_housing_credit_rate` ile `housing_credit_share` descriptor açıklamalarının
-   birbirinden ayrılması: biri bakiye ve **faiz oranı**, diğeri **toplam kredi içindeki pay**
-   döndürüyor, ikisinin açıklaması da yalnız "oran" diyor.
-2. Negatif kolun sekiz tarifle tekrarı; fixture'a SHARE ve INDEX'i çekmeye çalışan
-   `near_miss` vakaları eklenmesi.
-3. Her ikisinden sonra Q01 ailesinin yeniden ölçülmesi.
+1. Negatif kolun sekiz tarifle tekrarı; fixture'a `housing_credit_share` ve
+   `real_housing_credit_index` tariflerini çekmeye çalışan `near_miss` vakaları eklenmesi.
+2. Q21 ailesinin oynaklığının incelenmesi. Dört varyantı koşudan koşuya değişiyor ve
+   hepsinin ortak yanı, aktif tablo üzerine ekleme yapan tek tarif olması; sorun
+   descriptor'da mı yoksa `active_metadata`'nın modele verdiği şekilde mi, ayrıştırılmadı.
+3. Tekrar sayısının ölçüm scriptine girmesi. Şu an oynaklık ancak elle yazılmış hedefli
+   tekrarla görülüyor; probe'un her vakayı n kez çalıştırıp kararlılığı raporlaması,
+   tek koşuya dayanan bir sayının bir daha yayımlanmamasını sağlar.
