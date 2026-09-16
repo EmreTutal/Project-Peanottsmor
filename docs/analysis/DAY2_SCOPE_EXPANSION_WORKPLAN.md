@@ -7,6 +7,12 @@ decision_basis: D2-D001 through D2-D063
 acceptance_target: Q01-Q21
 activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
+aligned_at: 2026-09-17T00:00:00+03:00
+phase_0_status: pass
+repository_baseline: main@PENDING_MERGE_COMMIT
+capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
+capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
+test_result: 1,048/1,048 passed; 360 subtests passed
 ```
 
 ## Outcome
@@ -18,15 +24,17 @@ specification remain regression baselines.
 
 ## Repository baseline
 
-- `data/day1-day2-handoff` contains the complete 21-question handoff: 19 questions are
+- `main@PENDING_MERGE_COMMIT` contains the complete 21-question handoff: 19 questions are
   data-ready and Q17/Q20 are guardrail-ready.
-- The catalog/series-binding and operator branches are integrated through `e9ae497`, and the
-  branch is synchronized with `origin/main` through `5955b56`. The merged baseline includes
-  typed series/panel readers, six reusable operators, immutable operator lineage, and independent
-  operator verification.
+- The catalog/series-binding and operator work is integrated on `main`. The baseline includes
+  typed series/panel readers, six registered column operators, immutable operator lineage,
+  independent operator verification, the safe web-document boundary, and verified
+  change-point/anomaly/lagged-association tools, alongside the Day 2 scientific-analysis
+  feature mart (D2-002) and descriptive-diagnostics package (D2-003).
 - The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, Q14, Q15,
   and Q21. Q20 has a tested clarification-then-limitation path; the four locked baseline cases
   plus all four W2 cases pass.
+- Full test result: 1,048/1,048 passed; 360 subtests passed.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
   chain; this plan adds activation waves rather than replacing those contracts.
 
@@ -36,12 +44,12 @@ specification remain regression baselines.
 |---|---|---|---|---|
 | W0 | Integrate catalog/lakehouse foundation | Complete handoff and feature branch available | **Passed:** catalog binding tests pass; Q01/Q02 values and hashes are unchanged | Backend/data integration |
 | W1 | Complete locked baseline: Q01, Q02, Q20, Q21 | W0 passes | **Passed:** four locked cases have deterministic disposition, evidence, and regression tests | Runtime + verification |
-| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **Passed:** all four questions passed execution, evidence, fault injection, independent verification, rendering, and deterministic evaluation | Runtime + QA |
+| W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **Passed:** all four questions passed execution, evidence, fault injection, independent verification, regression, and fixture evaluation; live routing is measured separately per question | Runtime + QA |
 | W3 | Analytical operators: Q03, Q04, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
 | W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
-| W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
+| W5 — sealed release | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
 
-W3 and W4 may run in parallel after their entry conditions. W5 is the only point at which the
+W3 and W4 may run in parallel after their entry conditions. W5 — sealed release is the only point at which the
 repository may claim full 21-question support.
 
 ## Cross-cutting rules
@@ -54,8 +62,8 @@ repository may claim full 21-question support.
 4. Q01/Q02 are parity anchors. Any changed published value stops the integration.
 5. Q03/Q06/Q07/Q10 and related analytical questions retain the adjusted-association ceiling
    unless a separately approved identification design exists.
-6. Every wave publishes a capability matrix with `supported`, `guardrail`, `blocked`, or
-   `unsupported` status and the evidence for that status.
+6. Every wave updates the single canonical `docs/analysis/CAPABILITY_MATRIX.json` with
+   `supported`, `guardrail`, `blocked`, or `unsupported` status and the evidence for that status.
 
 ## Stop conditions
 
@@ -69,18 +77,23 @@ repository may claim full 21-question support.
 
 ## Team coordination points
 
-- **Now:** W2 is complete under D2-D063. Emre should review the updated handoff branch;
-  backend/QA should stabilize D2-007 so W3 can begin, while safe-fetch owners may prepare W4.
+- **Now:** the Day 2 scientific branch merged into `main`; W2 is complete under D2-D063, and
+  D2-002/D2-003 have passed. Backend/QA should stabilize D2-007 so W3 can begin, while safe-fetch
+  owners may prepare W4; Kadir/QA should use the merged operator-backed baseline for further
+  recipe work.
 - **After W0:** Kadir and QA receive the capability matrix and run the four locked cases before
   broader activation.
-- **Before W5:** an independent benchmark steward freezes gold answers, tolerances, and split
+- **Before W5 — sealed release:** an independent benchmark steward freezes gold answers, tolerances, and split
   custody; Kloudeks/infra confirms the exact model endpoint, limits, and quotas.
 - Secrets, tokens, and private endpoint credentials must never enter the repository.
 
 ## Immediate next action
 
-W2 is closed: Q05 passed under D2-D029, Q13 under D2-D030–D2-D037, Q14 under
-D2-D040–D2-D049, and Q15 under D2-D050–D2-D063. Continue with W3 only after D2-007 supplies
-the shared analytical verification/evidence contract. W4 may proceed in parallel once safe
-fetch, OCR, PDF, and Excel boundary contracts exist. The data-analysis owner can independently
-start D2-002 from the immutable Day 1 snapshot.
+The remaining D01 scope decision is closed by D2-D039 without changing Q01. Q05 passed under
+D2-D029; Q13 passed under D2-D030–D2-D037; Q14 passed under D2-D040–D2-D049; the integration
+order is locked by D2-D038. Q15 is locked under D2-D050–D2-D063 and its panel entity, joins,
+thousand/million-TL, endpoint-union ranking, frequency-alignment, typed-limitation,
+fault-injection, and full regression gates pass; live MIA routing has not yet been measured for
+it separately. W2 is closed. D2-002 and D2-003 are materialized; continue with W3 only after
+D2-007 supplies the shared analytical verification/evidence contract, and W4 in parallel once
+safe fetch, OCR, PDF, and Excel boundary contracts exist.

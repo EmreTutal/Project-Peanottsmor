@@ -1,56 +1,1080 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "cases": [
-    {"id":"Q01V01","family":"Q01","question_tr":"2021 Ocak ile 2025 Aralık arasında konut kredisi bakiyesi ve konut kredisi faizini aylık göster.","active":false},
-    {"id":"Q01V02","family":"Q01","question_tr":"Ocak 2021-Aralık 2025 dönemi için konut kredileriyle faiz oranlarının aylık seyrini çıkar.","active":false},
-    {"id":"Q01V03","family":"Q01","question_tr":"2021 başından 2025 sonuna kadar konut kredisi stoku ve faiz nasıl değişti?","active":false},
-    {"id":"Q01V04","family":"Q01","question_tr":"01/2021-12/2025 arasında aylık konut kredisi bakiyesi ile kredi faizini karşılaştır.","active":false},
-    {"id":"Q01V05","family":"Q01","question_tr":"2021'in ilk ayından 2025'in son ayına kadar konut kredisi ve faiz tablosu istiyorum.","active":false},
-    {"id":"Q01V06","family":"Q01","question_tr":"2021–2025 arasındaki 60 ayda konut kredi stoku ile faiz oranını birlikte göster.","active":false},
-    {"id":"Q01V07","family":"Q01","question_tr":"2021-01'den 2025-12'ye konut kredisi/faiz aylık görünümünü hazırla.","active":false},
-    {"id":"Q01V08","family":"Q01","question_tr":"2021 ve 2025 dahil olmak üzere beş yılda konut kredisi bakiyesi ile faiz düşüşlerini incele.","active":false},
-    {"id":"Q01V09","family":"Q01","question_tr":"2021 Ocak başlangıç, 2025 Aralık bitiş: aylık konut kredisi ve faiz değişimleri nedir?","active":false},
-    {"id":"Q01V10","family":"Q01","question_tr":"Konut kredisi stoklarını ve kredi faizlerini 2021 başı–2025 sonu aylık tek tabloda ver.","active":false},
-    {"id":"Q01V11","family":"Q01","question_tr":"2021-2025 tam takvim yıllarında konut kredisi bakiyesi ile faiz oranını ay ay karşılaştır.","active":false},
-    {"id":"Q01V12","family":"Q01","question_tr":"Ocak 2021'den Aralık 2025'e faiz düşünce konut kredisi stokunun artmadığı ayları bul.","active":false},
-    {"id":"Q01V13","family":"Q01","question_tr":"2021/01 ve 2025/12 dahil konut kredisi toplamı ve faiz serisini aylık analiz et.","active":false},
-    {"id":"Q01V14","family":"Q01","question_tr":"2021'in başı ile 2025'in bitişi arasında faiz düşüşleri ve konut kredisi hareketlerini işaretle.","active":false},
-    {"id":"Q01V15","family":"Q01","question_tr":"Son 5 tamamlanmış takvim yılı olan 2021-2025 için konut kredisi ve faiz tablosunu oluştur.","active":false},
-    {"id":"Q01V16","family":"Q01","question_tr":"2021 Ocak ayından başlayıp 2025 Aralık ayında biten konut finansmanı serilerini göster.","active":false},
-    {"id":"Q01V17","family":"Q01","question_tr":"Konut kredi bakiyesi faiz azalırken ne yaptı? 2021 başından 2025 sonuna aylık bak.","active":false},
-    {"id":"Q01V18","family":"Q01","question_tr":"2021-01-01 ile 2025-12-31 arasında konut kredisi ve faiz oranlarını aylıklaştırıp göster.","active":false},
-    {"id":"Q01V19","family":"Q01","question_tr":"2021 Q1'in ilk ayından 2025 Q4'ün son ayına konut kredisi/faiz değişimini çıkar.","active":false},
-    {"id":"Q01V20","family":"Q01","question_tr":"2021 başı = Ocak, 2025 sonu = Aralık olacak şekilde konut kredisi ve faizi karşılaştır.","active":false},
-    {"id":"Q01V21","family":"Q01","question_tr":"Konut kredisi toplam bakiyesi ve oranı için 2021.01–2025.12 aylık seri istiyorum.","active":false},
-    {"id":"Q01V22","family":"Q01","question_tr":"2021'in 1. ayından 2025'in 12. ayına faiz düşüşleriyle kredi stok değişimini hesapla.","active":false},
-    {"id":"Q01V23","family":"Q01","question_tr":"2021 Ocak dahil, 2025 Aralık dahil: konut kredisi bakiyesi/faiz analizi yap.","active":false},
-    {"id":"Q01V24","family":"Q01","question_tr":"01-2021 başlangıçlı ve 12-2025 bitişli aylık konut kredisi ile faiz tablosu üret.","active":false},
-    {"id":"Q01V25","family":"Q01","question_tr":"2021 başı ve 2025 sonu arasındaki tüm aylarda konut kredisi ve faiz ilişkisini betimle.","active":false},
-
-    {"id":"Q02V01","family":"Q02","question_tr":"Bu tabloyu yalnız konut kredisi için reel hale getir; nominal sütunu koru.","active":true,"base_month":null},
-    {"id":"Q02V02","family":"Q02","question_tr":"Mevcut tablodaki konut kredisini enflasyondan arındır, ham TL kolonuna dokunma.","active":true,"base_month":null},
-    {"id":"Q02V03","family":"Q02","question_tr":"Konut kredisi tutarını reel olarak göster ve nominal değerleri de bırak.","active":true,"base_month":null},
-    {"id":"Q02V04","family":"Q02","question_tr":"Bu tablonun kredi bakiyesi sütununa TÜFE ile düzeltilmiş reel bir kolon ekle.","active":true,"base_month":null},
-    {"id":"Q02V05","family":"Q02","question_tr":"Nominal konut kredisini koruyarak reel konut kredisi hesabı yap.","active":true,"base_month":null},
-    {"id":"Q02V06","family":"Q02","question_tr":"Tabloyu bozmadan konut kredilerini sabit fiyatlara çevir.","active":true,"base_month":null},
-    {"id":"Q02V07","family":"Q02","question_tr":"Aktif tablodaki kredi bakiyesinin enflasyondan arındırılmış karşılığını ekle.","active":true,"base_month":null},
-    {"id":"Q02V08","family":"Q02","question_tr":"Kredi stokunu reel TL'ye dönüştür; mevcut kolonların tamamı kalsın.","active":true,"base_month":null},
-    {"id":"Q02V09","family":"Q02","question_tr":"Bu sonuçta nominal ve reel konut kredisi yan yana olsun.","active":true,"base_month":null},
-    {"id":"Q02V10","family":"Q02","question_tr":"TÜFE kullanıp konut kredisi serisini deflate et, orijinal seriyi silme.","active":true,"base_month":null},
-    {"id":"Q02V11","family":"Q02","question_tr":"2025 Aralık fiyatlarıyla reel konut kredisi ekle; nominal sütun korunsun.","active":true,"base_month":"2025-12"},
-    {"id":"Q02V12","family":"Q02","question_tr":"Konut kredilerini Aralık 2025 fiyat düzeyine getir ve eski değerleri tut.","active":true,"base_month":"2025-12"},
-    {"id":"Q02V13","family":"Q02","question_tr":"2025-12 referans ayıyla kredi stokunu reel hale getir.","active":true,"base_month":"2025-12"},
-    {"id":"Q02V14","family":"Q02","question_tr":"Baz dönem 2025/12 olsun; nominal kredi serisini koruyup reelini ekle.","active":true,"base_month":"2025-12"},
-    {"id":"Q02V15","family":"Q02","question_tr":"Reel kredi kolonunu 12-2025 fiyatları cinsinden hesapla.","active":true,"base_month":"2025-12"},
-    {"id":"Q02V16","family":"Q02","question_tr":"2024 Haziran fiyatlarıyla reel konut kredisi sütunu oluştur.","active":true,"base_month":"2024-06"},
-    {"id":"Q02V17","family":"Q02","question_tr":"Kredi bakiyelerini Haziran 2024'e göre enflasyondan arındır.","active":true,"base_month":"2024-06"},
-    {"id":"Q02V18","family":"Q02","question_tr":"Referans ay 2024-06; nominali koru, reel konut kredisini ekle.","active":true,"base_month":"2024-06"},
-    {"id":"Q02V19","family":"Q02","question_tr":"2023 yıl sonu fiyatlarıyla bu tablodaki konut kredisini reel göster.","active":true,"base_month":"2023-12"},
-    {"id":"Q02V20","family":"Q02","question_tr":"Baz ayı Aralık 2023 seçerek kredi stokunu deflate et.","active":true,"base_month":"2023-12"},
-    {"id":"Q02V21","family":"Q02","question_tr":"2023/12 TÜFE düzeyinde reel konut kredisi hesapla ve nominali değiştirme.","active":true,"base_month":"2023-12"},
-    {"id":"Q02V22","family":"Q02","question_tr":"Bu tablodaki konut kredisi serisini reel değerlere dönüştürmek istiyorum.","active":true,"base_month":null},
-    {"id":"Q02V23","family":"Q02","question_tr":"Fiyat artışını ayıklayan yeni bir kredi bakiyesi kolonu ekle.","active":true,"base_month":null},
-    {"id":"Q02V24","family":"Q02","question_tr":"Konut kredisinin satın alma gücü düzeltilmiş serisini mevcut tabloya ekle.","active":true,"base_month":null},
-    {"id":"Q02V25","family":"Q02","question_tr":"Aktif sonucu TÜFE ile reel hale getirirken nominal kredi değerlerini aynen koru.","active":true,"base_month":null}
+    {
+      "id": "Q01V01",
+      "family": "Q01",
+      "question_tr": "2021 Ocak ile 2025 Aralık arasında konut kredisi bakiyesi ve konut kredisi faizini aylık göster.",
+      "active": false
+    },
+    {
+      "id": "Q01V02",
+      "family": "Q01",
+      "question_tr": "Ocak 2021-Aralık 2025 dönemi için konut kredileriyle faiz oranlarının aylık seyrini çıkar.",
+      "active": false
+    },
+    {
+      "id": "Q01V03",
+      "family": "Q01",
+      "question_tr": "2021 başından 2025 sonuna kadar konut kredisi stoku ve faiz nasıl değişti?",
+      "active": false
+    },
+    {
+      "id": "Q01V04",
+      "family": "Q01",
+      "question_tr": "01/2021-12/2025 arasında aylık konut kredisi bakiyesi ile kredi faizini karşılaştır.",
+      "active": false
+    },
+    {
+      "id": "Q01V05",
+      "family": "Q01",
+      "question_tr": "2021'in ilk ayından 2025'in son ayına kadar konut kredisi ve faiz tablosu istiyorum.",
+      "active": false
+    },
+    {
+      "id": "Q01V06",
+      "family": "Q01",
+      "question_tr": "2021–2025 arasındaki 60 ayda konut kredi stoku ile faiz oranını birlikte göster.",
+      "active": false
+    },
+    {
+      "id": "Q01V07",
+      "family": "Q01",
+      "question_tr": "2021-01'den 2025-12'ye konut kredisi/faiz aylık görünümünü hazırla.",
+      "active": false
+    },
+    {
+      "id": "Q01V08",
+      "family": "Q01",
+      "question_tr": "2021 ve 2025 dahil olmak üzere beş yılda konut kredisi bakiyesi ile faiz düşüşlerini incele.",
+      "active": false
+    },
+    {
+      "id": "Q01V09",
+      "family": "Q01",
+      "question_tr": "2021 Ocak başlangıç, 2025 Aralık bitiş: aylık konut kredisi ve faiz değişimleri nedir?",
+      "active": false
+    },
+    {
+      "id": "Q01V10",
+      "family": "Q01",
+      "question_tr": "Konut kredisi stoklarını ve kredi faizlerini 2021 başı–2025 sonu aylık tek tabloda ver.",
+      "active": false
+    },
+    {
+      "id": "Q01V11",
+      "family": "Q01",
+      "question_tr": "2021-2025 tam takvim yıllarında konut kredisi bakiyesi ile faiz oranını ay ay karşılaştır.",
+      "active": false
+    },
+    {
+      "id": "Q01V12",
+      "family": "Q01",
+      "question_tr": "Ocak 2021'den Aralık 2025'e faiz düşünce konut kredisi stokunun artmadığı ayları bul.",
+      "active": false
+    },
+    {
+      "id": "Q01V13",
+      "family": "Q01",
+      "question_tr": "2021/01 ve 2025/12 dahil konut kredisi toplamı ve faiz serisini aylık analiz et.",
+      "active": false
+    },
+    {
+      "id": "Q01V14",
+      "family": "Q01",
+      "question_tr": "2021'in başı ile 2025'in bitişi arasında faiz düşüşleri ve konut kredisi hareketlerini işaretle.",
+      "active": false
+    },
+    {
+      "id": "Q01V15",
+      "family": "Q01",
+      "question_tr": "Son 5 tamamlanmış takvim yılı olan 2021-2025 için konut kredisi ve faiz tablosunu oluştur.",
+      "active": false
+    },
+    {
+      "id": "Q01V16",
+      "family": "Q01",
+      "question_tr": "2021 Ocak ayından başlayıp 2025 Aralık ayında biten konut finansmanı serilerini göster.",
+      "active": false
+    },
+    {
+      "id": "Q01V17",
+      "family": "Q01",
+      "question_tr": "Konut kredi bakiyesi faiz azalırken ne yaptı? 2021 başından 2025 sonuna aylık bak.",
+      "active": false
+    },
+    {
+      "id": "Q01V18",
+      "family": "Q01",
+      "question_tr": "2021-01-01 ile 2025-12-31 arasında konut kredisi ve faiz oranlarını aylıklaştırıp göster.",
+      "active": false
+    },
+    {
+      "id": "Q01V19",
+      "family": "Q01",
+      "question_tr": "2021 Q1'in ilk ayından 2025 Q4'ün son ayına konut kredisi/faiz değişimini çıkar.",
+      "active": false
+    },
+    {
+      "id": "Q01V20",
+      "family": "Q01",
+      "question_tr": "2021 başı = Ocak, 2025 sonu = Aralık olacak şekilde konut kredisi ve faizi karşılaştır.",
+      "active": false
+    },
+    {
+      "id": "Q01V21",
+      "family": "Q01",
+      "question_tr": "Konut kredisi toplam bakiyesi ve oranı için 2021.01–2025.12 aylık seri istiyorum.",
+      "active": false
+    },
+    {
+      "id": "Q01V22",
+      "family": "Q01",
+      "question_tr": "2021'in 1. ayından 2025'in 12. ayına faiz düşüşleriyle kredi stok değişimini hesapla.",
+      "active": false
+    },
+    {
+      "id": "Q01V23",
+      "family": "Q01",
+      "question_tr": "2021 Ocak dahil, 2025 Aralık dahil: konut kredisi bakiyesi/faiz analizi yap.",
+      "active": false
+    },
+    {
+      "id": "Q01V24",
+      "family": "Q01",
+      "question_tr": "01-2021 başlangıçlı ve 12-2025 bitişli aylık konut kredisi ile faiz tablosu üret.",
+      "active": false
+    },
+    {
+      "id": "Q01V25",
+      "family": "Q01",
+      "question_tr": "2021 başı ve 2025 sonu arasındaki tüm aylarda konut kredisi ve faiz ilişkisini betimle.",
+      "active": false
+    },
+    {
+      "id": "Q02V01",
+      "family": "Q02",
+      "question_tr": "Bu tabloyu yalnız konut kredisi için reel hale getir; nominal sütunu koru.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V02",
+      "family": "Q02",
+      "question_tr": "Mevcut tablodaki konut kredisini enflasyondan arındır, ham TL kolonuna dokunma.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V03",
+      "family": "Q02",
+      "question_tr": "Konut kredisi tutarını reel olarak göster ve nominal değerleri de bırak.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V04",
+      "family": "Q02",
+      "question_tr": "Bu tablonun kredi bakiyesi sütununa TÜFE ile düzeltilmiş reel bir kolon ekle.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V05",
+      "family": "Q02",
+      "question_tr": "Nominal konut kredisini koruyarak reel konut kredisi hesabı yap.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V06",
+      "family": "Q02",
+      "question_tr": "Tabloyu bozmadan konut kredilerini sabit fiyatlara çevir.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V07",
+      "family": "Q02",
+      "question_tr": "Aktif tablodaki kredi bakiyesinin enflasyondan arındırılmış karşılığını ekle.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V08",
+      "family": "Q02",
+      "question_tr": "Kredi stokunu reel TL'ye dönüştür; mevcut kolonların tamamı kalsın.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V09",
+      "family": "Q02",
+      "question_tr": "Bu sonuçta nominal ve reel konut kredisi yan yana olsun.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V10",
+      "family": "Q02",
+      "question_tr": "TÜFE kullanıp konut kredisi serisini deflate et, orijinal seriyi silme.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V11",
+      "family": "Q02",
+      "question_tr": "2025 Aralık fiyatlarıyla reel konut kredisi ekle; nominal sütun korunsun.",
+      "active": true,
+      "base_month": "2025-12"
+    },
+    {
+      "id": "Q02V12",
+      "family": "Q02",
+      "question_tr": "Konut kredilerini Aralık 2025 fiyat düzeyine getir ve eski değerleri tut.",
+      "active": true,
+      "base_month": "2025-12"
+    },
+    {
+      "id": "Q02V13",
+      "family": "Q02",
+      "question_tr": "2025-12 referans ayıyla kredi stokunu reel hale getir.",
+      "active": true,
+      "base_month": "2025-12"
+    },
+    {
+      "id": "Q02V14",
+      "family": "Q02",
+      "question_tr": "Baz dönem 2025/12 olsun; nominal kredi serisini koruyup reelini ekle.",
+      "active": true,
+      "base_month": "2025-12"
+    },
+    {
+      "id": "Q02V15",
+      "family": "Q02",
+      "question_tr": "Reel kredi kolonunu 12-2025 fiyatları cinsinden hesapla.",
+      "active": true,
+      "base_month": "2025-12"
+    },
+    {
+      "id": "Q02V16",
+      "family": "Q02",
+      "question_tr": "2024 Haziran fiyatlarıyla reel konut kredisi sütunu oluştur.",
+      "active": true,
+      "base_month": "2024-06"
+    },
+    {
+      "id": "Q02V17",
+      "family": "Q02",
+      "question_tr": "Kredi bakiyelerini Haziran 2024'e göre enflasyondan arındır.",
+      "active": true,
+      "base_month": "2024-06"
+    },
+    {
+      "id": "Q02V18",
+      "family": "Q02",
+      "question_tr": "Referans ay 2024-06; nominali koru, reel konut kredisini ekle.",
+      "active": true,
+      "base_month": "2024-06"
+    },
+    {
+      "id": "Q02V19",
+      "family": "Q02",
+      "question_tr": "2023 yıl sonu fiyatlarıyla bu tablodaki konut kredisini reel göster.",
+      "active": true,
+      "base_month": "2023-12"
+    },
+    {
+      "id": "Q02V20",
+      "family": "Q02",
+      "question_tr": "Baz ayı Aralık 2023 seçerek kredi stokunu deflate et.",
+      "active": true,
+      "base_month": "2023-12"
+    },
+    {
+      "id": "Q02V21",
+      "family": "Q02",
+      "question_tr": "2023/12 TÜFE düzeyinde reel konut kredisi hesapla ve nominali değiştirme.",
+      "active": true,
+      "base_month": "2023-12"
+    },
+    {
+      "id": "Q02V22",
+      "family": "Q02",
+      "question_tr": "Bu tablodaki konut kredisi serisini reel değerlere dönüştürmek istiyorum.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V23",
+      "family": "Q02",
+      "question_tr": "Fiyat artışını ayıklayan yeni bir kredi bakiyesi kolonu ekle.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V24",
+      "family": "Q02",
+      "question_tr": "Konut kredisinin satın alma gücü düzeltilmiş serisini mevcut tabloya ekle.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q02V25",
+      "family": "Q02",
+      "question_tr": "Aktif sonucu TÜFE ile reel hale getirirken nominal kredi değerlerini aynen koru.",
+      "active": true,
+      "base_month": null
+    },
+    {
+      "id": "Q05V01",
+      "family": "Q05",
+      "question_tr": "2021-2025 yil sonlarinda konut, tasit ve ihtiyac kredilerinin tuketici kredileri icindeki payini goster.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V02",
+      "family": "Q05",
+      "question_tr": "Tuketici kredilerinin dagilimini 2021'den 2025'e yil sonu bazinda cikar.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V03",
+      "family": "Q05",
+      "question_tr": "2021 ile 2025 arasindaki yil sonlarinda ihtiyac, tasit ve konut kredisi paylarini karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V04",
+      "family": "Q05",
+      "question_tr": "Yil sonu tuketici kredisi kompozisyonunu 2021-2025 icin hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V05",
+      "family": "Q05",
+      "question_tr": "2021'den 2025'e kadar tuketici kredilerinin kalem kalem payini ve reel yillik degisimini ver.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V06",
+      "family": "Q05",
+      "question_tr": "Konut, tasit ve ihtiyac kredilerinin yil sonu agirliklarini 2021-2025 doneminde goster.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V07",
+      "family": "Q05",
+      "question_tr": "2021 sonu ile 2025 sonu arasinda tuketici kredisi kirilimini cikar.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V08",
+      "family": "Q05",
+      "question_tr": "Tuketici kredisi kalemlerinin 2021-2025 yil sonu paylarini ve nominal/reel degisimini listele.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V09",
+      "family": "Q05",
+      "question_tr": "Yil sonlarinda tuketici kredilerinin nasil dagildigini 2021-2025 icin goster.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q05V10",
+      "family": "Q05",
+      "question_tr": "2021-2025 arasi her yil sonunda konut, tasit ve ihtiyac kredisi paylarini hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_consumer_loan_composition",
+      "expected_arguments": {
+        "start_year": 2021,
+        "end_year": 2025
+      }
+    },
+    {
+      "id": "Q13V01",
+      "family": "Q13",
+      "question_tr": "2025 ucuncu ceyrekte illere gore kredi/mevduat oranini goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V02",
+      "family": "Q13",
+      "question_tr": "2025 3. ceyrek icin il bazinda toplam kredi, toplam mevduat ve oranini ver.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V03",
+      "family": "Q13",
+      "question_tr": "Illerin kredi mevduat dengesini 2025'in ucuncu ceyreginde karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V04",
+      "family": "Q13",
+      "question_tr": "2025 Q3'te hangi illerde kredi/mevduat orani en yuksek?",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V05",
+      "family": "Q13",
+      "question_tr": "2025 ucuncu ceyrek FinTurk verisiyle illerin kredi mevduat oranini sirala.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V06",
+      "family": "Q13",
+      "question_tr": "Il bazinda kredi/mevduat oranini 2025 yilinin 3. ceyregi icin hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V07",
+      "family": "Q13",
+      "question_tr": "2025 Temmuz-Eylul donemi icin illere gore kredi ve mevduat toplamlarini goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V08",
+      "family": "Q13",
+      "question_tr": "2025 ucuncu ceyrekte kredi/mevduat orani en dusuk iller hangileri?",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V09",
+      "family": "Q13",
+      "question_tr": "Illerin 2025 3. ceyrek kredi ve mevduat buyukluklerini oraniyla birlikte ver.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q13V10",
+      "family": "Q13",
+      "question_tr": "2025'in ucuncu ceyreginde il bazli kredi mevduat dengesini cikar.",
+      "active": false,
+      "expected_script_id": "analyze_province_credit_deposit",
+      "expected_arguments": {
+        "year": 2025,
+        "quarter": 3
+      }
+    },
+    {
+      "id": "Q14V01",
+      "family": "Q14",
+      "question_tr": "2021 birinci ceyrek ile 2026 ikinci ceyrek arasinda illerin kisi basina reel kredi buyumesini goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V02",
+      "family": "Q14",
+      "question_tr": "Illerin kisi basina kredi ve mevduatini 2021 Q1'den 2026 Q2'ye reel olarak karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V03",
+      "family": "Q14",
+      "question_tr": "2021 ilk ceyrekten 2026 ikinci ceyrege kisi basi reel mevduat buyumesinde ilk on il hangileri?",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V04",
+      "family": "Q14",
+      "question_tr": "Kisi basina reel kredi buyumesini illere gore 2021 1. ceyrek - 2026 2. ceyrek araliginda sirala.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V05",
+      "family": "Q14",
+      "question_tr": "2021 Q1 ve 2026 Q2 uc donemleriyle illerin kisi basi reel kredi ve mevduat degisimini ver.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V06",
+      "family": "Q14",
+      "question_tr": "Il bazinda kisi basina dusen kredinin reel buyumesini 2021 birinci ceyrekten 2026 ikinci ceyrege hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V07",
+      "family": "Q14",
+      "question_tr": "2021'in ilk ceyregi ile 2026'nin ikinci ceyregi arasinda kisi basi reel mevduat siralamasini cikar.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V08",
+      "family": "Q14",
+      "question_tr": "Kisi basi reel kredi ve mevduat buyumesini 2021 Q1 - 2026 Q2 icin ayri ayri sirala.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V09",
+      "family": "Q14",
+      "question_tr": "2021 1. ceyrekten 2026 2. ceyrege illerin kisi basina reel bankacilik buyukluklerindeki degisimi goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q14V10",
+      "family": "Q14",
+      "question_tr": "Illerde kisi basina reel kredi buyumesi 2021 birinci ceyrek ile 2026 ikinci ceyrek arasinda ne oldu?",
+      "active": false,
+      "expected_script_id": "analyze_province_real_per_capita_growth",
+      "expected_arguments": {
+        "start_year": 2021,
+        "start_quarter": 1,
+        "end_year": 2026,
+        "end_quarter": 2
+      }
+    },
+    {
+      "id": "Q21V01",
+      "family": "Q21",
+      "question_tr": "Aktif tabloya ipotekli satislarin toplam konut satislari icindeki payini ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V02",
+      "family": "Q21",
+      "question_tr": "Bu tabloya ipotekli satis payi sutunu ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V03",
+      "family": "Q21",
+      "question_tr": "Mevcut sonuca ipotekli konut satislarinin payini ekleyip faizle iliskisini isaretle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V04",
+      "family": "Q21",
+      "question_tr": "Aktif tabloyu bozmadan ipotekli satis oranini yeni sutun olarak ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V05",
+      "family": "Q21",
+      "question_tr": "Elimizdeki tabloya ipotekli satislarin yuzdesini ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V06",
+      "family": "Q21",
+      "question_tr": "Bu sonuca ipotekli satis payini ekle ve aydan aya degisimini goster.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V07",
+      "family": "Q21",
+      "question_tr": "Aktif tabloya ipotekli konut satisi payi kolonu ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V08",
+      "family": "Q21",
+      "question_tr": "Mevcut reel konut kredisi tablosuna ipotekli satis payini ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V09",
+      "family": "Q21",
+      "question_tr": "Su anki tabloya ipotekli satislarin toplam satisa oranini ekle.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "Q21V10",
+      "family": "Q21",
+      "question_tr": "Aktif tabloya ipotekli satis yuzdesi sutunu ekleyip faiz dususlerine gore karsilastir.",
+      "active": true,
+      "expected_script_id": "append_mortgaged_sales_share",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "SHAREV01",
+      "family": "SHARE",
+      "question_tr": "2021 Ocak - 2025 Aralik arasinda konut kredisinin toplam kredi icindeki payini goster.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV02",
+      "family": "SHARE",
+      "question_tr": "Konut kredisi stokunun toplam krediye oranini 2021-01'den 2025-12'ye aylik ver.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV03",
+      "family": "SHARE",
+      "question_tr": "2021 Ocak ile 2025 Aralik arasi konut kredisi payini ve aydan aya farkini hesapla.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV04",
+      "family": "SHARE",
+      "question_tr": "Toplam kredi icinde konut kredisinin agirligini 2021 Ocak-2025 Aralik doneminde cikar.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV05",
+      "family": "SHARE",
+      "question_tr": "Konut kredisi payinin 2021-2025 arasindaki aylik seyrini yuzde puan degisimiyle goster.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV06",
+      "family": "SHARE",
+      "question_tr": "2021 Ocak'tan 2025 Aralik'a konut kredisinin toplam kredi icindeki yuzdesini listele.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV07",
+      "family": "SHARE",
+      "question_tr": "Konut kredisi/toplam kredi oranini 2021-01 ile 2025-12 arasinda aylik hesapla.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV08",
+      "family": "SHARE",
+      "question_tr": "2021 Ocak-2025 Aralik icin konut kredisi payini ve payin artip azaldigi aylari goster.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV09",
+      "family": "SHARE",
+      "question_tr": "Toplam kredi icindeki konut kredisi oranini 2021 Ocak ile 2025 Aralik arasinda ver.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "SHAREV10",
+      "family": "SHARE",
+      "question_tr": "Konut kredisinin toplam kredi payindaki aylik degisimi 2021-2025 doneminde cikar.",
+      "active": false,
+      "expected_script_id": "housing_credit_share",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV01",
+      "family": "INDEX",
+      "question_tr": "2021 Ocak - 2025 Aralik arasinda 2025 Aralik bazli reel konut kredisi endeksi olustur.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV02",
+      "family": "INDEX",
+      "question_tr": "Reel konut kredisi endeksini 2021-01'den 2025-12'ye, baz ay 2025 Aralik olacak sekilde hesapla.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV03",
+      "family": "INDEX",
+      "question_tr": "2025 Aralik = 100 olacak sekilde 2021 Ocak-2025 Aralik reel konut kredisi endeksini ver.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV04",
+      "family": "INDEX",
+      "question_tr": "Konut kredisini TUFE ile reellestirip 2025 Aralik bazli endeks olarak 2021-2025 arasi goster.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV05",
+      "family": "INDEX",
+      "question_tr": "2021 Ocak ile 2025 Aralik arasi reel konut kredisi endeksini 2025 Aralik bazina gore cikar.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV06",
+      "family": "INDEX",
+      "question_tr": "Baz ayi 2025 Aralik alarak 2021-01 - 2025-12 reel konut kredisi endeksini ve yuzde degisimini hesapla.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV07",
+      "family": "INDEX",
+      "question_tr": "Reel konut kredisi endeksi istiyorum: donem 2021 Ocak-2025 Aralik, baz ay 2025 Aralik.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV08",
+      "family": "INDEX",
+      "question_tr": "2021 Ocak'tan 2025 Aralik'a konut kredisinin reel endeksini 2025 Aralik bazli olarak ver.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV09",
+      "family": "INDEX",
+      "question_tr": "2025 Aralik bazli reel konut kredisi endeksini 2021 Ocak-2025 Aralik icin olustur.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "INDEXV10",
+      "family": "INDEX",
+      "question_tr": "Konut kredisinin reel seyrini 2021-01/2025-12 araliginda 2025 Aralik bazli endeksle goster.",
+      "active": false,
+      "expected_script_id": "real_housing_credit_index",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2025-12",
+        "base_month": "2025-12"
+      }
+    },
+    {
+      "id": "Q15V01",
+      "family": "Q15",
+      "question_tr": "2021 ilk ceyrekten 2026 ikinci ceyrege turizm ve tarim kredilerinin illere gore yogunlasmasini HHI ile goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V02",
+      "family": "Q15",
+      "question_tr": "Turizm ile ziraat ve balikcilik kredi stoklarinin 81 ildeki paylarini 2021 Q1-2026 Q2 icin karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V03",
+      "family": "Q15",
+      "question_tr": "Il bazinda turizm ve tarim kredisi paylarini, HHI degisimlerini ve illerin katkilarini tum 22 ceyrek icin hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V04",
+      "family": "Q15",
+      "question_tr": "2021-Q1 ile 2026-Q2 arasinda turizm ve ziraat kredilerinin cografi konsantrasyonu en cok hangi ceyrekte artti?",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V05",
+      "family": "Q15",
+      "question_tr": "Turizm ve tarim sektoru nakdi kredi bakiyelerinin il dagilimini ve yogunlasma endeksini 2021-2026 ceyreklik ver.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V06",
+      "family": "Q15",
+      "question_tr": "Her ceyrekte turizm ve ziraat-balikcilik kredilerinde en yuksek payli illeri ve HHI artisina katkilarini goster.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V07",
+      "family": "Q15",
+      "question_tr": "2021'in birinci ceyreginden 2026'nin ikinci ceyregine il bazli turizm ve tarim kredi konsantrasyonunu incele.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V08",
+      "family": "Q15",
+      "question_tr": "Turizm ve ziraat kredilerinin iller arasindaki dagilimi zamanla yogunlasti mi? HHI ve ceyreklik farklari listele.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V09",
+      "family": "Q15",
+      "question_tr": "Il kredi panelinden turizm ile tarim icin pay, sira, HHI ve en buyuk yogunlasma artis donemlerini cikar.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    },
+    {
+      "id": "Q15V10",
+      "family": "Q15",
+      "question_tr": "2021/1C-2026/2C doneminde turizm ve ziraat-balikcilik kredi stoklarinin il yogunlasmasini karsilastir.",
+      "active": false,
+      "expected_script_id": "analyze_province_sector_concentration",
+      "expected_arguments": {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    }
   ]
 }

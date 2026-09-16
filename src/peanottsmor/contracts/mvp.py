@@ -63,7 +63,7 @@ class ArtifactRef(BaseModel):
 
     artifact_id: str
     version: int = Field(ge=1)
-    kind: Literal["table", "evidence"]
+    kind: Literal["table", "evidence", "document"]
     relative_path: str
     media_type: str
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

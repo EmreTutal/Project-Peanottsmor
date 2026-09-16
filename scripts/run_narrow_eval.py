@@ -13,8 +13,9 @@ them is the standard way an agent demo overstates itself:
   not measured rather than as a hundred percent.
 * **semantic** — did the run end where the question said it should?
 
-The locked set comes from the question fixture's own `scope` field. There is no
-second list here to drift out of step with it.
+The cases to run come from the single current capability matrix. The question
+fixture supplies acceptance inputs, while its `scope` field remains a historical
+v1 lock and cannot silently activate or deactivate current product behavior.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from peanottsmor.orchestration import (  # noqa: E402
 from peanottsmor.scripts.registry import build_registry  # noqa: E402
 
 QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
+CAPABILITY_MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
 DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
 
 #: What a fixture run should decide for each activated case that reaches the selector.
@@ -131,14 +133,23 @@ class CaseOutcome:
         }
 
 
-def evaluation_cases() -> list[dict]:
+def evaluation_cases(case_ids: tuple[str, ...] | None = None) -> list[dict]:
     suite = json.loads(QUESTION_FIXTURE.read_text(encoding="utf-8"))
-    return [
-        case
-        for case in suite["cases"]
-        if case.get("scope") == "locked_v1"
-        or case.get("activation_status") == "supported_w2"
-    ]
+    if case_ids is not None:
+        requested = set(case_ids)
+        known = {case["id"] for case in suite["cases"]}
+        unknown = requested - known
+        if unknown:
+            raise ValueError(f"bilinmeyen değerlendirme vakaları: {sorted(unknown)}")
+        return [case for case in suite["cases"] if case["id"] in requested]
+
+    matrix = json.loads(CAPABILITY_MATRIX.read_text(encoding="utf-8"))
+    active_ids = {
+        question["id"]
+        for question in matrix["questions"]
+        if question["status"] in {"supported", "guardrail"}
+    }
+    return [case for case in suite["cases"] if case["id"] in active_ids]
 
 
 def _question_sha256(text: str) -> str:
@@ -325,8 +336,13 @@ def run_case(
     )
 
 
-def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
-    """Run every locked case in fixture order and return the report."""
+def run_eval(
+    *,
+    live: bool,
+    workspace: Path,
+    case_ids: tuple[str, ...] | None = None,
+) -> dict[str, object]:
+    """Run active cases, or explicitly selected cases, in fixture order."""
 
     store = ArtifactStore(
         ROOT, artifact_root=workspace / "artifacts", temp_root=workspace / "tmp"
@@ -348,7 +364,7 @@ def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
             return _FixtureSelector(_decision(case_id))
 
     produced: dict[str, ActiveArtifactRef] = {}
-    cases = evaluation_cases()
+    cases = evaluation_cases(case_ids)
     outcomes = [
         run_case(
             case,
@@ -365,6 +381,10 @@ def run_eval(*, live: bool, workspace: Path) -> dict[str, object]:
     return {
         "suite_id": "agent_questions_v1",
         "mode": "live" if live else "fixture",
+        "selection_scope": (
+            "capability_matrix" if case_ids is None else "explicit_case"
+        ),
+        "requested_case_ids": list(case_ids or ()),
         "locked_case_count": sum(case.get("scope") == "locked_v1" for case in cases),
         "active_case_count": len(cases),
         "semantic_passed": sum(1 for outcome in outcomes if outcome.semantic_ok),
@@ -409,13 +429,26 @@ def _print_summary(report: dict[str, object]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--selector", choices=("fixture", "live"), default="fixture")
+    parser.add_argument(
+        "--case",
+        action="append",
+        dest="case_ids",
+        help=(
+            "Yalnız belirtilen fixture vakasını çalıştırır; capability durumunu "
+            "değiştirmez. Tekrarlanabilir."
+        ),
+    )
     parser.add_argument("--out", type=Path, default=DEFAULT_REPORT)
     args = parser.parse_args()
 
     temp_root = ROOT / "runtime" / "tmp"
     temp_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="narrow_eval_", dir=temp_root) as directory:
-        report = run_eval(live=args.selector == "live", workspace=Path(directory))
+        report = run_eval(
+            live=args.selector == "live",
+            workspace=Path(directory),
+            case_ids=tuple(args.case_ids) if args.case_ids else None,
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(

@@ -1,0 +1,304 @@
+"""SSRF-resistant, bounded HTTPS fetcher with an injectable transport."""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import ipaddress
+import socket
+import ssl
+import zlib
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Mapping, Protocol
+from urllib.parse import urljoin, urlsplit
+
+from .errors import WebError
+
+
+@dataclass(frozen=True)
+class FetchLimits:
+    max_redirects: int = 2
+    timeout_seconds: float = 15.0
+    max_transfer_bytes: int = 10 * 1024 * 1024
+    max_expanded_bytes: int = 25 * 1024 * 1024
+
+    def __post_init__(self) -> None:
+        ceilings = (2, 15.0, 10 * 1024 * 1024, 25 * 1024 * 1024)
+        values = (
+            self.max_redirects,
+            self.timeout_seconds,
+            self.max_transfer_bytes,
+            self.max_expanded_bytes,
+        )
+        if any(value <= 0 for value in values):
+            raise ValueError("fetch limitleri pozitif olmalı")
+        if any(value > ceiling for value, ceiling in zip(values, ceilings, strict=True)):
+            raise ValueError("üretim fetch limitleri varsayılan tavanları aşamaz")
+
+
+@dataclass(frozen=True)
+class TransportResponse:
+    status: int
+    headers: Mapping[str, str]
+    body: bytes
+
+
+class FetchTransport(Protocol):
+    def get(
+        self,
+        url: str,
+        *,
+        resolved_ip: str,
+        timeout_seconds: float,
+        max_bytes: int,
+    ) -> TransportResponse: ...
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host: str, resolved_ip: str, **kwargs: object) -> None:
+        self._resolved_ip = resolved_ip
+        super().__init__(host, **kwargs)
+
+    def connect(self) -> None:
+        raw = socket.create_connection(
+            (self._resolved_ip, self.port), self.timeout, self.source_address
+        )
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+
+
+class HttpsTransport:
+    """Direct HTTPS transport pinned to the address that policy inspected."""
+
+    def get(
+        self,
+        url: str,
+        *,
+        resolved_ip: str,
+        timeout_seconds: float,
+        max_bytes: int,
+    ) -> TransportResponse:
+        parsed = urlsplit(url)
+        path = parsed.path or "/"
+        if parsed.query:
+            path += f"?{parsed.query}"
+        connection = _PinnedHTTPSConnection(
+            parsed.hostname or "",
+            resolved_ip,
+            port=parsed.port or 443,
+            timeout=timeout_seconds,
+            context=ssl.create_default_context(),
+        )
+        try:
+            connection.request(
+                "GET",
+                path,
+                headers={
+                    "Accept": "text/html,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*;q=0.8,*/*;q=0.2",
+                    "Accept-Encoding": "gzip, deflate",
+                    "User-Agent": "PeanottsmorSafeFetcher/1.0",
+                    "Host": parsed.netloc,
+                },
+            )
+            response = connection.getresponse()
+            declared = response.getheader("Content-Length")
+            if declared and declared.isdigit() and int(declared) > max_bytes:
+                raise WebError("content_too_large", "Kaynak transfer sınırını aşıyor")
+            body = response.read(max_bytes + 1)
+            if len(body) > max_bytes:
+                raise WebError("content_too_large", "Kaynak transfer sınırını aşıyor")
+            return TransportResponse(
+                status=response.status,
+                headers={key.lower(): value for key, value in response.getheaders()},
+                body=body,
+            )
+        except (TimeoutError, socket.timeout) as exc:
+            raise WebError("fetch_timeout", "Kaynak zaman sınırında yanıt vermedi") from exc
+        except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
+            raise WebError("resource_unavailable", "Kaynağa güvenli bağlantı kurulamadı") from exc
+        finally:
+            connection.close()
+
+
+@dataclass(frozen=True)
+class FetchedResource:
+    requested_url: str
+    final_url: str
+    media_type: str
+    content: bytes
+    sha256: str
+    fetched_at: datetime
+    redirect_chain: tuple[str, ...]
+
+
+_HINT_MEDIA = {
+    "html": {"text/html", "application/xhtml+xml"},
+    "text": {"text/plain", "text/csv", "application/json", "application/xml", "text/xml"},
+    "excel": {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+    },
+    "pdf": {"application/pdf"},
+    "image": {"image/png", "image/jpeg", "image/gif", "image/webp", "image/tiff"},
+}
+
+
+def _normalise_media_type(value: str | None) -> str:
+    return (value or "application/octet-stream").split(";", 1)[0].strip().lower()
+
+
+def _sniff_media_type(content: bytes) -> str | None:
+    prefix = content[:512].lstrip()
+    if content.startswith(b"%PDF-"):
+        return "application/pdf"
+    if content.startswith(b"PK\x03\x04"):
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if content.startswith((b"II*\x00", b"MM\x00*")):
+        return "image/tiff"
+    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+        return "image/webp"
+    lowered = prefix.lower()
+    if lowered.startswith((b"<!doctype html", b"<html", b"<head", b"<body")):
+        return "text/html"
+    try:
+        prefix.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return "text/plain"
+
+
+def _media_types_compatible(claimed: str, sniffed: str) -> bool:
+    if claimed == sniffed or claimed == "application/octet-stream":
+        return True
+    groups = (
+        {"text/html", "application/xhtml+xml"},
+        {"text/plain", "text/csv", "application/json", "application/xml", "text/xml"},
+        {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel",
+        },
+    )
+    return any(claimed in group and sniffed in group for group in groups)
+
+
+def _is_public_address(value: str) -> bool:
+    address = ipaddress.ip_address(value)
+    return address.is_global
+
+
+def _expanded(body: bytes, encoding: str, limit: int) -> bytes:
+    inflater = None
+    try:
+        if encoding == "gzip":
+            inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            data = inflater.decompress(body, limit + 1)
+        elif encoding == "deflate":
+            inflater = zlib.decompressobj()
+            data = inflater.decompress(body, limit + 1)
+        elif encoding in {"", "identity"}:
+            data = body
+        else:
+            raise WebError("unsupported_content_encoding", "İçerik kodlaması desteklenmiyor")
+    except zlib.error as exc:
+        raise WebError("malformed_document", "Sıkıştırılmış yanıt bozuk") from exc
+    if len(data) > limit:
+        raise WebError("content_too_large", "Açılmış içerik sınırı aşıyor")
+    if inflater is not None and not inflater.eof:
+        raise WebError("malformed_document", "Sıkıştırılmış yanıt tamamlanmamış")
+    return data
+
+
+class SafeFetcher:
+    """Fetch public HTTPS resources without cookies, credentials or unsafe redirects."""
+
+    def __init__(
+        self,
+        *,
+        transport: FetchTransport | None = None,
+        limits: FetchLimits | None = None,
+        test_allowed_urls: frozenset[str] = frozenset(),
+    ) -> None:
+        self.transport = transport or HttpsTransport()
+        self.limits = limits or FetchLimits()
+        if test_allowed_urls and isinstance(self.transport, HttpsTransport):
+            raise ValueError("test URL istisnası yalnız enjekte transport ile kullanılabilir")
+        self.test_allowed_urls = test_allowed_urls
+
+    def _validate_url(self, url: str) -> tuple[str, str]:
+        parsed = urlsplit(url)
+        if url in self.test_allowed_urls:
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise WebError("url_policy_denied", "Test URL'si geçersiz")
+            if parsed.username or parsed.password:
+                raise WebError("url_policy_denied", "Kimlik bilgisi kabul edilmez")
+            return parsed.hostname, "127.0.0.1"
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise WebError("url_policy_denied", "Yalnız public HTTPS kaynakları kabul edilir")
+        if parsed.username or parsed.password or (parsed.port not in {None, 443}):
+            raise WebError("url_policy_denied", "Kimlik bilgisi veya özel port kabul edilmez")
+        hostname = parsed.hostname.rstrip(".").lower()
+        try:
+            addresses = {
+                item[4][0]
+                for item in socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
+            }
+        except socket.gaierror as exc:
+            raise WebError("resource_unavailable", "Kaynak adı çözümlenemedi") from exc
+        if not addresses or any(not _is_public_address(address) for address in addresses):
+            raise WebError("url_policy_denied", "Özel veya yerel ağ adresi kabul edilmez")
+        return hostname, sorted(addresses)[0]
+
+    def fetch(self, url: str, *, expected_content_hint: str = "auto") -> FetchedResource:
+        if expected_content_hint not in {"auto", *_HINT_MEDIA}:
+            raise WebError("arguments_invalid", "Beklenen içerik türü geçersiz")
+        current = url
+        chain: list[str] = []
+        for redirect_count in range(self.limits.max_redirects + 1):
+            _, resolved_ip = self._validate_url(current)
+            response = self.transport.get(
+                current,
+                resolved_ip=resolved_ip,
+                timeout_seconds=self.limits.timeout_seconds,
+                max_bytes=self.limits.max_transfer_bytes,
+            )
+            headers = {key.lower(): value for key, value in response.headers.items()}
+            if len(response.body) > self.limits.max_transfer_bytes:
+                raise WebError("content_too_large", "Kaynak transfer sınırını aşıyor")
+            if response.status in {301, 302, 303, 307, 308}:
+                location = headers.get("location")
+                if not location or redirect_count >= self.limits.max_redirects:
+                    raise WebError("unsafe_redirect", "Yönlendirme sınırı veya hedefi geçersiz")
+                chain.append(current)
+                current = urljoin(current, location)
+                continue
+            if response.status < 200 or response.status >= 300:
+                raise WebError("resource_unavailable", f"Kaynak HTTP {response.status} döndürdü")
+            content = _expanded(
+                response.body,
+                headers.get("content-encoding", "").lower(),
+                self.limits.max_expanded_bytes,
+            )
+            claimed = _normalise_media_type(headers.get("content-type"))
+            sniffed = _sniff_media_type(content)
+            media_type = sniffed or claimed
+            if claimed != "application/octet-stream" and sniffed is not None:
+                if not _media_types_compatible(claimed, sniffed):
+                    raise WebError("mime_mismatch", "Bildirilen ve gözlenen dosya türü uyuşmuyor")
+            if expected_content_hint != "auto" and media_type not in _HINT_MEDIA[expected_content_hint]:
+                raise WebError("mime_mismatch", "Kaynak beklenen içerik türünde değil")
+            return FetchedResource(
+                requested_url=url,
+                final_url=current,
+                media_type=media_type,
+                content=content,
+                sha256=hashlib.sha256(content).hexdigest(),
+                fetched_at=datetime.now(timezone.utc),
+                redirect_chain=tuple(chain),
+            )
+        raise WebError("unsafe_redirect", "Yönlendirme sınırı aşıldı")

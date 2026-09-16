@@ -1,9 +1,13 @@
-# Dar eval, UI trace ve canlı prova kabulü — W5
+# Dar MVP kabulü — UI trace ve canlı prova (tarihsel planın W5'i)
+
+> Adlandırma notu: Bu belge 14 Eylül'de kapanan **dar MVP kabulünü** kaydeder.
+> Güncel kapsam genişletme planındaki **W5 — sealed Q01-Q21 release** ile aynı kapı değildir
+> ve tam 21-soru desteği kanıtı olarak kullanılamaz.
 
 Tarih: **14 Eylül 2026**. Temel commit: `2156bc4` (W3 renderer düzeltmesi) + W4 tek-engine taşıması.
 Sonuç: **PASS — kullanıcıya gösterilen sonuç ile kayıtlar aynı; kilitli setin üçü canlı modelle uçtan uca çalışıyor.**
 
-W5'in bitti koşulu tek cümleydi: *"Kullanıcıya gösterilen sonuç ile kayıtlar aynı."* Bu kayıt onu ve
+Tarihsel dar MVP planının W5 bitti koşulu tek cümleydi: *"Kullanıcıya gösterilen sonuç ile kayıtlar aynı."* Bu kayıt onu ve
 planın satır 432'deki *"model parse/routing başarısı ayrı ölçülür"* şartını belgeliyor.
 
 ## 1. Trace: gösterilen, kaydedilenin kendisi
@@ -96,4 +100,5 @@ rapor yeniden üretilmedi; bir sonraki canlı koşu doğru değeri yazacak.
 319 passed, 82 subtests
 ```
 
-W4 sonunda 299 idi. W5 ile `test_run_trace.py` (10) ve `test_narrow_eval.py` (10) eklendi.
+Tarihsel dar MVP planının W4'ü sonunda 299 idi. Dar MVP kabulüyle `test_run_trace.py` (10) ve
+`test_narrow_eval.py` (10) eklendi.

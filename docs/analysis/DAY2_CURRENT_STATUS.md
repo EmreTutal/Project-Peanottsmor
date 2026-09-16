@@ -1,18 +1,22 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-16T17:32:42.2407490+03:00
+status_at: 2026-09-17T00:00:00+03:00
 design_version: 1.7
 design_status: locked
 gate_0_status: pass
+phase_0_status: pass
 scope_wave_w0: pass
 scope_wave_w1: pass
 scope_wave_w2: pass (Q05/Q13/Q14/Q15 independently verified)
 scientific_gate_3: pass (D2-002 plan/DAG/feature mart independently verified)
 scientific_gate_4: pass (D2-003 descriptives/pre-model diagnostics independently verified)
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
-branch: data/day1-day2-handoff
-pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
+branch: main
+baseline_commit: PENDING_MERGE_COMMIT
+capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
+capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
+test_result: 1,048/1,048 passed; 360 subtests passed
 ```
 
 ## Current position
@@ -26,18 +30,21 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   increase and total mortgaged sales over the following three months.
 - The `t+1`, `t+2`, and `t+3` local projections are secondary timing evidence. The maximum
   claim remains adjusted association, not causation.
-- Fifteen implementation tickets now cover the scientific-analysis and global-agent workstreams.
+- Fifteen implementation tickets now cover the scientific-analysis, global-agent, scope-wave,
+  and sealed-release workstreams.
 - D2-D028 expands the release acceptance target to Q01-Q21 through verified activation waves.
   Data availability alone does not mark a question supported; each question must pass its own
   execution, evidence, and verification gate.
-- The complete handoff reports 19 data-ready and two guardrail-ready questions. The runtime
-  executes Q01/Q02/Q05/Q13/Q14/Q15/Q21 and Q20's clarification-then-limitation path. The four
-  locked baseline cases and all four W2 cases pass. Other questions remain unsupported until
-  their activation gate passes.
-- The reviewed catalog/lakehouse bridge and operator-backed Q05/Q13/Q21 baseline are integrated
-  through `e9ae497`; Q14 and Q15 are implemented on the current branch. The branch is synchronized
-  with `origin/main` through `5955b56`. W0 and
-  the D2-D038 integration gate pass without changing the Q01/Q02 parity anchors.
+- The complete handoff reports 19 data-ready and two guardrail-ready questions. Data readiness
+  is not a support claim. The runtime executes Q01/Q02/Q05/Q13/Q14/Q15/Q21 and Q20's
+  clarification-then-limitation path. The four locked baseline cases and all four W2 cases,
+  Q05, Q13, Q14, and Q15, pass. The other 13 questions remain blocked and are not active until
+  their activation gates pass.
+- The reviewed catalog/lakehouse bridge, operator-backed Q05/Q13/Q14/Q21 baseline, safe web
+  document boundary, and verified change-point/anomaly/lagged-association tools are integrated
+  on `main`. The Day 2 scientific-analysis branch (`data/day1-day2-handoff`) merged into `main`
+  on 2026-09-17, bringing D2-002 (feature mart) and D2-003 (descriptive diagnostics) alongside
+  it. W0 and the D2-D038 integration gate pass without changing the Q01/Q02 parity anchors.
 - W1 passes in the product runner: Q21 continues Q02 immutably, independently recomputes the
   mortgaged-sales ratio and rate-down direction counts, and Q20 retains its conflict-first
   clarification/limitation path. W2 passes: Q05 independently reconciles all monthly
@@ -53,11 +60,10 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   Q15 independently verifies the complete 81-province × 22-quarter tourism/agriculture panel,
   domestic denominators, endpoint-union rankings, percentage-point changes, quarterly CR10/HHI,
   `YURT DIŞI` exclusion, nominal-stock units, broad-exposure `not_testable` status, map-only
-  limitation, and descriptive claim ceiling. After D2-002, the full repository suite passes
-  with 661 tests and 360 subtests; the deterministic narrow evaluation passes all eight active
-  cases.
-  Q05/Q13/Q14/Q15 live MIA routing accuracy has not yet
-  been measured and is not claimed.
+  limitation, and descriptive claim ceiling under decisions D2-D050–D2-D063 (design version 1.7).
+  Its deterministic execution, evidence, and independent-verification gates pass; live MIA
+  routing accuracy has not yet been measured for it separately.
+  Q05/Q13/Q14 live MIA routing accuracy also has not yet been measured and is not claimed.
 
 ## D-gate evidence closure
 
@@ -77,8 +83,7 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
 
 ## Gate 0 verification
 
-Gate 0 is open. `python scripts/validate_day1_handoff.py` passed in a fresh checkout of the
-branch after synchronizing it with `origin/main`:
+Gate 0 has passed. `python scripts/validate_day1_handoff.py` passed on the `main` baseline:
 
 ```text
 PASS: 66 rows, 2021-01 through 2026-06, sha256=27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
@@ -98,8 +103,8 @@ to make the two values equal.
 ### 21-question scope activation
 
 `W0 catalog/lakehouse integration` → `W1 Q01/Q02/Q20/Q21 baseline` →
-`W2 deterministic table/panel questions (Q05/Q13/Q14/Q15 passed)` → `W3 analytical operators` +
-`W4 URL/file boundary` → `W5 sealed Q01-Q21 release gate`
+`W2 deterministic table/panel questions (passed: Q05/Q13/Q14/Q15)` → `W3 question-level activation
+on landed analytical tools` + `W4 URL/file boundary` → `W5 — sealed Q01-Q21 release gate`
 
 The locked workplan and stop conditions are in
 `docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`.
@@ -128,7 +133,7 @@ diagnostic-downgrade rule consequential.
 | Independent numerical and evidence checks | Verification / QA engineer | Own D2-007 after runtime contracts stabilize; build reference computations, invariants, claim gate, and fault-injection tests | D2-008–D2-009 |
 | Hidden-case and gold-answer custody | Benchmark steward independent of model tuning | Own D2-008; freeze datasets, splits, gold answers, tolerances, and first-run records without tuning leakage | D2-008–D2-009 |
 | Exact inference service constraints | Kloudeks / infrastructure liaison | Provide available open-weights model IDs, endpoint/auth procedure, quotas, concurrency, context limits, latency constraints, and hardware; keep secrets out of Git | D2-009 |
-| Repository review and merge | Emre, repository maintainer | Review PR #1, confirm ownership assignments, and merge or request changes | Shared team baseline |
+| Repository baseline stewardship | Emre, repository maintainer | Keep `main`, the capability matrix, status document, workplan, and ticket index aligned after each gate | Shared team baseline |
 
 ## What the data-analysis owner will do next
 
@@ -139,14 +144,17 @@ primary exposure coefficient. Continue with conservative inference in D2-004. No
 specification will be changed after results without a versioned user-approved amendment.
 
 For product-scope expansion, Q01's source-acceptance choice and Q05/Q13/Q14/Q15's deterministic
-execution/evidence/verifier gates are complete, so W2 is closed. Continue TICKET-D2-013 after
-D2-007 supplies the shared analytical verifier/evidence contracts; TICKET-D2-014 may proceed
-when its safe fetch/OCR/PDF/Excel contracts are ready. Do not claim live MIA routing quality for
-Q05/Q13/Q14/Q15 until it is measured separately.
+execution/evidence/verifier gates are complete, so W2 is closed. Continue W3 question-level
+activation and live routing measurement on the landed analytical tools (change-point, anomaly,
+lagged-association) alongside W4 URL/file activation once its safe fetch/OCR/PDF/Excel contracts
+are ready. Do not claim live MIA routing quality for Q05/Q13/Q14/Q15 until it is measured
+separately.
 
 ## Repository references
 
 - Locked decisions: `docs/analysis/DAY2_DESIGN_DECISIONS.md`
+- Current capability matrix: `docs/analysis/CAPABILITY_MATRIX.json`
+- Q15 acceptance: `docs/analysis/Q15_ACCEPTANCE.md`
 - Alternative-combination review: `docs/analysis/DAY2_PRELOCK_COMBINATION_REVIEW.md`
 - Ticket dependency index: `analysis/tickets/README.md`
 - Day 1 handoff: `data/handoff/day1/`

@@ -27,7 +27,7 @@ import unittest
 from pathlib import Path
 
 from peanottsmor.catalog import load_catalog
-from peanottsmor.contracts import DatasetKind
+from peanottsmor.contracts import DatasetKind, DatasetSnapshot, Frequency, PeriodEncoding
 from peanottsmor.lakehouse import (
     LakehouseError,
     bind_series,
@@ -36,9 +36,11 @@ from peanottsmor.lakehouse import (
     column_name,
     load_bindings,
     load_datasets,
+    read_dataset,
     reduce_panel_to_series,
 )
 from peanottsmor.validation import load_housing_dataset
+from peanottsmor.validation.dataset import file_sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,6 +78,31 @@ class TheDatasetRegistryTests(unittest.TestCase):
         self.assertRegex(
             str(self.datasets["full_v1.bddk_monthly"].coverage_start), r"^\d{4}-\d{2}$"
         )
+
+    def test_a_panel_with_a_duplicate_period_entity_key_fails_closed(self) -> None:
+        temp_root = ROOT / "runtime" / "tmp"
+        temp_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="duplicate_panel_", dir=temp_root) as name:
+            tmp = Path(name)
+            path = tmp / "panel.csv"
+            path.write_text(
+                "yil,ay,sehir,deger\n2021,3,ADANA,1\n2021,3,ADANA,2\n",
+                encoding="utf-8",
+            )
+            snapshot = DatasetSnapshot(
+                dataset_id="test.duplicate_panel",
+                relative_path="panel.csv",
+                kind=DatasetKind.PANEL,
+                period_encoding=PeriodEncoding.YEAR_MONTH_PAIR,
+                period_columns=("yil", "ay"),
+                period_grain=Frequency.QUARTERLY,
+                entity_column="sehir",
+                sha256=file_sha256(path),
+            )
+            with self.assertRaises(LakehouseError) as caught:
+                read_dataset(tmp, snapshot)
+            self.assertEqual(caught.exception.error_code, "data_precondition_failed")
+            self.assertIn("yinelenen panel anahtari", str(caught.exception))
 
     def test_the_snapshot_id_comes_from_the_bytes_not_the_registry(self) -> None:
         temp_root = ROOT / "runtime" / "tmp"

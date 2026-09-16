@@ -147,5 +147,7 @@ Plan 1.7; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D063; workplan W2.
 
 ## Blockers / open questions
 
-None. Trusted map geometry and broad-exposure composition metadata remain optional future inputs;
-their typed limitations do not block the verified primary numeric answer.
+None for W2. Trusted map geometry and broad-exposure composition metadata remain optional future
+inputs; their typed limitations do not block the verified primary numeric answer. Live MIA
+routing quality for Q05, Q13, Q14, and Q15 remains a separate measurement and does not reopen
+their deterministic acceptance gates.

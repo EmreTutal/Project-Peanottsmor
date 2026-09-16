@@ -208,9 +208,27 @@ def read_dataset(repo_root: Path, snapshot: DatasetSnapshot) -> DatasetRows:
         raise LakehouseError(
             "data_precondition_failed", f"{snapshot.dataset_id}: tablo bos"
         )
+    periods = tuple(period_key(row, snapshot) for row in rows)
+    if snapshot.kind is DatasetKind.PANEL:
+        assert snapshot.entity_column is not None
+        seen: set[tuple[str, str]] = set()
+        for row, period in zip(rows, periods, strict=True):
+            entity = (row.get(snapshot.entity_column) or "").strip()
+            key = (period, entity)
+            if not entity:
+                raise LakehouseError(
+                    "data_precondition_failed",
+                    f"{snapshot.dataset_id}: bos panel varlik anahtari ({period})",
+                )
+            if key in seen:
+                raise LakehouseError(
+                    "data_precondition_failed",
+                    f"{snapshot.dataset_id}: yinelenen panel anahtari {key}",
+                )
+            seen.add(key)
     return DatasetRows(
         snapshot=snapshot,
         rows=rows,
-        periods=tuple(period_key(row, snapshot) for row in rows),
+        periods=periods,
         columns=columns,
     )

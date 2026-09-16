@@ -36,6 +36,11 @@ from .pct_change import (
     SCRIPT_REF as PCT_CHANGE_REF,
     apply_pct_change,
 )
+from .panel_hhi import (
+    PanelHHIParams,
+    SCRIPT_REF as PANEL_HHI_REF,
+    apply_panel_hhi,
+)
 from .ratio import RatioParams, SCRIPT_REF as RATIO_REF, apply_ratio
 from .rebase_index import (
     RebaseIndexParams,
@@ -58,11 +63,13 @@ __all__ = [
     "OperatorError",
     "OperatorOutcome",
     "PCT_CHANGE_REF",
+    "PANEL_HHI_REF",
     "PERCENT",
     "PERCENTAGE_POINT",
     "PREDICATES",
     "PREDICATE_UNKNOWN",
     "PctChangeParams",
+    "PanelHHIParams",
     "RATIO_REF",
     "REBASE_INDEX_REF",
     "RatioParams",
@@ -72,6 +79,7 @@ __all__ = [
     "apply_delta",
     "apply_filter_months",
     "apply_pct_change",
+    "apply_panel_hhi",
     "apply_ratio",
     "apply_rebase_index",
     "derived_name",

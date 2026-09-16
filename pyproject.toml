@@ -13,16 +13,15 @@ dependencies = [
     "pyarrow>=16",
     "polars>=1.0",
     "openai>=1.40",
-]
-
-[project.optional-dependencies]
-# Only needed once the L2/L3 analysis tools land; keeps the ingestion path light.
-analysis = [
+    # The script registry imports the analytics recipes, so these are core:
+    # `pip install -e .` must be enough to build the registry.
     "numpy>=2.0",
     "statsmodels>=0.14",
     "scipy>=1.13",
     "ruptures>=1.1",
 ]
+
+[project.optional-dependencies]
 dev = [
     "pytest>=8",
 ]
@@ -34,6 +33,11 @@ orchestration = [
     "langgraph-checkpoint==4.2.0",
     "langgraph-checkpoint-sqlite==3.1.1",
 ]
+web = [
+    "Pillow>=10.0",
+    "PyMuPDF>=1.24",
+    "xlrd>=2.0",
+]
 
 [project.scripts]
 peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
@@ -44,4 +48,3 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-

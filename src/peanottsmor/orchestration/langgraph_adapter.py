@@ -57,6 +57,7 @@ from .graph_state import (
     from_graph_state,
     to_graph_state,
 )
+from .refusal import explain_refusal
 from .execution import (
     RunFailure,
     active_metadata,
@@ -85,21 +86,12 @@ configure_langgraph_runtime()
 #: Where the checkpointer and the two domain tables share one local file.
 DATABASE_RELATIVE_PATH = Path("runtime") / "state" / "orchestrator.sqlite3"
 
-#: Plan compilation refuses in terms the runtime already has answers for; the
-#: user-facing wording is fixed here so every refusal reads the same.
-_PLAN_FAILURES: dict[str, tuple[str, str]] = {
-    "unsupported_question": (
-        "unsupported_question",
-        "Bu soru mevcut kayitli scriptler tarafindan desteklenmiyor.",
-    ),
-    "script_not_registered": (
-        "script_not_registered",
-        "Seçilen script kayıtlı değil.",
-    ),
-    "missing_active_artifact": (
-        "missing_context",
-        "Bu işlem için önce Q01 ile oluşturulmuş aktif tablo gerekiyor.",
-    ),
+#: Plan compilation names its own refusal reasons. Only the wording moved out
+#: to `refusal.py`; this table stays because one compiler reason routes to a
+#: different code than it raises -- a plan that wants an active artifact is, to
+#: the asker, the same situation as a selection that wanted one.
+_PLAN_FAILURE_CODES: dict[str, str] = {
+    "missing_active_artifact": "missing_context",
 }
 
 
@@ -266,13 +258,11 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 has_active_artifact=carrier.active is not None,
             )
         except PlanCompilationError as exc:
-            error_code, answer_tr = _PLAN_FAILURES.get(
-                exc.reason_code, (exc.reason_code, str(exc))
-            )
+            error_code = _PLAN_FAILURE_CODES.get(exc.reason_code, exc.reason_code)
             failure = RunFailure(
                 status=ExecutionStatus.INVALID,
                 error_code=error_code,
-                answer_tr=answer_tr,
+                answer_tr=explain_refusal(error_code, str(exc)),
             )
             carrier.failure = failure
             return _stop(current, failure)
@@ -482,11 +472,13 @@ def _q20_answer(
         run_id=run_id,
         status=ExecutionStatus.INCONCLUSIVE,
         answer_tr=(
-            f"{label} seçimi kaydedildi. Bu endeks için kayıtlı veri hattı "
-            "olmadığından hesap yapılmadı."
+            f"{label} seçimi kaydedildi. Soru ile bağlantıdaki endeks farklıydı, "
+            "bu yüzden hangisini kastettiğinizi size sordum. Seçtiğiniz endeks "
+            "için kayıtlı bir veri hattım olmadığından hesap yapmadım; iki "
+            "endeksten birini diğerinin yerine kullanmak, sorduğunuz sorunun "
+            "cevabı olmazdı."
         ),
         sources=["https://www.borsaistanbul.com/endeks/xtumy"],
-        warnings_tr=["Soru ile URL farklı endeksleri işaret ediyordu; seçim sessizce yapılmadı."],
         error_code="data_limitation",
         session_revision=session_revision,
     )
@@ -550,7 +542,12 @@ def _start_q20_clarification(
 ) -> AnswerResponse:
     from langgraph.checkpoint.sqlite import SqliteSaver
 
-    resume_token = secrets.token_urlsafe(32)
+    # ``token_urlsafe`` may legally begin with ``-``.  The token is also used
+    # by the restart/CLI path, where a leading dash is parsed as another
+    # command-line option instead of the value of ``--resume-token``.  A fixed
+    # alphanumeric prefix keeps the capability opaque while making every
+    # generated token safe to transport through that boundary.
+    resume_token = f"resume_{secrets.token_urlsafe(32)}"
     before = store.read_session(session)
     pending = PendingClarificationPointer(
         clarification_id=Q20_CLARIFICATION_ID,

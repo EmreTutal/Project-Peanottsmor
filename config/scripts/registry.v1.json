@@ -45,10 +45,10 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Aylık konut kredisi stoku ile konut kredisi faizini gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
+      "description_tr": "Aylık konut kredisi stokunu (bakiye, TL) ve konut kredisi faiz oranını (%) gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
       "kind": "recipe",
       "lifecycle": "stable",
-      "name_tr": "Konut kredisi ve faiz değişimi",
+      "name_tr": "Konut kredisi bakiyesi ve faiz oranı",
       "parameters_schema": {
         "additionalProperties": false,
         "properties": {
@@ -223,6 +223,95 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Aykırı ay tespiti",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "description": "Aktif tablodaki tek bir sayısal sütunun adı.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "deseasonalize": {
+            "default": "auto",
+            "description": "'auto' yalnız akım serilerinde ve yeterli gözlemde mevsimsellik ayrıştırır.",
+            "enum": [
+              "auto",
+              "yes",
+              "no"
+            ],
+            "title": "Deseasonalize",
+            "type": "string"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Month"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Month"
+          },
+          "threshold": {
+            "default": 3.5,
+            "description": "Sağlam z-puanı eşiği; |puan| bu değere ulaşan aylar işaretlenir.",
+            "maximum": 6.0,
+            "minimum": 2.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "transform": {
+            "default": "auto",
+            "description": "Yalnızca seri kayıtta yoksa açıkça verilir; 'auto' kayıttaki stok/akım bilgisinden çözülür.",
+            "enum": [
+              "auto",
+              "none",
+              "pct_change",
+              "log_diff"
+            ],
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "AnomalyParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "anomaly",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki yönü betimsel olarak sayar.",
       "kind": "recipe",
       "lifecycle": "stable",
@@ -238,6 +327,91 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "append_mortgaged_sales_share",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği tarihleri bulur. Neden belirtmez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Kırılma noktası tespiti",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "description": "Aktif tablodaki tek bir sayısal sütunun adı.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Month"
+          },
+          "min_segment_months": {
+            "default": 6,
+            "maximum": 24,
+            "minimum": 3,
+            "title": "Min Segment Months",
+            "type": "integer"
+          },
+          "penalty": {
+            "default": 5.0,
+            "description": "PELT cezası; standartlaştırılmış seriye uygulanır.",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Penalty",
+            "type": "number"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Month"
+          },
+          "transform": {
+            "default": "auto",
+            "description": "Yalnızca seri kayıtta yoksa açıkça verilir; 'auto' kayıttaki stok/akım bilgisinden çözülür.",
+            "enum": [
+              "auto",
+              "none",
+              "pct_change",
+              "log_diff"
+            ],
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "ChangePointParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "change_point",
         "version": "1.0.0"
       }
     },
@@ -435,6 +609,109 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "housing_credit_share",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "İki seri arasında gecikmeli ilişkiyi varsayım kontrolleriyle tarar ve dereceli bir hüküm verir. Nedensellik kanıtlamaz.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Gecikmeli ilişki taraması",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cause_column": {
+            "description": "Önce değişmesi beklenen sütun.",
+            "minLength": 1,
+            "title": "Cause Column",
+            "type": "string"
+          },
+          "claim_level": {
+            "description": "Kullanıcının sorduğu iddia düzeyi; yalnız hüküm etiketini seçer.",
+            "enum": [
+              "association",
+              "causal"
+            ],
+            "title": "Claim Level",
+            "type": "string"
+          },
+          "effect_column": {
+            "description": "Sonra değişmesi beklenen sütun.",
+            "minLength": 1,
+            "title": "Effect Column",
+            "type": "string"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Month"
+          },
+          "hypothesis_tr": {
+            "description": "Kullanıcının hipotezi; olduğu gibi saklanır, yorumlanmaz.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Hypothesis Tr",
+            "type": "string"
+          },
+          "max_lag": {
+            "default": 6,
+            "maximum": 12,
+            "minimum": 1,
+            "title": "Max Lag",
+            "type": "integer"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Month"
+          },
+          "transform": {
+            "default": "auto",
+            "description": "İki sütuna da uygulanır; 'auto' kayıttan çözülür (oran: fark, diğer: yüzde değişim).",
+            "enum": [
+              "auto",
+              "none",
+              "pct_change",
+              "log_diff",
+              "diff"
+            ],
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause_column",
+          "effect_column",
+          "hypothesis_tr",
+          "claim_level"
+        ],
+        "title": "LaggedAssociationParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "lagged_association",
         "version": "1.0.0"
       }
     },

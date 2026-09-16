@@ -2,13 +2,17 @@
 
 Design version: **1.7 (locked)**
 Created: **2026-09-13T21:16:49.4888311+03:00**
+Aligned baseline: **`main@PENDING_MERGE_COMMIT` (2026-09-17)**
+Current capability source: **`docs/analysis/CAPABILITY_MATRIX.json`**
+Current capability summary: **7 supported, 1 guardrail, 13 blocked, 0 unsupported**
+Verified tests: **1,048/1,048 passed; 360 subtests passed**
 
 These tickets are local implementation drafts derived from approved decisions D2-D001 through
-D2-D049. D2-D020 is preserved as superseded by D2-D026.
+D2-D063. D2-D020 is preserved as superseded by D2-D026.
 
 ## Execution order
 
-| Ticket | Workstream | Initial status | Depends on |
+| Ticket | Workstream | Current status | Depends on |
 |---|---|---|---|
 | TICKET-D2-001 | Input integrity and provenance | Gate passed | — |
 | TICKET-D2-002 | Analysis plan, causal graph, feature mart | Gate passed | D2-001 |
@@ -22,8 +26,8 @@ D2-D049. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-010 | Catalog/lakehouse branch integration | Gate passed | D2-001 |
 | TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Gate passed | D2-010 |
 | TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | Gate passed | D2-011; per-question verifier contracts |
-| TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-007 |
-| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Blocked | D2-010, safe fetch/OCR/PDF/Excel contracts |
+| TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
+| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | In progress: boundary landed, activation blocked | live search; Q17-Q19 recipe/evidence smoke |
 | TICKET-D2-015 | Sealed 21-question release gate | Blocked | D2-008, D2-009, D2-013, D2-014 |
 
 ## Parallel start
@@ -53,9 +57,12 @@ different hash is intentional. Do not rewrite it to match the packaged dataset.
 - **Independent benchmark steward:** own hidden splits and gold answers for D2-008.
 - **Kloudeks / infrastructure liaison:** provide exact model IDs, quotas, endpoint/auth flow,
   concurrency, context, latency, and hardware constraints for D2-009; never commit secrets.
-- **Repository maintainer (Emre):** review PR #1 and confirm team ownership.
+- **Repository maintainer (Emre):** keep `main`, the status document, workplan, ticket index,
+  and capability matrix aligned after every gate transition.
 
-Current status and handoff detail: `docs/analysis/DAY2_CURRENT_STATUS.md`.
+Current status and critical path: `docs/analysis/DAY2_CURRENT_STATUS.md`. Per-question current
+status is read only from `docs/analysis/CAPABILITY_MATRIX.json`; historical fixture scope is not
+a current support claim.
 
 ## Version 1.7 activation rule
 
@@ -69,4 +76,6 @@ D2-D039 preserves Q01's weekly-last-observation definition and closes its separa
 acceptance record without rebaselining Q01/Q02/Q21. D2-D040–D2-D049 activate Q14 with exact
 endpoint/deflator alignment, separate credit and deposit rankings, and typed TÜİK robustness.
 D2-D050–D2-D063 activate Q15 with a complete domestic panel, endpoint-union tracking, CR10/HHI,
-bounded broad-exposure robustness, map limitations, and descriptive claim gates. W2 is complete.
+bounded broad-exposure robustness, map limitations, and descriptive claim gates. Its execution,
+evidence, and independent verification gates pass; live MIA routing has not yet been measured
+for it separately. W2 is complete.

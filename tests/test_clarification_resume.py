@@ -22,6 +22,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -144,6 +145,18 @@ class AskingFirstTests(ClarificationTestCase):
         # A capability written to disk in the clear is not a capability.
         self.assertNotIn(token, stored)
         self.assertIn("resume_token_sha256", stored)
+
+    def test_resume_token_is_safe_when_random_payload_starts_with_a_dash(self) -> None:
+        with patch(
+            "peanottsmor.orchestration.langgraph_adapter.secrets.token_urlsafe",
+            return_value="-unsafe-leading-dash",
+        ):
+            asked = self._ask()
+        self.assertEqual(
+            asked.clarification.resume_token,
+            "resume_-unsafe-leading-dash",
+        )
+        self.assertFalse(asked.clarification.resume_token.startswith("-"))
 
 
 class AnsweringStopsHonestlyTests(ClarificationTestCase):

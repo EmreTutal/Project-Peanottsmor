@@ -10,7 +10,23 @@ from ..contracts import (
     AssertionStatus, RecipePayload, ScriptRef, VerificationReport, VerifiedValue,
     verification_subject_sha256,
 )
+from .anomaly import (
+    FLAG_COLUMN_ID as ANOMALY_FLAG_ID,
+    PARENT_COLUMNS_ID as ANOMALY_PARENT_ID,
+    RECOMPUTE_ID as ANOMALY_RECOMPUTE_ID,
+    verify_flag_column_wellformed as verify_anomaly_flag_column,
+    verify_parent_columns_unchanged as verify_anomaly_parent_columns,
+    verify_recompute as verify_anomaly_recompute,
+)
 from .base import VerificationInput, Verifier
+from .change_point import (
+    PARENT_COLUMNS_ID as CHANGE_POINT_PARENT_ID,
+    RECOMPUTE_ID as CHANGE_POINT_RECOMPUTE_ID,
+    REGIME_COLUMN_ID as CHANGE_POINT_REGIME_ID,
+    verify_parent_columns_unchanged as verify_change_point_parent_columns,
+    verify_recompute as verify_change_point_recompute,
+    verify_regime_column_wellformed as verify_change_point_regime_column,
+)
 from .common import VERIFIER_ID as EVIDENCE_ID, verify_evidence_binding
 from .consumer_loan_composition import (
     ARITHMETIC_ID as CONSUMER_LOAN_ARITHMETIC_ID,
@@ -61,6 +77,14 @@ from .operators import (
     verify_rebase_index_recomputed,
 )
 from .series import VERIFIER_ID as SERIES_ID, verify_series_binding
+from .lagged_association import (
+    RECOMPUTE_ID as CAUSALITY_RECOMPUTE_ID,
+    TABLE_UNCHANGED_ID as CAUSALITY_TABLE_ID,
+    VOCABULARY_ID as CAUSALITY_VOCABULARY_ID,
+    verify_recompute as verify_causality_recompute,
+    verify_table_unchanged as verify_causality_table_unchanged,
+    verify_vocabulary as verify_causality_vocabulary,
+)
 from .housing import (
     MONTH_KEYS_ID,
     NOMINAL_WARNING_ID,
@@ -148,6 +172,15 @@ VERIFIERS: dict[str, Verifier] = {
     REFERENCE_MONTH_ID: verify_reference_month_matches_request,
     DIRECTION_ID: verify_real_vs_nominal_direction,
     INDEX_BASE_ID: verify_index_base,
+    CHANGE_POINT_RECOMPUTE_ID: verify_change_point_recompute,
+    CHANGE_POINT_PARENT_ID: verify_change_point_parent_columns,
+    CHANGE_POINT_REGIME_ID: verify_change_point_regime_column,
+    ANOMALY_RECOMPUTE_ID: verify_anomaly_recompute,
+    ANOMALY_PARENT_ID: verify_anomaly_parent_columns,
+    ANOMALY_FLAG_ID: verify_anomaly_flag_column,
+    CAUSALITY_RECOMPUTE_ID: verify_causality_recompute,
+    CAUSALITY_TABLE_ID: verify_causality_table_unchanged,
+    CAUSALITY_VOCABULARY_ID: verify_causality_vocabulary,
     MATCHES_OPERATOR_ID: verify_matches_operator,
     DELTA_ID: verify_delta_recomputed,
     PCT_CHANGE_ID: verify_pct_change_recomputed,
@@ -244,6 +277,8 @@ def verify_recipe_payload(
         if check.status is AssertionStatus.PASSED
     }
     verified: dict[str, int | float | str | bool] = {}
+    #: Units the name-based fallback below cannot infer; filled per script.
+    units: dict[str, str] = {}
     if script_ref.script_id == "analyze_housing_credit_rate":
         if ROW_COUNT_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -348,12 +383,65 @@ def verify_recipe_payload(
                 "share_unchanged_month_count",
             ):
                 verified[name] = int(data.summary[name])
+    elif script_ref.script_id == "change_point" and {
+        CHANGE_POINT_RECOMPUTE_ID, CHANGE_POINT_PARENT_ID, CHANGE_POINT_REGIME_ID
+    } <= passed_ids:
+        summary = data.summary
+        column_unit = str(summary.get("unit", ""))
+        verified["column"] = str(summary["column"])
+        units["column"] = "column_id"
+        for name in ("start_month", "end_month"):
+            verified[name] = str(summary[name])
+        for name in ("n_observations", "n_breakpoints", "n_stable_breakpoints"):
+            verified[name] = int(summary[name])
+            units[name] = "count"
+        for index, breakpoint in enumerate(summary["breakpoints"], start=1):
+            verified[f"breakpoint_{index}_month"] = str(breakpoint["month"])
+        for index, segment in enumerate(summary["segments"], start=1):
+            verified[f"segment_{index}_mean_original"] = float(segment["mean_original"])
+            units[f"segment_{index}_mean_original"] = column_unit
+    elif script_ref.script_id == "anomaly" and {
+        ANOMALY_RECOMPUTE_ID, ANOMALY_PARENT_ID, ANOMALY_FLAG_ID
+    } <= passed_ids:
+        summary = data.summary
+        verified["column"] = str(summary["column"])
+        units["column"] = "column_id"
+        for name in ("n_observations", "n_anomalies"):
+            verified[name] = int(summary[name])
+            units[name] = "count"
+        for index, anomaly in enumerate(summary["anomalies"], start=1):
+            verified[f"anomaly_{index}_month"] = str(anomaly["month"])
+            verified[f"anomaly_{index}_score"] = float(anomaly["score"])
+            units[f"anomaly_{index}_score"] = "robust_z"
+    elif script_ref.script_id == "lagged_association" and {
+        CAUSALITY_RECOMPUTE_ID, CAUSALITY_TABLE_ID, CAUSALITY_VOCABULARY_ID
+    } <= passed_ids:
+        summary = data.summary
+        for name in ("cause_column", "effect_column"):
+            verified[name] = str(summary[name])
+            units[name] = "column_id"
+        verified["n"] = int(summary["n"])
+        units["n"] = "count"
+        verified["grade"] = str(summary["grade"])
+        units["grade"] = "evidence_grade"
+        verified["failed_guard"] = str(summary.get("failed_guard") or "")
+        units["failed_guard"] = "guard"
+        if summary.get("failed_guard") is None and summary.get("best_lag") is not None:
+            best = summary["lags"][int(summary["best_lag"])]
+            verified["best_lag"] = int(summary["best_lag"])
+            units["best_lag"] = "months"
+            verified["best_lag_ccf"] = float(best["ccf"])
+            units["best_lag_ccf"] = "correlation"
+            if best.get("granger_p") is not None:
+                verified["best_lag_granger_p"] = float(best["granger_p"])
+                units["best_lag_granger_p"] = "p_value"
 
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(
         VerifiedValue(
             value_id=f"{run_id}:{name}", name=name, value=value,
-            unit=(
+            unit=units.get(
+                name,
                 "year" if name in {"start_year", "end_year"}
                 else "TRY_million" if name == "reconciliation_max_abs_diff_try_million"
                 else "year" if name == "year"
@@ -364,6 +452,8 @@ def verify_recipe_payload(
                 else "sector" if name.endswith("_more_concentrated_sector")
                 else "HHI_0_10000" if name.endswith("_hhi")
                 else "quarter" if name in {"start_period", "end_period"}
+                else "quarter_transition" if name.endswith("_max_increase_periods")
+                else "HHI_point" if name.endswith("_hhi_change")
                 else "count" if script_ref.script_id in {
                     "analyze_consumer_loan_composition",
                     "analyze_province_credit_deposit",
@@ -373,7 +463,7 @@ def verify_recipe_payload(
                 else "month" if isinstance(value, int)
                 else "index_base" if name == "cpi_index_base"
                 else "column_id" if name in {"real_column", "share_column"}
-                else "YYYY-MM"
+                else "YYYY-MM",
             ),
             artifact_ref=evidence_id,
             computed_by=f"{script_ref.script_id}@{script_ref.version}",

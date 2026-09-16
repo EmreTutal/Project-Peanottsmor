@@ -292,8 +292,14 @@ def build_package(output_dir: Path) -> None:
             **summary,
         },
     }
+    # newline is not decoration here: without it `write_text` applies the
+    # platform line ending, so this manifest lands as CRLF on Windows and LF
+    # elsewhere. The package is checksummed byte for byte, so that difference
+    # alone makes identical input produce a different CHECKSUMS file.
     manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
 
     checksum_entries = [
@@ -307,6 +313,7 @@ def build_package(output_dir: Path) -> None:
             for path in checksum_entries
         ),
         encoding="utf-8",
+        newline="\n",
     )
     print(
         "PASS: "

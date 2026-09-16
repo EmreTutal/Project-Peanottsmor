@@ -1,0 +1,464 @@
+"""Deterministic document parsers; document content is always treated as data."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import asdict, dataclass, field
+from html.parser import HTMLParser
+from pathlib import PurePosixPath
+from typing import Any, Protocol
+from urllib.parse import urljoin
+from xml.etree import ElementTree
+
+from .errors import WebError
+
+MAX_ARCHIVE_ENTRIES = 2_000
+MAX_ARCHIVE_EXPANDED_BYTES = 25 * 1024 * 1024
+MAX_ARCHIVE_RATIO = 1_000
+MAX_PDF_PAGES = 200
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_EXTRACTED_TEXT = 2_000_000
+
+
+@dataclass(frozen=True)
+class ExtractedCell:
+    value: str | int | float | bool | None
+    locator: str
+
+
+@dataclass(frozen=True)
+class ExtractedTable:
+    name: str
+    rows: tuple[tuple[ExtractedCell, ...], ...]
+
+
+@dataclass(frozen=True)
+class ParsedDocument:
+    kind: str
+    text: str = ""
+    links: tuple[str, ...] = ()
+    tables: tuple[ExtractedTable, ...] = ()
+    metadata: dict[str, object] = field(default_factory=dict)
+    warnings: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> "ParsedDocument":
+        return cls(
+            kind=str(value["kind"]),
+            text=str(value.get("text", "")),
+            links=tuple(str(item) for item in value.get("links", ())),
+            tables=tuple(
+                ExtractedTable(
+                    name=str(table["name"]),
+                    rows=tuple(
+                        tuple(ExtractedCell(**cell) for cell in row)
+                        for row in table.get("rows", ())
+                    ),
+                )
+                for table in value.get("tables", ())
+            ),
+            metadata=dict(value.get("metadata", {})),
+            warnings=tuple(str(item) for item in value.get("warnings", ())),
+        )
+
+
+class OcrEngine(Protocol):
+    name: str
+
+    def extract(self, image_bytes: bytes, *, media_type: str) -> str: ...
+
+
+class _VisibleHTMLParser(HTMLParser):
+    def __init__(self, base_url: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.base_url = base_url
+        self.hidden_depth = 0
+        self.text_parts: list[str] = []
+        self.links: list[str] = []
+        self.tables: list[list[list[str]]] = []
+        self._table: list[list[str]] | None = None
+        self._row: list[str] | None = None
+        self._cell: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lowered = tag.lower()
+        if lowered in {"script", "style", "noscript", "template"}:
+            self.hidden_depth += 1
+        attr_map = dict(attrs)
+        if lowered in {"a", "link"} and attr_map.get("href"):
+            self.links.append(urljoin(self.base_url, attr_map["href"] or ""))
+        if lowered in {"iframe", "img", "source"} and attr_map.get("src"):
+            self.links.append(urljoin(self.base_url, attr_map["src"] or ""))
+        if lowered == "table":
+            self._table = []
+        elif lowered == "tr" and self._table is not None:
+            self._row = []
+        elif lowered in {"td", "th"} and self._row is not None:
+            self._cell = []
+
+    def handle_endtag(self, tag: str) -> None:
+        lowered = tag.lower()
+        if lowered in {"script", "style", "noscript", "template"}:
+            self.hidden_depth = max(0, self.hidden_depth - 1)
+        if lowered in {"td", "th"} and self._cell is not None and self._row is not None:
+            self._row.append(" ".join(self._cell).strip())
+            self._cell = None
+        elif lowered == "tr" and self._row is not None and self._table is not None:
+            if self._row:
+                self._table.append(self._row)
+            self._row = None
+        elif lowered == "table" and self._table is not None:
+            if self._table:
+                self.tables.append(self._table)
+            self._table = None
+
+    def handle_data(self, data: str) -> None:
+        if self.hidden_depth:
+            return
+        stripped = " ".join(data.split())
+        if stripped:
+            self.text_parts.append(stripped)
+            if self._cell is not None:
+                self._cell.append(stripped)
+
+
+_STATIC_DOCUMENT_URL = re.compile(
+    r"https?://[^\s\"'<>]+\.(?:pdf|xlsx?|csv|png|jpe?g|webp)(?:\?[^\s\"'<>]*)?",
+    re.IGNORECASE,
+)
+
+
+def parse_html(content: bytes, *, source_url: str) -> ParsedDocument:
+    text = content.decode("utf-8", errors="replace")
+    parser = _VisibleHTMLParser(source_url)
+    try:
+        parser.feed(text)
+    except Exception as exc:  # HTMLParser should tolerate malformed markup
+        raise WebError("malformed_document", "HTML ayrıştırılamadı") from exc
+    links = [*parser.links, *(_STATIC_DOCUMENT_URL.findall(text))]
+    unique_links = tuple(dict.fromkeys(links))
+    tables = tuple(
+        ExtractedTable(
+            name=f"html_table_{index}",
+            rows=tuple(
+                tuple(
+                    ExtractedCell(value=value, locator=f"table[{index}]/r{row_no}c{col_no}")
+                    for col_no, value in enumerate(row, start=1)
+                )
+                for row_no, row in enumerate(rows, start=1)
+            ),
+        )
+        for index, rows in enumerate(parser.tables, start=1)
+    )
+    return ParsedDocument(
+        kind="html",
+        text="\n".join(parser.text_parts)[:MAX_EXTRACTED_TEXT],
+        links=unique_links,
+        tables=tables,
+        metadata={"javascript_executed": False},
+    )
+
+
+def parse_text(content: bytes) -> ParsedDocument:
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        text = content.decode("utf-8-sig", errors="replace")
+    return ParsedDocument(kind="text", text=text[:MAX_EXTRACTED_TEXT])
+
+
+def _safe_zip(content: bytes) -> zipfile.ZipFile:
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise WebError("malformed_document", "Excel arşivi bozuk") from exc
+    members = archive.infolist()
+    if len(members) > MAX_ARCHIVE_ENTRIES:
+        archive.close()
+        raise WebError("content_too_large", "Excel çok fazla arşiv girdisi içeriyor")
+    expanded = sum(member.file_size for member in members)
+    compressed = max(1, sum(member.compress_size for member in members))
+    if expanded > MAX_ARCHIVE_EXPANDED_BYTES or expanded / compressed > MAX_ARCHIVE_RATIO:
+        archive.close()
+        raise WebError("content_too_large", "Excel açılmış içerik sınırını aşıyor")
+    for member in members:
+        path = PurePosixPath(member.filename)
+        if path.is_absolute() or ".." in path.parts:
+            archive.close()
+            raise WebError("malformed_document", "Excel arşiv yolu güvenli değil")
+    return archive
+
+
+def _xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
+    try:
+        return ElementTree.fromstring(archive.read(name))
+    except (KeyError, ElementTree.ParseError) as exc:
+        raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+
+
+def _xlsx_value(cell: ElementTree.Element, shared: list[str], ns: dict[str, str]) -> object:
+    if cell.find("main:f", ns) is not None:
+        return None
+    cell_type = cell.attrib.get("t")
+    if cell_type == "inlineStr":
+        parts = [node.text or "" for node in cell.findall(".//main:t", ns)]
+        return "".join(parts)
+    value_node = cell.find("main:v", ns)
+    if value_node is None or value_node.text is None:
+        return None
+    raw = value_node.text
+    if cell_type == "s":
+        try:
+            return shared[int(raw)]
+        except (ValueError, IndexError) as exc:
+            raise WebError("malformed_document", "Excel shared string indeksi geçersiz") from exc
+    if cell_type in {"str", "e", "d"}:
+        return raw
+    if cell_type == "b":
+        return raw == "1"
+    try:
+        number = float(raw)
+        return int(number) if number.is_integer() else number
+    except ValueError:
+        return raw
+
+
+def parse_xlsx(content: bytes) -> ParsedDocument:
+    ns = {
+        "main": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+        "rel": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+        "pkg": "http://schemas.openxmlformats.org/package/2006/relationships",
+    }
+    archive = _safe_zip(content)
+    try:
+        names = set(archive.namelist())
+        if any(name.lower().endswith("vbaproject.bin") for name in names):
+            raise WebError("unsupported_active_content", "Makrolu Excel kabul edilmez")
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in names:
+            root = _xml(archive, "xl/sharedStrings.xml")
+            shared = [
+                "".join(node.text or "" for node in item.findall(".//main:t", ns))
+                for item in root.findall("main:si", ns)
+            ]
+        workbook = _xml(archive, "xl/workbook.xml")
+        relationships = _xml(archive, "xl/_rels/workbook.xml.rels")
+        rel_targets = {
+            relation.attrib["Id"]: relation.attrib["Target"]
+            for relation in relationships.findall("pkg:Relationship", ns)
+            if relation.attrib.get("TargetMode") != "External"
+        }
+        tables: list[ExtractedTable] = []
+        formula_count = 0
+        for sheet in workbook.findall(".//main:sheet", ns):
+            name = sheet.attrib.get("name", "sheet")
+            relation_id = sheet.attrib.get(f"{{{ns['rel']}}}id")
+            if relation_id not in rel_targets:
+                continue
+            target = rel_targets[relation_id]
+            sheet_path = str(PurePosixPath("xl") / target).replace("xl/../", "")
+            sheet_root = _xml(archive, sheet_path)
+            rows: list[tuple[ExtractedCell, ...]] = []
+            for row in sheet_root.findall(".//main:row", ns):
+                cells: list[ExtractedCell] = []
+                for cell in row.findall("main:c", ns):
+                    coordinate = cell.attrib.get("r", "A1")
+                    if cell.find("main:f", ns) is not None:
+                        formula_count += 1
+                    cells.append(
+                        ExtractedCell(
+                            value=_xlsx_value(cell, shared, ns),
+                            locator=f"{name}!{coordinate}",
+                        )
+                    )
+                if cells:
+                    rows.append(tuple(cells))
+            tables.append(ExtractedTable(name=name, rows=tuple(rows)))
+        warnings = ()
+        if formula_count:
+            warnings = (
+                f"{formula_count} formül hücresi çalıştırılmadı ve değeri boş bırakıldı.",
+            )
+        return ParsedDocument(
+            kind="excel",
+            tables=tuple(tables),
+            metadata={
+                "format": "xlsx",
+                "formula_cells_ignored": formula_count,
+                "external_links_followed": False,
+                "macros_executed": False,
+            },
+            warnings=warnings,
+        )
+    finally:
+        archive.close()
+
+
+def parse_xls(content: bytes) -> ParsedDocument:
+    try:
+        import xlrd  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise WebError("parser_unavailable", "Eski .xls okuyucusu kurulu değil") from exc
+    try:
+        workbook = xlrd.open_workbook(file_contents=content, on_demand=True)
+        tables = tuple(
+            ExtractedTable(
+                name=sheet.name,
+                rows=tuple(
+                    tuple(
+                        ExtractedCell(
+                            value=sheet.cell_value(row, column),
+                            locator=f"{sheet.name}!{xlrd.formula.cellname(row, column)}",
+                        )
+                        for column in range(sheet.ncols)
+                    )
+                    for row in range(sheet.nrows)
+                ),
+            )
+            for sheet in (workbook.sheet_by_index(i) for i in range(workbook.nsheets))
+        )
+        return ParsedDocument(
+            kind="excel",
+            tables=tables,
+            metadata={"format": "xls", "macros_executed": False},
+        )
+    except Exception as exc:
+        if isinstance(exc, WebError):
+            raise
+        raise WebError("malformed_document", "XLS ayrıştırılamadı") from exc
+
+
+def parse_pdf(content: bytes) -> ParsedDocument:
+    try:
+        import pymupdf  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise WebError("parser_unavailable", "PDF okuyucusu kurulu değil") from exc
+    try:
+        document = pymupdf.open(stream=content, filetype="pdf")
+        if document.page_count > MAX_PDF_PAGES:
+            raise WebError("content_too_large", "PDF sayfa sınırını aşıyor")
+        page_text: list[str] = []
+        tables: list[ExtractedTable] = []
+        for page_number, page in enumerate(document, start=1):
+            extracted = page.get_text("text") or ""
+            page_text.append(f"[page:{page_number}]\n{extracted}")
+            finder = getattr(page, "find_tables", None)
+            if finder is not None:
+                # PyMuPDF may print an optional-layout-package suggestion to
+                # stdout. Parser stdout is a JSON protocol, so provider chatter
+                # must never share it.
+                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    found_tables = finder().tables
+                for table_number, table in enumerate(found_tables, start=1):
+                    table_rows = table.extract()
+                    tables.append(
+                        ExtractedTable(
+                            name=f"page_{page_number}_table_{table_number}",
+                            rows=tuple(
+                                tuple(
+                                    ExtractedCell(
+                                        value=value,
+                                        locator=(
+                                            f"page[{page_number}]/table[{table_number}]"
+                                            f"/r{row_number}c{column_number}"
+                                        ),
+                                    )
+                                    for column_number, value in enumerate(row, start=1)
+                                )
+                                for row_number, row in enumerate(table_rows, start=1)
+                            ),
+                        )
+                    )
+        joined = "\n".join(page_text)[:MAX_EXTRACTED_TEXT]
+        return ParsedDocument(
+            kind="pdf",
+            text=joined,
+            tables=tuple(tables),
+            metadata={
+                "page_count": document.page_count,
+                "ocr_required_pages": [
+                    index
+                    for index, text in enumerate(page_text, start=1)
+                    if not text.split("\n", 1)[-1].strip()
+                ],
+                "table_extraction": "pymupdf",
+            },
+        )
+    except WebError:
+        raise
+    except Exception as exc:
+        raise WebError("malformed_document", "PDF ayrıştırılamadı") from exc
+    finally:
+        if "document" in locals():
+            document.close()
+
+
+def inspect_image(content: bytes, media_type: str) -> ParsedDocument:
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise WebError("parser_unavailable", "Görsel okuyucusu kurulu değil") from exc
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            width, height = image.size
+            image.verify()
+    except Exception as exc:
+        raise WebError("malformed_document", "Görsel ayrıştırılamadı") from exc
+    if width * height > MAX_IMAGE_PIXELS:
+        raise WebError("content_too_large", "Görsel piksel sınırını aşıyor")
+    return ParsedDocument(
+        kind="image",
+        metadata={"width": width, "height": height, "media_type": media_type},
+    )
+
+
+class ParserRegistry:
+    """One registry for the four supported document families."""
+
+    def parse(
+        self,
+        content: bytes,
+        *,
+        media_type: str,
+        source_url: str,
+        ocr_engine: OcrEngine | None = None,
+    ) -> ParsedDocument:
+        if media_type in {"text/html", "application/xhtml+xml"}:
+            return parse_html(content, source_url=source_url)
+        if media_type.startswith("text/") or media_type in {
+            "application/json",
+            "application/xml",
+        }:
+            return parse_text(content)
+        if media_type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+            return parse_xlsx(content)
+        if media_type == "application/vnd.ms-excel":
+            return parse_xls(content)
+        if media_type == "application/pdf":
+            return parse_pdf(content)
+        if media_type.startswith("image/"):
+            inspected = inspect_image(content, media_type)
+            if ocr_engine is None:
+                return ParsedDocument(
+                    kind=inspected.kind,
+                    metadata=inspected.metadata,
+                    warnings=("OCR motoru yapılandırılmadı.",),
+                )
+            text = ocr_engine.extract(content, media_type=media_type)
+            return ParsedDocument(
+                kind="image",
+                text=text[:MAX_EXTRACTED_TEXT],
+                metadata={**inspected.metadata, "ocr_engine": ocr_engine.name},
+            )
+        raise WebError("unsupported_media_type", "Dosya türü desteklenmiyor")
+
+
+def serialise_parsed(document: ParsedDocument) -> str:
+    return json.dumps(document.to_dict(), ensure_ascii=False, sort_keys=True)

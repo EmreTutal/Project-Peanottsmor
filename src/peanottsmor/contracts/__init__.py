@@ -92,6 +92,7 @@ from .run import (
 )
 from .script import ScriptRef, ScriptResult
 from .tool import ActionName, InternalActionName, ToolName, ToolRequest, ToolResult
+from .web import SearchCandidate, SourceLocation, WebSearchArgs, WebUrlArgs
 
 __all__ = [
     "DatasetKind",
@@ -175,4 +176,8 @@ __all__ = [
     "UnsupportedSelection",
     "ValidatedPlanRef",
     "VerifiedValue",
+    "WebSearchArgs",
+    "WebUrlArgs",
+    "SearchCandidate",
+    "SourceLocation",
 ]
