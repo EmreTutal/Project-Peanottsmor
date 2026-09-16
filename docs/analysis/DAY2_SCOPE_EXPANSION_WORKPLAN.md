@@ -9,7 +9,7 @@ activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
 aligned_at: 2026-09-17T00:00:00+03:00
 phase_0_status: pass
-repository_baseline: main@PENDING_MERGE_COMMIT
+repository_baseline: main@8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
 capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
 test_result: 1,048/1,048 passed; 360 subtests passed
@@ -24,7 +24,7 @@ specification remain regression baselines.
 
 ## Repository baseline
 
-- `main@PENDING_MERGE_COMMIT` contains the complete 21-question handoff: 19 questions are
+- `main@8082a7d` contains the complete 21-question handoff: 19 questions are
   data-ready and Q17/Q20 are guardrail-ready.
 - The catalog/series-binding and operator work is integrated on `main`. The baseline includes
   typed series/panel readers, six registered column operators, immutable operator lineage,

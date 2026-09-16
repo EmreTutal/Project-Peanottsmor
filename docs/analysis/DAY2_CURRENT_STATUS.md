@@ -13,7 +13,7 @@ scientific_gate_3: pass (D2-002 plan/DAG/feature mart independently verified)
 scientific_gate_4: pass (D2-003 descriptives/pre-model diagnostics independently verified)
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: main
-baseline_commit: PENDING_MERGE_COMMIT
+baseline_commit: 8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
 capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
 test_result: 1,048/1,048 passed; 360 subtests passed

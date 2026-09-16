@@ -3,7 +3,7 @@
   "as_of": "2026-09-17T00:00:00+03:00",
   "baseline": {
     "branch": "main",
-    "commit": "PENDING_MERGE_COMMIT",
+    "commit": "8082a7d",
     "design_version": "1.7",
     "design_status": "locked"
   },

@@ -57,7 +57,7 @@ aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
 
 ## Güncel ekip devri — 17 Eylül 2026
 
-Day 2 bilimsel hattı (D2-001–D2-003) ve `main@PENDING_MERGE_COMMIT`in W3/W4/Q15 hattı bu
+Day 2 bilimsel hattı (D2-001–D2-003) ve `main@8082a7d`in W3/W4/Q15 hattı bu
 tarihte birleştirildi; tasarım kaydı `1.7 (locked)`, tam test sonucu 1.048/1.048 geçti;
 360 alt test geçti. Güncel kritik yol ve soru durumları
 [Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden ve onun bağladığı

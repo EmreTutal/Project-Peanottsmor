@@ -76,20 +76,20 @@ def test_only_verified_product_behaviors_are_active() -> None:
 def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
     assert _matrix()["baseline"] == {
         "branch": "main",
-        "commit": "PENDING_MERGE_COMMIT",
+        "commit": "8082a7d",
         "design_version": "1.7",
         "design_status": "locked",
     }
 
     aligned_docs = {
         "README.md": (
-            "main@PENDING_MERGE_COMMIT",
+            "main@8082a7d",
             "1.7 (locked)",
             "1.048/1.048",
             "13 `blocked`",
         ),
         "docs/analysis/DAY2_CURRENT_STATUS.md": (
-            "baseline_commit: PENDING_MERGE_COMMIT",
+            "baseline_commit: 8082a7d",
             "branch: main",
             "design_version: 1.7",
             "phase_0_status: pass",
@@ -98,13 +98,13 @@ def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
         ),
         "docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md": (
             "plan_version: 1.7",
-            "repository_baseline: main@PENDING_MERGE_COMMIT",
+            "repository_baseline: main@8082a7d",
             "phase_0_status: pass",
             "1,048/1,048",
             "13 blocked",
         ),
         "analysis/tickets/README.md": (
-            "main@PENDING_MERGE_COMMIT",
+            "main@8082a7d",
             "1.7 (locked)",
             "1,048/1,048",
             "13 blocked",

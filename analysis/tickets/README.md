@@ -2,7 +2,7 @@
 
 Design version: **1.7 (locked)**
 Created: **2026-09-13T21:16:49.4888311+03:00**
-Aligned baseline: **`main@PENDING_MERGE_COMMIT` (2026-09-17)**
+Aligned baseline: **`main@8082a7d` (2026-09-17)**
 Current capability source: **`docs/analysis/CAPABILITY_MATRIX.json`**
 Current capability summary: **7 supported, 1 guardrail, 13 blocked, 0 unsupported**
 Verified tests: **1,048/1,048 passed; 360 subtests passed**
