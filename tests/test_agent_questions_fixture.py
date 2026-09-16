@@ -97,24 +97,16 @@ def test_the_locked_set_is_the_four_capabilities_we_ship() -> None:
     assert "clarification" in cases["Q20"]["required_outputs"]
 
 
-def test_w2_activation_is_explicit_and_does_not_rewrite_the_historical_lock() -> None:
+def test_historical_v1_scope_does_not_double_as_current_capability_status() -> None:
     cases = _cases()
-    activated = [
-        case["id"]
-        for case in cases.values()
-        if case.get("activation_status") == "supported_w2"
-    ]
+    for case in cases.values():
+        assert "activation_status" not in case
+        assert "activation_decision" not in case
+        assert "activation_note" not in case
 
-    assert activated == ["Q05", "Q13", "Q14"]
-    assert cases["Q05"]["scope"] == "out_of_scope_v1"
-    assert cases["Q05"]["activation_decision"] == "D2-D029"
-    assert cases["Q05"]["activation_note"].strip()
-    assert cases["Q13"]["scope"] == "out_of_scope_v1"
-    assert cases["Q13"]["activation_decision"] == "D2-D037"
-    assert cases["Q13"]["activation_note"].strip()
-    assert cases["Q14"]["scope"] == "out_of_scope_v1"
-    assert cases["Q14"]["activation_decision"] == "D2-D049"
-    assert cases["Q14"]["activation_note"].strip()
+    for case_id in ("Q05", "Q13", "Q14"):
+        assert cases[case_id]["scope"] == "out_of_scope_v1"
+        assert "capability matrix" in cases[case_id]["out_of_scope_reason"]
 
 
 def test_housing_flow_is_a_table_continuation() -> None:

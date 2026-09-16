@@ -1,12 +1,18 @@
 # Day 2 Scope Expansion Workplan
 
 ```text
-plan_version: 1.5
+plan_version: 1.6
 status: locked
-decision_basis: D2-D001 through D2-D039
+decision_basis: D2-D001 through D2-D049
 acceptance_target: Q01-Q21
 activation_policy: verified waves; fail closed
 created_at: 2026-09-15T03:33:47.4690149+03:00
+aligned_at: 2026-09-16T15:26:51+03:00
+phase_0_status: pass
+repository_baseline: main@098fbea
+capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
+capability_summary: 6 supported; 1 guardrail; 14 blocked; 0 unsupported
+test_result: 677/677 passed; 359 subtests passed
 ```
 
 ## Outcome
@@ -18,14 +24,15 @@ specification remain regression baselines.
 
 ## Repository baseline
 
-- `data/day1-day2-handoff` contains the complete 21-question handoff: 19 questions are
+- `main@098fbea` contains the complete 21-question handoff: 19 questions are
   data-ready and Q17/Q20 are guardrail-ready.
-- The catalog/series-binding and operator branches are integrated through `e9ae497`, and the
-  branch is synchronized with `origin/main` through `5955b56`. The merged baseline includes
+- The catalog/series-binding and operator work is integrated on `main`. The baseline includes
   typed series/panel readers, six reusable operators, immutable operator lineage, and independent
-  operator verification.
-- The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, and Q21. Q20
+  operator verification plus the safe web-document boundary.
+- The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, Q14, and Q21. Q20
   has a tested clarification-then-limitation path; the four locked baseline cases plus Q05/Q13/Q14 pass.
+- The Phase 0 working-tree result is 677/677 tests and 359 subtests passed: 676 tests pass in the sandbox,
+  and the single local-socket fixture test passes in an isolated permitted run.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
   chain; this plan adds activation waves rather than replacing those contracts.
 
@@ -38,9 +45,9 @@ specification remain regression baselines.
 | W2 | Deterministic expansion: Q05, Q13, Q14, Q15 | W1 passes | **In progress:** Q05, Q13, and Q14 passed execution, evidence, fault injection, and independent verification; Q15 remains closed | Runtime + QA |
 | W3 | Analytical operators: Q03, Q04, Q06-Q12, Q16 | W2 passes | Change, anomaly, and associational outputs pass method/claim gates and time-order checks | Analysis + QA |
 | W4 | URL/file boundary: Q17-Q20 | W2 passes; safe fetch contracts exist | File-type routing, provenance, OCR/PDF/Excel checks, and conflict refusals pass | Backend + QA |
-| W5 | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
+| W5 — sealed release | Sealed Q01-Q21 release evaluation | W3 and W4 pass | Mandatory verified-task gates pass with no unsupported capability claim | Benchmark steward |
 
-W3 and W4 may run in parallel after their entry conditions. W5 is the only point at which the
+W3 and W4 may run in parallel after their entry conditions. W5 — sealed release is the only point at which the
 repository may claim full 21-question support.
 
 ## Cross-cutting rules
@@ -53,8 +60,8 @@ repository may claim full 21-question support.
 4. Q01/Q02 are parity anchors. Any changed published value stops the integration.
 5. Q03/Q06/Q07/Q10 and related analytical questions retain the adjusted-association ceiling
    unless a separately approved identification design exists.
-6. Every wave publishes a capability matrix with `supported`, `guardrail`, `blocked`, or
-   `unsupported` status and the evidence for that status.
+6. Every wave updates the single canonical `docs/analysis/CAPABILITY_MATRIX.json` with
+   `supported`, `guardrail`, `blocked`, or `unsupported` status and the evidence for that status.
 
 ## Stop conditions
 
@@ -68,11 +75,11 @@ repository may claim full 21-question support.
 
 ## Team coordination points
 
-- **Now:** the integration gate in D2-D038 has passed. Emre should review the published handoff
-  branch; Kadir/QA should use the merged operator-backed baseline for further recipe work.
+- **Now:** work from `main@098fbea`; Q15 and D2-002 are the two immediate gates. Kadir/QA should
+  use the merged operator-backed baseline for further recipe work.
 - **After W0:** Kadir and QA receive the capability matrix and run the four locked cases before
   broader activation.
-- **Before W5:** an independent benchmark steward freezes gold answers, tolerances, and split
+- **Before W5 — sealed release:** an independent benchmark steward freezes gold answers, tolerances, and split
   custody; Kloudeks/infra confirms the exact model endpoint, limits, and quotas.
 - Secrets, tokens, and private endpoint credentials must never enter the repository.
 

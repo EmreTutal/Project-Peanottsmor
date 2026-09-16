@@ -19,7 +19,7 @@ content checks, and conflict-first refusal behavior.
 
 TICKET-D2-010 and the Q20 baseline path in TICKET-D2-011 passed. Safe fetch,
 file-size/type/time limits, HTML/Excel/PDF/image routing, immutable document publication,
-fixture search, MIA OCR and the web-specific semantic checks are implemented. W2 Q14/Q15,
+fixture search, MIA OCR and the web-specific semantic checks are implemented. W2 Q15,
 a configured live Search backend, and Q17-Q19 registered recipe/evidence integration remain.
 
 ## Acceptance criteria
@@ -47,7 +47,7 @@ Plan 1.1; D2-D006, D2-D007, D2-D009, D2-D028; workplan W4.
 
 ## Blockers / open questions
 
-- Q14 and Q15 must close before W4 is claimed as supported.
+- Q15 must close before W4 is claimed as supported.
 - A live Search backend must be selected, configured and smoke-tested; the fixture backend is
   not a release backend.
 - Q17-Q19 need registered execution/evidence bindings and dated live BDDK/Borsa/OCR smoke records.

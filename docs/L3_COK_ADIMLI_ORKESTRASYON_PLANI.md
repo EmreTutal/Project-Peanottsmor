@@ -443,7 +443,7 @@ Takvim bir teslim garantisi değildir. LangGraph spike'ı W2'deki özel checkpoi
 | W2 | İnce LangGraph adapter, SqliteSaver, iki küçük domain tablosu ve ilk dikey entegrasyon | 0,5 gün, **tamamlandı** | [Graph acceptance PASS](analysis/W2_GRAPH_ACCEPTANCE.md): public `answer_question()` Q01/Q02'yi yeni adapter üzerinden çalıştırır; Q01 checkpoint trace'i kanıtlanır; mevcut Q01/Q02 testleri geçer; temiz clone'da `.[ui,orchestration]` kurulumu ile UI açılır; restart, duplicate command, revision conflict ve node re-entry testleri geçer |
 | W3 | Q01/Q02 property verifier, ay-expression fixture/constraint gate, Q20 seçenek/resume, renderer ve UI revision bağı | 1–1,5 gün, **tamamlandı — mevcut ürün dilimi kabul edildi** | [W3 kabul kaydı](analysis/W3_ACCEPTANCE.md): bütün ay sınıfları kısıt kapısında ayrılır; Q02 belirsiz ayda hesap durur ve kesin ay istenir; Q20 typed seçimle aynı run'a resume olur. `AnswerResponse` session revision'ını taşır, UI sonraki komutta `expected_revision` gönderir ve bayat sekme `revision_conflict` alır. Kalıcı Q02 ay netleştirme/resume genişletmesi ve demo smoke sonraki aşamalarda izlenir |
 | W4 | Tek engine'e geçiş; Q03 yalnız zaman kapısı açıksa | 0,5 gün + Q03 1–1,5 gün | Eski execution yolu silinmiş; açılan Q03 testleri geçer |
-| W5 | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
+| Dar MVP kabulü (tarihsel plan W5) | Dar eval, UI trace ve canlı prova | 0,5 gün | Kullanıcıya gösterilen sonuç ile kayıtlar aynı |
 
 Kesme kuralları:
 

@@ -16,9 +16,11 @@ hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe
 **Uyarı — şu an çalışan arayüzde altı hesaplı soru ve bir guardrail akışı
 desteklenir.** Q01, Q02, Q05, Q13, Q14 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
 veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
-çalıştırılmadan reddedilir. Sürüm 1.5'in
-kabul hedefi 21 sorudur, fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını
-geçtikçe kademeli olarak açılır. Q21'in deterministik fixture ve ürün akışı
+çalıştırılmadan reddedilir. Kilitli tasarım sürümü 1.6'nın kabul hedefi 21 sorudur,
+fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını geçtikçe kademeli
+olarak açılır. Güncel tek soru-durum kaydı
+[`docs/analysis/CAPABILITY_MATRIX.json`](docs/analysis/CAPABILITY_MATRIX.json)
+dosyasıdır. Q21'in deterministik fixture ve ürün akışı
 geçmektedir. Q05, Q13 ve Q14'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
 geçmektedir; Q05, Q13, Q14 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
 Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
@@ -36,7 +38,7 @@ ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
 
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
 sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
-soruları `missing_context` döner. Q05 ve Q13 bağımsız çalışır. Ölçüm
+soruları `missing_context` döner. Q05, Q13 ve Q14 bağımsız çalışır. Ölçüm
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
@@ -49,12 +51,21 @@ akışları bulunur. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı ka
 aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
 [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
-## Güncel ekip devri — 15 Eylül 2026
+## Güncel ekip devri — 16 Eylül 2026
+
+Kanonik çalışma bazı `main@098fbea`, tasarım kaydı `1.6 (locked)` ve Faz 0
+çalışma ağacındaki tam test sonucu 676 geçen test + sandbox dışında doğrulanan
+tek yerel-soket testi olmak üzere 677/677'dir; ayrıca 359 alt test geçmiştir. Güncel kritik yol ve soru
+durumları [Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden
+ve onun bağladığı capability matrix'ten okunur: 6 `supported`, 1 `guardrail`,
+14 `blocked`, 0 `unsupported`.
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
 - [Gün 1 temiz veri paketi](data/handoff/day1/README.md) — Kadir ve diğer veri tüketicileri için ana dosya: `p0_monthly_dataset.csv`
 - [Gün 2 tasarım kararları](docs/analysis/DAY2_DESIGN_DECISIONS.md)
+- [Güncel Day 2 durumu ve kritik yol](docs/analysis/DAY2_CURRENT_STATUS.md)
+- [Tek capability matrix](docs/analysis/CAPABILITY_MATRIX.json)
 - [Hibrit genelleme benchmark tasarımı](docs/analysis/DAY2_HYBRID_BENCHMARK.md)
 - [Yükleme kapsamı ve açık işler](docs/YUKLEME_MANIFESTOSU.md)
 

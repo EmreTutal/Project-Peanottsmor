@@ -1,7 +1,7 @@
 # TICKET-D2-002: Materialize the locked plan, causal graph, and feature mart
 
 ## Status
-Blocked
+Ready — TICKET-D2-001 passed; implementation has not started
 
 ## Context
 Gates 1–3 translate the result-blind design into executable features without changing the
@@ -72,4 +72,5 @@ plus all boundary months.
 Plan 1.0; D2-D015–D2-D019, D2-D022, D2-D025–D2-D027.
 
 ## Blockers / open questions
-TICKET-D2-001 must pass.
+No dependency blocker remains. A data-analysis owner and independent reviewer must execute the
+implementation and acceptance contract before D2-003 can start.

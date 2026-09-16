@@ -1,4 +1,4 @@
-"""W5's acceptance: what the screen shows is what the run recorded.
+"""Historical narrow-MVP acceptance: the screen matches the run record.
 
 The risk this guards against is subtle. A trace panel is easy to build by
 re-deriving the story — asking the registry which verifiers *would* run, or

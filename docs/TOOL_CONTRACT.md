@@ -1,6 +1,6 @@
 # Tool contract: result envelope and table hand-off
 
-Status: **decided** (13 Sept 2026). Sections 5b-5d were added on 14 Sept after W1-W5 shipped: they reconcile the contract with what was actually built, name the internal orchestrator actions, and settle what "plan steps" means. Sections 1-5 are unchanged. Read this before building or modifying any tool under `src/peanottsmor/`. Changes to this file go through a PR that pings the whole team.
+Status: **decided** (13 Sept 2026). Sections 5b-5d were added on 14 Sept after the historical narrow-MVP W1-W5 plan shipped: they reconcile the contract with what was actually built, name the internal orchestrator actions, and settle what "plan steps" means. Sections 1-5 are unchanged. Read this before building or modifying any tool under `src/peanottsmor/`. Changes to this file go through a PR that pings the whole team.
 
 This file fixes three things: (1) the public tool boundary, (2) the internal script boundary, (3) what a "table" is when it moves between executions. The Pydantic models live in `src/peanottsmor/contracts/`; this document is the human-readable source of truth for their meaning.
 
@@ -139,7 +139,7 @@ Tools and scripts append Evidence records to `evidence.json` in the artifact ver
 
 ## 5b. What actually shipped — reconciliation (14 Sept 2026)
 
-Sections 1-5 were decided on 13 Sept, before W1-W5 were built. Most of it held: the
+Sections 1-5 were decided on 13 Sept, before the historical narrow-MVP W1-W5 stages were built. Most of it held: the
 public/internal split, `inconclusive` as a non-failure, the 1 KB `summary` rule, the
 causality verdict list and the "preserve" check all match what exists. Three things
 diverged, and this section records the divergence rather than letting the contract

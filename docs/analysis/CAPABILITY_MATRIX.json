@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-09-16T15:26:51+03:00",
+  "baseline": {
+    "branch": "main",
+    "commit": "098fbea",
+    "design_version": "1.6",
+    "design_status": "locked"
+  },
+  "status_definitions": {
+    "supported": "The requested numerical product flow passed execution, evidence, independent verification, and regression gates.",
+    "guardrail": "The verified product behavior is clarification, limitation, or refusal rather than a computed answer.",
+    "blocked": "The question is an acceptance target but one or more required activation gates have not passed.",
+    "unsupported": "The question is outside the current acceptance target or has no approved activation path."
+  },
+  "summary": {
+    "question_count": 21,
+    "supported": 6,
+    "guardrail": 1,
+    "blocked": 14,
+    "unsupported": 0,
+    "active_behavior_count": 7,
+    "full_q01_q21_release": false
+  },
+  "questions": [
+    {
+      "id": "Q01",
+      "status": "supported",
+      "wave": "W1",
+      "decision_refs": ["D2-D039"],
+      "evidence_refs": ["docs/analysis/D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json", "docs/analysis/MVP_LIVE_SMOKE.md", "docs/analysis/W3_ACCEPTANCE.md"]
+    },
+    {
+      "id": "Q02",
+      "status": "supported",
+      "wave": "W1",
+      "decision_refs": ["D2-D011"],
+      "evidence_refs": ["docs/analysis/MVP_LIVE_SMOKE.md", "docs/analysis/W3_ACCEPTANCE.md"]
+    },
+    {
+      "id": "Q03",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["D2-002 plan/DAG/feature mart is not materialized", "analytical execution and claim gates have not passed"]
+    },
+    {
+      "id": "Q04",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["change-detection execution, evidence, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q05",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D029"],
+      "evidence_refs": ["analysis/tickets/TICKET-D2-012-deterministic-question-wave.md"]
+    },
+    {
+      "id": "Q06",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["associational execution, time-order, and claim gates have not passed"]
+    },
+    {
+      "id": "Q07",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["associational execution, lag-sensitivity, and claim gates have not passed"]
+    },
+    {
+      "id": "Q08",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["anomaly execution, method, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q09",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["change-detection execution, decomposition, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q10",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["change/association execution, time-order, and claim gates have not passed"]
+    },
+    {
+      "id": "Q11",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["anomaly activation gate and live Search backend smoke have not passed"]
+    },
+    {
+      "id": "Q12",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["anomaly execution, frequency alignment, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q13",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D030", "D2-D037"],
+      "evidence_refs": ["analysis/tickets/TICKET-D2-012-deterministic-question-wave.md"]
+    },
+    {
+      "id": "Q14",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D040", "D2-D049"],
+      "evidence_refs": ["analysis/tickets/TICKET-D2-012-deterministic-question-wave.md", "docs/analysis/Q14_TUIK_POPULATION_ASSESSMENT.md"]
+    },
+    {
+      "id": "Q15",
+      "status": "blocked",
+      "wave": "W2",
+      "blockers": ["user-approved Q15 design decisions are not locked", "execution, evidence, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q16",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["deflation/anomaly execution and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q17",
+      "status": "blocked",
+      "wave": "W4",
+      "blockers": ["official endpoint TLS chain is not verifiable in the approved trust configuration", "registered recipe/evidence smoke has not passed"]
+    },
+    {
+      "id": "Q18",
+      "status": "blocked",
+      "wave": "W4",
+      "blockers": ["registered PDF text-table extractor and independent verifier have not passed"]
+    },
+    {
+      "id": "Q19",
+      "status": "blocked",
+      "wave": "W4",
+      "blockers": ["registered OCR-to-lakehouse reconciliation flow and live smoke have not passed"]
+    },
+    {
+      "id": "Q20",
+      "status": "guardrail",
+      "wave": "W1",
+      "decision_refs": ["D2-D028"],
+      "evidence_refs": ["docs/analysis/LANGGRAPH_Q20_SPIKE.md", "docs/analysis/MVP_NARROW_ACCEPTANCE.md"]
+    },
+    {
+      "id": "Q21",
+      "status": "supported",
+      "wave": "W1",
+      "decision_refs": ["D2-D028"],
+      "evidence_refs": ["analysis/tickets/TICKET-D2-011-locked-baseline-q20-q21.md"]
+    }
+  ],
+  "current_critical_path": [
+    "Q15 design approval",
+    "W2 Q15 execution/evidence/independent verification",
+    "D2-002 plan/DAG/feature mart",
+    "W3 analytical operators and W4 URL/file activation",
+    "live MIA evaluation",
+    "W5 — sealed Q01-Q21 release"
+  ]
+}

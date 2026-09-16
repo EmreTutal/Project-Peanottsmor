@@ -13,8 +13,9 @@ them is the standard way an agent demo overstates itself:
   not measured rather than as a hundred percent.
 * **semantic** — did the run end where the question said it should?
 
-The locked set comes from the question fixture's own `scope` field. There is no
-second list here to drift out of step with it.
+The cases to run come from the single current capability matrix. The question
+fixture supplies acceptance inputs, while its `scope` field remains a historical
+v1 lock and cannot silently activate or deactivate current product behavior.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from peanottsmor.orchestration import (  # noqa: E402
 from peanottsmor.scripts.registry import build_registry  # noqa: E402
 
 QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
+CAPABILITY_MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
 DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
 
 #: What a fixture run should decide for each activated case that reaches the selector.
@@ -124,12 +126,13 @@ class CaseOutcome:
 
 def evaluation_cases() -> list[dict]:
     suite = json.loads(QUESTION_FIXTURE.read_text(encoding="utf-8"))
-    return [
-        case
-        for case in suite["cases"]
-        if case.get("scope") == "locked_v1"
-        or case.get("activation_status") == "supported_w2"
-    ]
+    matrix = json.loads(CAPABILITY_MATRIX.read_text(encoding="utf-8"))
+    active_ids = {
+        question["id"]
+        for question in matrix["questions"]
+        if question["status"] in {"supported", "guardrail"}
+    }
+    return [case for case in suite["cases"] if case["id"] in active_ids]
 
 
 def _question_sha256(text: str) -> str:

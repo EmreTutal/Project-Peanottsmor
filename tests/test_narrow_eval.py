@@ -25,6 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "run_narrow_eval.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
+CAPABILITY_MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
 
 pytest.importorskip("langgraph")
 pytest.importorskip("langgraph.checkpoint.sqlite")
@@ -60,31 +61,32 @@ class NarrowEvalTests(unittest.TestCase):
         return next(case for case in self.report["cases"] if case["case_id"] == case_id)
 
 
-class ScopeComesFromTheLockTests(NarrowEvalTests):
+class ScopeComesFromCapabilityMatrixTests(NarrowEvalTests):
     def test_the_eval_runs_the_locked_baseline_and_verified_activations(self) -> None:
-        lock = json.loads(FIXTURE.read_text(encoding="utf-8"))["scope_lock"]
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
-        activated = [
-            case["id"]
-            for case in fixture["cases"]
-            if case.get("activation_status") == "supported_w2"
-        ]
+        matrix = json.loads(CAPABILITY_MATRIX.read_text(encoding="utf-8"))
+        active = {
+            question["id"]
+            for question in matrix["questions"]
+            if question["status"] in {"supported", "guardrail"}
+        }
         self.assertEqual(
             [case["case_id"] for case in self.report["cases"]],
-            [
-                case["id"]
-                for case in fixture["cases"]
-                if case["id"] in set(lock["locked_ids"]) | set(activated)
-            ],
+            [case["id"] for case in fixture["cases"] if case["id"] in active],
         )
 
     def test_a_gated_or_excluded_question_is_never_run(self) -> None:
         suite = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        matrix = json.loads(CAPABILITY_MATRIX.read_text(encoding="utf-8"))
+        active = {
+            question["id"]
+            for question in matrix["questions"]
+            if question["status"] in {"supported", "guardrail"}
+        }
         excluded = {
             case["id"]
             for case in suite["cases"]
-            if case["scope"] != "locked_v1"
-            and case.get("activation_status") != "supported_w2"
+            if case["id"] not in active
         }
         ran = {case["case_id"] for case in self.report["cases"]}
         self.assertFalse(ran & excluded)
@@ -140,8 +142,5 @@ class ReportKeepsNoQuestionTextTests(NarrowEvalTests):
         serialized = json.dumps(self.report, ensure_ascii=False)
         suite = json.loads(FIXTURE.read_text(encoding="utf-8"))
         for case in suite["cases"]:
-            if (
-                case["scope"] == "locked_v1"
-                or case.get("activation_status") == "supported_w2"
-            ):
+            if case["id"] in {item["case_id"] for item in self.report["cases"]}:
                 self.assertNotIn(case["question_tr"], serialized)
