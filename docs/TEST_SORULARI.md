@@ -1,4 +1,4 @@
-# Demo günü test soruları
+# Test soruları
 
 Bu belge, agent geliştirilirken kullanılan kanonik `Q01-Q21` kabul setinden ayrı bir
 görülmemiş soru havuzudur. Sorular, demo gününde kullanıcı veya jüri tarafından
