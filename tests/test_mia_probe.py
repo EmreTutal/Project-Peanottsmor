@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import pathlib
 from collections import Counter
 from pathlib import Path
 
@@ -141,6 +142,20 @@ def test_q21_is_handed_the_deflated_table_and_q02_the_nominal_one(probe):
     assert q02["producer"]["script_id"] == "analyze_housing_credit_rate"
     assert not any("real" in column for column in q02["columns"])
     assert probe._active_metadata({"active": False}) is None
+
+
+def test_repeats_default_to_more_than_one(probe):
+    """Four full runs of this fixture gave 109, 108, 106 and 110 at temperature 0.
+
+    That spread is why a case counts as correct only when it was correct every
+    time. The default is what stops the next person from publishing a number
+    off one pass, which is exactly what the first version of this report did.
+    """
+
+    source = pathlib.Path(probe.__file__).read_text(encoding="utf-8")
+
+    assert '"--repeats"' in source
+    assert "default=3," in source
 
 
 def test_probe_mode_order_prefers_guided_json_before_prompt_only(probe):

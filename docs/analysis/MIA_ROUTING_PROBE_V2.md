@@ -4,9 +4,9 @@ Durum: **canlı ölçüm tamamlandı, sonuçları aşağıdaki tekrar koşuları
 16 Eylül 2026.
 
 > **Düzeltme.** Bu belgenin ilk hâli 109/110'u tek koşuya dayanarak bildirdi. Aynı gün
-> yapılan üç tekrar koşusu bu hassasiyetin bulunmadığını gösterdi: aynı kayıtla alınan
-> sonuçlar 106 ile 110 arasında değişiyor. "Koşu koşu oynaklık" bölümü sayıları ve neyin
-> gerçekten değiştiğini veriyor.
+> yapılan tekrar koşuları bu hassasiyetin bulunmadığını gösterdi: tek geçişli sonuçlar 106
+> ile 110 arasında değişti. Nihai ölçüm tekrarlı yapıldı — 110 vaka × 3 tekrar, 330 çağrı,
+> **110/110 ve oynak vaka yok**. "Koşu koşu oynaklık" bölümü hepsini veriyor.
 
 M00 (13 Eylül, `MIA_SELECTOR_PROBE.md`) yalnız pozitif kolu ve yalnız iki kayıtlı tarifi
 ölçmüştü. Negatif kol 16 Eylül'de eklendi (`MIA_REFUSAL_PROBE.md`) ama altı tarif kayıtlıyken
@@ -137,26 +137,39 @@ Son hâlde hedefli tekrar: Q01V21 **5/5**, Q01V22 **5/5**.
 
 Aynı fixture, aynı mod, `temperature=0`:
 
-| Koşu | Descriptor | Doğru | p95 |
-|---|---|---|---|
-| v2 | düzeltme öncesi | 109/110 | 1.72 s |
-| v3 | Q01 + SHARE dışlama cümleli | 108/110 | 1.87 s |
-| v4 | dışlama cümleleri kaldırıldı | 106/110 | 7.37 s |
-| v5 | asgari düzeltme (son hâl) | **110/110** | 3.46 s |
+| Koşu | Descriptor | Tekrar | Doğru | p95 |
+|---|---|---|---|---|
+| v2 | düzeltme öncesi | 1 | 109/110 | 1.72 s |
+| v3 | Q01 + SHARE dışlama cümleli | 1 | 108/110 | 1.87 s |
+| v4 | Q01 yeniden yazılmış, dışlama yok | 1 | 106/110 | 7.37 s |
+| v5 | asgari düzeltme (son hâl) | 1 | 110/110 | 3.46 s |
+| v6 | asgari düzeltme (son hâl) | **3** | **110/110** | 4.45 s |
 
-Bu tablodan çıkan asıl sonuç 110/110 değil, **sütunların birbiriyle karşılaştırılamaz
-olduğudur**. Düzeltme sonrası üç koşuda (v3, v4, v5) 105 vaka her seferinde doğru; beş vaka
-koşudan koşuya değişiyor. Hiçbiri üç koşunun hepsinde yanlış değil.
+v2–v4 arasında altı vaka koşudan koşuya değişti: Q01V21, Q01V22 ve Q21 ailesinden dört
+varyant. O noktada tek koşuya dayanan bir sayı yayımlamanın yanlış olduğu anlaşıldı.
 
-Oynak beş vakanın dördü **Q21 ailesinden** ve Q21'in açıklamasına hiç dokunulmadı. Yani
-oynaklık yaptığım değişikliğin sonucu değil; hedefli tekrarda Q21V02 **4/5** geldi. Bunun
-sonucu şudur: **Q21'in V2'de bildirilen 10/10'u kısmen şanstır.** v4'ün p95'inin 7.37 s
-olması, kalitenin uç nokta yüküyle birlikte bozulduğunu düşündürüyor ama tek gözlemle
-kanıtlanamaz.
+v6 bunu ölçüme bağladı: probe'a `--repeats` eklendi ve bir vaka ancak **her denemede**
+doğruysa doğru sayılıyor. 110 vaka × 3 tekrar = 330 çağrı, **110/110, oynak vaka yok.**
+Daha önce sallanan altı vakanın hepsi 3/3.
 
-Pratik kural: bu ölçümde ±3 vakalık fark gürültüdür. Bir değişikliğin işe yarayıp
-yaramadığı tam koşu farkıyla değil, **hedefli tekrarla** (aynı vaka 5 kez) karara bağlanır.
-Q01V21 ve Q01V22 böyle karara bağlandı.
+Oynaklığın nedeni kesin olarak ayrıştırılamadı ve ayrıştırıldığını iddia etmemek gerekir.
+İki gözlem var, ikisi de tek başına yetersiz:
+
+- Q21 hataları **v4'te kümelendi** (dördünden üçü) ve v4 p95'i 7.37 s ile en yavaş koşuydu.
+  Bu, kalitenin uç nokta yüküyle bozulduğuna işaret eder.
+- Ama v6 p95'i 4.45 s, yani hızlı bir koşu değildi ve hiç oynaklık vermedi. Yük tek başına
+  açıklamıyor.
+
+Önceki sürümde bu belgeye "Q21'in oynaklığı yaptığım descriptor değişikliğinin sonucu değil,
+çünkü Q21'in açıklamasına dokunulmadı" diye yazmıştım. **Bu gerekçe hatalıydı:** descriptor
+kümesi bir bütündür, bir girdiyi değiştirmek modelin çözdüğü seçim problemini tümüyle
+değiştirir. Dokunulmamış olmak etkilenmemiş olmak demek değil. Q21'in son iki koşuda
+(ikisi de son descriptor hâliyle) kararlı gelmesi, dışlama cümlelerinin dolaylı etkisiyle
+tutarlı ama kanıt değil.
+
+Pratik kural: tek geçişli tam koşular karşılaştırılmaz. Bir değişiklik ya hedefli
+tekrarla (aynı vaka 5 kez) ya da `--repeats` ile karara bağlanır. Q01V21 ve Q01V22 hedefli
+tekrarla, v6 tümüyle tekrarlı ölçümle karara bağlandı.
 
 ## Sıradaki iş
 
@@ -167,6 +180,6 @@ Q01V21 ve Q01V22 böyle karara bağlandı.
 2. Q21 ailesinin oynaklığının incelenmesi. Dört varyantı koşudan koşuya değişiyor ve
    hepsinin ortak yanı, aktif tablo üzerine ekleme yapan tek tarif olması; sorun
    descriptor'da mı yoksa `active_metadata`'nın modele verdiği şekilde mi, ayrıştırılmadı.
-3. Tekrar sayısının ölçüm scriptine girmesi. **Negatif kolda yapıldı** (`--repeats`,
-   varsayılan 3; bir vaka ancak her denemede reddettiyse sayılıyor). Pozitif probe'da
-   henüz yok ve asıl oynaklık orada; aynı bayrak oraya da taşınmalı.
+3. ~~Tekrar sayısının ölçüm scriptine girmesi.~~ **Yapıldı** — her iki probe'da
+   `--repeats`, varsayılan 3. Bir vaka ancak her denemede doğruysa (ya da reddettiyse)
+   sayılıyor; rapora `unstable_case_ids` giriyor.
