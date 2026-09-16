@@ -6,6 +6,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import MutableMapping
+from pathlib import Path
 
 import polars as pl
 
@@ -27,11 +28,69 @@ from peanottsmor.scripts.registry import build_registry
 from peanottsmor.ui.trace_view import trace_lines
 
 
-EXAMPLE_Q01 = (
-    "2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam "
-    "konut kredisi bakiyesini ve konut kredisi faiz oranını aylık göster."
-)
-EXAMPLE_Q02 = "Bu tabloyu 2024 Haziran fiyatlarıyla reel hale getir."
+#: The canonical Q01-Q21 set and the committed record of what each one does.
+#: Both are read at render time instead of being restated here: a question list
+#: copied into the UI goes on claiming a question is answerable long after the
+#: acceptance record says otherwise, and the panel exists to say what is true now.
+CANONICAL_QUESTIONS_PATH = Path("tests/fixtures/agent_questions_v1.json")
+CAPABILITY_MATRIX_PATH = Path("docs/analysis/CAPABILITY_MATRIX.json")
+
+#: Marks come from the matrix status, not from a judgement made here.
+STATUS_MARKS: dict[str, tuple[str, str]] = {
+    "supported": ("✅", "çalışıyor"),
+    "guardrail": ("❓", "hesap değil, netleştirme veya veri sınırı döner"),
+    "blocked": ("⛔", "kayıtlı tarif yok, reddedilir"),
+    "unsupported": ("⛔", "kapsam dışı"),
+}
+
+#: The question box, so a picked question can be written into it before the rerun.
+QUESTION_WIDGET_KEY = "question_input"
+
+
+class CanonicalQuestionsUnavailable(Exception):
+    """The canonical list could not be read; the message names what is missing."""
+
+
+def _canonical_questions(repo_root: Path) -> tuple[str, list[dict[str, object]]]:
+    """Read the 21 questions and pair each with its recorded acceptance status.
+
+    A question the matrix does not mention is still listed, with no mark: the
+    two files are maintained separately, and quietly dropping a question would
+    hide exactly the drift worth seeing.
+    """
+
+    def _read(relative: Path) -> dict:
+        path = repo_root / relative
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise CanonicalQuestionsUnavailable(f"{relative} okunamadı: {exc}") from exc
+        except ValueError as exc:
+            raise CanonicalQuestionsUnavailable(f"{relative} bozuk: {exc}") from exc
+
+    suite = _read(CANONICAL_QUESTIONS_PATH)
+    matrix = _read(CAPABILITY_MATRIX_PATH)
+    try:
+        cases = suite["cases"]
+        as_of = str(matrix["as_of"])
+        statuses = {entry["id"]: entry["status"] for entry in matrix["questions"]}
+    except (KeyError, TypeError) as exc:
+        raise CanonicalQuestionsUnavailable(
+            f"Kanonik soru kaydının beklenen alanı yok: {exc}"
+        ) from exc
+
+    listed = [
+        {
+            "id": case["id"],
+            "title": case["title"],
+            "question_tr": case["question_tr"],
+            "depends_on": case.get("depends_on"),
+            "tool_families": tuple(case.get("tool_families", ())),
+            "status": statuses.get(case["id"]),
+        }
+        for case in cases
+    ]
+    return as_of, listed
 
 
 def _session_id(session_state: MutableMapping[str, object]) -> str:
@@ -90,12 +149,57 @@ def _render_trace(repo_root, table_ref) -> None:
             st.caption(line)
 
 
-def _render_debug_panel() -> None:
+def _question_button_label(question: dict[str, object]) -> str:
+    """Put the full question first and keep its concept as trailing context."""
+
+    mark, _ = STATUS_MARKS.get(str(question["status"]), ("·", "kayıtta yok"))
+    return (
+        f"{mark} {question['id']} — {question['question_tr']} "
+        f"({question['title']})"
+    )
+
+
+def _render_question_button(side, question: dict[str, object]) -> None:
+    """Draw one canonical question, its trailing concept, and what it needs.
+
+    The click writes the question into `pending_question` rather than into the
+    input itself. Streamlit refuses to let a widget's own key be assigned after
+    the widget has been created, and the panel is drawn below the form -- so the
+    text is parked here and moved into the box at the top of the next run.
+    """
+
+    import streamlit as st
+
+    status = question["status"]
+    _, note = STATUS_MARKS.get(str(status), ("·", "kayıtta yok"))
+    identifier = str(question["id"])
+    if side.button(
+        _question_button_label(question),
+        key=f"ask_{identifier}",
+        # `use_container_width` is deprecated in the pinned Streamlit and warns
+        # on every render; the surrounding calls still use it, this one does not.
+        width="stretch",
+    ):
+        st.session_state["pending_question"] = question["question_tr"]
+        st.rerun()
+    needs = [note]
+    depends_on = question["depends_on"]
+    if depends_on:
+        needs.append(f"önce {depends_on} tablosu")
+    tools = [tool for tool in question["tool_families"] if tool != "lakehouse"]
+    if tools:
+        needs.append("araç: " + ", ".join(tools))
+    side.caption(" · ".join(needs))
+
+
+def _render_debug_panel(settings) -> None:
     """Show what this build can actually answer, marked plainly as debug.
 
-    The recipe list is read from the registry rather than written out here. A
-    hand-kept list would keep claiming a question is answerable after its recipe
-    was renamed or removed, which is the opposite of what a debug panel is for.
+    Neither list here is written by hand. The recipes come from the registry and
+    the questions from the canonical suite and the acceptance matrix, because a
+    restated list keeps claiming a question is answerable after its recipe was
+    renamed or its acceptance gate reopened -- the opposite of what a debug panel
+    is for.
     """
 
     import streamlit as st
@@ -104,14 +208,22 @@ def _render_debug_panel() -> None:
     # toggle or separately remembered collapse state.
     side = st.container(key="debug_side_panel")
     side.error("🐞 DEBUG MODU — bu panel geliştirme içindir, demo akışının parçası değildir.")
-    side.markdown("### Yanıtlanabilen sorular")
-    side.caption(
-        "Aynısını veya benzer bir ifadesini yazabilirsiniz. Bunların dışındaki "
-        "sorular script çalıştırılmadan reddedilir."
-    )
-    side.markdown(f"**1.** {EXAMPLE_Q01}")
-    side.markdown(f"**2.** {EXAMPLE_Q02}")
-    side.caption("2. soru için önce 1. sorunun tablosu üretilmiş olmalıdır.")
+    side.markdown("### Kanonik sorular")
+    try:
+        as_of, questions = _canonical_questions(settings.repo_root)
+    except CanonicalQuestionsUnavailable as exc:
+        # The list is the panel's whole point, so a read failure is reported
+        # rather than drawn as an empty section.
+        side.warning(str(exc))
+    else:
+        side.caption(
+            f"Q01-Q21, `{CANONICAL_QUESTIONS_PATH.name}` sırasıyla. İşaretler "
+            f"`{CAPABILITY_MATRIX_PATH.name}` kaydından okundu ({as_of}); kayıt "
+            "son koşumdan eski olabilir. Bir soruya basmak onu soru kutusuna "
+            "yazar, göndermez."
+        )
+        for question in questions:
+            _render_question_button(side, question)
 
     side.markdown("### Kayıtlı recipe'ler")
     for spec in build_registry().descriptors():
@@ -149,7 +261,10 @@ def main() -> None:
         'position: fixed; top: 0; bottom: 0; left: 0; '
         'width: min(300px, 40vw); height: 100dvh; overflow-y: auto; '
         'padding: 4.75rem 1.25rem 1.25rem; z-index: 100; '
-        'background: var(--secondary-background-color, #262730); '
+        # A tint rather than a theme colour: the secondary-background variable is
+        # not resolved at this scope, so the dark fallback was being painted
+        # under the light theme's dark text and the panel could not be read.
+        'background: rgba(128, 128, 128, 0.12); '
         'border-right: 1px solid rgba(128, 128, 128, 0.2);'
         '}'
         '[data-testid="stMain"] {'
@@ -216,11 +331,18 @@ def main() -> None:
             _render_refusal(st, resumed)
         return
 
+    # A question picked in the debug panel was parked for this run; the box has
+    # not been created yet, which is the only moment its key can be assigned.
+    picked = st.session_state.pop("pending_question", None)
+    if picked is not None:
+        st.session_state[QUESTION_WIDGET_KEY] = picked
+
     with st.form("ask", clear_on_submit=False):
         question = st.text_input(
             "Sorunuz",
             placeholder="Sorunuzu Türkçe yazın...",
             label_visibility="collapsed",
+            key=QUESTION_WIDGET_KEY,
         )
         submitted = st.form_submit_button("Sor", type="primary")
     if st.button("🐞 Debug: yanıtlanabilen sorular", key="toggle_debug_panel"):
@@ -228,7 +350,7 @@ def main() -> None:
         st.session_state["debug_panel"] = opened
         st.rerun()
     if st.session_state.get("debug_panel"):
-        _render_debug_panel()
+        _render_debug_panel(settings)
 
     active_data = st.session_state.get("active_artifact")
     if active_data:
