@@ -550,7 +550,12 @@ def _start_q20_clarification(
 ) -> AnswerResponse:
     from langgraph.checkpoint.sqlite import SqliteSaver
 
-    resume_token = secrets.token_urlsafe(32)
+    # ``token_urlsafe`` may legally begin with ``-``.  The token is also used
+    # by the restart/CLI path, where a leading dash is parsed as another
+    # command-line option instead of the value of ``--resume-token``.  A fixed
+    # alphanumeric prefix keeps the capability opaque while making every
+    # generated token safe to transport through that boundary.
+    resume_token = f"resume_{secrets.token_urlsafe(32)}"
     before = store.read_session(session)
     pending = PendingClarificationPointer(
         clarification_id=Q20_CLARIFICATION_ID,
