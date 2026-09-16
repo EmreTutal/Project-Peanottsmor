@@ -19,6 +19,10 @@ from .boundary import (
     status_for_error_code,
     tool_result,
 )
+from ._analytics import AnalyticsCall
+from .anomaly import TOOL_NAME as ANOMALY_TOOL_NAME, run_anomaly
+from .causality import TOOL_NAME as CAUSALITY_TOOL_NAME, run_causality
+from .change_detection import TOOL_NAME as CHANGE_DETECTION_TOOL_NAME, run_change_detection
 from .lakehouse import (
     TOOL_NAME as LAKEHOUSE_TOOL_NAME,
     LakehouseCall,
@@ -29,6 +33,10 @@ from .web_search import WebSearchCall, run_web_search
 from .web_url import WebUrlCall, run_web_url
 
 __all__ = [
+    "ANOMALY_TOOL_NAME",
+    "AnalyticsCall",
+    "CAUSALITY_TOOL_NAME",
+    "CHANGE_DETECTION_TOOL_NAME",
     "CRASH_ERROR_CODE",
     "LAKEHOUSE_TOOL_NAME",
     "LakehouseCall",
@@ -41,6 +49,9 @@ __all__ = [
     "combine_script_results",
     "declared_error_code",
     "refusal_result",
+    "run_anomaly",
+    "run_causality",
+    "run_change_detection",
     "run_lakehouse",
     "status_for_error_code",
     "tool_result",
