@@ -1,13 +1,14 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-16T17:00:07.2300404+03:00
+status_at: 2026-09-16T17:17:38+03:00
 design_version: 1.7
 design_status: locked
 gate_0_status: pass
 scope_wave_w0: pass
 scope_wave_w1: pass
 scope_wave_w2: pass (Q05/Q13/Q14/Q15 independently verified)
+scientific_gate_3: pass (D2-002 plan/DAG/feature mart independently verified)
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: data/day1-day2-handoff
 pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
@@ -51,8 +52,9 @@ pull_request: https://github.com/EmreTutal/Project-Peanottsmor/pull/1
   Q15 independently verifies the complete 81-province × 22-quarter tourism/agriculture panel,
   domestic denominators, endpoint-union rankings, percentage-point changes, quarterly CR10/HHI,
   `YURT DIŞI` exclusion, nominal-stock units, broad-exposure `not_testable` status, map-only
-  limitation, and descriptive claim ceiling. The full repository suite passes with 655 tests
-  and 360 subtests; the deterministic narrow evaluation passes all eight active cases.
+  limitation, and descriptive claim ceiling. After D2-002, the full repository suite passes
+  with 661 tests and 360 subtests; the deterministic narrow evaluation passes all eight active
+  cases.
   Q05/Q13/Q14/Q15 live MIA routing accuracy has not yet
   been measured and is not claimed.
 
@@ -103,7 +105,7 @@ The locked workplan and stop conditions are in
 
 ### Data and scientific analysis
 
-`D2-001 input integrity (Gate passed)` → `D2-002 plan/DAG/features (ready)` → `D2-003 descriptives` →
+`D2-001 input integrity (Gate passed)` → `D2-002 plan/DAG/features (Gate passed)` → `D2-003 descriptives (ready)` →
 `D2-004 primary model` → `D2-005 robustness/report`
 
 ### Global agent and evaluation
@@ -111,14 +113,14 @@ The locked workplan and stop conditions are in
 `D2-006 typed runtime` → `D2-007 verifier/evidence` → `D2-008 sealed benchmark` →
 `D2-009 model bake-off/release`
 
-D2-002 and D2-006 can now start in parallel. D2-004 remains dependent on the locked plan,
-feature mart, and descriptive diagnostics rather than on any unresolved integrity issue.
+D2-002 has passed and D2-003 may start while D2-006 proceeds in parallel. D2-004 remains
+dependent on the descriptive diagnostics rather than on any unresolved integrity issue.
 
 ## Inputs and owners needed from the team
 
 | Need | Required role | Expected contribution | Blocks |
 |---|---|---|---|
-| Day 2 plan, DAG, and feature mart | Data-analysis owner | Start D2-002 using the verified immutable Day 1 snapshot; preserve the locked design and record the canonical dataset hash | D2-003–D2-005 |
+| Descriptive evidence and pre-model diagnostics | Data-analysis owner | Start D2-003 from the verified 61-row primary common sample; do not fit or revise the primary model yet | D2-004–D2-005 |
 | Typed planner and controlled tool runtime | Backend / agent-runtime engineer | Own D2-006; implement typed state graph, guarded universal tools, immutable handles, budgets, and fail-closed recovery | D2-007–D2-009 |
 | Independent numerical and evidence checks | Verification / QA engineer | Own D2-007 after runtime contracts stabilize; build reference computations, invariants, claim gate, and fault-injection tests | D2-008–D2-009 |
 | Hidden-case and gold-answer custody | Benchmark steward independent of model tuning | Own D2-008; freeze datasets, splits, gold answers, tolerances, and first-run records without tuning leakage | D2-008–D2-009 |
@@ -127,11 +129,11 @@ feature mart, and descriptive diagnostics rather than on any unresolved integrit
 
 ## What the data-analysis owner will do next
 
-Gate 0 has passed. Continue with D2-002 through D2-005: materialize the locked plan and causal
-graph, build the feature mart, generate descriptive evidence, estimate the direct three-month
-model with conservative inference, run the bounded robustness suite, and publish the claim
-audit/report. No model specification will be changed after results without a versioned user-
-approved amendment.
+Gates 0–3 have passed. D2-002 materialized the locked plan, causal graph, 66-row feature mart,
+and 61-row primary common sample without fitting a model. Continue with D2-003 descriptive
+evidence and pre-model diagnostics, then estimate the direct three-month model with conservative
+inference in D2-004. No model specification will be changed after results without a versioned
+user-approved amendment.
 
 For product-scope expansion, Q01's source-acceptance choice and Q05/Q13/Q14/Q15's deterministic
 execution/evidence/verifier gates are complete, so W2 is closed. Continue TICKET-D2-013 after

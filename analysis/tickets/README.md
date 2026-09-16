@@ -11,8 +11,8 @@ D2-D049. D2-D020 is preserved as superseded by D2-D026.
 | Ticket | Workstream | Initial status | Depends on |
 |---|---|---|---|
 | TICKET-D2-001 | Input integrity and provenance | Gate passed | — |
-| TICKET-D2-002 | Analysis plan, causal graph, feature mart | Ready | D2-001 |
-| TICKET-D2-003 | Descriptive evidence and pre-model diagnostics | Blocked | D2-002 |
+| TICKET-D2-002 | Analysis plan, causal graph, feature mart | Gate passed | D2-001 |
+| TICKET-D2-003 | Descriptive evidence and pre-model diagnostics | Ready | D2-002 |
 | TICKET-D2-004 | Primary model and inference | Blocked | D2-002, D2-003 |
 | TICKET-D2-005 | Robustness, claim audit, report | Blocked | D2-004 |
 | TICKET-D2-006 | Typed agent runtime and guarded tools | Ready | — |
@@ -28,9 +28,9 @@ D2-D049. D2-D020 is preserved as superseded by D2-D026.
 
 ## Parallel start
 
-Start D2-002 and D2-006 in parallel. Gate 0 has passed, but the fitted housing model still waits
-for D2-002 and D2-003. Do not run the sealed benchmark before its fixtures, split manifest, and
-gold answers are frozen.
+D2-002 has passed; start D2-003 while D2-006 proceeds in parallel. The fitted housing model still
+waits for D2-003. Do not run the sealed benchmark before its fixtures, split manifest, and gold
+answers are frozen.
 
 ## Gate 0 result
 
@@ -47,7 +47,7 @@ different hash is intentional. Do not rewrite it to match the packaged dataset.
 
 ## Ownership and external inputs needed
 
-- **Data-analysis owner:** start D2-002 now from the verified Day 1 snapshot.
+- **Data-analysis owner:** D2-002 passed; start D2-003 descriptive evidence and pre-model diagnostics.
 - **Backend / agent-runtime engineer:** take D2-006 now.
 - **Verification / QA engineer:** prepare for D2-007 after D2-006 contracts stabilize.
 - **Independent benchmark steward:** own hidden splits and gold answers for D2-008.

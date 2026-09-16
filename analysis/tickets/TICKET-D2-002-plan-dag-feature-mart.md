@@ -1,7 +1,7 @@
 # TICKET-D2-002: Materialize the locked plan, causal graph, and feature mart
 
 ## Status
-Blocked
+Gate passed
 
 ## Context
 Gates 1–3 translate the result-blind design into executable features without changing the
@@ -72,4 +72,16 @@ plus all boundary months.
 Plan 1.0; D2-D015–D2-D019, D2-D022, D2-D025–D2-D027.
 
 ## Blockers / open questions
-TICKET-D2-001 must pass.
+None. TICKET-D2-001 passed and D2-002 was independently verified.
+
+## Gate result
+
+- Run: `20260916T171738`
+- Canonical input: 66 rows, 2021-01–2026-06,
+  SHA-256 `27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5`
+- Feature mart: 66 rows, 42 columns; quality status `pass`
+- Primary common sample: 61 rows, 2021-03–2026-03
+- Independent audit: five fixed random months and all seven boundary months passed
+- Automated tests: `tests/test_day2_feature_mart.py`
+- Full repository suite: 661 tests and 360 subtests passed
+- No model was fitted and no primary specification was changed.
