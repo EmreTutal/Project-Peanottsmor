@@ -34,6 +34,8 @@ SCRIPT_REF = ScriptRef(script_id="change_point", version="1.0.0")
 METHOD = "pelt_l2"
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 REGIME_COLUMN_PREFIX = "regime_"
+#: MVP tables key rows by `month_start`; Lakehouse-produced tables by `period`.
+ROW_KEYS = ("month_start", "period")
 #: Below this many observations a segment model on monthly data says nothing.
 MIN_OBSERVATIONS = 24
 #: A breakpoint is stable when a break lands within this many months of it at
@@ -173,8 +175,8 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Recipe
         raise ScriptExecutionError(
             "arguments_invalid", f"Column is not in the active table: {column}"
         )
-    if column == "month_start":
-        raise ScriptExecutionError("arguments_invalid", "month_start is the row key, not a series")
+    if column in ROW_KEYS:
+        raise ScriptExecutionError("arguments_invalid", f"{column} is the row key, not a series")
     if regime_column in columns:
         raise ScriptExecutionError(
             "arguments_invalid",
@@ -397,9 +399,14 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Recipe
 
 
 def _months(rows: tuple[dict[str, str], ...]) -> list[str]:
+    key = next((key for key in ROW_KEYS if key in rows[0]), None)
+    if key is None:
+        raise ScriptExecutionError(
+            "data_precondition_failed", "Active table has neither month_start nor period"
+        )
     months: list[str] = []
     for index, row in enumerate(rows):
-        raw = str(row.get("month_start", ""))
+        raw = str(row.get(key, ""))
         if len(raw) < 7 or raw[4] != "-" or raw[8:10] not in {"", "01"}:
             raise ScriptExecutionError(
                 "data_precondition_failed", f"Row {index} has no readable month_start: {raw!r}"

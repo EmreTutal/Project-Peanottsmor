@@ -19,7 +19,7 @@ import numpy as np
 import ruptures
 
 from ..contracts.orchestration import VerificationCheck
-from .base import VerificationInput, failed, month_key, passed
+from .base import VerificationInput, failed, passed
 
 
 RECOMPUTE_ID = "change_point.recompute"
@@ -229,7 +229,7 @@ def verify_regime_column_wellformed(data: VerificationInput) -> VerificationChec
                 observed=f"{index}. satırda {regime}",
             )
         try:
-            labelled.append((index, month_key(row), regime))
+            labelled.append((index, _month_key(row), regime))
         except ValueError as exc:
             return failed(
                 REGIME_COLUMN_ID, rule, failure_code="month_keys_unreadable", observed=str(exc)
@@ -341,7 +341,7 @@ def _window(
     months: list[str] = []
     values: list[float] = []
     for row in rows:
-        month = month_key(row)
+        month = _month_key(row)
         if not start <= month <= end:
             continue
         if column not in row:
@@ -398,3 +398,12 @@ def _cell_text(value: object) -> str:
     if isinstance(value, float) and math.isnan(value):
         return ""
     return str(value)
+
+
+def _month_key(row: dict[str, object]) -> str:
+    """`2021-01-01` or `2021-01` -> `2021-01`, from `month_start` or `period`."""
+    for key in ("month_start", "period"):
+        raw = row.get(key)
+        if isinstance(raw, str) and len(raw) >= 7:
+            return raw[:7]
+    raise ValueError(f"ay anahtarı okunamadı: {row.get('month_start', row.get('period'))!r}")

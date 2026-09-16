@@ -1,10 +1,17 @@
 """Bind a table column to the registered series it carries.
 
 The analytics tools must never let the model decide what a column *means*.
-`resolve` answers that question from two facts held in code and data: an
-explicit map from the seven numeric dataset columns to their `series_id`, and
-the row for that id in `data/handoff/day1/series_registry.csv` (unit,
-stock/flow semantics, status, source URL).
+`resolve` answers that question from the catalog's own registry files, the
+same two CSVs `catalog.load_catalog` reads (`data/handoff/day1/series_registry.csv`
+and `data/catalog/series_registry_full_v1.csv`), through two naming routes:
+
+1. A table the Lakehouse tool produced names each column after its series id,
+   via `lakehouse.column_name`; the inverse of that map over every registered
+   id is the primary route.
+2. The day-1 handoff table stores its columns under their original names; the
+   `data/catalog/series_bindings.csv` rows for that dataset link them to ids,
+   and the explicit seven-column map below is kept as the documented fallback
+   for the same columns.
 
 Derived columns — the Q02 real-credit column, a Q01 delta column, a `regime_`
 or `anomaly_` column written by an analytics tool — resolve to `None`: their
@@ -21,9 +28,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from ..lakehouse import column_name
 
-#: The only columns whose semantics are taken from the registry. Anything not
-#: listed here is derived or unknown, whatever its name suggests.
+
+#: The day-1 dataset's stored column names and their series. Kept explicit as
+#: the fallback for the MVP tables; `series_bindings.csv` says the same thing.
 DATASET_COLUMN_SERIES: dict[str, str] = {
     "consumer_loans_total_try_million": "bddk.consumer_loans.total",
     "housing_loans_total_try_million": "bddk.housing_loans.total",
@@ -33,6 +42,9 @@ DATASET_COLUMN_SERIES: dict[str, str] = {
     "housing_sales_total_count": "evds.housing_sales.total",
     "housing_sales_mortgaged_count": "evds.housing_sales.mortgaged",
 }
+
+#: The dataset whose stored column names may be used directly as table columns.
+DAY1_DATASET_ID = "day1.p0_monthly"
 
 #: Derived columns and the dataset columns they were computed from. Each entry
 #: is a regular expression over the column name.
@@ -56,7 +68,11 @@ DERIVED_COLUMN_LINEAGE: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
 #: Columns an analytics tool appends carry the lineage of the column analysed.
 ANALYTICS_COLUMN_PREFIXES: tuple[str, ...] = ("regime_", "anomaly_score_", "anomaly_")
 
-REGISTRY_RELATIVE_PATH = Path("data") / "handoff" / "day1" / "series_registry.csv"
+REGISTRY_RELATIVE_PATHS: tuple[Path, ...] = (
+    Path("data") / "handoff" / "day1" / "series_registry.csv",
+    Path("data") / "catalog" / "series_registry_full_v1.csv",
+)
+BINDINGS_RELATIVE_PATH = Path("data") / "catalog" / "series_bindings.csv"
 
 
 @dataclass(frozen=True)
@@ -76,22 +92,72 @@ class ColumnSemanticsError(RuntimeError):
     """The registry file or the column map is inconsistent."""
 
 
+def _read_rows(path: Path) -> list[dict[str, str]]:
+    """CSV rows with the generated files' `#` comment lines skipped, BOM-safe."""
+    lines = [
+        line
+        for line in path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    return list(csv.DictReader(lines))
+
+
 @lru_cache(maxsize=4)
-def _registry_rows(registry_path: Path) -> dict[str, dict[str, str]]:
-    if not registry_path.is_file():
-        raise ColumnSemanticsError(f"Series registry is missing: {registry_path}")
-    with registry_path.open("r", encoding="utf-8-sig", newline="") as handle:
-        rows = {row["series_id"]: row for row in csv.DictReader(handle)}
+def _registry(repo_root: Path) -> dict[str, dict[str, str]]:
+    """Every registered series row, keyed by id, from the catalog's registry files."""
+    day1 = repo_root / REGISTRY_RELATIVE_PATHS[0]
+    if not day1.is_file():
+        raise ColumnSemanticsError(f"Series registry is missing: {day1}")
+    rows: dict[str, dict[str, str]] = {}
+    for relative in REGISTRY_RELATIVE_PATHS:
+        path = repo_root / relative
+        if not path.is_file():
+            continue
+        for row in _read_rows(path):
+            series_id = (row.get("series_id") or "").strip()
+            if series_id and series_id not in rows:
+                rows[series_id] = row
     return rows
+
+
+@lru_cache(maxsize=4)
+def _stored_columns(repo_root: Path) -> dict[str, str]:
+    """Day-1 stored column name -> series id, from `series_bindings.csv`."""
+    path = repo_root / BINDINGS_RELATIVE_PATH
+    mapping = dict(DATASET_COLUMN_SERIES)
+    if path.is_file():
+        for row in _read_rows(path):
+            if (row.get("dataset_id") or "").strip() == DAY1_DATASET_ID:
+                column = (row.get("column") or "").strip()
+                series_id = (row.get("series_id") or "").strip()
+                if column and series_id:
+                    mapping.setdefault(column, series_id)
+    return mapping
+
+
+@lru_cache(maxsize=4)
+def _produced_columns(repo_root: Path) -> dict[str, str]:
+    """Lakehouse-produced column name -> series id, the inverse of `column_name`."""
+    return {column_name(series_id): series_id for series_id in _registry(repo_root)}
+
+
+def series_id_for(column: str, *, repo_root: Path) -> str | None:
+    """The registered series behind a column name, or `None`."""
+    root = repo_root.resolve()
+    produced = _produced_columns(root).get(column)
+    if produced is not None:
+        return produced
+    return _stored_columns(root).get(column)
 
 
 def resolve(column: str, *, repo_root: Path) -> ColumnSemantics | None:
     """Return the registered semantics of `column`, or `None` if it has none."""
 
-    series_id = DATASET_COLUMN_SERIES.get(column)
+    root = repo_root.resolve()
+    series_id = series_id_for(column, repo_root=root)
     if series_id is None:
         return None
-    row = _registry_rows((repo_root.resolve() / REGISTRY_RELATIVE_PATH)).get(series_id)
+    row = _registry(root).get(series_id)
     if row is None:
         raise ColumnSemanticsError(
             f"Column {column!r} maps to {series_id!r}, which is not in the registry"
@@ -99,11 +165,11 @@ def resolve(column: str, *, repo_root: Path) -> ColumnSemantics | None:
     return ColumnSemantics(
         column=column,
         series_id=series_id,
-        stock_or_flow=row["stock_or_flow"],
-        unit=row["unit"],
-        status=row["status"],
-        source_url=row["source_url"],
-        aggregation_rule=row["aggregation_rule"],
+        stock_or_flow=(row.get("stock_or_flow") or "").strip(),
+        unit=(row.get("unit") or "").strip(),
+        status=(row.get("status") or "").strip(),
+        source_url=(row.get("source_url") or "").strip(),
+        aggregation_rule=(row.get("aggregation_rule") or "").strip(),
     )
 
 
@@ -123,10 +189,9 @@ def lineage(column: str, *, repo_root: Path) -> tuple[ColumnSemantics, ...]:
             return lineage(column[len(prefix):], repo_root=repo_root)
     for pattern, sources in DERIVED_COLUMN_LINEAGE:
         if pattern.match(column):
-            resolved = tuple(
+            return tuple(
                 item
                 for source in sources
                 for item in lineage(source, repo_root=repo_root)
             )
-            return resolved
     return ()

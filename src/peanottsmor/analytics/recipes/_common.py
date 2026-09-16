@@ -26,7 +26,20 @@ from ..primitives import TransformKind, apply_transform
 
 
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
-ROW_KEY = "month_start"
+#: Row keys a table may carry: the MVP recipes publish `month_start`, tables the
+#: Lakehouse tool produces carry `period`. The first one present is the key.
+ROW_KEYS = ("month_start", "period")
+ROW_KEY = ROW_KEYS[0]
+
+
+def row_key(rows: tuple[dict[str, str], ...]) -> str:
+    """The month column of this table, or a refusal if it has none."""
+    for key in ROW_KEYS:
+        if key in rows[0]:
+            return key
+    raise ScriptExecutionError(
+        "data_precondition_failed", "Active table has neither month_start nor period"
+    )
 
 
 def table_sha256(rows: tuple[dict[str, str], ...]) -> str:
@@ -42,9 +55,10 @@ def table_sha256(rows: tuple[dict[str, str], ...]) -> str:
 def month_keys(rows: tuple[dict[str, str], ...]) -> list[str]:
     """`YYYY-MM` per row; refuses unreadable, unsorted or repeated months."""
 
+    key = row_key(rows)
     months: list[str] = []
     for index, row in enumerate(rows):
-        raw = str(row.get(ROW_KEY, ""))
+        raw = str(row.get(key, ""))
         if len(raw) < 7 or raw[4] != "-" or raw[8:10] not in {"", "01"}:
             raise ScriptExecutionError(
                 "data_precondition_failed", f"Row {index} has no readable month_start: {raw!r}"
@@ -94,8 +108,8 @@ def require_series_column(rows: tuple[dict[str, str], ...], column: str) -> None
         raise ScriptExecutionError(
             "arguments_invalid", f"Column is not in the active table: {column}"
         )
-    if column == ROW_KEY:
-        raise ScriptExecutionError("arguments_invalid", "month_start is the row key, not a series")
+    if column in ROW_KEYS:
+        raise ScriptExecutionError("arguments_invalid", f"{column} is the row key, not a series")
 
 
 def cell_value(raw: object, column: str, month: str) -> float | None:

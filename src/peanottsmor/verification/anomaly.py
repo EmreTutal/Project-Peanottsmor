@@ -18,7 +18,7 @@ import numpy as np
 from statsmodels.tsa.seasonal import STL
 
 from ..contracts.orchestration import VerificationCheck
-from .base import VerificationInput, failed, month_key, passed
+from .base import VerificationInput, failed, passed
 
 
 RECOMPUTE_ID = "anomaly.recompute"
@@ -265,7 +265,7 @@ def verify_flag_column_wellformed(data: VerificationInput) -> VerificationCheck:
             )
         if flag == "1":
             try:
-                flagged.append((month_key(row), score))
+                flagged.append((_month_key(row), score))
             except ValueError as exc:
                 return failed(
                     FLAG_COLUMN_ID, rule, failure_code="month_keys_unreadable", observed=str(exc)
@@ -342,7 +342,7 @@ def _window(
 ) -> list[tuple[int, str, float]]:
     window: list[tuple[int, str, float]] = []
     for index, row in enumerate(rows):
-        month = month_key(row)
+        month = _month_key(row)
         if not start <= month <= end:
             continue
         if column not in row:
@@ -408,3 +408,12 @@ def _cell_text(value: object) -> str:
     if isinstance(value, float) and math.isnan(value):
         return ""
     return str(value)
+
+
+def _month_key(row: dict[str, object]) -> str:
+    """`2021-01-01` or `2021-01` -> `2021-01`, from `month_start` or `period`."""
+    for key in ("month_start", "period"):
+        raw = row.get(key)
+        if isinstance(raw, str) and len(raw) >= 7:
+            return raw[:7]
+    raise ValueError(f"ay anahtarı okunamadı: {row.get('month_start', row.get('period'))!r}")

@@ -20,7 +20,7 @@ from statsmodels.tsa.stattools import adfuller, grangercausalitytests
 
 from ..contracts import EvidenceGrade
 from ..contracts.orchestration import VerificationCheck
-from .base import VerificationInput, failed, month_key, passed
+from .base import VerificationInput, failed, passed
 
 
 RECOMPUTE_ID = "causality.recompute"
@@ -316,7 +316,7 @@ def _span(
     """
     cells: list[tuple[str, str, str]] = []
     for row in rows:
-        month = month_key(row)
+        month = _month_key(row)
         if isinstance(start, str) and month < start:
             continue
         if isinstance(end, str) and month > end:
@@ -497,3 +497,12 @@ def _cell_text(value: object) -> str:
     if isinstance(value, float) and math.isnan(value):
         return ""
     return str(value)
+
+
+def _month_key(row: dict[str, object]) -> str:
+    """`2021-01-01` or `2021-01` -> `2021-01`, from `month_start` or `period`."""
+    for key in ("month_start", "period"):
+        raw = row.get(key)
+        if isinstance(raw, str) and len(raw) >= 7:
+            return raw[:7]
+    raise ValueError(f"ay anahtarı okunamadı: {row.get('month_start', row.get('period'))!r}")

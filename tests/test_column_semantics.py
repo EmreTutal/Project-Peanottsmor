@@ -66,3 +66,53 @@ def test_lineage_names_the_registered_series_behind_a_derived_column() -> None:
 def test_a_missing_registry_file_is_an_error_not_a_default(tmp_path: Path) -> None:
     with pytest.raises(ColumnSemanticsError):
         resolve("cpi_2025_100", repo_root=tmp_path)
+
+
+def test_a_lakehouse_produced_column_resolves_through_the_catalog() -> None:
+    from peanottsmor.lakehouse import column_name
+
+    semantics = resolve(column_name("bddk.total_credit.month_end"), repo_root=ROOT)
+    assert semantics is not None
+    assert semantics.series_id == "bddk.total_credit.month_end"
+    assert semantics.stock_or_flow == "stock"
+    assert semantics.unit == "TRY_million"
+    assert semantics.status == "ready"
+    assert semantics.source_url.startswith("https://")
+    npl = resolve(column_name("bddk.nonperforming_loans.month_end"), repo_root=ROOT)
+    assert npl is not None and npl.series_id == "bddk.nonperforming_loans.month_end"
+    assert lineage(column_name("bddk.total_credit.month_end"), repo_root=ROOT)[0].series_id == (
+        "bddk.total_credit.month_end"
+    )
+
+
+def test_a_day1_column_and_its_lakehouse_name_resolve_to_the_same_series() -> None:
+    from peanottsmor.lakehouse import column_name
+
+    stored = resolve("housing_loans_total_try_million", repo_root=ROOT)
+    produced = resolve(column_name("bddk.housing_loans.total"), repo_root=ROOT)
+    assert stored is not None and produced is not None
+    assert stored.series_id == produced.series_id == "bddk.housing_loans.total"
+
+
+def test_the_fallback_map_agrees_with_the_bindings_file() -> None:
+    from peanottsmor.analytics.column_semantics import _stored_columns
+
+    bindings = _stored_columns(ROOT)
+    for column, series_id in DATASET_COLUMN_SERIES.items():
+        assert bindings[column] == series_id
+
+
+def test_a_series_that_is_not_ready_resolves_but_is_refused_by_a_recipe() -> None:
+    from peanottsmor.analytics.recipes import ChangePointParams, detect_change_points
+    from peanottsmor.lakehouse import column_name
+    from peanottsmor.scripts.spec import ScriptExecutionError
+    from support.analytics import context, noise, synthetic_rows
+
+    column = column_name("evds.bist_gold_close.try_per_gram")
+    semantics = resolve(column, repo_root=ROOT)
+    assert semantics is not None and semantics.status == "comparison_only"
+    rows = synthetic_rows({column: noise()})
+    with pytest.raises(ScriptExecutionError) as caught:
+        detect_change_points(ChangePointParams(column=column), context(rows))
+    assert caught.value.error_code == "arguments_invalid"
+    assert "comparison_only" in str(caught.value)
