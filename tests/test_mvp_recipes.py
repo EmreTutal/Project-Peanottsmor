@@ -32,9 +32,12 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
         "analyze_housing_credit_rate",
         "analyze_province_credit_deposit",
         "analyze_province_real_per_capita_growth",
+        "anomaly",
         "append_mortgaged_sales_share",
+        "change_point",
         "deflate_housing_credit",
         "housing_credit_share",
+        "lagged_association",
         "real_housing_credit_index",
     ]
     with tempfile.TemporaryDirectory() as directory:

@@ -40,10 +40,25 @@ from ..analytics.operators.rebase_index import (
     SCRIPT_REF as REBASE_INDEX_REF,
     apply_rebase_index,
 )
+from ..analytics.recipes.anomaly import (
+    AnomalyParams,
+    SCRIPT_REF as ANOMALY_SCRIPT_REF,
+    detect_anomalies,
+)
+from ..analytics.recipes.change_point import (
+    ChangePointParams,
+    SCRIPT_REF as CHANGE_POINT_SCRIPT_REF,
+    detect_change_points,
+)
 from ..analytics.recipes.deflate_housing_credit import (
     DeflateHousingCreditParams,
     SCRIPT_REF as Q02_SCRIPT_REF,
     deflate_housing_credit,
+)
+from ..analytics.recipes.lagged_association import (
+    LaggedAssociationParams,
+    SCRIPT_REF as LAGGED_ASSOCIATION_SCRIPT_REF,
+    analyze_lagged_association,
 )
 from ..analytics.recipes.housing_credit_rate import (
     HousingCreditRateParams,
@@ -411,6 +426,48 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=MortgagedSalesShareParams,
                 handler=append_mortgaged_sales_share,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=CHANGE_POINT_SCRIPT_REF,
+                    name_tr="Kırılma noktası tespiti",
+                    description_tr=(
+                        "Aylık bir serinin ortalama seviyesinin veya büyüme hızının "
+                        "değiştiği tarihleri bulur. Neden belirtmez."
+                    ),
+                    params_model=ChangePointParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=ChangePointParams,
+                handler=detect_change_points,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=ANOMALY_SCRIPT_REF,
+                    name_tr="Aykırı ay tespiti",
+                    description_tr=(
+                        "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. "
+                        "Hata veya neden belirtmez."
+                    ),
+                    params_model=AnomalyParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=AnomalyParams,
+                handler=detect_anomalies,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=LAGGED_ASSOCIATION_SCRIPT_REF,
+                    name_tr="Gecikmeli ilişki taraması",
+                    description_tr=(
+                        "İki seri arasında gecikmeli ilişkiyi varsayım kontrolleriyle "
+                        "tarar ve dereceli bir hüküm verir. Nedensellik kanıtlamaz."
+                    ),
+                    params_model=LaggedAssociationParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=LaggedAssociationParams,
+                handler=analyze_lagged_association,
             ),
         )
     )

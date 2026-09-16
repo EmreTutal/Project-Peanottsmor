@@ -288,7 +288,7 @@ lagged_association@1.0.0
   -> fixed 0..3 lag table
 ```
 
-Bağımlılık: mevcut Polars ve Python `math` yeterlidir. `statsmodels/scipy` kurulumu bu yolun önkoşulu değildir. İstatistiksel testler eklendiğinde `[analysis]` extra kurulum/import kapısı ve yeni method version ayrı iş olacaktır.
+Bağımlılık: mevcut Polars ve Python `math` yeterlidir. `statsmodels/scipy` kurulumu bu yolun önkoşulu değildir. `statsmodels`, `scipy` ve `ruptures` artık çekirdek bağımlılıktır (`pip install -e .` yeterlidir; eski `[analysis]` extra kaldırıldı). İstatistiksel testler eklendiğinde yeni method version ayrı iş olacaktır.
 
 ### Gerçek veri fixture pin'i
 

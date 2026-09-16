@@ -13,15 +13,14 @@ dependencies = [
     "pyarrow>=16",
     "polars>=1.0",
     "openai>=1.40",
-]
-
-[project.optional-dependencies]
-# Only needed once the L2/L3 analysis tools land; keeps the ingestion path light.
-analysis = [
+    # The script registry imports the analytics recipes, so these are core:
+    # `pip install -e .` must be enough to build the registry.
     "statsmodels>=0.14",
     "scipy>=1.13",
     "ruptures>=1.1",
 ]
+
+[project.optional-dependencies]
 dev = [
     "pytest>=8",
 ]
