@@ -172,7 +172,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Turizm ile ziraat ve balıkçılık nakdi kredi stoklarının 81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il katkılarını hesaplar; YURT DIŞI satırını ayrı tutar.",
+      "description_tr": "Yalnızca turizm ile ziraat ve balıkçılık nakdi kredi stoklarının 81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il katkılarını hesaplar; YURT DIŞI satırını ayrı tutar. İnşaat dahil başka bir sektörün ağırlığını veya yoğunlaşmasını hesaplamaz.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İllerde sektörel kredi yoğunlaşması",
@@ -309,7 +309,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki yönü betimsel olarak sayar.",
+      "description_tr": "Yalnızca aktif Q02 tablosuna ipotekli satışların toplam konut satışlarındaki payını, oranını veya yüzdesini yeni sütun olarak ekler; faiz düşüş aylarındaki yönü betimsel sayar. Kullanıcı aktif tabloya ipotekli satış payı/oranı/yüzdesi eklemeyi istediğinde bu tarif doğrudan ve tam eşleşmedir.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İpotekli konut satış payını ekleme",

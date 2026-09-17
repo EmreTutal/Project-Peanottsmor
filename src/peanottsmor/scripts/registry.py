@@ -247,9 +247,10 @@ def _q15_registration() -> RegisteredScript:
             script_ref=Q15_SCRIPT_REF,
             name_tr="İllerde sektörel kredi yoğunlaşması",
             description_tr=(
-                "Turizm ile ziraat ve balıkçılık nakdi kredi stoklarının "
+                "Yalnızca turizm ile ziraat ve balıkçılık nakdi kredi stoklarının "
                 "81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il "
-                "katkılarını hesaplar; YURT DIŞI satırını ayrı tutar."
+                "katkılarını hesaplar; YURT DIŞI satırını ayrı tutar. İnşaat "
+                "dahil başka bir sektörün ağırlığını veya yoğunlaşmasını hesaplamaz."
             ),
             params_model=ProvinceSectorConcentrationParams,
         ),
@@ -463,9 +464,11 @@ def build_registry() -> ScriptRegistry:
                     script_ref=Q21_SCRIPT_REF,
                     name_tr="İpotekli konut satış payını ekleme",
                     description_tr=(
-                        "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam "
-                        "konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki "
-                        "yönü betimsel olarak sayar."
+                        "Yalnızca aktif Q02 tablosuna ipotekli satışların toplam konut "
+                        "satışlarındaki payını, oranını veya yüzdesini yeni sütun olarak "
+                        "ekler; faiz düşüş aylarındaki yönü betimsel sayar. Kullanıcı aktif "
+                        "tabloya ipotekli satış payı/oranı/yüzdesi eklemeyi istediğinde bu "
+                        "tarif doğrudan ve tam eşleşmedir."
                     ),
                     params_model=MortgagedSalesShareParams,
                     requires_active_artifact=True,
