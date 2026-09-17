@@ -10,9 +10,10 @@ would put a false producer into the artifact record and every reader downstream
 would believe it.
 
 What is held to the recipe path's behaviour, deliberately: the same artifact id
-on a continuation, version + 1, the parent recorded, an existing version
-directory refused rather than overwritten, the write atomic through
-`runtime/tmp`, and the table's own sha256 checked on the way back in.
+on a continuation, the next free version under that id, the parent recorded, an
+existing version directory stepped over rather than overwritten, the write
+atomic through `runtime/tmp`, and the table's own sha256 checked on the way back
+in. Both paths take that version from `_next_version`, so the rule is one rule.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from peanottsmor.contracts import ActiveArtifactRef
 from peanottsmor.evidence.artifacts import (
     ArtifactStore,
     ArtifactStoreError,
+    _next_version,
     load_table,
     publish_table,
 )
@@ -109,12 +111,36 @@ class TheTableStoreTests(ArtifactStoreTestCase):
         # v1 still reads back as it was cited.
         self.assertEqual(len(load_table(self.store, first.active_ref).rows), 5)
 
-    def test_an_existing_version_is_refused_rather_than_overwritten(self) -> None:
+    def test_two_continuations_of_one_parent_both_publish(self) -> None:
+        """DQ18 asks to go back to a table and derive something else from it.
+
+        Both children name v1 as their parent and neither overwrites the other,
+        so "keep the old version and give me a new one" is a thing the store can
+        now do rather than an `execution_failed` blamed on the machine.
+        """
+
         first = self.publish(a_table())
-        (self.store.root / first.artifact_id / "v0002").mkdir()
-        with self.assertRaises(ArtifactStoreError) as caught:
-            self.publish(a_table(), run_id="run_2", parent=first.active_ref)
-        self.assertEqual(caught.exception.error_code, "execution_failed")
+        left = self.publish(
+            a_table("2021-02", "2021-08"), run_id="run_2", parent=first.active_ref
+        )
+        right = self.publish(
+            a_table("2021-03", "2021-09"), run_id="run_3", parent=first.active_ref
+        )
+
+        self.assertEqual((left.version, right.version), (2, 3))
+        self.assertEqual(left.parent, first.active_ref)
+        self.assertEqual(right.parent, first.active_ref)
+        self.assertEqual(len(load_table(self.store, first.active_ref).rows), 5)
+
+    def test_an_occupied_version_is_stepped_over_never_overwritten(self) -> None:
+        first = self.publish(a_table())
+        occupied = self.store.root / first.artifact_id / "v0002"
+        occupied.mkdir()
+
+        second = self.publish(a_table(), run_id="run_2", parent=first.active_ref)
+
+        self.assertEqual(second.version, 3)
+        self.assertEqual(sorted(path.name for path in occupied.iterdir()), [])
 
     def test_bytes_that_moved_since_they_were_cited_are_refused(self) -> None:
         meta = self.publish(a_table())
@@ -197,3 +223,41 @@ class TheToolPublishesTests(ArtifactStoreTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheSharedVersionRuleTests(ArtifactStoreTestCase):
+    """`_next_version` is what both publish paths call, so it is pinned alone.
+
+    The recipe path and the tool path each ask it for the number; testing the
+    rule once here keeps them from drifting into two rules that happen to agree.
+    """
+
+    def test_a_first_continuation_follows_its_parent(self) -> None:
+        directory = self.store.root / "artifact_x"
+        directory.mkdir(parents=True)
+        (directory / "v0001").mkdir()
+
+        parent = ActiveArtifactRef(artifact_id="artifact_x", version=1)
+
+        self.assertEqual(_next_version(directory, parent), 2)
+
+    def test_a_second_branch_of_one_parent_takes_the_next_free_number(self) -> None:
+        directory = self.store.root / "artifact_x"
+        directory.mkdir(parents=True)
+        for name in ("v0001", "v0002", "v0003"):
+            (directory / name).mkdir()
+
+        parent = ActiveArtifactRef(artifact_id="artifact_x", version=1)
+
+        # Branching from v1 while v2 and v3 exist continues the numbering
+        # rather than colliding with a sibling that already published.
+        self.assertEqual(_next_version(directory, parent), 4)
+
+    def test_a_parent_beyond_what_is_on_disk_still_moves_forward(self) -> None:
+        directory = self.store.root / "artifact_x"
+        directory.mkdir(parents=True)
+
+        parent = ActiveArtifactRef(artifact_id="artifact_x", version=7)
+
+        # Nothing on disk, but a version is never handed out below its parent.
+        self.assertEqual(_next_version(directory, parent), 8)
