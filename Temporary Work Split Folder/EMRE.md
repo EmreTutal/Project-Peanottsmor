@@ -18,16 +18,16 @@ Owner profile: web + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3
 - Solved when: the Q18 question publishes a verified table from the PDF with an evidence record that points back to the document hash and the cells it came from, and a verifier recomputes the extraction independently. A change in the PDF layout must produce a refusal, not a wrong number.
 - Where it lives: `src/peanottsmor/web/parsers`, `src/peanottsmor/analytics/recipes/`, `src/peanottsmor/verification/`, registration files.
 
-#### Status as of 2026-09-17 (`main@bd42930`)
-**DONE.** Closed. Recipe `analyze_bist_gold_web@1.0.0`, `extractors/bist_gold.py`, `verification/web_bist.py`. Live smoke 26166→18696 kg vs EVDS 6160→7150 TL/gr, document sha `b1b5dbce8665…`, layout mismatch → `extraction_schema_mismatch`. Record: `docs/analysis/W4_Q18_ACTIVATION.md`. Matrix: supported. The verifier recomputes table, EVDS overlap and direction; it does not re-parse PDF bytes.
+#### Status as of 2026-09-17 (evening close)
+**DONE.** Closed against the written T10 criterion. Recipe `analyze_bist_gold_web@1.0.0`, label-anchored official extractor (`bist_gold.py`: header x-positions, no 0/3/6/9 fallback), `web_bist.extraction_recomputed` re-parses stored PDF bytes independently of the recipe. Live/regression numbers 26166→18696 kg vs EVDS 6160→7150 TL/gr, document sha `b1b5dbce8665…`. Evidence carries `document_sha256`, `document_base64`, and cell locators. Layout mismatch → `extraction_schema_mismatch`. Record: `docs/analysis/W4_Q18_ACTIVATION.md`. Matrix: supported.
 
 ### 3. Q19's OCR path has never been run live and publishes nothing (task T11, Medium)
 - Problem: the OCR client and a reconciliation verifier exist, and a fixture image is served locally in tests, but no registered flow takes an image URL, extracts the credit values, reconciles them against the lakehouse rows and publishes an answer. The live MIA OCR model has not been called against the fixture from this repo.
 - Solved when: the Q19 question runs once against the live OCR endpoint, the extracted values are reconciled against the lakehouse, a mismatch publishes no number, a match publishes a verified table, and the run is recorded in `docs/analysis/` in the format of `W3_Q09_ACTIVATION.md`.
 - Depends on: the MIA key; item 1's answer on venue internet decides whether this is shown live or from a recorded run.
 
-#### Status as of 2026-09-17 (`main@bd42930`)
-**PARTIAL.** Core flow is done; the product claim is not. Recipe `reconcile_ocr_credit_web@1.0.0`, live Unlimited-OCR match 23.122.195 / 26.783.572 with injected transport, recorded in `docs/analysis/W4_Q19_ACTIVATION.md`. Golden URL remains `http://127.0.0.1:8765/q19_total_credit.png`. Public HTTPS host (T13) has not been sent to the team, so the matrix stays blocked. Declared partial for that reason, which the 18 Sept plan allows. Remaining close criterion: a dated public HTTPS host of the same PNG.
+#### Status as of 2026-09-17 (evening close)
+**DONE.** Closed against the written T11 criterion plus the extra product gate. Recipe `reconcile_ocr_credit_web@1.0.0`, live Unlimited-OCR match 23.122.195 / 26.783.572, recorded in `docs/analysis/W4_Q19_ACTIVATION.md`. Golden URL is public HTTPS `https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png` (`image/png`, sha `94e7fdb3…`), dated with `PEANOTTSMOR_LIVE_Q19_PUBLIC=1`. TLS stayed on; no third-party object store. Local fixture server remains only for offline script tests. Matrix: supported.
 
 ### 4. The submission package does not exist as a package (task T16, Medium) — last, 19 Sept
 - Problem: the deliverables list in `HACKATHON_KOORDINASYON_PLANI.md` asks for a data inventory, a series catalog with acquisition status, per-series semantic rules, a plan and tool-call trace, an acceptance scenario per tool, and an evidence record navigable from result to source. Most of this exists across `docs/`, `data/catalog/`, `Reports/` and `docs/analysis/`, but nothing ties it together, there is no architecture diagram, and the README still describes the state of an older commit. The submission format itself is still unknown (open question in the coordination plan).
@@ -43,5 +43,5 @@ Owner profile: web + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3
 
 ## Deadlines
 - 16 Sept: item 1 sent. **Actual:** overdue; T17 still open in `docs/YOL_HARITASI.md` as of 17 Sept.
-- 18 Sept 18:00: item 2 merged; item 3 recorded, or both declared partial with the reason. **Actual:** T10 merged 17 Sept; T11 recorded partial 17 Sept (public HTTPS host missing).
+- 18 Sept 18:00: item 2 merged; item 3 recorded, or both declared partial with the reason. **Actual:** T10 closed 17 Sept evening (PDF reparse verifier); T11 closed 17 Sept evening (dated public HTTPS PNG).
 - 19 Sept: item 4. Still pending.

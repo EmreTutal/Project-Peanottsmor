@@ -4,6 +4,7 @@ Tarih: **17 Eylül 2026**. Çalışma ağacı `main@b9a388d` üzerine; resmi `km
 fixture'ı, resmi tablo extractor yolu ve sıkılaştırılmış canlı smoke henüz
 commit edilmemiş değişikliklerdir.
 Sonuç: **ÇALIŞTI — canlı landing + resmi PDF + EVDS örtüşmesi doğrulanmış tablo üretti.**
+17 Eylül akşamı: resmi sütunlar başlık x-konumuna bağlanır; verifier saklanan PDF baytını yeniden okur.
 
 Bu kayıt tek başına `CAPABILITY_MATRIX.json` satırını çevirmez; matrix çevirisi
 W4 canlı kapıların toplu hizasında yapılır.
@@ -29,7 +30,7 @@ komut          : PEANOTTSMOR_LIVE_Q18=1 .venv/bin/python -m pytest \
 | 1 | Landing sayfası public HTTPS + TLS | **çalıştı** |
 | 2 | Resmi `kmp_au.pdf` indirme ve etiketli tablo çıkarımı | **çalıştı** |
 | 3 | Örtüşen ayları pinli EVDS BIST altın kapanışı ile hizala | **çalıştı** (2026-07, 2026-08) |
-| 4 | `web_bist.*` doğrulayıcıları | **geçti** |
+| 4 | `web_bist.*` doğrulayıcıları | **geçti** (17 Eylül akşamı `extraction_recomputed` eklendi) |
 
 ## 1. Canlı recipe
 
@@ -55,6 +56,7 @@ sources         : https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiy
 | `web_bist.fields_and_units` | geçti |
 | `web_bist.evds_alignment` | geçti |
 | `web_bist.direction_recomputed` | geçti |
+| `web_bist.extraction_recomputed` | geçti (saklanan PDF baytı + etiket konumuna bağlı sütunlar) |
 
 ## Üretilen cümle
 
@@ -62,6 +64,6 @@ sources         : https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiy
 
 ## Ne iddia edilmez
 
-- Verifier PDF baytını yeniden parse etmez; tablo, kanıt ve EVDS CSV üzerinden yeniden hesaplar.
+- `web_bist.extraction_recomputed` saklanan PDF baytını extractor ile yeniden okur; recipe'yi import etmez. Sütunlar başlık etiketlerinin x konumuna bağlanır; 0/3/6/9 indeks fallback yoktur.
 - Bu kayıt "demo günü verilen herhangi bir URL"yi açmaz; varsayılan Borsa İstanbul landing ve `kmp_au.pdf` içindir.
-- Layout değişirse extractor `extraction_schema_mismatch` üretir; konumsal "ilk sayı" fallback yoktur.
+- Layout değişirse extractor `extraction_schema_mismatch` üretir.

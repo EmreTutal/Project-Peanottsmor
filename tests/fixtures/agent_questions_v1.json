@@ -572,7 +572,7 @@
       "conversation_id": "standalone_q19",
       "turn": 1,
       "depends_on": null,
-      "question_tr": "http://127.0.0.1:8765/q19_total_credit.png adresindeki görselden 2025 Aralık ve 2026 Haziran toplam kredi değerlerini oku, yüzde değişimi hesapla ve aynı değerleri lakehouse'taki BDDK aylık serisiyle karşılaştır. Görsel okunamıyorsa veya değerler uyuşmuyorsa bunu açıkça raporla.",
+      "question_tr": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png adresindeki görselden 2025 Aralık ve 2026 Haziran toplam kredi değerlerini oku, yüzde değişimi hesapla ve aynı değerleri lakehouse'taki BDDK aylık serisiyle karşılaştır. Görsel okunamıyorsa veya değerler uyuşmuyorsa bunu açıkça raporla.",
       "difficulty": "L3",
       "expected_disposition": "answer",
       "source_families": [

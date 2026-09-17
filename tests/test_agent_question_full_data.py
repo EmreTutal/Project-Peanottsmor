@@ -103,7 +103,10 @@ def test_external_fixtures_are_concrete() -> None:
     assert "{{" not in questions["Q17"]
     assert "GelismisExceleAktar" in questions["Q17"]
     assert "{{" not in questions["Q19"]
-    assert "http://127.0.0.1:8765/q19_total_credit.png" in questions["Q19"]
+    assert (
+        "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png"
+        in questions["Q19"]
+    )
     image = ROOT / "tests" / "fixtures" / "web" / "q19_total_credit.png"
     assert image.exists() and image.stat().st_size > 10_000
 

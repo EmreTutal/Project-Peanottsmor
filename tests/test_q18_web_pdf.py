@@ -32,10 +32,12 @@ from peanottsmor.verification.web_bist import (
     DIRECTION_RECOMPUTED_ID,
     DOCUMENT_PERIOD_ID,
     EVDS_ALIGNMENT_ID,
+    EXTRACTION_RECOMPUTED_ID,
     FIELDS_AND_UNITS_ID,
     verify_direction_recomputed,
     verify_document_period,
     verify_evds_alignment,
+    verify_extraction_recomputed,
     verify_fields_and_units,
 )
 from peanottsmor.web.errors import WebError
@@ -69,6 +71,7 @@ WEB_VERIFIERS = (
     verify_fields_and_units,
     verify_evds_alignment,
     verify_direction_recomputed,
+    verify_extraction_recomputed,
 )
 
 
@@ -241,6 +244,7 @@ def test_exports_and_handler_alias() -> None:
         FIELDS_AND_UNITS_ID,
         EVDS_ALIGNMENT_ID,
         DIRECTION_RECOMPUTED_ID,
+        EXTRACTION_RECOMPUTED_ID,
         "common.evidence_binding",
         "common.series_binding",
     )
@@ -367,6 +371,54 @@ def test_committed_official_pdf_extracts_labeled_table() -> None:
     assert "2026-09" not in months
 
 
+def test_official_pdf_binds_columns_by_header_x_not_text_order() -> None:
+    import re
+
+    parsed = parse_pdf((FIXTURES / "q18_kmp_au_official.pdf").read_bytes())
+    number = re.compile(r"[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
+    blocks = [dict(item) for item in parsed.metadata["text_blocks"]]
+    scrambled = False
+    for item in blocks:
+        text = str(item.get("text", ""))
+        if not text.casefold().startswith("ağustos"):
+            continue
+        matches = list(number.finditer(text))
+        tokens = [match.group(0) for match in matches]
+        assert len(tokens) == 10
+        reversed_tokens = list(reversed(tokens))
+        assert reversed_tokens != tokens
+        rewritten = text
+        for match, replacement in zip(reversed(matches), tokens, strict=True):
+            rewritten = rewritten[: match.start()] + replacement + rewritten[match.end() :]
+        item["text"] = rewritten
+        scrambled = True
+    assert scrambled
+    tampered = replace(
+        parsed,
+        metadata={**parsed.metadata, "text_blocks": blocks},
+    )
+    dataset = BistGoldTransactionsExtractor().extract(
+        tampered, document_artifact=_artifact(), source=_source()
+    )
+    by_field = {(value.period, value.field_id): value for value in dataset.values}
+    assert by_field[("2026-08", "quantity")].normalized_value == 18696
+    assert by_field[("2026-08", "volume_tl")].normalized_value == 42_923_527_122
+
+
+def test_official_pdf_refuses_without_word_positions() -> None:
+    parsed = parse_pdf((FIXTURES / "q18_kmp_au_official.pdf").read_bytes())
+    stripped = replace(
+        parsed,
+        metadata={key: value for key, value in parsed.metadata.items() if key != "words"},
+    )
+    with pytest.raises(WebError) as error:
+        BistGoldTransactionsExtractor().extract(
+            stripped, document_artifact=_artifact(), source=_source()
+        )
+    assert error.value.error_code == "extraction_schema_mismatch"
+    assert "etiket konumuna" in str(error.value).casefold()
+
+
 def test_official_pdf_rejects_duplicate_month_rows() -> None:
     parsed = parse_pdf((FIXTURES / "q18_kmp_au_official.pdf").read_bytes())
     blocks = [dict(item) for item in parsed.metadata["text_blocks"]]
@@ -404,6 +456,15 @@ def test_official_pdf_recipe_aligns_overlap_to_evds() -> None:
     assert payload.evidence["document_sha256"] == (
         "b1b5dbce86659e70d3186ba22e5414e1df44eb7d777d3b36cf963f76072f5831"
     )
+    import hashlib as _hashlib
+    import base64 as _base64
+
+    stored = _base64.b64decode(payload.evidence["document_base64"])
+    assert _hashlib.sha256(stored).hexdigest() == payload.evidence["document_sha256"]
+    assert payload.evidence["value_locators"]["2026-08:quantity"]
+    assert last["quantity_locator"] == "page[1]/text[21]"
+    assert payload.evidence["parser_ref"]["script_id"] == "pdf_text"
+    assert payload.evidence["extractor_ref"]["script_id"] == "bist_gold_transactions"
 
 
 def test_recipe_rejects_duplicate_month_fields_defensively() -> None:
@@ -473,6 +534,26 @@ def test_independent_verifiers_and_evidence_binding_pass() -> None:
     assert evidence.status is AssertionStatus.PASSED
     series = verify_series_binding(data)
     assert series.status is AssertionStatus.PASSED
+    extraction = verify_extraction_recomputed(data)
+    assert extraction.status is AssertionStatus.PASSED
+
+
+def test_extraction_recomputed_fails_on_table_tamper() -> None:
+    payload = _payload((FIXTURES / "q18_kmp_au_official.pdf").read_bytes())
+    rows = [dict(row) for row in payload.table_rows]
+    rows[-1]["quantity"] = 1
+    check = verify_extraction_recomputed(_input(payload, rows=rows))
+    assert check.status is AssertionStatus.FAILED
+    assert check.failure_code == "extraction_recompute_failed"
+
+
+def test_extraction_recomputed_fails_without_document_bytes() -> None:
+    payload = _payload()
+    evidence = dict(payload.evidence)
+    evidence.pop("document_base64")
+    check = verify_extraction_recomputed(_input(payload, evidence=evidence))
+    assert check.status is AssertionStatus.FAILED
+    assert check.failure_code == "document_integrity_failed"
 
 
 def test_registered_plan_renders_a_verified_comparison() -> None:
@@ -492,6 +573,58 @@ def test_registered_plan_renders_a_verified_comparison() -> None:
     assert "aynı değildir" in rendered.answer_tr
     assert str(JULY_QUANTITY) in rendered.answer_tr
     assert str(AUGUST_QUANTITY) in rendered.answer_tr
+
+
+def test_orchestrator_publishes_verified_gold_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pytest.importorskip("langgraph")
+    pytest.importorskip("langgraph.checkpoint.sqlite")
+
+    import importlib
+
+    from peanottsmor.contracts import ExecuteSelection, ExecutionStatus, QuestionRequest
+    from peanottsmor.evidence import ArtifactStore
+    from peanottsmor.llm import SelectorOutcome
+    from peanottsmor.orchestration import answer_question
+    from peanottsmor.scripts.registry import build_registry
+
+    q18_mod = importlib.import_module(
+        "peanottsmor.analytics.recipes.analyze_bist_gold_web"
+    )
+    pdf = (FIXTURES / "q18_kmp_au_official.pdf").read_bytes()
+    monkeypatch.setattr(q18_mod, "SafeFetcher", lambda *args, **kwargs: _fetcher(pdf))
+
+    class FixedSelector:
+        def select(self, request, descriptors, active_metadata):
+            del request, descriptors, active_metadata
+            return SelectorOutcome(
+                ExecuteSelection(
+                    decision="execute",
+                    script_ref=SCRIPT_REF,
+                    arguments={"landing_url": LANDING_URL},
+                )
+            )
+
+    store = ArtifactStore(
+        ROOT, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp"
+    )
+    answer = answer_question(
+        QuestionRequest(
+            question_tr="Borsa İstanbul altın işlemleri PDF'ini EVDS ile karşılaştır"
+        ),
+        selector=FixedSelector(),
+        registry=build_registry(),
+        artifact_store=store,
+        repo_root=ROOT,
+        database_path=tmp_path / "orchestrator.sqlite3",
+        session_id="sess_q18",
+        run_id="run_q18_orch",
+    )
+    assert answer.status is ExecutionStatus.OK
+    assert "18696" in answer.answer_tr
+    assert "26166" in answer.answer_tr
+    assert "Nedensellik iddiası yoktur" in answer.answer_tr
 
 
 def test_unit_swap_fails_fields_and_units() -> None:

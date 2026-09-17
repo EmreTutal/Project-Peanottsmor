@@ -89,7 +89,7 @@ W4_WORDING_VARIANTS: tuple[W4QuestionVariant, ...] = (
         variant_id="Q19_iso_months",
         question_id="Q19",
         question_tr=(
-            "http://127.0.0.1:8765/q19_total_credit.png görselinden 2025-12 ve "
+            "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png görselinden 2025-12 ve "
             "2026-06 toplam kredi rakamlarını OCR ile oku, yüzde değişimi hesapla "
             "ve lakehouse BDDK serisiyle karşılaştır."
         ),
@@ -98,7 +98,7 @@ W4_WORDING_VARIANTS: tuple[W4QuestionVariant, ...] = (
         variant_id="Q19_named_months",
         question_id="Q19",
         question_tr=(
-            "Yerel görsel http://127.0.0.1:8765/q19_total_credit.png içinden "
+            "Görsel https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png içinden "
             "2025 Aralık ile 2026 Haziran toplam kredisini karşılaştır; uyuşmazsa "
             "açıkça söyle."
         ),

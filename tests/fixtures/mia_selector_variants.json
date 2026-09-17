@@ -1161,11 +1161,11 @@
     {
       "id": "Q19V01",
       "family": "Q19",
-      "question_tr": "http://127.0.0.1:8765/q19_total_credit.png görselinden 2025-12 ve 2026-06 toplam kredi rakamlarını OCR ile oku, yüzde değişimi hesapla ve lakehouse BDDK serisiyle karşılaştır.",
+      "question_tr": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png görselinden 2025-12 ve 2026-06 toplam kredi rakamlarını OCR ile oku, yüzde değişimi hesapla ve lakehouse BDDK serisiyle karşılaştır.",
       "active": false,
       "expected_script_id": "reconcile_ocr_credit_web",
       "expected_arguments": {
-        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "url": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png",
         "start_month": "2025-12",
         "end_month": "2026-06"
       }
@@ -1173,11 +1173,11 @@
     {
       "id": "Q19V02",
       "family": "Q19",
-      "question_tr": "Yerel görsel http://127.0.0.1:8765/q19_total_credit.png içinden 2025 Aralık ile 2026 Haziran toplam kredisini karşılaştır; uyuşmazsa açıkça söyle.",
+      "question_tr": "Görsel https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png içinden 2025 Aralık ile 2026 Haziran toplam kredisini karşılaştır; uyuşmazsa açıkça söyle.",
       "active": false,
       "expected_script_id": "reconcile_ocr_credit_web",
       "expected_arguments": {
-        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "url": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png",
         "start_month": "2025-12",
         "end_month": "2026-06"
       }
@@ -1185,11 +1185,11 @@
     {
       "id": "Q19V03",
       "family": "Q19",
-      "question_tr": "Görsel http://127.0.0.1:8765/q19_total_credit.png içindeki 2025 Aralık ve 2026 Haziran toplam kredi stoklarını OCR ile okuyup BDDK aylık lakehouse satırlarıyla uzlaştır.",
+      "question_tr": "Görsel https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png içindeki 2025 Aralık ve 2026 Haziran toplam kredi stoklarını OCR ile okuyup BDDK aylık lakehouse satırlarıyla uzlaştır.",
       "active": false,
       "expected_script_id": "reconcile_ocr_credit_web",
       "expected_arguments": {
-        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "url": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png",
         "start_month": "2025-12",
         "end_month": "2026-06"
       }
@@ -1197,11 +1197,11 @@
     {
       "id": "Q19V04",
       "family": "Q19",
-      "question_tr": "http://127.0.0.1:8765/q19_total_credit.png toplam kredi görselinden 2025-12/2026-06 çiftini oku ve yüzde değişimi lakehouse ile doğrula.",
+      "question_tr": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png toplam kredi görselinden 2025-12/2026-06 çiftini oku ve yüzde değişimi lakehouse ile doğrula.",
       "active": false,
       "expected_script_id": "reconcile_ocr_credit_web",
       "expected_arguments": {
-        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "url": "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png",
         "start_month": "2025-12",
         "end_month": "2026-06"
       }

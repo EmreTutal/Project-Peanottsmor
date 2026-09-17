@@ -15,11 +15,11 @@
   },
   "summary": {
     "question_count": 21,
-    "supported": 8,
+    "supported": 9,
     "guardrail": 2,
-    "blocked": 11,
+    "blocked": 10,
     "unsupported": 0,
-    "active_behavior_count": 10,
+    "active_behavior_count": 11,
     "full_q01_q21_release": false
   },
   "questions": [
@@ -142,20 +142,18 @@
       "evidence_refs": [
         "docs/analysis/W4_Q18_ACTIVATION.md",
         "Reports/2026-09-17_web-url-tools.md",
+        "Reports/2026-09-17_q18-q19-close.md",
         "tests/test_q18_web_pdf.py"
       ]
     },
     {
       "id": "Q19",
-      "status": "blocked",
+      "status": "supported",
       "wave": "W4",
-      "blockers": [
-        "live MIA OCR match against the fixture PNG passed on 2026-09-17 with injected transport",
-        "public HTTPS image host for sha 94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6 is not dated; T13 URL has not been sent"
-      ],
       "evidence_refs": [
         "docs/analysis/W4_Q19_ACTIVATION.md",
         "Reports/2026-09-17_web-url-tools.md",
+        "Reports/2026-09-17_q18-q19-close.md",
         "tests/test_q19_web_ocr.py"
       ]
     },

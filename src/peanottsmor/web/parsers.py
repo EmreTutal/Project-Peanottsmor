@@ -27,6 +27,7 @@ MAX_EXTRACTED_TEXT = 2_000_000
 MAX_CSV_ROWS = 10_000
 MAX_CSV_COLUMNS = 256
 MAX_TEXT_BLOCKS = 2_000
+MAX_PDF_WORDS = 10_000
 _CSV_DELIMITERS = ",;\t"
 _HTML_BLOCK_TAGS = frozenset(
     {
@@ -607,6 +608,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
         page_text: list[str] = []
         tables: list[ExtractedTable] = []
         text_blocks: list[dict[str, object]] = []
+        words: list[dict[str, object]] = []
         for page_number, page in enumerate(document, start=1):
             extracted = page.get_text("text") or ""
             page_text.append(f"[page:{page_number}]\n{extracted}")
@@ -614,6 +616,26 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                 raw_dict = page.get_text("dict") or {}
             except Exception:
                 raw_dict = {}
+            try:
+                for word in page.get_text("words") or []:
+                    if len(word) < 5:
+                        continue
+                    x0, y0, x1, y1, text = word[:5]
+                    cleaned = str(text).strip()
+                    if not cleaned:
+                        continue
+                    words.append(
+                        {
+                            "page": page_number,
+                            "text": cleaned,
+                            "x0": float(x0),
+                            "y0": float(y0),
+                            "x1": float(x1),
+                            "y1": float(y1),
+                        }
+                    )
+            except Exception:
+                pass
             ordinal = 0
             for block in raw_dict.get("blocks", []):
                 if block.get("type") not in {0, None}:
@@ -676,6 +698,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                 ],
                 "table_extraction": "pymupdf",
                 "text_blocks": _bounded_text_blocks(text_blocks),
+                "words": words[:MAX_PDF_WORDS],
                 "positional_fallback": False,
             },
         )

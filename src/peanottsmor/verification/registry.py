@@ -148,10 +148,12 @@ from .web_bist import (
     DIRECTION_RECOMPUTED_ID as WEB_BIST_DIRECTION_ID,
     DOCUMENT_PERIOD_ID as WEB_BIST_PERIOD_ID,
     EVDS_ALIGNMENT_ID as WEB_BIST_EVDS_ID,
+    EXTRACTION_RECOMPUTED_ID as WEB_BIST_EXTRACTION_ID,
     FIELDS_AND_UNITS_ID as WEB_BIST_UNITS_ID,
     verify_direction_recomputed as verify_web_bist_direction,
     verify_document_period as verify_web_bist_period,
     verify_evds_alignment as verify_web_bist_evds,
+    verify_extraction_recomputed as verify_web_bist_extraction,
     verify_fields_and_units as verify_web_bist_units,
 )
 from .web_ocr import (
@@ -229,6 +231,7 @@ VERIFIERS: dict[str, Verifier] = {
     WEB_BIST_UNITS_ID: verify_web_bist_units,
     WEB_BIST_EVDS_ID: verify_web_bist_evds,
     WEB_BIST_DIRECTION_ID: verify_web_bist_direction,
+    WEB_BIST_EXTRACTION_ID: verify_web_bist_extraction,
     WEB_OCR_DOCUMENT_ID: verify_web_ocr_document,
     WEB_OCR_LABELS_ID: verify_web_ocr_labels,
     WEB_OCR_LAKEHOUSE_ID: verify_web_ocr_lakehouse,
@@ -501,6 +504,7 @@ def verify_recipe_payload(
         WEB_BIST_UNITS_ID,
         WEB_BIST_EVDS_ID,
         WEB_BIST_DIRECTION_ID,
+        WEB_BIST_EXTRACTION_ID,
         EVIDENCE_ID,
         SERIES_ID,
     } <= passed_ids:

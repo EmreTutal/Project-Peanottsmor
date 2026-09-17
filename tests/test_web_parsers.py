@@ -316,6 +316,11 @@ def test_pdf_text_blocks_have_page_ordinal_anchors() -> None:
     assert blocks
     assert blocks[0]["locator"].startswith("page[1]/text[")
     assert parsed.metadata["positional_fallback"] is False
+    words = parsed.metadata["words"]
+    assert words
+    assert words[0]["page"] == 1
+    assert "x0" in words[0]
+    assert "Altin" in words[0]["text"] or any("Altin" in str(word["text"]) for word in words)
 
 
 def test_image_bomb_is_refused_before_and_after_decode(monkeypatch: pytest.MonkeyPatch) -> None:
