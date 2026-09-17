@@ -32,7 +32,8 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
 - Solved when: a written decision states DuckDB is out of scope for this submission and each of those documents is corrected to match the code.
 
 ### 6. The capability matrix and status documents are behind `main` (task T19, Easy) — last, on 19 Sept
-- Problem: `docs/analysis/CAPABILITY_MATRIX.json` is dated at commit `af5aa5a`, before the analytics tool handlers and everything this week adds. `DAY2_CURRENT_STATUS.md`, the ticket index and the README quote counts from that state.
+- Problem: on the 16 Sept sheet, `docs/analysis/CAPABILITY_MATRIX.json` was dated at commit `af5aa5a`, before the analytics tool handlers and everything this week adds. `DAY2_CURRENT_STATUS.md`, the ticket index and the README quote counts from that state.
+- **Status vs 16 Sept sheet (2026-09-17, `main@bd42930`):** the matrix `as_of` is now `2026-09-17T18:00:00+03:00` with Q18 supported (summary 8 supported, 2 guardrail, 11 blocked). T19 freeze alignment to the tagged commit still belongs on 19 Sept.
 - Solved when: every question's status, the test count and the commit hash in those files match the frozen commit, and `tests/test_capability_matrix.py` passes.
 - Depends on: everyone's work being merged; do this after the 19 Sept rehearsal.
 
