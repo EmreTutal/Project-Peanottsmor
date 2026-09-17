@@ -11,7 +11,7 @@ aligned_at: 2026-09-17T00:00:00+03:00
 phase_0_status: pass
 repository_baseline: main@8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
-capability_summary: 8 supported; 2 guardrail; 11 blocked; 0 unsupported
+capability_summary: 9 supported; 2 guardrail; 10 blocked; 0 unsupported
 baseline_test_result: 1,048/1,048 passed; 360 subtests passed
 current_worktree_test_result: 1,269/1,269 passed; 361 subtests passed
 ```

@@ -61,11 +61,14 @@ def test_q18_variants_keep_kmp_pdf_and_evds_gold() -> None:
         assert variant.expected_disposition == "answer"
 
 
-def test_q19_variants_keep_local_png_and_month_pair() -> None:
+def test_q19_variants_keep_public_png_and_month_pair() -> None:
     for variant in W4_WORDING_VARIANTS:
         if variant.question_id != "Q19":
             continue
-        assert "http://127.0.0.1:8765/q19_total_credit.png" in variant.question_tr
+        assert (
+            "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png"
+            in variant.question_tr
+        )
         text = variant.question_tr.casefold()
         has_december = "2025-12" in variant.question_tr or "2025 aralık" in text
         has_june = "2026-06" in variant.question_tr or "2026 haziran" in text

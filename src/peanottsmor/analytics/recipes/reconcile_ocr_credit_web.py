@@ -51,6 +51,10 @@ PLAN_VERIFIER_IDS = (
 )
 START_MONTH = REQUIRED_PERIODS[0]
 END_MONTH = REQUIRED_PERIODS[1]
+PUBLIC_IMAGE_URL = (
+    "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/"
+    "q19_total_credit.png"
+)
 
 
 class Params(BaseModel):

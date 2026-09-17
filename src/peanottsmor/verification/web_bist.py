@@ -2,21 +2,31 @@
 
 Arithmetic is copied here from the published rows. This module does not import
 the recipe, so a shared helper cannot bless a wrong direction on both sides.
+`extraction_recomputed` re-parses stored PDF bytes with the extractor, not the
+recipe, so a shuffled table cannot survive a layout-faithful re-read.
 """
 
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from ..contracts import ArtifactRef, SourceLocation
 from ..contracts.orchestration import VerificationCheck
+from ..web.errors import WebError
+from ..web.extractors.bist_gold import BistGoldTransactionsExtractor
+from ..web.parsers import parse_pdf
 from .base import VerificationInput, decimal_of, failed, passed
 
 DOCUMENT_PERIOD_ID = "web_bist.document_period"
 FIELDS_AND_UNITS_ID = "web_bist.fields_and_units"
 EVDS_ALIGNMENT_ID = "web_bist.evds_alignment"
 DIRECTION_RECOMPUTED_ID = "web_bist.direction_recomputed"
+EXTRACTION_RECOMPUTED_ID = "web_bist.extraction_recomputed"
 
 EVDS_SERIES_ID = "evds.bist_gold_close.try_per_gram"
 EVDS_CSV_RELATIVE = Path("data/handoff/agent_questions_full_v1/evds_bist_gold_monthly_latest.csv")
@@ -62,6 +72,12 @@ _DIRECTION_RULE = (
     "Fiyat ve miktar yönleri tablodaki satırlardan bağımsız yeniden hesaplanınca "
     "özetle aynı çıkmalı"
 )
+_EXTRACTION_RULE = (
+    "Yayımlanan miktar ve TL/USD/EUR hacimleri saklanan PDF baytından extractor "
+    "ile yeniden okununca aynı çıkmalı; belge hash'i ve hücre konumları kayıtlı olmalı"
+)
+
+_PUBLISHED_FIELDS = ("quantity", "volume_tl", "volume_usd", "volume_eur")
 
 
 def verify_document_period(data: VerificationInput) -> VerificationCheck:
@@ -178,20 +194,28 @@ def verify_fields_and_units(data: VerificationInput) -> VerificationCheck:
                 )
             if extracted:
                 expected = extracted.get(period, {})
-                if expected.get("volume_tl") is not None and decimal_of(row["volume_tl"]) != expected["volume_tl"]:
-                    return failed(
-                        FIELDS_AND_UNITS_ID,
-                        _UNIT_RULE,
-                        failure_code="fields_units_invalid",
-                        observed=f"{period} TL kolonu çıkarılan TL hacmiyle uyuşmuyor",
-                    )
-                if expected.get("volume_usd") is not None and decimal_of(row["volume_usd"]) != expected["volume_usd"]:
-                    return failed(
-                        FIELDS_AND_UNITS_ID,
-                        _UNIT_RULE,
-                        failure_code="fields_units_invalid",
-                        observed=f"{period} USD kolonu çıkarılan USD hacmiyle uyuşmuyor",
-                    )
+                for field in _PUBLISHED_FIELDS:
+                    if expected.get(field) is None:
+                        return failed(
+                            FIELDS_AND_UNITS_ID,
+                            _UNIT_RULE,
+                            failure_code="fields_units_invalid",
+                            observed=f"{period} extracted_values {field} yok",
+                        )
+                    if decimal_of(row[field]) != expected[field]:
+                        return failed(
+                            FIELDS_AND_UNITS_ID,
+                            _UNIT_RULE,
+                            failure_code="fields_units_invalid",
+                            observed=f"{period} {field} kolonu çıkarılan değerle uyuşmuyor",
+                        )
+            else:
+                return failed(
+                    FIELDS_AND_UNITS_ID,
+                    _UNIT_RULE,
+                    failure_code="fields_units_invalid",
+                    observed="extracted_values yok",
+                )
         except (KeyError, ValueError) as exc:
             return failed(
                 FIELDS_AND_UNITS_ID,
@@ -338,6 +362,138 @@ def verify_direction_recomputed(data: VerificationInput) -> VerificationCheck:
         DIRECTION_RECOMPUTED_ID,
         _DIRECTION_RULE,
         observed=f"fiyat {last_price}, miktar {last_qty}",
+    )
+
+
+def verify_extraction_recomputed(data: VerificationInput) -> VerificationCheck:
+    pdf_url = str(data.evidence.get("pdf_url") or "")
+    sha = str(data.evidence.get("document_sha256") or "")
+    raw_b64 = data.evidence.get("document_base64")
+    if not pdf_url.startswith("https://"):
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="document_integrity_failed",
+            observed="pdf_url HTTPS değil",
+        )
+    if len(sha) != 64 or not isinstance(raw_b64, str) or not raw_b64.strip():
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="document_integrity_failed",
+            observed="saklanan PDF baytı veya hash yok",
+        )
+    try:
+        content = base64.b64decode(raw_b64.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError) as exc:
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="document_integrity_failed",
+            observed=f"PDF baytı okunamadı: {exc}",
+        )
+    if hashlib.sha256(content).hexdigest() != sha:
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="document_integrity_failed",
+            observed="document_sha256 saklanan baytla uyuşmuyor",
+        )
+    locators = data.evidence.get("value_locators")
+    if not isinstance(locators, dict) or not locators:
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="extraction_recompute_failed",
+            observed="value_locators yok",
+        )
+    try:
+        parsed = parse_pdf(content)
+        dataset = BistGoldTransactionsExtractor().extract(
+            parsed,
+            document_artifact=ArtifactRef(
+                artifact_id="q18_reparse",
+                version=1,
+                kind="document",
+                relative_path="memory/q18_reparse.pdf",
+                media_type="application/pdf",
+                sha256=sha,
+            ),
+            source=SourceLocation(
+                url=pdf_url,
+                sha256=sha,
+                fetched_at=datetime.now(tz=UTC),
+                extraction_method="pdf_text",
+            ),
+        )
+    except WebError as exc:
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="extraction_recompute_failed",
+            observed=str(exc),
+        )
+    recomputed: dict[str, dict[str, Decimal]] = {}
+    for value in dataset.values:
+        if value.field_id not in _PUBLISHED_FIELDS or not value.period:
+            continue
+        if not value.source.locator:
+            return failed(
+                EXTRACTION_RECOMPUTED_ID,
+                _EXTRACTION_RULE,
+                failure_code="extraction_recompute_failed",
+                observed=f"{value.period} {value.field_id} locator yok",
+            )
+        recomputed.setdefault(value.period, {})[value.field_id] = Decimal(
+            str(value.normalized_value)
+        )
+    recorded = _extracted_by_period(data.evidence)
+    try:
+        for row in data.table_rows:
+            period = _period_of(row)
+            expected = recomputed.get(period, {})
+            published_recorded = recorded.get(period, {})
+            for field in _PUBLISHED_FIELDS:
+                if field not in expected:
+                    return failed(
+                        EXTRACTION_RECOMPUTED_ID,
+                        _EXTRACTION_RULE,
+                        failure_code="extraction_recompute_failed",
+                        observed=f"{period} {field} PDF'ten yeniden okunamadı",
+                    )
+                if decimal_of(row[field]) != expected[field]:
+                    return failed(
+                        EXTRACTION_RECOMPUTED_ID,
+                        _EXTRACTION_RULE,
+                        failure_code="extraction_recompute_failed",
+                        observed=f"{period} {field} tabloda PDF yeniden okumasıyla uyuşmuyor",
+                    )
+                if published_recorded.get(field) != expected[field]:
+                    return failed(
+                        EXTRACTION_RECOMPUTED_ID,
+                        _EXTRACTION_RULE,
+                        failure_code="extraction_recompute_failed",
+                        observed=f"{period} {field} extracted_values PDF ile uyuşmuyor",
+                    )
+                locator_key = f"{period}:{field}"
+                if not str(locators.get(locator_key) or "").strip():
+                    return failed(
+                        EXTRACTION_RECOMPUTED_ID,
+                        _EXTRACTION_RULE,
+                        failure_code="extraction_recompute_failed",
+                        observed=f"{locator_key} konum kaydı yok",
+                    )
+    except (KeyError, ValueError) as exc:
+        return failed(
+            EXTRACTION_RECOMPUTED_ID,
+            _EXTRACTION_RULE,
+            failure_code="extraction_recompute_failed",
+            observed=str(exc),
+        )
+    return passed(
+        EXTRACTION_RECOMPUTED_ID,
+        _EXTRACTION_RULE,
+        observed=f"{len(data.table_rows)} ay PDF'ten yeniden okundu",
     )
 
 

@@ -698,6 +698,7 @@ def render_verified_payload(
                 "web_bist.fields_and_units",
                 "web_bist.evds_alignment",
                 "web_bist.direction_recomputed",
+                "web_bist.extraction_recomputed",
                 "common.evidence_binding",
                 "common.series_binding",
             },

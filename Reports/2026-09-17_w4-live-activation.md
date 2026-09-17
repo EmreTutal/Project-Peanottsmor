@@ -47,19 +47,19 @@ publishes a recomputed percent; that path is not yet a public-HTTPS product clai
 - It does not answer an arbitrary URL pasted on demo day. Q17 is the reviewed BDDK Excel, Q18
   is the default BIST landing, Q19 is the fixed 2025-12/2026-06 total-credit pair.
 - Q17 does not publish new originations and is not `supported`.
-- Q19 is not `supported` until the same PNG is fetched from a dated public HTTPS host. The
-  injected-transport OCR run is not a live URL claim.
+- Q19's afternoon OCR run with injected transport was not yet a live URL claim; the evening
+  close dated the public HTTPS host (see below).
 - TLS is never disabled. If `WEB_CA_BUNDLE` is missing on the deployed host, Q17 returns
   `tls_unverified`.
-- The Q18 verifier does not re-parse the PDF. A layout change refuses rather than guessing.
+- As of the afternoon record the Q18 verifier did not re-parse the PDF; the evening close
+  added `web_bist.extraction_recomputed`.
 - Public SearXNG is not expected. Graph `web_url` remains recorder-only.
 
 ## How to show it
 Ask the opening BIST gold question (README item 8). Point at the kg column, the three volume
 columns, the EVDS direction sentence, and `docs/analysis/W4_Q18_ACTIVATION.md`. For Q17, paste
 the official `GelismisExceleAktar` URL and point at the stock table plus the kullandırım
-refusal. For Q19, if the venue has no public image URL, show
-`docs/analysis/W4_Q19_ACTIVATION.md` rather than calling a localhost fixture live.
+refusal. For Q19, paste the public PNG URL from the golden question.
 
 ## Decisions worth knowing
 - Venue internet: dated assumption, not a mentor answer; recorded runs are the fallback.
@@ -67,6 +67,13 @@ refusal. For Q19, if the venue has no public image URL, show
 - Q19 public hosting waits on T13; third-party file hosts were not used.
 - Capability matrix after this wave: 8 supported, 2 guardrail, 11 blocked;
   `full_q01_q21_release` remains false. Phase-0 baseline pin `main@8082a7d` is unchanged.
+
+## Evening close — 2026-09-17
+Q18 now re-parses stored PDF bytes (`web_bist.extraction_recomputed`) and binds official
+columns by header-label x positions. Q19 golden URL is public HTTPS
+`https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png`
+(`image/png`, sha `94e7fdb3…`); `PEANOTTSMOR_LIVE_Q19_PUBLIC=1` passed. Matrix after that
+close: 9 supported, 2 guardrail, 10 blocked. Detail: `Reports/2026-09-17_q18-q19-close.md`.
 
 ## Files
 - Recipes: `src/peanottsmor/analytics/recipes/analyze_bist_gold_web.py`,

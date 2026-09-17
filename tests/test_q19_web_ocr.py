@@ -10,6 +10,7 @@ import pytest
 
 from peanottsmor.analytics.recipes.reconcile_ocr_credit_web import (
     PLAN_VERIFIER_IDS,
+    PUBLIC_IMAGE_URL,
     REQUIREMENT_ID,
     SCRIPT_REF,
     Params,
@@ -50,7 +51,8 @@ from peanottsmor.web.parsers import ParsedDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "web" / "q19_total_credit.png"
-FIXTURE_URL = "http://127.0.0.1:8765/q19_total_credit.png"
+FIXTURE_URL = PUBLIC_IMAGE_URL
+LOCAL_HTTP_URL = "http://127.0.0.1:8765/q19_total_credit.png"
 FIXTURE_SHA256 = "94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6"
 START_VALUE = 23_122_195
 END_VALUE = 26_783_572
@@ -244,8 +246,8 @@ def test_matching_ocr_reconciles_and_publishes_verified_percent() -> None:
     )
     assert REQUIREMENT_ID == "R_web_ocr_credit_reconciliation"
     assert all(str(source).startswith("https://") for source in payload.result.sources)
-    assert "bddk.org.tr" in payload.result.sources[0]
-    assert FIXTURE_URL not in payload.result.sources
+    assert "bddk.org.tr" in payload.result.sources[0] or "bddk.org.tr" in payload.result.sources[1]
+    assert FIXTURE_URL in payload.result.sources
     assert payload.evidence["fixture_url"] == FIXTURE_URL
     assert payload.table_rows[0]["web_value"] == START_VALUE
     assert payload.table_rows[0]["lakehouse_value"] == START_VALUE
@@ -457,12 +459,12 @@ def test_local_http_exception_does_not_leak_into_production_fetcher() -> None:
     production = SafeFetcher()
     assert isinstance(production.transport, HttpsTransport)
     with pytest.raises(WebError) as denied:
-        production.fetch(FIXTURE_URL)
+        production.fetch(LOCAL_HTTP_URL)
     assert denied.value.error_code == "url_policy_denied"
     with pytest.raises(ValueError):
-        SafeFetcher(test_allowed_urls=frozenset({FIXTURE_URL}))
+        SafeFetcher(test_allowed_urls=frozenset({LOCAL_HTTP_URL}))
     with pytest.raises(ScriptExecutionError) as recipe_denied:
-        handler(Params(url=FIXTURE_URL), ExecutionContext(repo_root=ROOT))
+        handler(Params(url=LOCAL_HTTP_URL), ExecutionContext(repo_root=ROOT))
     assert recipe_denied.value.error_code == "url_policy_denied"
 
 
@@ -609,12 +611,17 @@ def test_live_mia_ocr_smoke_does_not_log_secrets() -> None:
 
 
 def _live_public_image_url() -> str:
-    return os.environ.get("PEANOTTSMOR_LIVE_Q19_PUBLIC_URL", "").strip()
+    override = os.environ.get("PEANOTTSMOR_LIVE_Q19_PUBLIC_URL", "").strip()
+    if override:
+        return override
+    if os.environ.get("PEANOTTSMOR_LIVE_Q19_PUBLIC") == "1":
+        return PUBLIC_IMAGE_URL
+    return ""
 
 
 @pytest.mark.skipif(
     not _live_public_image_url(),
-    reason="PEANOTTSMOR_LIVE_Q19_PUBLIC_URL is unset; T13 public host is not dated",
+    reason="PEANOTTSMOR_LIVE_Q19_PUBLIC=1 or PEANOTTSMOR_LIVE_Q19_PUBLIC_URL is unset",
 )
 def test_live_q19_public_https_image_matches_fixture_hash() -> None:
     from peanottsmor.web.fetch import SafeFetcher

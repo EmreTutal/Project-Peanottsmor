@@ -571,7 +571,8 @@ def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
         )
     elif script == "analyze_bist_gold_web":
         st.caption(
-            "Birimler tablodadır (kg, TL/USD/EUR, TL/gr). Nedensellik iddiası yoktur."
+            "Birimler tablodadır (kg, TL/USD/EUR, TL/gr). Hücreler belge hash'i ve "
+            "sayfa konumlarıyla kayıtlıdır. Nedensellik iddiası yoktur."
         )
     elif script == "reconcile_ocr_credit_web":
         if answer.error_code == "source_reconciliation_failed":

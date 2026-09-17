@@ -28,7 +28,18 @@ def worker_environment() -> dict[str, str]:
         # Windows' interpreter needs these to resolve its own installation and
         # the per-user site-packages an editable install lands in; without
         # them the worker can start but fails to import `peanottsmor` at all.
-        for name in ("SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERPROFILE"):
+        # SYSTEMDRIVE is required too: TEMP/TMP values often contain
+        # `%SystemDrive%`, and an unset variable expands to a literal
+        # `%SystemDrive%` folder in the working directory.
+        for name in (
+            "SYSTEMDRIVE",
+            "SYSTEMROOT",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+        ):
             value = os.environ.get(name)
             if value:
                 environment[name] = value

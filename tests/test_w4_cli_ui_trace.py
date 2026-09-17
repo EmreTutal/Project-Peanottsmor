@@ -265,3 +265,4 @@ def test_live_web_smokes_remain_opt_in() -> None:
     assert "PEANOTTSMOR_LIVE_Q17" in q17
     assert "PEANOTTSMOR_LIVE_Q18" in q18
     assert "PEANOTTSMOR_LIVE_OCR" in q19
+    assert "PEANOTTSMOR_LIVE_Q19_PUBLIC" in q19

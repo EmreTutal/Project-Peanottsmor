@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import struct
 import subprocess
 import sys
@@ -316,6 +317,11 @@ def test_pdf_text_blocks_have_page_ordinal_anchors() -> None:
     assert blocks
     assert blocks[0]["locator"].startswith("page[1]/text[")
     assert parsed.metadata["positional_fallback"] is False
+    words = parsed.metadata["words"]
+    assert words
+    assert words[0]["page"] == 1
+    assert "x0" in words[0]
+    assert "Altin" in words[0]["text"] or any("Altin" in str(word["text"]) for word in words)
 
 
 def test_image_bomb_is_refused_before_and_after_decode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -415,11 +421,36 @@ def test_worker_environment_strips_api_keys(monkeypatch: pytest.MonkeyPatch) -> 
     # docstring and docs/deployment_decisions.md T13-D004). No other key -
     # and specifically nothing that looks like a credential - may appear.
     windows_only_allowlist = {
-        "SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERPROFILE",
+        "SYSTEMDRIVE",
+        "SYSTEMROOT",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
     }
     always_present = {"PATH", "LANG", "PYTHONIOENCODING"}
     assert always_present <= env.keys()
     assert env.keys() - always_present <= windows_only_allowlist
+
+
+def test_worker_environment_forwards_windows_system_drive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setenv("SYSTEMDRIVE", "C:")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\test\AppData\Local")
+    monkeypatch.setenv("APPDATA", r"C:\Users\test\AppData\Roaming")
+    monkeypatch.setenv("TEMP", r"%SystemDrive%\Users\test\AppData\Local\Temp")
+    monkeypatch.setenv("TMP", r"%SystemDrive%\Users\test\AppData\Local\Temp")
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\test")
+    monkeypatch.setenv("MIA_API_KEY", "must-not-leak")
+    env = worker_environment()
+    assert env["SYSTEMDRIVE"] == "C:"
+    assert env["SYSTEMROOT"] == r"C:\Windows"
+    assert "MIA_API_KEY" not in env
+    assert "must-not-leak" not in env.values()
 
 
 def test_isolated_parse_timeout_and_keyless_env(monkeypatch: pytest.MonkeyPatch) -> None:

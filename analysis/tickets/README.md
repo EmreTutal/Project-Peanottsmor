@@ -4,7 +4,7 @@ Design version: **1.7 (locked)**
 Created: **2026-09-13T21:16:49.4888311+03:00**
 Aligned baseline: **`main@8082a7d` (2026-09-17)**
 Current capability source: **`docs/analysis/CAPABILITY_MATRIX.json`**
-Current capability summary: **8 supported, 2 guardrail, 11 blocked, 0 unsupported**
+Current capability summary: **9 supported, 2 guardrail, 10 blocked, 0 unsupported**
 Verified tests: **1,269/1,269 passed; 361 subtests passed**
 
 These tickets are local implementation drafts derived from approved decisions D2-D001 through
@@ -27,7 +27,7 @@ D2-D063. D2-D020 is preserved as superseded by D2-D026.
 | TICKET-D2-011 | Locked baseline completion (Q20/Q21) | Gate passed | D2-010 |
 | TICKET-D2-012 | Deterministic question wave (Q05/Q13-Q15) | Gate passed | D2-011; per-question verifier contracts |
 | TICKET-D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Blocked | D2-012, D2-007 |
-| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Partial: Q17 guardrail, Q18 supported, Q19 blocked on public HTTPS | T13 public image URL; live search |
+| TICKET-D2-014 | URL/file-boundary wave (Q17-Q20) | Partial: Q17 guardrail, Q18/Q19 supported | live search; T13 deployed app URL |
 | TICKET-D2-015 | Sealed 21-question release gate | Blocked | D2-008, D2-009, D2-013, D2-014 |
 
 ## Parallel start

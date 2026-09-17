@@ -38,13 +38,15 @@ OFFICIAL_REQUIRED_LABELS = (
     "Hacim/Volume (EUR)",
     "(KG)",
 )
-# Official KMP table: TL vol, TL kg, TL n, USD vol, USD kg, USD n,
-# EUR vol, EUR kg, EUR n, total kg. No positional "first number on the page".
+# Official KMP table columns are bound by header-label x positions, not
+# by a hardcoded 0/3/6/9 index into a 10-number row.
 _OFFICIAL_ROW_WIDTH = 10
-_OFFICIAL_TL_VOLUME = 0
-_OFFICIAL_USD_VOLUME = 3
-_OFFICIAL_EUR_VOLUME = 6
-_OFFICIAL_TOTAL_QUANTITY = 9
+_OFFICIAL_HEADER_ROLES = {
+    "(TL)": "volume_tl",
+    "(USD)": "volume_usd",
+    "(EUR)": "volume_eur",
+}
+_HEADER_UNBOUND = "Resmi tablo sütunları etiket konumuna bağlanamadı"
 
 _REQUIRED_LABEL_GROUPS = (
     REPORT_PERIOD_LABELS,
@@ -95,6 +97,7 @@ class BistGoldTransactionsExtractor(Extractor):
             "web_bist.fields_and_units",
             "web_bist.evds_alignment",
             "web_bist.direction_recomputed",
+            "web_bist.extraction_recomputed",
         ),
     )
 
@@ -116,6 +119,7 @@ class BistGoldTransactionsExtractor(Extractor):
             self._require_label_groups(text)
         elif _collapsed(OFFICIAL_TITLE_LABELS[0]) in _collapsed(text):
             return self._extract_official_table(
+                parsed,
                 text,
                 blocks,
                 document_artifact=document_artifact,
@@ -250,6 +254,7 @@ class BistGoldTransactionsExtractor(Extractor):
 
     def _extract_official_table(
         self,
+        parsed: ParsedDocument,
         text: str,
         blocks: tuple[_TextBlock, ...],
         *,
@@ -284,20 +289,30 @@ class BistGoldTransactionsExtractor(Extractor):
         if len(years) != 1:
             raise WebError("extraction_schema_mismatch", "Rapor dönemi yılı okunamadı")
         year = years[0]
+        words = _pdf_words(parsed)
+        page = title_block.page or 1
+        if not words:
+            raise WebError("extraction_schema_mismatch", _HEADER_UNBOUND)
+        first_month_y = _first_month_y(words, page)
+        columns = _official_header_columns(words, page, header_y_max=first_month_y)
         rows: list[_MonthRow] = []
         seen_periods: set[str] = set()
         for block in blocks:
             month = _official_month_name(block.text)
             if month is None:
                 continue
-            numbers = [_parse_tr_number(match.group(0)) for match in _NUMBER.finditer(block.text)]
-            if len(numbers) == 1 and numbers[0] == 0:
-                continue
-            if len(numbers) != _OFFICIAL_ROW_WIDTH:
+            numbers = _month_numbers_from_words(words, page, month)
+            text_nums = [
+                _parse_tr_number(match.group(0)) for match in _NUMBER.finditer(block.text)
+            ]
+            if numbers is None:
+                if len(text_nums) == 1 and text_nums[0] == 0:
+                    continue
                 raise WebError(
                     "extraction_schema_mismatch",
                     "Etiketli aylık işlem satırı bulunamadı",
                 )
+            bound = _bind_official_row(columns, numbers)
             period = f"{year}-{month:02d}"
             if period in seen_periods:
                 raise WebError(
@@ -305,27 +320,26 @@ class BistGoldTransactionsExtractor(Extractor):
                     f"Yinelenen aylık işlem satırı: {period}",
                 )
             seen_periods.add(period)
-            quantity = numbers[_OFFICIAL_TOTAL_QUANTITY]
             row = _MonthRow(
                 raw_period=period,
                 period_locator=block.locator,
                 period_page=block.page,
             )
             row.period = period
-            row.quantity = quantity
+            row.quantity = bound["quantity"]
             row.quantity_unit = "kg"
             row.quantity_locator = block.locator
             row.quantity_page = block.page
             row.quantity_raw = block.text
-            row.volume_tl = numbers[_OFFICIAL_TL_VOLUME]
+            row.volume_tl = bound["volume_tl"]
             row.volume_tl_locator = block.locator
             row.volume_tl_page = block.page
             row.volume_tl_raw = block.text
-            row.volume_usd = numbers[_OFFICIAL_USD_VOLUME]
+            row.volume_usd = bound["volume_usd"]
             row.volume_usd_locator = block.locator
             row.volume_usd_page = block.page
             row.volume_usd_raw = block.text
-            row.volume_eur = numbers[_OFFICIAL_EUR_VOLUME]
+            row.volume_eur = bound["volume_eur"]
             row.volume_eur_locator = block.locator
             row.volume_eur_page = block.page
             row.volume_eur_raw = block.text
@@ -414,6 +428,149 @@ def _text_blocks(parsed: ParsedDocument) -> tuple[_TextBlock, ...]:
         page = int(page_raw) if isinstance(page_raw, int) and page_raw >= 1 else _page_from_locator(locator)
         blocks.append(_TextBlock(text=text, locator=locator, page=page))
     return tuple(blocks)
+
+
+def _pdf_words(parsed: ParsedDocument) -> tuple[dict[str, object], ...]:
+    raw = parsed.metadata.get("words")
+    if not isinstance(raw, (list, tuple)) or not raw:
+        return ()
+    words: list[dict[str, object]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            page = int(item["page"])
+            text = str(item["text"]).strip()
+            x0 = float(item["x0"])
+            y0 = float(item["y0"])
+            x1 = float(item["x1"])
+            y1 = float(item["y1"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not text or page < 1:
+            continue
+        words.append(
+            {
+                "page": page,
+                "text": text,
+                "x0": x0,
+                "y0": y0,
+                "x1": x1,
+                "y1": y1,
+            }
+        )
+    return tuple(words)
+
+
+def _word_mid(word: dict[str, object]) -> float:
+    return (float(word["x0"]) + float(word["x1"])) / 2
+
+
+def _first_month_y(words: tuple[dict[str, object], ...], page: int) -> float:
+    ys = [
+        float(word["y0"])
+        for word in words
+        if int(word["page"]) == page and _official_month_name(str(word["text"])) is not None
+    ]
+    if not ys:
+        raise WebError("extraction_schema_mismatch", _HEADER_UNBOUND)
+    return min(ys)
+
+
+def _official_header_columns(
+    words: tuple[dict[str, object], ...],
+    page: int,
+    *,
+    header_y_max: float,
+) -> tuple[tuple[float, str], ...]:
+    header = [
+        word
+        for word in words
+        if int(word["page"]) == page and float(word["y0"]) < header_y_max - 1.0
+    ]
+    roles: list[tuple[float, str]] = []
+    for word in header:
+        text = str(word["text"]).strip()
+        mid = _word_mid(word)
+        if text in _OFFICIAL_HEADER_ROLES:
+            roles.append((mid, _OFFICIAL_HEADER_ROLES[text]))
+        elif text == "(KG)":
+            roles.append((mid, "amount_kg"))
+        elif text in {"Trans.", "Trans"}:
+            roles.append((mid, "n_trans"))
+    roles.sort(key=lambda item: item[0])
+    kinds = [role for _, role in roles]
+    if (
+        kinds.count("volume_tl") != 1
+        or kinds.count("volume_usd") != 1
+        or kinds.count("volume_eur") != 1
+        or kinds.count("amount_kg") < 1
+    ):
+        raise WebError("extraction_schema_mismatch", _HEADER_UNBOUND)
+    last_kg = max(index for index, role in enumerate(kinds) if role == "amount_kg")
+    roles[last_kg] = (roles[last_kg][0], "quantity")
+    if len(roles) != _OFFICIAL_ROW_WIDTH:
+        raise WebError("extraction_schema_mismatch", _HEADER_UNBOUND)
+    return tuple(roles)
+
+
+def _month_numbers_from_words(
+    words: tuple[dict[str, object], ...],
+    page: int,
+    month_index: int,
+) -> list[tuple[float, Decimal]] | None:
+    page_words = [word for word in words if int(word["page"]) == page]
+    anchors = [
+        word
+        for word in page_words
+        if _official_month_name(str(word["text"])) == month_index
+    ]
+    if not anchors:
+        return None
+    anchor = min(anchors, key=lambda word: float(word["x0"]))
+    y = float(anchor["y0"])
+    line = sorted(
+        (word for word in page_words if abs(float(word["y0"]) - y) <= 8.0),
+        key=lambda word: float(word["x0"]),
+    )
+    numbers: list[tuple[float, Decimal]] = []
+    for word in line:
+        text = str(word["text"]).strip()
+        if _NUMBER.fullmatch(text) is None:
+            continue
+        try:
+            numbers.append((_word_mid(word), _parse_tr_number(text)))
+        except InvalidOperation:
+            continue
+    if len(numbers) == 1 and numbers[0][1] == 0:
+        return None
+    return numbers or None
+
+
+def _bind_official_row(
+    columns: tuple[tuple[float, str], ...],
+    numbers: list[tuple[float, Decimal]],
+) -> dict[str, Decimal]:
+    if len(numbers) != len(columns):
+        raise WebError(
+            "extraction_schema_mismatch",
+            "Etiketli aylık işlem satırı bulunamadı",
+        )
+    bound: dict[str, Decimal] = {}
+    for (_, role), (_, value) in zip(
+        sorted(columns, key=lambda item: item[0]),
+        sorted(numbers, key=lambda item: item[0]),
+        strict=True,
+    ):
+        bound[role] = value
+    missing = [
+        name
+        for name in ("volume_tl", "volume_usd", "volume_eur", "quantity")
+        if name not in bound
+    ]
+    if missing:
+        raise WebError("extraction_schema_mismatch", _HEADER_UNBOUND)
+    return bound
 
 
 def _page_from_locator(locator: str) -> int | None:
