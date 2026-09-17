@@ -55,6 +55,32 @@ class CanonicalQuestionsUnavailable(Exception):
     """The canonical list could not be read; the message names what is missing."""
 
 
+#: Hosting platforms that manage secrets through their own UI (Streamlit
+#: Community Cloud is the current T13-D004 target) may or may not mirror
+#: them into the process environment; Settings.from_env() only reads
+#: os.environ, so bridge the ones it needs before constructing Settings.
+#: docs/deployment_decisions.md T13-D004, analysis/tickets/TICKET-T13-deployment.md.
+_SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY")
+
+
+def _bridge_streamlit_secrets_into_env(st) -> None:
+    import os
+
+    try:
+        secrets = st.secrets
+    except Exception:
+        return
+    for key in _SECRET_ENV_KEYS:
+        if key in os.environ:
+            continue
+        try:
+            value = secrets[key]
+        except (KeyError, FileNotFoundError):
+            continue
+        if isinstance(value, str) and value:
+            os.environ[key] = value
+
+
 def _canonical_questions(repo_root: Path) -> tuple[str, list[dict[str, object]]]:
     """Read the 21 questions and pair each with its recorded acceptance status.
 
@@ -304,6 +330,7 @@ def main() -> None:
     st.title("peanøttsmør")
 
     try:
+        _bridge_streamlit_secrets_into_env(st)
         settings = Settings.from_env()
         selector = MiaSelector(settings)
     except SettingsError as exc:

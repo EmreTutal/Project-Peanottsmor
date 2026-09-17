@@ -356,7 +356,19 @@ def test_worker_environment_strips_api_keys(monkeypatch: pytest.MonkeyPatch) -> 
     assert "MIA_API_KEY" not in env
     assert "OPENAI_API_KEY" not in env
     assert "super-secret" not in env.values()
-    assert env.keys() == {"PATH", "LANG", "PYTHONIOENCODING"}
+    # PATH/LANG/PYTHONIOENCODING are always present. On Windows only, a fixed
+    # set of non-secret OS path variables is also passed through: without
+    # them the interpreter cannot resolve its own installation or the
+    # per-user site-packages an editable install lands in, and the worker
+    # fails before it can even import `peanottsmor` (see worker_environment's
+    # docstring and docs/deployment_decisions.md T13-D004). No other key -
+    # and specifically nothing that looks like a credential - may appear.
+    windows_only_allowlist = {
+        "SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERPROFILE",
+    }
+    always_present = {"PATH", "LANG", "PYTHONIOENCODING"}
+    assert always_present <= env.keys()
+    assert env.keys() - always_present <= windows_only_allowlist
 
 
 def test_isolated_parse_timeout_and_keyless_env(monkeypatch: pytest.MonkeyPatch) -> None:

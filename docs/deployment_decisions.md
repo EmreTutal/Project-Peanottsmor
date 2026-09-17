@@ -88,7 +88,7 @@ scoped to the latter.
 
 ## T13-D004 — Specific free-vs-paid hosting path (reopened)
 
-- **Status:** in progress
+- **Status:** approved — Streamlit Community Cloud, per user confirmation 2026-09-17
 - **Question:** Same as T13-D003, with Hugging Face Spaces removed from the option set and
   Streamlit Community Cloud added as a newly-found candidate.
 - **Options considered:**
@@ -108,8 +108,10 @@ scoped to the latter.
   Starter) immediately on the first blocker rather than continuing to search for new free
   platforms — three platform false starts (Kloudeks, Fly.io/Railway, Hugging Face) already cost
   real time against the 18 Sept feature freeze.
-- **User decision:** pending (trial in progress).
-- **Artifacts affected:** `requirements.txt` (new), possibly `src/peanottsmor/config/settings.py`
-  if `st.secrets` needs to be bridged into `os.environ`.
+- **User decision:** Option 4, Streamlit Community Cloud, confirmed 2026-09-17.
+- **Artifacts affected:** `requirements.txt` (new); `src/peanottsmor/ui/app.py` gained a small
+  `_bridge_streamlit_secrets_into_env` helper that copies `MIA_API_KEY`/`EVDS_API_KEY` from
+  `st.secrets` into `os.environ` if not already set there, called before `Settings.from_env()`
+  — `Settings` itself stays platform-agnostic, unchanged, per the earlier constraint.
 - **Timestamp:** 2026-09-17
 - **Supersedes / superseded by:** supersedes T13-D003
