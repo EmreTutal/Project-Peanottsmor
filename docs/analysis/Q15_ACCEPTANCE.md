@@ -1,5 +1,19 @@
 # Q15 kabul kaydı — il bazında sektörel kredi yoğunlaşması
 
+> **2026-09-17 güncellemesi:** Bu kayıt, D2-D050–D2-D058 kararlarına dayanan ve
+> çeyrek-çeyrek HHI katkısı/en-çok-artan-çeyrek metriklerini hesaplayan önceki
+> `analyze_province_sector_concentration` implementasyonunu belgeler. O
+> implementasyon, veri-analiz sahibinin D2-D050–D2-D063 kararlarına (uç-dönem
+> birleşimi izleme, yüzde-puan birincil metrik) dayanan implementasyonuyla
+> `main`e alınırken **supersede edilmiştir** — kararlar tek tek kullanıcı
+> onayıyla değil "açılış konuşmasına göre karar ver" yetkisiyle alındığı için
+> güncel implementasyon temel alınmadı. Aşağıdaki yerel kapı sonuçları ve
+> doğrulayıcı kimlikleri artık koddaki gerçek recipe ile eşleşmiyor; yalnız
+> canlı MIA yönlendirme kaydı (Q15 sorusunun doğru recipe'yi seçtiği) tarihsel
+> olarak geçerliliğini korur. Güncel kabul durumu için
+> `docs/analysis/DAY2_CURRENT_STATUS.md` ve `analysis/tickets/TICKET-D2-012-deterministic-question-wave.md`
+> dosyalarına bakın.
+
 ```text
 recorded_at: 2026-09-16T16:49:54+03:00
 updated_at: 2026-09-16T20:43:36+03:00

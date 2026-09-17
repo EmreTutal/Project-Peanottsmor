@@ -22,5 +22,11 @@ geçmiştir. Q05 doğrudan BDDK toplamı uzlaştırmasıyla; Q13 ise FinTürk il
 tam hassasiyetli sıralama, `YURT DIŞI` ayrımı ve harita/iddia sınırlarıyla bağımsız hata-enjeksiyonlu
 doğrulama kapılarını geçmiştir. Q14 de FinTürk kişi-başı paneli, tam uç dönem TÜFE eşlemesi,
 ortak il evreni, ayrı kredi/mevduat sıralamaları ve typed TÜİK nüfus sınırlamasıyla geçmiştir.
-Q15 ve diğer veri-hazır sorular, kendi kapıları tamamlanana kadar ürün tarafından desteklenmiş
-sayılmaz. Q05, Q13, Q14 ve Q21'in canlı MIA yönlendirmesi 16 Eylül'de ölçüldü ve dördü de 10/10 doğru geldi; aynı koşuda 110 varyantta 109 doğru, 25 cevaplanamaz soruda sıfır yanlış kabul kaydedildi (`docs/analysis/MIA_ROUTING_PROBE_V2.md`). Tek hata Q01'de, `housing_credit_share` tarifiyle çakışan bir ifadede.
+Q15 ise eksiksiz 81-il × 22-çeyrek turizm/tarım paneli, yerli paydalar, uç-dönem sıralamaları,
+CR10/HHI, stok/birim, geniş-maruziyet ve harita sınırlamalarıyla geçmiştir. Diğer veri-hazır
+sorular kendi kapıları tamamlanana kadar ürün tarafından desteklenmiş sayılmaz.
+Q05, Q13, Q14 ve Q21'in canlı MIA yönlendirmesi 16 Eylül'de ölçüldü ve dördü de 10/10 doğru geldi;
+aynı koşuda 110 varyantta 109 doğru, 25 cevaplanamaz soruda sıfır yanlış kabul kaydedildi
+(`docs/analysis/MIA_ROUTING_PROBE_V2.md`). Tek hata Q01'de, `housing_credit_share` tarifiyle
+çakışan bir ifadede. Q15'in canlı MIA yönlendirme başarımı bu ölçüme dahil değildi ve ayrıca
+ölçülmelidir.

@@ -7,10 +7,11 @@ import json
 import sys
 
 from .config import Settings, SettingsError
-from .contracts import ActiveArtifactRef, ExecutionStatus, QuestionRequest
+from .contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus, QuestionRequest
 from .evidence import ArtifactStore
 from .llm import MiaSelector
 from .orchestration import answer_question
+from .orchestration.trace import redact_recorded_url
 from .scripts.registry import build_registry
 
 
@@ -23,6 +24,59 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--artifact-version", type=int)
     ask.add_argument("--json", action="store_true", dest="as_json")
     return parser
+
+
+def _redacted_sources(answer: AnswerResponse) -> list[str]:
+    return [redact_recorded_url(source) for source in answer.sources]
+
+
+def _artifact_kinds(artifacts: list[ArtifactRef]) -> list[str]:
+    return [artifact.kind for artifact in artifacts]
+
+
+def cli_answer_payload(answer: AnswerResponse) -> dict[str, object]:
+    """JSON document for `--json`: artifacts by kind, limitation, redacted sources."""
+
+    payload = answer.model_dump(mode="json")
+    payload["sources"] = _redacted_sources(answer)
+    kinds = _artifact_kinds(answer.artifacts)
+    payload["artifact_kinds"] = kinds
+    payload["documents"] = [
+        artifact.model_dump(mode="json")
+        for artifact in answer.artifacts
+        if artifact.kind == "document"
+    ]
+    payload["evidence_artifacts"] = [
+        artifact.model_dump(mode="json")
+        for artifact in answer.artifacts
+        if artifact.kind == "evidence"
+    ]
+    if answer.error_code or answer.status is not ExecutionStatus.OK:
+        payload["limitation"] = {
+            "error_code": answer.error_code,
+            "status": answer.status.value,
+            "sources": payload["sources"],
+            "artifact_kinds": kinds,
+        }
+    return payload
+
+
+def _print_text_answer(answer: AnswerResponse) -> None:
+    print(answer.answer_tr)
+    for warning in answer.warnings_tr:
+        print(f"Uyarı: {warning}")
+    kinds = _artifact_kinds(answer.artifacts)
+    if kinds:
+        print("Artifact türleri: " + ", ".join(kinds))
+    for artifact in answer.artifacts:
+        print(f"{artifact.kind}: {artifact.relative_path}")
+    for source in _redacted_sources(answer):
+        print(f"Kaynak: {source}")
+    if answer.error_code or answer.status is not ExecutionStatus.OK:
+        print(f"Sınırlama: {answer.error_code or answer.status.value}")
+        print(f"Durum: {answer.status.value}")
+    if answer.error_code:
+        print(f"Hata kodu: {answer.error_code}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,18 +107,11 @@ def main(argv: list[str] | None = None) -> int:
         repo_root=settings.repo_root,
     )
     if args.as_json:
-        print(json.dumps(answer.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        print(json.dumps(cli_answer_payload(answer), ensure_ascii=False, indent=2))
     else:
-        print(answer.answer_tr)
-        for warning in answer.warnings_tr:
-            print(f"Uyarı: {warning}")
-        for artifact in answer.artifacts:
-            print(f"{artifact.kind}: {artifact.relative_path}")
-        if answer.error_code:
-            print(f"Hata kodu: {answer.error_code}", file=sys.stderr)
+        _print_text_answer(answer)
     return 0 if answer.status is ExecutionStatus.OK else 1
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

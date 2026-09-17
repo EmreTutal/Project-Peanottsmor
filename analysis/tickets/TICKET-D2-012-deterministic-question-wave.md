@@ -2,7 +2,7 @@
 
 ## Status
 
-Gate passed — Q05/Q13/Q14/Q15 activated
+Gate passed — Q05/Q13/Q14/Q15 independently verified
 
 ## Objective
 
@@ -17,8 +17,7 @@ decomposition, province panels, unit conversion, ranking, and typed limitations.
 ## Dependencies
 
 TICKET-D2-011 has passed. Q05, Q13, Q14, and Q15 independent verifier contracts are
-implemented. Q15's separately reported live MIA routing smoke also passed, and Q15 is in the
-default product registry.
+implemented. Q15 decisions D2-D050–D2-D063 are locked as design 1.7.
 
 ## Acceptance criteria
 
@@ -26,6 +25,18 @@ default product registry.
 - Panel rankings name the entity set and exclude aggregate rows only by recorded policy.
 - Q14 returns a verified result only where population/deflator alignment is valid; otherwise it
   returns the fixture-approved typed limitation.
+- Q15 requires a unique complete 81-province × 22-quarter tourism/agriculture panel, excludes
+  `YURT DIŞI` from domestic denominators, and computes every share against its own same-quarter
+  sector total.
+- Q15 publishes separate 2021-Q1 and 2026-Q2 tie-preserving top groups, tracks their union over
+  all 22 quarters, and reports percentage-point share and rank changes.
+- Q15 independently recomputes quarterly HHI across all 81 provinces and CR10 across exactly
+  ten largest shares; HHI is the primary sector-wide concentration measure.
+- Q15 uses registered tourism/agriculture stocks as primary. Broad exposure is a separate
+  `not_testable`-capable robustness view and cannot alter the primary result.
+- Q15 labels source values as nominal stock, converts thousand TRY to million TRY exactly for
+  display, emits no unsupported causal/materiality wording, and limits only the map when trusted
+  geometry is unavailable.
 - Independent recomputation catches wrong rows, units, joins, denominators, and ordering.
 - Capability matrix changes only these four cases after their individual gates pass.
 
@@ -73,22 +84,57 @@ ranking or ratio is interpreted causally.
   overlap, projected population, map fallback, and causal wording. The verified financial table
   passes while the map remains a typed limitation.
 
-## Q15 local gate result
+## Q15 implementation contract
 
-- D2-D050–D2-D058 lock the source fields, 81-province universe, separate `YURT DIŞI`
-  evidence, 0–10,000 HHI formula, quarter-to-quarter change/contribution formulas, complete
-  grid, ranking/tie rules, and descriptive claim ceiling as design version 1.7.
-- The recipe publishes 3,564 rows covering 22 quarters, 81 provinces, and two sectors. The
-  independent raw-CSV path recomputes every balance, share, HHI, change, contribution, rank,
-  tie, foreign row, and unit conversion without importing the executor's calculations.
-- Injected wrong denominators, shares, HHI values, units, periods, contributions, rankings,
-  missing/duplicate rows, aggregate membership, sector identity, map fallback, and causal
-  language all fail closed.
-- The explicit Q15 fixture reaches the expected `answer` disposition (`1/1`) while
-  correctly reporting routing as unmeasured. Day 1 validation, Q01/Q02 parity, and the full
-  1,026/1,026 code suite pass; see `docs/analysis/Q15_ACCEPTANCE.md`.
-- With explicit user approval, the live MIA Q15 routing smoke selected the expected recipe,
-  reached `answer`, and reported `routing=ok` (`1/1`). Q15 is activated and W2 passes.
+1. Bind only `finturk.sectoral.tourism` and `finturk.sectoral.agriculture` as primary series.
+2. Reject missing, duplicate, non-finite, negative, non-quarterly, or incomplete domestic panel
+   cells; preserve true zero balances and require positive sector-quarter denominators.
+3. Produce primary province-quarter share rows, endpoint ranking rows, and quarterly CR10/HHI
+   rows with full-precision evidence and deterministic display rounding.
+4. Include exact endpoint boundary ties in published groups; keep CR10 mathematically fixed at
+   ten shares and record a tenth-boundary tie as metadata.
+5. Keep `YURT DIŞI` out of all primary denominators/rankings and record its source balance
+   separately for every sector-quarter.
+6. Mark broad exposure `not_testable` unless reviewed metadata proves primary, non-performing,
+   and non-cash components compatible and non-overlapping; never silently sum them.
+7. Generate four endpoint choropleths only with a complete trusted geometry crosswalk and a
+   fixed scale within each sector; otherwise emit a typed map-only limitation.
+8. Verify calculations with independent reference functions that do not reuse recipe outputs.
+9. Activate Q15 only after corruption tests cover entities, periods, units, denominators,
+   rankings, ties, concentration metrics, broad-exposure status, maps, and claim language.
+
+## Q15 deliverables
+
+- `src/peanottsmor/analytics/recipes/province_sector_concentration.py`
+- `src/peanottsmor/verification/province_sector_concentration.py`
+- Runtime, registry, renderer, fixture, capability, and narrow-evaluation integration
+- `tests/test_q15_province_sector_concentration.py`
+- Updated status, workplan, data matrix, and registry artifacts
+
+## Q15 scientific validation
+
+- The evidence level is descriptive.
+- A higher share, HHI, or CR10 is not sector growth, economic performance, risk, or causation.
+- No generic competition-law HHI threshold or invented practical-importance threshold applies.
+- HHI governs sector-wide concentration wording; CR10 is separately disclosed top-tail context.
+- Nominal stock movement is never described as real growth or new credit origination.
+
+## Q15 gate result
+
+- The primary panel contains all 81 domestic provinces for all 22 quarters from 2021-Q1
+  through 2026-Q2; one `YURT DIŞI` row per quarter is preserved as excluded context.
+- Tourism and agriculture each produce ten-row endpoint top groups. Their start/end unions
+  contain 11 tourism provinces and 12 agriculture provinces, with all quarterly shares retained.
+- HHI falls from 3026.388627 to 2806.988274 for tourism and from 281.256829 to 264.228919 for
+  agriculture. These are exact descriptive comparisons without an invented materiality label.
+- Broad exposure is `not_testable` because repository metadata does not establish non-overlap
+  among primary, non-performing, and non-cash components. No silent sum is used.
+- No trusted 81-province geometry registry exists, so four requested endpoint maps return a
+  typed map-only limitation while the verified numeric answer passes.
+- Independent checks reject changed shares, denominators, HHI, endpoint membership, ranks,
+  trajectories, broad-exposure sums, fake map fallbacks, and causal wording.
+- The full repository suite passes with 655 tests and 360 subtests; the deterministic narrow
+  evaluation passes all eight active cases. Live model routing remains unmeasured.
 
 ## Review and rollback
 
@@ -97,9 +143,11 @@ unit mismatches, and the `YURT DIŞI` outer-join case. Disable only the failing 
 
 ## Traceability
 
-Plan 1.7; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D058; workplan W2.
+Plan 1.7; D2-D002, D2-D006, D2-D007, D2-D013, D2-D028–D2-D063; workplan W2.
 
 ## Blockers / open questions
 
-None for W2. Live MIA routing quality for Q05, Q13, and Q14 remains a separate measurement and
-does not reopen their deterministic acceptance gates.
+None for W2. Trusted map geometry and broad-exposure composition metadata remain optional future
+inputs; their typed limitations do not block the verified primary numeric answer. Live MIA
+routing quality for Q05, Q13, Q14, and Q15 remains a separate measurement and does not reopen
+their deterministic acceptance gates.

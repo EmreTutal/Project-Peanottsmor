@@ -5,28 +5,41 @@
 Mini arayüz `peanøttsmør` adıyla yerel makinede çalışır:
 
 ```powershell
-python -m pip install -e ".[ui,orchestration,web]"   # uv: uv pip install -e ".[ui,orchestration,web]"
+python -m pip install -e ".[web,orchestration,ui]"   # uv: uv pip install -e ".[web,orchestration,ui]"
 $env:MIA_API_KEY = "..."           # veya repo kökündeki .env dosyasına yazın
 streamlit run src/peanottsmor/ui/app.py
 ```
 
+Bu `.[web,orchestration,ui]` kurulumu arayüz, CLI ve web araçları için zorunlu kabul komutudur. Testler için `dev` extra'sını ekleyin: `.[dev,web,orchestration,ui]`.
+
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
-**Uyarı — şu an çalışan arayüzde yedi hesaplı soru ve bir guardrail akışı
-desteklenir.** Q01, Q02, Q05, Q13, Q14, Q15 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
-veri kısıtında duran kontrollü akış vardır. Bunların dışındaki sorular script
-çalıştırılmadan reddedilir. Kilitli tasarım sürümü 1.7'nin kabul hedefi 21 sorudur,
+**Uyarı — şu an çalışan arayüzde sekiz hesaplı soru ve iki guardrail akışı
+desteklenir.** Q01, Q02, Q05, Q13, Q14, Q15, Q18 ve Q21 için kayıtlı recipe;
+Q17 ve Q20 için hesap değil, doğrulanmış veri sınırı veya netleştirme döner.
+Q19'un kayıtlı recipe'si ve canlı OCR eşleşmesi vardır ama public HTTPS görsel
+hostu tarihli olmadığı için capability matrix'te `blocked` kalır; canlı kapılar
+geçmeden destekleniyor denmez. Kilitli tasarım sürümü 1.7'nin kabul hedefi 21 sorudur,
 fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını geçtikçe kademeli
 olarak açılır. Güncel tek soru-durum kaydı
 [`docs/analysis/CAPABILITY_MATRIX.json`](docs/analysis/CAPABILITY_MATRIX.json)
 dosyasıdır. Q21'in deterministik fixture ve ürün akışı
-geçmektedir. Q05, Q13 ve Q14'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
-geçmektedir. Q15'in tasarım, yürütme, kanıt, hata enjeksiyonu, bağımsız doğrulama, fixture ve
-canlı MIA smoke kapıları geçmiştir; Q15 varsayılan ürün registry'sinde etkindir. Q05, Q13,
-Q14 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
+geçmektedir. Q05, Q13, Q14 ve Q15'in de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
+geçmektedir. Q05, Q13, Q14, Q15 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
 Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
 ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
+
+Q17 canlı BDDK Excel stok tablosunu okur ve yeni kullandırım uydurmaz (`guardrail`).
+Q18 canlı Borsa İstanbul Altın İşlemleri PDF'ini EVDS ile hizalar (`supported`).
+Q19 canlı OCR eşleşmesi kayıtlıdır; golden soru `http://127.0.0.1:8765/q19_total_credit.png`
+adresinde kalır. Demo varyantı, T13 public HTTPS yolu gelince aynı PNG
+(sha `94e7fdb3…`) içindir; o host tarihli olmadığı için Q19 `blocked` kalır.
+Ürün çalışırken URL ve arama erişimi sırasıyla `WEB_URL_ENABLED` ve
+`WEB_SEARCH_ENABLED` ile fail-closed kapatılabilir. `PEANOTTSMOR_LIVE_Q17`,
+`PEANOTTSMOR_LIVE_Q18`, `PEANOTTSMOR_LIVE_SEARCH`, `PEANOTTSMOR_LIVE_OCR` ve
+`PEANOTTSMOR_LIVE_Q19_PUBLIC_URL` yalnız canlı pytest smoke testlerini opt-in
+yapar; çalışma zamanı yetkilendirmesi değildir.
 
 1. `2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi
    bakiyesini ve konut kredisi faiz oranını aylık göster.`
@@ -39,8 +52,9 @@ ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
    düşük illeri göster.`
 6. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında illerin kişi başına reel kredi
    ve mevduat değişimini karşılaştır.`
-7. `2021 ilk çeyrek-2026 ikinci çeyrek arasında turizm ve tarım kredilerinin il
-   bazındaki dağılımını ve yoğunlaşmasını göster.`
+7. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında turizm ve tarım kredilerinin
+   il paylarını ve yoğunlaşmasını karşılaştır.`
+8. `https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri altındaki Altın İşlemleri PDF'ini oku ve EVDS gram altın serisiyle karşılaştır.`
 
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
 sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
@@ -48,23 +62,51 @@ soruları `missing_context` döner. Q05, Q13, Q14 ve Q15 bağımsız çalışır
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
+## Genel erişilebilir dağıtım (T13)
+
+Uygulama Streamlit Community Cloud'da çalışır (karar kaydı:
+[`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D004, tiket:
+[`analysis/tickets/TICKET-T13-deployment.md`](analysis/tickets/TICKET-T13-deployment.md)).
+Hugging Face Spaces (T13-D003) denenmişti ama Temmuz 2026'da ücretsiz Docker/Gradio
+Space'leri kaldırdıkları için vazgeçildi; `Dockerfile`/`.dockerignore` yine de Render
+Starter (`$7/ay`) yedek planı için repoda tutuluyor. Soğuk kurulumdan çalışan sayfaya:
+
+```bash
+# 1. share.streamlit.io -> GitHub hesabını bağla -> "New app"
+# 2. Repository: bu repo, Branch: main, Main file path: src/peanottsmor/ui/app.py
+# 3. "Advanced settings" -> Secrets kutusuna TOML formatında yapıştır:
+#    MIA_API_KEY = "..."
+#    EVDS_API_KEY = "..."
+#    WEB_CA_BUNDLE = "config/web/globalsign-rsa-ov-ssl-ca-2018.pem"
+#    (gerçek değerleri asla repoya yazma)
+# 4. Deploy'a bas; build birkaç dakika sürer, canlı log akışı gösterilir.
+# 5. Bitince URL (https://<uygulama-adi>.streamlit.app) tarayıcıda açılır;
+#    ilk kurulumda outbound erişim doğrulama kaydı için
+#    docs/analysis/T13_DEPLOYMENT_SMOKE.md dosyasına bakın.
+```
+
+Ücretsiz katman 12 saat ziyaretçisiz kalırsa uyur; bu risk `docs/deployment_decisions.md`
+T13-D004'te bilinçli kabul edilmiştir. Sorun çıkarsa yedek plan Render Starter
+(`$7/ay`, aynı `Dockerfile`) — bkz. `analysis/tickets/TICKET-T13-deployment.md`.
 
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
 seri–sütun bağları, lakehouse erişimi, sürümlü recipe/operator registry'si, bağımsız
-doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q15/Q21 ürün
-akışları bulunur. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
+doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q15/Q18/Q21 ürün
+akışları bulunur. Q17 doğrulanmış stok/akım sınırıdır. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
 aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
 [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
-## Güncel ekip devri — 16 Eylül 2026
+## Güncel ekip devri — 17 Eylül 2026
 
-Kanonik çalışma bazı `main@af5aa5a`, tasarım kaydı `1.7 (locked)` ve güncel
-çalışma ağacındaki tam test sonucu 1.025 geçen test + sandbox dışında doğrulanan
-tek yerel-soket testi olmak üzere 1.026/1.026'dır; ayrıca 360 alt test geçmiştir. Güncel kritik yol ve soru
-durumları [Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden
-ve onun bağladığı capability matrix'ten okunur: 7 `supported`, 1 `guardrail`,
-13 `blocked`, 0 `unsupported`.
+Day 2 bilimsel hattı (D2-001–D2-003) ile `main@8082a7d` üzerindeki W3/W4/Q15
+hattı birleştirilmiştir; Phase-0 bazı `1.7 (locked)` ve 1.048/1.048 testtir.
+Güncel kritik yol ve soru durumları
+[Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden ve onun
+bağladığı capability matrix'ten okunur: 8 `supported`, 2 `guardrail`, 11 `blocked`,
+0 `unsupported`. Q17 canlı stok/akım sınırı (`guardrail`), Q18 canlı BIST PDF
+(`supported`); Q19 OCR kapısı geçti, public HTTPS hostu tarihli olmadığı için
+`blocked` kalır.
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
@@ -106,9 +148,8 @@ stoklarını doğrudan tüketici kredisi toplamıyla uzlaştırır; yıl sonu pa
 ve TÜFE ile reel yıllık değişimleri ve sıralama değişimlerini üretir. Bağımsız Q13
 tarifi FinTürk il panelinde kredi/mevduat oranlarını hesaplayıp sıralar; Q14 tarifi
 kişi başı kredi ve mevduatı tam çeyrek-sonu TÜFE'siyle reel hale getirip ayrı büyüme
-sıralamalarını ve kesişimini üretir. Q15 tarifi turizm ile ziraat ve balıkçılık
-kredi stoklarının 81 ildeki paylarını, HHI yoğunlaşmasını ve değişime il katkılarını
-22 çeyrek için hesaplar; `YURT DIŞI` satırını yurt içi HHI dışında kanıtta korur. Canlı
+sıralamalarını ve kesişimini üretir. Q15 tarifi turizm ve tarım kredi stoklarının 81 il
+içindeki paylarını, uç-dönem liderlerini ve çeyreklik CR10/HHI yoğunlaşmasını doğrular. Canlı
 seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell
@@ -121,7 +162,7 @@ peanottsmor ask --question "2021 Ocak ile 2025 Aralık arasında konut kredisi v
 Mini arayüz için:
 
 ```powershell
-python -m pip install -e ".[ui,orchestration]"
+python -m pip install -e ".[web,orchestration,ui]"
 streamlit run src/peanottsmor/ui/app.py
 ```
 

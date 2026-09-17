@@ -1,3 +1,8 @@
+# Shared with teammates so a clone runs: catalog CSVs, reviewed handoff
+# packages, .env.example, deploy/searxng compose+settings, web fixtures,
+# and the M00 probe JSON under runtime/logs/. Everything else under data/
+# and runtime/ is regenerated locally.
+
 # Downloaded/generated data: retain only the documented directory skeleton.
 /data/**
 !/data/**/
@@ -15,24 +20,42 @@
 !/data/catalog/datasets.csv
 !/data/catalog/series_bindings.csv
 !/data/catalog/series_registry_full_v1.csv
+# The locked Day 2 feature mart and its quality record are small reviewed analysis artifacts.
+!/data/features/day2_feature_matrix.csv
+!/data/quality/day2_feature_quality.json
 
 # Local databases, logs and temporary files.
+# Orchestrator sqlite, search_candidates.sqlite and DuckDB are created at
+# runtime under this tree; teammates do not need someone else's copy.
 /runtime/**
 !/runtime/**/
 !/runtime/**/.gitkeep
 !/runtime/README.md
-# M00 selector measurement is an MVP acceptance artifact; it holds only
-# question hashes, timings and pass/fail flags - no key, prompt or model output.
+# M00 selector and refusal measurements are MVP acceptance artifacts; they
+# hold question hashes, timings and pass/fail flags - no key, prompt or
+# model output. All committed probe versions stay visible to the team.
 !/runtime/logs/mia_selector_probe.json
+!/runtime/logs/mia_selector_probe_v*.json
+!/runtime/logs/mia_refusal_probe.json
+!/runtime/logs/mia_refusal_probe_v*.json
 
-# Local credentials and environment.
+# Local credentials and environment. Copy .env.example to .env on each machine.
+# WEB_CA_BUNDLE is a local file path; do not commit the bundle.
 /.env
 /.env.*
 !/.env.example
+.envrc
+.direnv/
 /config/*.local.*
 /config/**/*local.*
+/deploy/**/*.local.*
 *.pem
+!config/web/globalsign-rsa-ov-ssl-ca-2018.pem
 *.key
+.streamlit/secrets.toml
+
+# SearXNG container writable state. compose.yaml and settings.yml stay tracked.
+/deploy/searxng/data/
 
 # Python environments and generated files.
 __pycache__/
@@ -43,12 +66,14 @@ venv/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
 *.egg-info/
 build/
 dist/
 
-# Editor/OS local state.
+# Editor/OS local state. Project agent skills live in .agents/ and stay tracked.
 .idea/
 .vscode/
 .DS_Store

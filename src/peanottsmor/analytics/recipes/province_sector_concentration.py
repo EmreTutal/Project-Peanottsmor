@@ -1,75 +1,85 @@
-"""Q15 recipe: quarterly provincial concentration of two sector credit stocks."""
+"""Q15 recipe: provincial tourism and agriculture credit concentration."""
 
 from __future__ import annotations
 
 import hashlib
 from decimal import Decimal
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...catalog import load_catalog
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
-from ...lakehouse import build_panel_table
-from ...scripts.spec import ExecutionContext
-from ..operators.panel_hhi import PanelHHIParams, apply_panel_hhi
+from ...lakehouse import build_panel_table, column_name
+from ...scripts.spec import ExecutionContext, ScriptExecutionError
 
 
 SCRIPT_REF = ScriptRef(script_id="analyze_province_sector_concentration", version="1.0.0")
 TOURISM = "finturk.sectoral.tourism"
 AGRICULTURE = "finturk.sectoral.agriculture"
 SERIES_IDS = (TOURISM, AGRICULTURE)
+SECTORS = ("tourism", "agriculture")
+SERIES_BY_SECTOR = {"tourism": TOURISM, "agriculture": AGRICULTURE}
 EXPECTED_PROVINCES = 81
-TOP_GROUP_SIZE = 10
-AGGREGATE_ENTITY = "YURT DIŞI"
-
-SECTORS = (
-    ("tourism", "Turizm", TOURISM),
-    (
-        "agriculture_and_fisheries",
-        "Ziraat ve Balıkçılık (sorudaki tarım)",
-        AGRICULTURE,
-    ),
-)
+GROUP_SIZE = 10
+DISPLAY_QUANTUM = Decimal("0.000001")
+MILLION = Decimal("1000")
+HUNDRED = Decimal("100")
 
 
 class ProvinceSectorConcentrationParams(BaseModel):
-    """The locked Q15 horizon; alternative windows require a design amendment."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    start_year: Literal[2021] = 2021
-    start_quarter: Literal[1] = 1
-    end_year: Literal[2026] = 2026
-    end_quarter: Literal[2] = 2
+    start_year: int = Field(default=2021, ge=1900, le=2100)
+    start_quarter: int = Field(default=1, ge=1, le=4)
+    end_year: int = Field(default=2026, ge=1900, le=2100)
+    end_quarter: int = Field(default=2, ge=1, le=4)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "ProvinceSectorConcentrationParams":
+        if (self.start_year, self.start_quarter) >= (self.end_year, self.end_quarter):
+            raise ValueError("Başlangıç çeyreği bitiş çeyreğinden önce olmalıdır")
+        return self
 
 
-def _month(year: int, quarter: int) -> str:
+def _period(year: int, quarter: int) -> str:
     return f"{year:04d}-{quarter * 3:02d}"
 
 
-def _quarter_label(period: str) -> str:
-    year, month = period.split("-")
-    return f"{year}-Q{int(month) // 3}"
-
-
-def _quarter_periods(start_year: int, start_quarter: int, end_year: int, end_quarter: int) -> tuple[str, ...]:
+def _quarter_periods(start: str, end: str) -> tuple[str, ...]:
+    year, month = (int(part) for part in start.split("-"))
+    end_year, end_month = (int(part) for part in end.split("-"))
     periods: list[str] = []
-    year, quarter = start_year, start_quarter
-    while (year, quarter) <= (end_year, end_quarter):
-        periods.append(_month(year, quarter))
-        quarter += 1
-        if quarter == 5:
-            year, quarter = year + 1, 1
+    while (year, month) <= (end_year, end_month):
+        periods.append(f"{year:04d}-{month:02d}")
+        month += 3
+        if month > 12:
+            year, month = year + 1, month - 12
     return tuple(periods)
 
 
-def _q6(value: Decimal) -> float:
-    return float(value.quantize(Decimal("0.000001")))
+def _decimal(row: dict[str, object], series_id: str) -> Decimal | None:
+    value = row.get(column_name(series_id))
+    return None if value is None else Decimal(str(value))
+
+
+def _rank_desc(value: Decimal, values: list[Decimal]) -> int:
+    return 1 + sum(other > value for other in values)
 
 
 def _digest(snapshot_ids: tuple[str, ...]) -> str:
     return hashlib.sha256("|".join(sorted(snapshot_ids)).encode("utf-8")).hexdigest()
+
+
+def _display(value: Decimal) -> float:
+    return float(value.quantize(DISPLAY_QUANTUM))
+
+
+def _comparison(tourism_hhi: Decimal, agriculture_hhi: Decimal) -> str:
+    if tourism_hhi > agriculture_hhi:
+        return "tourism"
+    if agriculture_hhi > tourism_hhi:
+        return "agriculture"
+    return "equal"
 
 
 def analyze_province_sector_concentration(
@@ -78,248 +88,312 @@ def analyze_province_sector_concentration(
     if not isinstance(params, ProvinceSectorConcentrationParams):
         raise TypeError("ProvinceSectorConcentrationParams is required")
 
-    start = _month(params.start_year, params.start_quarter)
-    end = _month(params.end_year, params.end_quarter)
-    expected_periods = _quarter_periods(
-        params.start_year,
-        params.start_quarter,
-        params.end_year,
-        params.end_quarter,
-    )
+    start = _period(params.start_year, params.start_quarter)
+    end = _period(params.end_year, params.end_quarter)
+    expected_periods = _quarter_periods(start, end)
+    catalog = load_catalog(context.repo_root)
     panel = build_panel_table(
         SERIES_IDS,
-        catalog=load_catalog(context.repo_root),
+        catalog=catalog,
         repo_root=context.repo_root,
         start_period=start,
         end_period=end,
     )
 
-    outcomes = tuple(
-        apply_panel_hhi(
-            PanelHHIParams(
-                sector_id=sector_id,
-                sector_label_tr=label,
-                value_series_id=series_id,
-                expected_periods=expected_periods,
-                expected_entity_count=EXPECTED_PROVINCES,
-                aggregate_entity=AGGREGATE_ENTITY,
-                top_group_size=TOP_GROUP_SIZE,
-            ),
-            panel,
+    if tuple(panel.periods) != expected_periods:
+        raise ScriptExecutionError(
+            "data_limitation",
+            f"Q15 için eksiksiz çeyrek dizisi gerekir: {len(expected_periods)} beklenirken "
+            f"{len(panel.periods)} bulundu",
         )
-        for sector_id, label, series_id in SECTORS
-    )
+    if len(panel.entities) != EXPECTED_PROVINCES:
+        raise ScriptExecutionError(
+            "data_limitation",
+            f"Q15 için {EXPECTED_PROVINCES} yerli il gerekir; {len(panel.entities)} bulundu",
+        )
+    if tuple(panel.aggregate_entities) != ("YURT DIŞI",):
+        raise ScriptExecutionError(
+            "data_limitation", "Q15 için ayrı ve tek YURT DIŞI satırı gerekir"
+        )
 
-    rows: list[dict[str, object]] = []
-    source_values: list[dict[str, object]] = []
-    period_summaries: list[dict[str, object]] = []
-    foreign_context: list[dict[str, object]] = []
-    maximum_increases: list[dict[str, object]] = []
-    for outcome in outcomes:
-        by_period = {item.period: item for item in outcome.periods}
-        for item in outcome.periods:
-            is_max = item.period in outcome.max_increase_periods
-            period_summaries.append(
+    indexed: dict[tuple[str, str], dict[str, object]] = {}
+    for source_row in panel.rows:
+        entity = str(source_row[panel.entity_column])
+        period = str(source_row[panel.period_column])
+        key = (entity, period)
+        if key in indexed:
+            raise ScriptExecutionError("data_limitation", f"Q15 yinelenen panel anahtarı: {key}")
+        indexed[key] = dict(source_row)
+
+    balances: dict[str, dict[str, dict[str, Decimal]]] = {
+        sector: {} for sector in SECTORS
+    }
+    shares: dict[str, dict[str, dict[str, Decimal]]] = {
+        sector: {} for sector in SECTORS
+    }
+    concentration_rows: list[dict[str, object]] = []
+    aggregate_rows: list[dict[str, object]] = []
+    boundary_ties: dict[str, dict[str, int]] = {sector: {} for sector in SECTORS}
+
+    for sector in SECTORS:
+        series_id = SERIES_BY_SECTOR[sector]
+        for period in expected_periods:
+            period_balances: dict[str, Decimal] = {}
+            for entity in panel.entities:
+                row = indexed.get((entity, period))
+                if row is None:
+                    raise ScriptExecutionError(
+                        "data_limitation", f"Q15 eksik panel hücresi: {entity}/{period}"
+                    )
+                value = _decimal(row, series_id)
+                if value is None or not value.is_finite() or value < 0:
+                    raise ScriptExecutionError(
+                        "data_limitation",
+                        f"Q15 geçersiz sektör bakiyesi: {sector}/{entity}/{period}",
+                    )
+                period_balances[entity] = value
+            total = sum(period_balances.values(), Decimal("0"))
+            if total <= 0:
+                raise ScriptExecutionError(
+                    "data_limitation", f"Q15 pozitif sektör toplamı yok: {sector}/{period}"
+                )
+            period_shares = {
+                entity: value / total * HUNDRED
+                for entity, value in period_balances.items()
+            }
+            ordered = sorted(period_shares.items(), key=lambda item: (-item[1], item[0]))
+            tenth_share = ordered[GROUP_SIZE - 1][1]
+            tie_count = sum(share == tenth_share for _, share in ordered)
+            boundary_ties[sector][period] = tie_count
+            cr10 = sum((share for _, share in ordered[:GROUP_SIZE]), Decimal("0"))
+            hhi = sum((share * share for share in period_shares.values()), Decimal("0"))
+            concentration_rows.append(
                 {
-                    "sector": outcome.sector_id,
-                    "period": item.period,
-                    "period_label": _quarter_label(item.period),
-                    "domestic_total_try_thousand": str(item.domestic_total),
-                    "hhi_unrounded": str(item.hhi),
-                    "hhi_change_qoq_unrounded": (
-                        None if item.delta_hhi is None else str(item.delta_hhi)
-                    ),
-                    "is_max_increase_period": is_max,
+                    "sector": sector,
+                    "period": f"{period[:4]}-Q{int(period[5:7]) // 3}",
+                    "domestic_total_thousand_try": str(total),
+                    "cr10_percent": str(cr10),
+                    "hhi_0_10000": str(hhi),
+                    "tenth_share_percent": str(tenth_share),
+                    "tenth_boundary_tie_count": tie_count,
                 }
             )
-            foreign_context.append(
+            balances[sector][period] = period_balances
+            shares[sector][period] = period_shares
+
+            aggregate = _decimal(indexed[("YURT DIŞI", period)], series_id)
+            if aggregate is None or not aggregate.is_finite() or aggregate < 0:
+                raise ScriptExecutionError(
+                    "data_limitation", f"Q15 geçersiz YURT DIŞI bakiyesi: {sector}/{period}"
+                )
+            aggregate_rows.append(
                 {
-                    "sector": outcome.sector_id,
-                    "period": item.period,
-                    "entity": AGGREGATE_ENTITY,
-                    "balance_try_thousand": str(item.foreign_balance),
-                    "share_of_all_rows_unrounded": str(item.foreign_share_all_rows),
-                    "included_in_domestic_hhi": False,
+                    "sector": sector,
+                    "period": f"{period[:4]}-Q{int(period[5:7]) // 3}",
+                    "balance_thousand_try": str(aggregate),
+                    "included_in_domestic_denominator": False,
                 }
             )
-            for province in item.provinces:
-                row = {
-                    "month_start": f"{item.period}-01",
-                    "period_label": _quarter_label(item.period),
-                    "sector": outcome.sector_id,
-                    "sector_label_tr": outcome.sector_label_tr,
-                    "entity": province.entity,
-                    "rank_desc": province.rank_desc,
-                    "balance_try_million": _q6(province.balance / Decimal("1000")),
-                    "province_share_percent": _q6(province.share * Decimal("100")),
-                    "hhi_0_10000": _q6(item.hhi),
-                    "hhi_change_qoq": None if item.delta_hhi is None else _q6(item.delta_hhi),
-                    "hhi_contribution_qoq": (
-                        None
-                        if province.contribution_qoq is None
-                        else _q6(province.contribution_qoq)
+
+    selected: dict[str, dict[str, set[str]]] = {}
+    for sector in SECTORS:
+        selected[sector] = {}
+        for label, period in (("start", start), ("end", end)):
+            ordered_values = sorted(shares[sector][period].values(), reverse=True)
+            threshold = ordered_values[GROUP_SIZE - 1]
+            selected[sector][label] = {
+                entity
+                for entity, share in shares[sector][period].items()
+                if share >= threshold
+            }
+
+    table_rows: list[dict[str, object]] = []
+    trajectory_rows: list[dict[str, object]] = []
+    endpoint_groups: dict[str, dict[str, object]] = {}
+    for sector in SECTORS:
+        start_values = list(shares[sector][start].values())
+        end_values = list(shares[sector][end].values())
+        tracked = selected[sector]["start"] | selected[sector]["end"]
+        endpoint_groups[sector] = {
+            "start": sorted(selected[sector]["start"]),
+            "end": sorted(selected[sector]["end"]),
+            "tracked_union": sorted(tracked),
+        }
+        ordered_entities = sorted(
+            tracked,
+            key=lambda entity: (
+                _rank_desc(shares[sector][end][entity], end_values),
+                _rank_desc(shares[sector][start][entity], start_values),
+                entity,
+            ),
+        )
+        for entity in ordered_entities:
+            start_share = shares[sector][start][entity]
+            end_share = shares[sector][end][entity]
+            start_rank = _rank_desc(start_share, start_values)
+            end_rank = _rank_desc(end_share, end_values)
+            relative_change = (
+                None
+                if start_share == 0
+                else (end_share / start_share - Decimal("1")) * HUNDRED
+            )
+            table_rows.append(
+                {
+                    "month_start": f"{start}-01",
+                    "end_month": end,
+                    "entity": entity,
+                    "sector": sector,
+                    "start_rank_desc": start_rank,
+                    "end_rank_desc": end_rank,
+                    "rank_change": start_rank - end_rank,
+                    "start_share_percent": _display(start_share),
+                    "end_share_percent": _display(end_share),
+                    "share_change_percentage_points": _display(end_share - start_share),
+                    "relative_share_change_percent": (
+                        None if relative_change is None else _display(relative_change)
                     ),
-                    "is_top_group": province.in_top_group,
-                    "is_max_increase_period": is_max,
+                    "start_balance_million_try": _display(
+                        balances[sector][start][entity] / MILLION
+                    ),
+                    "end_balance_million_try": _display(
+                        balances[sector][end][entity] / MILLION
+                    ),
+                    "in_start_top_group": entity in selected[sector]["start"],
+                    "in_end_top_group": entity in selected[sector]["end"],
                 }
-                rows.append(row)
-                source_values.append(
+            )
+            for period in expected_periods:
+                trajectory_rows.append(
                     {
-                        "sector": outcome.sector_id,
-                        "period": item.period,
-                        "entity": province.entity,
-                        "balance_try_thousand": str(province.balance),
-                        "share_unrounded": str(province.share),
-                        "hhi_unrounded": str(item.hhi),
-                        "hhi_change_qoq_unrounded": (
-                            None if item.delta_hhi is None else str(item.delta_hhi)
-                        ),
-                        "hhi_contribution_qoq_unrounded": (
-                            None
-                            if province.contribution_qoq is None
-                            else str(province.contribution_qoq)
-                        ),
-                        "rank_desc": province.rank_desc,
-                        "is_top_group": province.in_top_group,
+                        "sector": sector,
+                        "entity": entity,
+                        "period": f"{period[:4]}-Q{int(period[5:7]) // 3}",
+                        "share_percent": str(shares[sector][period][entity]),
+                        "balance_thousand_try": str(balances[sector][period][entity]),
                     }
                 )
 
-        for period in outcome.max_increase_periods:
-            current = by_period[period]
-            index = expected_periods.index(period)
-            previous = expected_periods[index - 1]
-            contribution_total = sum(
-                (
-                    province.contribution_qoq
-                    for province in current.provinces
-                    if province.contribution_qoq is not None
-                ),
-                Decimal("0"),
-            )
-            maximum_increases.append(
-                {
-                    "sector": outcome.sector_id,
-                    "from_period": previous,
-                    "to_period": period,
-                    "from_period_label": _quarter_label(previous),
-                    "to_period_label": _quarter_label(period),
-                    "hhi_change_unrounded": str(outcome.max_increase_delta),
-                    "province_contribution_sum_unrounded": str(contribution_total),
-                }
-            )
+    concentration = {
+        (row["sector"], row["period"]): row for row in concentration_rows
+    }
+    start_label = f"{params.start_year:04d}-Q{params.start_quarter}"
+    end_label = f"{params.end_year:04d}-Q{params.end_quarter}"
+    start_tourism_hhi = Decimal(str(concentration[("tourism", start_label)]["hhi_0_10000"]))
+    start_agriculture_hhi = Decimal(
+        str(concentration[("agriculture", start_label)]["hhi_0_10000"])
+    )
+    end_tourism_hhi = Decimal(str(concentration[("tourism", end_label)]["hhi_0_10000"]))
+    end_agriculture_hhi = Decimal(
+        str(concentration[("agriculture", end_label)]["hhi_0_10000"])
+    )
 
-    summary_by_sector = {item.sector_id: item for item in outcomes}
+    snapshots = tuple(sorted(set(panel.snapshot_ids)))
     evidence_id = "q15-province-sector-concentration-v1"
-    top_group_rows = sum(1 for row in rows if row["is_top_group"])
     return RecipePayload(
         result=ScriptResult(
             status=ExecutionStatus.OK,
             script_ref=SCRIPT_REF,
             summary={
-                "start_period": _quarter_label(start),
-                "end_period": _quarter_label(end),
+                "start_period": start_label,
+                "end_period": end_label,
                 "period_count": len(expected_periods),
-                "expected_province_count": EXPECTED_PROVINCES,
-                "sector_count": len(outcomes),
-                "row_count": len(rows),
-                "top_group_row_count": top_group_rows,
-                "max_increase_transition_count": len(maximum_increases),
-                "coverage_status": "complete",
-                "tourism_max_increase_periods": ",".join(
-                    _quarter_label(item)
-                    for item in summary_by_sector["tourism"].max_increase_periods
+                "province_count": len(panel.entities),
+                "tourism_start_top_count": len(selected["tourism"]["start"]),
+                "tourism_end_top_count": len(selected["tourism"]["end"]),
+                "agriculture_start_top_count": len(selected["agriculture"]["start"]),
+                "agriculture_end_top_count": len(selected["agriculture"]["end"]),
+                "tourism_tracked_count": len(endpoint_groups["tourism"]["tracked_union"]),
+                "agriculture_tracked_count": len(endpoint_groups["agriculture"]["tracked_union"]),
+                "start_tourism_hhi": _display(start_tourism_hhi),
+                "start_agriculture_hhi": _display(start_agriculture_hhi),
+                "end_tourism_hhi": _display(end_tourism_hhi),
+                "end_agriculture_hhi": _display(end_agriculture_hhi),
+                "start_more_concentrated_sector": _comparison(
+                    start_tourism_hhi, start_agriculture_hhi
                 ),
-                "tourism_max_hhi_change": _q6(
-                    summary_by_sector["tourism"].max_increase_delta
+                "end_more_concentrated_sector": _comparison(
+                    end_tourism_hhi, end_agriculture_hhi
                 ),
-                "agriculture_max_increase_periods": ",".join(
-                    _quarter_label(item)
-                    for item in summary_by_sector[
-                        "agriculture_and_fisheries"
-                    ].max_increase_periods
-                ),
-                "agriculture_max_hhi_change": _q6(
-                    summary_by_sector[
-                        "agriculture_and_fisheries"
-                    ].max_increase_delta
-                ),
+                "broad_exposure_status": "not_testable",
+                "map_status": "limitation",
             },
             evidence_ids=[evidence_id],
             sources=["https://www.bddk.org.tr/BultenFinturk/tr/Home/VeriGetir"],
             warnings_tr=[
-                "Kaynak değerler çeyrek sonu stok bakiyeleridir; yeni kredi kullandırımını göstermez.",
-                "YURT DIŞI bakiyesi yurt içi il HHI hesabından ayrılmış ve kanıtta korunmuştur.",
+                "Değerler nominal sektör kredi stokudur; yeni kredi kullandırımını veya reel büyümeyi göstermez.",
+                "Geniş maruziyet bileşenlerinin ayrık olduğu doğrulanmadığı için ikincil kontrol test edilemedi.",
                 "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
             ],
         ),
         answer_tr="Q15 sonucu bağımsız doğrulamayı bekliyor.",
-        table_rows=rows,
+        table_rows=table_rows,
         evidence={
             "evidence_id": evidence_id,
-            "dataset_sha256": _digest(panel.snapshot_ids),
-            "snapshot_ids": list(panel.snapshot_ids),
+            "dataset_sha256": _digest(snapshots),
+            "snapshot_ids": list(snapshots),
             "series_ids": list(SERIES_IDS),
             "period": {
-                "start_quarter": _quarter_label(start),
-                "end_quarter": _quarter_label(end),
-                "expected_months": list(expected_periods),
+                "start_quarter": start_label,
+                "end_quarter": end_label,
+                "quarter_count": len(expected_periods),
             },
             "coverage": {
                 "status": "complete",
-                "expected_period_count": len(expected_periods),
-                "observed_period_count": len(panel.periods),
                 "expected_province_count": EXPECTED_PROVINCES,
                 "observed_province_count": len(panel.entities),
+                "expected_quarter_count": len(expected_periods),
+                "observed_quarter_count": len(panel.periods),
                 "aggregate_entities": list(panel.aggregate_entities),
-                "missing_or_invalid_rows": [],
                 "imputation": False,
             },
             "units": {
-                "source_balance": {"currency": "TRY", "scale": "thousand", "measure": "stock"},
-                "display_balance": {"currency": "TRY", "scale": "million", "conversion": "/1000"},
+                "source_balance": "nominal_TRY_thousand_stock",
+                "display_balance": "nominal_TRY_million_stock",
                 "province_share": "percent",
+                "share_change": "percentage_points",
                 "hhi": "0_to_10000",
-                "hhi_change_and_contribution": "HHI_points",
             },
             "rules": {
-                "sectors": {
-                    "tourism": TOURISM,
-                    "agriculture_and_fisheries": AGRICULTURE,
-                },
-                "agriculture_label": "Ziraat ve Balıkçılık (sorudaki tarım)",
                 "entity_universe": "81_domestic_provinces",
-                "aggregate_policy": "exclude_YURT_DISI_from_domestic_HHI_keep_as_context",
-                "share": "province_balance / domestic_81_province_total",
-                "hhi": "10000 * sum(province_share^2)",
-                "change": "HHI_t - HHI_t_minus_1",
-                "province_contribution": "10000 * (share_t^2 - share_t_minus_1^2)",
+                "aggregate_policy": "YURT_DISI_excluded_and_reported_separately",
+                "denominator": "same_sector_same_quarter_domestic_total",
+                "endpoint_selection": "separate_start_and_end_top10_then_union",
                 "ranking_precision": "unrounded_decimal",
-                "boundary_ties": "include_all_exact_ties_at_rank_10",
-                "missing": "fail_closed_no_imputation",
+                "published_boundary_ties": "include_all_exact_ties",
+                "cr10": "exactly_10_largest_shares",
+                "hhi": "sum_of_squared_percentage_shares",
+                "primary_concentration_metric": "hhi",
+                "trajectory": "observed_quarterly_unsmoothed",
+                "missing": "fail_no_imputation",
                 "claim_level": "descriptive",
+                "materiality_threshold": "none",
             },
-            "operator_pipeline": {
-                "operator_ref": "panel_hhi@1.0.0",
-                "invocations": [
-                    {
-                        "sector": outcome.sector_id,
-                        "series_id": outcome.value_series_id,
-                        "expected_period_count": len(expected_periods),
-                        "expected_province_count": EXPECTED_PROVINCES,
-                        "aggregate_entity": AGGREGATE_ENTITY,
-                        "top_group_size": TOP_GROUP_SIZE,
-                    }
-                    for outcome in outcomes
+            "endpoint_groups": endpoint_groups,
+            "province_share_series": trajectory_rows,
+            "concentration_series": concentration_rows,
+            "aggregate_context": aggregate_rows,
+            "broad_exposure_robustness": {
+                "status": "not_testable",
+                "reason_code": "component_non_overlap_not_documented",
+                "requested_components": [
+                    "registered_sector_credit",
+                    "nonperforming_sector_credit",
+                    "noncash_sector_exposure",
                 ],
+                "silent_sum_used": False,
+                "primary_result_affected": False,
             },
-            "period_summaries": period_summaries,
-            "source_values": source_values,
-            "maximum_increases": maximum_increases,
-            "foreign_context": foreign_context,
             "map": {
                 "status": "limitation",
                 "code": "map_limitation",
-                "reason_tr": "Depoda doğrulanmış il-geometri kimlik eşlemesi bulunmuyor.",
+                "required_views": [
+                    "tourism_2021Q1",
+                    "tourism_2026Q2",
+                    "agriculture_2021Q1",
+                    "agriculture_2026Q2",
+                ],
+                "reason_tr": "Depoda doğrulanmış 81-il geometri kimlik eşlemesi bulunmuyor.",
+                "fixed_scale_within_sector": True,
                 "fallback_used": False,
             },
         },

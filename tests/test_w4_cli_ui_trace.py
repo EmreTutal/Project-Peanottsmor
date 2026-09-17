@@ -1,0 +1,267 @@
+"""W4-7: CLI/UI/trace redaction and web step fields from the run record."""
+
+from __future__ import annotations
+
+import inspect
+import json
+from pathlib import Path
+
+import pytest
+
+from peanottsmor.cli import cli_answer_payload
+from peanottsmor.config import Settings, SettingsError
+from peanottsmor.config import settings as settings_module
+from peanottsmor.config.settings import DEFAULT_MIA_OCR_MODEL
+from peanottsmor.contracts import (
+    ActiveArtifactRef,
+    AnswerResponse,
+    ArtifactRef,
+    ExecutionStatus,
+    ScriptRef,
+)
+from peanottsmor.evidence import ArtifactStore
+from peanottsmor.orchestration.trace import (
+    build_run_trace,
+    redact_recorded_url,
+)
+from peanottsmor.ui import app as ui_app
+from peanottsmor.ui.trace_view import trace_lines
+from peanottsmor.web.fetch import redact_url_for_storage
+
+
+_SHA = "c" * 64
+SIGNED = "https://files.example/doc.xlsx?token=SECRETTOKEN&sig=SUPERSECRET"
+WITH_USERINFO = "https://user:hunter2@cdn.example/report.pdf?Signature=AWSSECRET"
+
+
+def test_redact_recorded_url_reuses_storage_redaction_and_strips_userinfo() -> None:
+    stored = redact_url_for_storage(SIGNED)
+    shown = redact_recorded_url(SIGNED)
+    assert shown == stored
+    assert "SECRETTOKEN" not in shown
+    assert "SUPERSECRET" not in shown
+    userinfo = redact_recorded_url(WITH_USERINFO)
+    assert "hunter2" not in userinfo
+    assert "user:" not in userinfo
+    assert "AWSSECRET" not in userinfo
+    assert "cdn.example" in userinfo
+
+
+def test_cli_and_trace_redact_signed_query_and_credentials() -> None:
+    answer = AnswerResponse(
+        run_id="run_redact",
+        status=ExecutionStatus.INCONCLUSIVE,
+        selected_script=ScriptRef(script_id="extract_bddk_monthly_web", version="1.0.0"),
+        answer_tr="sınırlama",
+        artifacts=[
+            ArtifactRef(
+                artifact_id="doc",
+                version=1,
+                kind="document",
+                relative_path="data/artifacts/doc/v0001/document.bin",
+                media_type="application/vnd.ms-excel",
+                sha256=_SHA,
+            ),
+            ArtifactRef(
+                artifact_id="doc",
+                version=1,
+                kind="evidence",
+                relative_path="data/artifacts/doc/v0001/evidence.json",
+                media_type="application/json",
+                sha256=_SHA,
+            ),
+        ],
+        sources=[SIGNED, WITH_USERINFO],
+        error_code="data_limitation_stock_flow",
+    )
+    payload = cli_answer_payload(answer)
+    dumped = json.dumps(payload, ensure_ascii=False)
+    assert payload["limitation"]["error_code"] == "data_limitation_stock_flow"
+    assert payload["artifact_kinds"] == ["document", "evidence"]
+    assert "SECRETTOKEN" not in dumped
+    assert "hunter2" not in dumped
+    assert "AWSSECRET" not in dumped
+    assert "Traceback" not in dumped
+
+
+def test_web_trace_fields_are_shown_only_when_the_record_has_them(tmp_path: Path) -> None:
+    identity = "artifact_web"
+    version_dir = tmp_path / "artifacts" / identity / "v0001"
+    version_dir.mkdir(parents=True)
+    result = {
+        "run_id": "run_web",
+        "status": "ok",
+        "selected_script": {"script_id": "analyze_bist_gold_web", "version": "1.0.0"},
+        "answer_tr": "ok",
+        "artifacts": [
+            {
+                "artifact_id": identity,
+                "version": 1,
+                "kind": "table",
+                "relative_path": f"data/artifacts/{identity}/v0001/table.csv",
+                "media_type": "text/csv",
+                "sha256": _SHA,
+            }
+        ],
+        "sources": [SIGNED],
+        "warnings_tr": [],
+        "error_code": None,
+        "tool_name": "web_url",
+    }
+    evidence = {
+        "evidence_id": "q18",
+        "dataset_sha256": "d" * 64,
+        "document_sha256": "e" * 64,
+        "backend_id": "searxng",
+        "parser_ref": {"script_id": "pdf_text", "version": "1.0.0"},
+        "extractor_ref": {"script_id": "bist_gold_transactions", "version": "1.0.0"},
+        "elapsed_ms": 12,
+        "fetched_at": "2026-09-17T00:00:00+00:00",
+        "extraction_method": "pdf_text",
+        "ocr_model_id": "kkbhackathon2026/Unlimited-OCR",
+        "producer": "web_url",
+        "grade": "descriptive",
+        "renderer_version": "test@1",
+        "verification": {
+            "checks": [
+                {"verifier_id": "web_bist.fields_and_units", "status": "passed"}
+            ]
+        },
+    }
+    (version_dir / "result.json").write_text(
+        json.dumps(result), encoding="utf-8"
+    )
+    (version_dir / "evidence.json").write_text(
+        json.dumps(evidence), encoding="utf-8"
+    )
+    store = ArtifactStore(
+        Path(__file__).resolve().parents[1],
+        artifact_root=tmp_path / "artifacts",
+        temp_root=tmp_path / "tmp",
+    )
+    trace = build_run_trace(
+        artifact_store=store,
+        artifact=ActiveArtifactRef(artifact_id=identity, version=1),
+        database_path=tmp_path / "missing.sqlite3",
+    )
+    shown = "\n".join(trace_lines(trace))
+    assert trace.last_tool_name == "web_url"
+    assert trace.search_backend_id == "searxng"
+    assert trace.document_sha256 == "e" * 64
+    assert trace.parser_version == "pdf_text@1.0.0"
+    assert trace.extractor_version == "bist_gold_transactions@1.0.0"
+    assert trace.elapsed_ms == 12
+    assert "Araç: web_url" in shown
+    assert "Arama backend: searxng" in shown
+    assert "Belge sha256: " + ("e" * 64) in shown
+    assert "Parser: pdf_text@1.0.0" in shown
+    assert "Extractor: bist_gold_transactions@1.0.0" in shown
+    assert "Süre: 12 ms" in shown
+    assert "SECRETTOKEN" not in shown
+    assert "Yöntem: pdf_text" in shown
+
+
+def test_web_trace_omits_elapsed_when_the_record_has_none(tmp_path: Path) -> None:
+    identity = "artifact_plain"
+    version_dir = tmp_path / "artifacts" / identity / "v0001"
+    version_dir.mkdir(parents=True)
+    result = {
+        "run_id": "run_plain",
+        "status": "ok",
+        "selected_script": {"script_id": "analyze_housing_credit_rate", "version": "1.0.0"},
+        "answer_tr": "ok",
+        "artifacts": [
+            {
+                "artifact_id": identity,
+                "version": 1,
+                "kind": "table",
+                "relative_path": f"data/artifacts/{identity}/v0001/table.csv",
+                "media_type": "text/csv",
+                "sha256": _SHA,
+            }
+        ],
+        "sources": ["https://evds.example/series"],
+        "warnings_tr": [],
+        "error_code": None,
+    }
+    evidence = {
+        "dataset_sha256": "f" * 64,
+        "verification": {"checks": []},
+    }
+    (version_dir / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    (version_dir / "evidence.json").write_text(json.dumps(evidence), encoding="utf-8")
+    store = ArtifactStore(
+        Path(__file__).resolve().parents[1],
+        artifact_root=tmp_path / "artifacts",
+        temp_root=tmp_path / "tmp",
+    )
+    trace = build_run_trace(
+        artifact_store=store,
+        artifact=ActiveArtifactRef(artifact_id=identity, version=1),
+        database_path=tmp_path / "missing.sqlite3",
+    )
+    shown = "\n".join(trace_lines(trace))
+    assert trace.elapsed_ms is None
+    assert trace.last_tool_name is None
+    assert "Süre:" not in shown
+    assert "Araç:" not in shown
+
+
+def test_settings_surfaces_ocr_model_and_ca_bundle(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(settings_module, "load_dotenv", lambda repo_root: None)
+    monkeypatch.setenv("WEB_SEARCH_BACKEND", "unavailable")
+    monkeypatch.delenv("WEB_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("MIA_OCR_MODEL", raising=False)
+    settings = Settings.from_env()
+    assert settings.mia_ocr_model == DEFAULT_MIA_OCR_MODEL
+    assert settings.web_ca_bundle is None
+    assert settings.web_search_backend == "unavailable"
+    assert settings.web_url_enabled is True
+
+    monkeypatch.setenv("WEB_URL_ENABLED", "0")
+    disabled = Settings.from_env()
+    assert disabled.web_url_enabled is False
+    monkeypatch.setenv("WEB_URL_ENABLED", "1")
+
+    bundle = tmp_path / "reviewed.pem"
+    bundle.write_text("dummy-ca\n", encoding="utf-8")
+    monkeypatch.setenv("WEB_CA_BUNDLE", str(bundle))
+    monkeypatch.setenv("MIA_OCR_MODEL", "kkbhackathon2026/Unlimited-OCR")
+    loaded = Settings.from_env()
+    assert loaded.web_ca_bundle == str(bundle)
+    assert loaded.mia_ocr_model == "kkbhackathon2026/Unlimited-OCR"
+    source = inspect.getsource(Settings.from_env)
+    assert "verify=False" not in source
+    assert "verify=False" not in inspect.getsource(settings_module)
+
+
+def test_settings_rejects_missing_ca_bundle(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(settings_module, "load_dotenv", lambda repo_root: None)
+    monkeypatch.setenv("WEB_CA_BUNDLE", str(tmp_path / "missing.pem"))
+    with pytest.raises(SettingsError, match="WEB_CA_BUNDLE"):
+        Settings.from_env()
+
+
+def test_ui_does_not_enable_html_for_fetched_content() -> None:
+    source = inspect.getsource(ui_app)
+    assert source.count("unsafe_allow_html=True") == 1
+    assert "layout CSS only" in source
+    assert "st.components" not in source
+    assert "components.v1.html" not in source
+    render = inspect.getsource(ui_app._render_answer)
+    assert "document.bin" not in render
+    assert "unsafe_allow_html" not in render
+
+
+def test_live_web_smokes_remain_opt_in() -> None:
+    marked = Path(__file__).resolve().parents[1] / "tests"
+    search = (marked / "test_web_search_backend.py").read_text(encoding="utf-8")
+    assert "PEANOTTSMOR_LIVE_SEARCH" in search
+    q17 = (marked / "test_q17_web_excel.py").read_text(encoding="utf-8")
+    q18 = (marked / "test_q18_web_pdf.py").read_text(encoding="utf-8")
+    q19 = (marked / "test_q19_web_ocr.py").read_text(encoding="utf-8")
+    assert "PEANOTTSMOR_LIVE_Q17" in q17
+    assert "PEANOTTSMOR_LIVE_Q18" in q18
+    assert "PEANOTTSMOR_LIVE_OCR" in q19

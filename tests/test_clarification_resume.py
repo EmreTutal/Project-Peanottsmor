@@ -121,6 +121,15 @@ class AskingFirstTests(ClarificationTestCase):
         self.assertIsNotNone(asked.clarification)
         self.assertEqual(asked.artifacts, [])
 
+    def test_q20_does_not_fetch_before_clarification(self) -> None:
+        with patch(
+            "peanottsmor.web.fetch.SafeFetcher.fetch",
+            side_effect=AssertionError("Q20 fetch etmeden netleştirmeli"),
+        ) as fetch:
+            asked = self._ask()
+        self.assertEqual(asked.error_code, "clarification_required")
+        fetch.assert_not_called()
+
     def test_the_choices_are_the_two_indices_in_conflict(self) -> None:
         choices = self._ask().clarification.choices
         self.assertEqual(len(choices), 2)

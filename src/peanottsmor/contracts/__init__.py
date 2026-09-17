@@ -59,9 +59,15 @@ from .operators import (
 )
 from .plan import (
     AnalysisPlan,
+    BindingSourceKey,
+    CompiledPlanStep,
+    CompiledStep,
     ExecutionRef,
+    InputBinding,
     PlanStep,
+    RecipePlanStep,
     SeriesResolutionRef,
+    ToolPlanStep,
     ValidatedPlanRef,
 )
 from .orchestration import (
@@ -73,14 +79,17 @@ from .orchestration import (
     ConfirmedFact,
     ExecutePlannedStep,
     FinishInconclusive,
+    FinishVerifiedLimitation,
     NextAction,
     RequestPlanRevision,
     RunBudget,
     SessionState,
     SynthesizeVerifiedClaims,
+    VERIFIED_LIMITATION_CODES,
     VerificationCheck,
     VerificationReport,
     execution_fingerprint,
+    tool_execution_fingerprint,
     verification_subject_sha256,
 )
 from .run import (
@@ -92,7 +101,18 @@ from .run import (
 )
 from .script import ScriptRef, ScriptResult
 from .tool import ActionName, InternalActionName, ToolName, ToolRequest, ToolResult
-from .web import SearchCandidate, SourceLocation, WebSearchArgs, WebUrlArgs
+from .web import (
+    ExtractedValue,
+    FIXTURE_SEARCH_RUN_ID,
+    SearchCandidate,
+    SearchCandidateRecord,
+    SourceClass,
+    SourceLocation,
+    WebDataset,
+    WebSearchArgs,
+    WebUrlArgs,
+    derive_candidate_id,
+)
 
 __all__ = [
     "DatasetKind",
@@ -130,23 +150,38 @@ __all__ = [
     "MeasureType",
     "Observation",
     "AskClarification",
+    "BindingSourceKey",
     "BudgetExceeded",
     "ClarificationAnswer",
     "ClarificationChoice",
     "ClarificationRequest",
+    "CompiledPlanStep",
+    "CompiledStep",
     "ConfirmedFact",
     "ExecutePlannedStep",
+    "ExtractedValue",
+    "FIXTURE_SEARCH_RUN_ID",
     "FinishInconclusive",
+    "FinishVerifiedLimitation",
+    "InputBinding",
     "NextAction",
     "OperatorStep",
+    "RecipePlanStep",
     "RequestPlanRevision",
     "RunBudget",
+    "SearchCandidateRecord",
     "SessionState",
+    "SourceClass",
     "SynthesizeVerifiedClaims",
+    "ToolPlanStep",
+    "VERIFIED_LIMITATION_CODES",
     "VerificationCheck",
     "VerificationReport",
+    "WebDataset",
+    "derive_candidate_id",
     "execution_fingerprint",
     "lift_series_table",
+    "tool_execution_fingerprint",
     "verification_subject_sha256",
     "Phase",
     "TERMINAL_PHASES",

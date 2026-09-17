@@ -1127,6 +1127,136 @@
       }
     },
     {
+      "id": "Q17V01",
+      "family": "Q17",
+      "question_tr": "www.bddk.org.tr GelismisExceleAktar Excel çıktısından 2024 konut kredisi stoklarını oku ve her ayın yeni kullandırım tutarını hesapla. Kaynak: https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+      "active": false,
+      "expected_script_id": "extract_bddk_monthly_web",
+      "expected_arguments": {
+        "url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+        "required_year": 2024,
+        "expected_content_hint": "excel"
+      }
+    },
+    {
+      "id": "Q17V02",
+      "family": "Q17",
+      "question_tr": "Şu BDDK Excel dosyasından 2024 yılı aylık konut kredisi bakiyelerini çekip yeni kullandırılan konut kredisi miktarını ay ay üret: https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+      "active": false,
+      "expected_script_id": "extract_bddk_monthly_web",
+      "expected_arguments": {
+        "url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+        "required_year": 2024,
+        "expected_content_hint": "excel"
+      }
+    },
+    {
+      "id": "Q17V03",
+      "family": "Q17",
+      "question_tr": "BDDK Aylık Bülten Excel'inden 2024 konut kredisi ay sonu stoklarını hücreleriyle oku; kullandırım uydurma. Dosya: https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+      "active": false,
+      "expected_script_id": "extract_bddk_monthly_web",
+      "expected_arguments": {
+        "url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+        "required_year": 2024,
+        "expected_content_hint": "excel"
+      }
+    },
+    {
+      "id": "Q17V04",
+      "family": "Q17",
+      "question_tr": "GelismisExceleAktar 2024 konut kredisi stok Excel'ini hücre konumuyla oku ve stok/akım sınırını bildir: https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+      "active": false,
+      "expected_script_id": "extract_bddk_monthly_web",
+      "expected_arguments": {
+        "url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+        "required_year": 2024,
+        "expected_content_hint": "excel"
+      }
+    },
+    {
+      "id": "Q18V01",
+      "family": "Q18",
+      "question_tr": "Borsa İstanbul kıymetli madenler sayfasındaki en son Altın İşlemleri PDF'inden dönem, toplam işlem miktarı ve hacmi çıkar; aynı dönemin EVDS altın fiyatıyla yönünü karşılaştır.",
+      "active": false,
+      "expected_script_id": "analyze_bist_gold_web",
+      "expected_arguments": {}
+    },
+    {
+      "id": "Q18V02",
+      "family": "Q18",
+      "question_tr": "https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri altındaki Altın İşlemleri PDF'ini oku ve EVDS gram altın serisiyle karşılaştır.",
+      "active": false,
+      "expected_script_id": "analyze_bist_gold_web",
+      "expected_arguments": {
+        "landing_url": "https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri"
+      }
+    },
+    {
+      "id": "Q18V03",
+      "family": "Q18",
+      "question_tr": "BIST kmp_au.pdf Altın İşlemleri belgesindeki işlem miktarını EVDS BIST altın kapanışı ile yön olarak kıyasla.",
+      "active": false,
+      "expected_script_id": "analyze_bist_gold_web",
+      "expected_arguments": {}
+    },
+    {
+      "id": "Q18V04",
+      "family": "Q18",
+      "question_tr": "Borsa İstanbul Altın İşlemleri PDF raporu ile EVDS altın fiyat yönü aynı mı?",
+      "active": false,
+      "expected_script_id": "analyze_bist_gold_web",
+      "expected_arguments": {}
+    },
+    {
+      "id": "Q19V01",
+      "family": "Q19",
+      "question_tr": "http://127.0.0.1:8765/q19_total_credit.png görselinden 2025-12 ve 2026-06 toplam kredi rakamlarını OCR ile oku, yüzde değişimi hesapla ve lakehouse BDDK serisiyle karşılaştır.",
+      "active": false,
+      "expected_script_id": "reconcile_ocr_credit_web",
+      "expected_arguments": {
+        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "start_month": "2025-12",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "Q19V02",
+      "family": "Q19",
+      "question_tr": "Yerel görsel http://127.0.0.1:8765/q19_total_credit.png içinden 2025 Aralık ile 2026 Haziran toplam kredisini karşılaştır; uyuşmazsa açıkça söyle.",
+      "active": false,
+      "expected_script_id": "reconcile_ocr_credit_web",
+      "expected_arguments": {
+        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "start_month": "2025-12",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "Q19V03",
+      "family": "Q19",
+      "question_tr": "Görsel http://127.0.0.1:8765/q19_total_credit.png içindeki 2025 Aralık ve 2026 Haziran toplam kredi stoklarını OCR ile okuyup BDDK aylık lakehouse satırlarıyla uzlaştır.",
+      "active": false,
+      "expected_script_id": "reconcile_ocr_credit_web",
+      "expected_arguments": {
+        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "start_month": "2025-12",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "Q19V04",
+      "family": "Q19",
+      "question_tr": "http://127.0.0.1:8765/q19_total_credit.png toplam kredi görselinden 2025-12/2026-06 çiftini oku ve yüzde değişimi lakehouse ile doğrula.",
+      "active": false,
+      "expected_script_id": "reconcile_ocr_credit_web",
+      "expected_arguments": {
+        "url": "http://127.0.0.1:8765/q19_total_credit.png",
+        "start_month": "2025-12",
+        "end_month": "2026-06"
+      }
+    },
+    {
       "id": "CP01",
       "family": "CP",
       "question_tr": "Bu tablodaki konut kredisi bakiyesinde seviye kırılmalarını bul.",

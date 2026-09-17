@@ -211,6 +211,11 @@ EXPLANATIONS: dict[str, str] = {
         "istek göndermedim. Yalnızca önceden onaylanmış kaynaklara bağlanıyorum; "
         "sınır, veriyi nereden aldığımın izlenebilir kalması için var."
     ),
+    "web_url_disabled": (
+        "Dış bağlantı okuma özelliği bu ortamda yönetici tarafından kapatılmış, "
+        "bu yüzden adrese istek göndermedim. Özellik açılmadan web belgesinden "
+        "sonuç üretmiyorum."
+    ),
     "unsafe_redirect": (
         "Bağlantı beni izin verilmeyen başka bir adrese yönlendirdi ve "
         "yönlendirmeyi izlemedim. Başladığım yerden farklı bir yere varmak, "
@@ -282,11 +287,33 @@ EXPLANATIONS: dict[str, str] = {
     ),
     "parser_timeout": (
         "Belgeyi okuma işlemi ayrılan sürede bitmedi ve yarım kalmış bir "
-        "çıkarımı kullanmadım. Bu bizim tarafımızdaki bir sorun."
+        "çıkarımı kullanmadım. Daha küçük bir belge ya da sonraki bir deneme "
+        "sonuç verebilir."
     ),
     "parser_failed": (
         "Belgeyi okurken beklemediğim bir durumla karşılaştım ve eksik "
         "çıkardığım veriyi kullanmadım. Bu bizim tarafımızdaki bir sorun."
+    ),
+    "extraction_schema_mismatch": (
+        "Belgede beklediğim tablo ya da etiket düzenini bulamadım, bu yüzden "
+        "konum ezberinden sayı okumadım. Düzen değişince eski satırdan değer "
+        "çekmek, size başka bir kalemin sayısını vermek olurdu."
+    ),
+    "source_reconciliation_failed": (
+        "Dış belgeden okuduğum sayı ile kayıtlı veri kaynağındaki değer aynı "
+        "dönemi gösteriyor ama birbirini tutmuyor. Birini diğerinin yerine "
+        "koymak yerine her iki değeri de durdurup farkı gösteriyorum."
+    ),
+    "source_policy_unresolved": (
+        "Bu adres onaylanmış resmî kaynak listesinde yok, bu yüzden resmî "
+        "kaynak gibi işlemedim. Yalnızca kayıtlı alan adları resmî sayılır; "
+        "başlıktaki bir ibare bunu değiştirmez."
+    ),
+    "tls_unverified": (
+        "Bağlantının kimliğini güvenilir bir sertifika zinciriyle "
+        "doğrulayamadım, bu yüzden indirmeyi başlatmadım. Doğrulaması "
+        "kapatılmış bir bağlantıdan sayı okumak, kaynağını gösteremeyeceğim "
+        "bir veri almak olurdu."
     ),
     # --- Measure semantics -------------------------------------------------
     "data_limitation_stock_flow": (

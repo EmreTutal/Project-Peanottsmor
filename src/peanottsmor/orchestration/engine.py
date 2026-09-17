@@ -16,23 +16,37 @@ Two boundaries matter:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..contracts import (
     AskClarification,
     ClarificationRequest,
     ExecutePlannedStep,
     FinishInconclusive,
+    FinishVerifiedLimitation,
     NextAction,
+    RecipePlanStep,
     RequestPlanRevision,
     RunBudget,
     ScriptRef,
     SynthesizeVerifiedClaims,
+    ToolName,
+    ToolPlanStep,
     VerificationReport,
 )
+from ..contracts.plan import CompiledPlanStep
 from .refusal import explain_refusal
+
+MAX_PLAN_STEPS = 8
+
+CompletionOutcome = Literal[
+    "verified_answer",
+    "verified_limitation",
+    "unverified_failure",
+]
 
 
 class PlanCompilationError(RuntimeError):
@@ -43,20 +57,6 @@ class PlanCompilationError(RuntimeError):
         self.reason_code = reason_code
 
 
-class CompiledStep(BaseModel):
-    """One unit of work, already bound to the verifiers that will judge it."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    step_id: str = Field(min_length=1)
-    script_ref: ScriptRef
-    arguments: dict[str, object] = Field(default_factory=dict)
-    requires_active_artifact: bool = False
-    satisfies_requirement_ids: tuple[str, ...] = Field(min_length=1)
-    #: A step with no verifier could never be judged, so the type forbids one.
-    verifier_ids: tuple[str, ...] = Field(min_length=1)
-
-
 class CompiledPlan(BaseModel):
     """A plan revision. Revising never edits the previous one; it makes a new one."""
 
@@ -65,10 +65,14 @@ class CompiledPlan(BaseModel):
     run_id: str = Field(min_length=1)
     plan_version: int = Field(default=1, ge=1)
     parent_plan_version: int | None = None
-    steps: tuple[CompiledStep, ...] = Field(min_length=1, max_length=4)
+    steps: tuple[CompiledPlanStep, ...] = Field(
+        min_length=1, max_length=MAX_PLAN_STEPS
+    )
     requirement_ids: tuple[str, ...] = Field(min_length=1)
 
-    def next_step(self, completed_step_ids: tuple[str, ...]) -> CompiledStep | None:
+    def next_step(
+        self, completed_step_ids: tuple[str, ...]
+    ) -> RecipePlanStep | ToolPlanStep | None:
         """Return the first step that has not run yet."""
         for step in self.steps:
             if step.step_id not in completed_step_ids:
@@ -77,7 +81,11 @@ class CompiledPlan(BaseModel):
 
 
 class PlanTemplate(BaseModel):
-    """What a registered recipe contributes to a plan when the model picks it."""
+    """What a registered recipe contributes to a plan when the model picks it.
+
+    Existing templates omit ``steps`` and compile to one ``RecipePlanStep``.
+    An explicit ``steps`` tuple is for tests and later Q17–Q19 workflows.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -85,6 +93,7 @@ class PlanTemplate(BaseModel):
     requires_active_artifact: bool
     satisfies_requirement_ids: tuple[str, ...] = Field(min_length=1)
     verifier_ids: tuple[str, ...] = Field(min_length=1)
+    steps: tuple[CompiledPlanStep, ...] | None = None
 
 
 #: Plans the runtime knows how to build. The first slice has one step each; Q03
@@ -95,13 +104,12 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             script_id="analyze_province_sector_concentration", version="1.0.0"
         ),
         requires_active_artifact=False,
-        satisfies_requirement_ids=("R_province_sector_concentration_table",),
+        satisfies_requirement_ids=("R_province_sector_concentration",),
         verifier_ids=(
-            "province_sector_concentration.panel_shape",
-            "province_sector_concentration.shares_hhi",
-            "province_sector_concentration.change_contributions",
-            "province_sector_concentration.ranking_ties",
-            "province_sector_concentration.units_population_claims",
+            "province_sector_concentration.panel_coverage",
+            "province_sector_concentration.share_concentration",
+            "province_sector_concentration.endpoint_rankings",
+            "province_sector_concentration.robustness_claims",
             "common.evidence_binding",
             "common.series_binding",
         ),
@@ -316,6 +324,43 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    "extract_bddk_monthly_web": PlanTemplate(
+        script_ref=ScriptRef(script_id="extract_bddk_monthly_web", version="1.0.0"),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_web_bddk_stock_flow_limitation",),
+        verifier_ids=(
+            "web_bddk.document_integrity",
+            "web_bddk.period_cells",
+            "web_bddk.measure_semantics",
+            "common.evidence_binding",
+        ),
+    ),
+    "analyze_bist_gold_web": PlanTemplate(
+        script_ref=ScriptRef(script_id="analyze_bist_gold_web", version="1.0.0"),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_web_bist_gold_table",),
+        verifier_ids=(
+            "web_bist.document_period",
+            "web_bist.fields_and_units",
+            "web_bist.evds_alignment",
+            "web_bist.direction_recomputed",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "reconcile_ocr_credit_web": PlanTemplate(
+        script_ref=ScriptRef(script_id="reconcile_ocr_credit_web", version="1.0.0"),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_web_ocr_credit_reconciliation",),
+        verifier_ids=(
+            "web_ocr.document_integrity",
+            "web_ocr.labels_periods_units",
+            "web_ocr.lakehouse_reconciliation",
+            "web_ocr.percent_change_recomputed",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
 }
 
 
@@ -360,6 +405,178 @@ def validate_remediations(
             )
 
 
+def _wrap_recipe_step(
+    *,
+    script_ref: ScriptRef,
+    arguments: dict[str, object],
+    template: PlanTemplate,
+) -> RecipePlanStep:
+    """Wrap one registered recipe as the compiled step existing tests read."""
+
+    return RecipePlanStep(
+        step_kind="recipe",
+        step_id=f"step_1_{script_ref.script_id}",
+        script_ref=template.script_ref,
+        arguments=arguments,
+        output_key="table_artifact_ref",
+        requires_active_artifact=template.requires_active_artifact,
+        satisfies_requirement_ids=template.satisfies_requirement_ids,
+        verifier_ids=template.verifier_ids,
+    )
+
+
+def _parse_compiled_step(raw: object) -> RecipePlanStep | ToolPlanStep:
+    if isinstance(raw, (RecipePlanStep, ToolPlanStep)):
+        return raw
+    if not isinstance(raw, Mapping):
+        raise PlanCompilationError(
+            "unknown_step_kind", "Plan adımı çözümlenemedi"
+        )
+    kind = raw.get("step_kind")
+    if kind not in {"recipe", "tool"}:
+        raise PlanCompilationError(
+            "unknown_step_kind",
+            f"Bilinmeyen adım türü: {kind!r}",
+        )
+    try:
+        if kind == "recipe":
+            return RecipePlanStep.model_validate(raw)
+        return ToolPlanStep.model_validate(raw)
+    except ValidationError as exc:
+        if kind == "tool":
+            raise PlanCompilationError(
+                "unregistered_tool",
+                "Kayıtlı olmayan araç adı plan adımında kullanılamaz",
+            ) from exc
+        raise PlanCompilationError(
+            "unregistered_script",
+            "Kayıtlı olmayan script plan adımında kullanılamaz",
+        ) from exc
+
+
+def _binding_graph_has_cycle(
+    steps: Sequence[RecipePlanStep | ToolPlanStep],
+) -> bool:
+    edges = {
+        step.step_id: tuple(binding.source_step_id for binding in step.input_bindings)
+        for step in steps
+    }
+    white, gray, black = 0, 1, 2
+    colour = {step.step_id: white for step in steps}
+
+    def visit(node: str) -> bool:
+        colour[node] = gray
+        for nxt in edges.get(node, ()):
+            if nxt not in colour:
+                continue
+            if colour[nxt] == gray:
+                return True
+            if colour[nxt] == white and visit(nxt):
+                return True
+        colour[node] = black
+        return False
+
+    return any(colour[node] == white and visit(node) for node in colour)
+
+
+def validate_compiled_plan(plan: CompiledPlan) -> None:
+    """Refuse an ill-formed compiled plan. Reason codes are stable."""
+
+    steps = plan.steps
+    if len(steps) > MAX_PLAN_STEPS:
+        raise PlanCompilationError(
+            "too_many_steps",
+            f"Plan en fazla {MAX_PLAN_STEPS} adım taşıyabilir",
+        )
+    ids = [step.step_id for step in steps]
+    if len(ids) != len(set(ids)):
+        raise PlanCompilationError(
+            "duplicate_step_id",
+            "Plan yinelenen adım kimliği taşıyor",
+        )
+    index_by_id = {step.step_id: index for index, step in enumerate(steps)}
+    known_tools = frozenset(get_args(ToolName))
+    for index, step in enumerate(steps):
+        kind = getattr(step, "step_kind", None)
+        if kind not in {"recipe", "tool"}:
+            raise PlanCompilationError(
+                "unknown_step_kind",
+                f"{step.step_id!r} bilinmeyen adım türü taşıyor",
+            )
+        if kind == "recipe":
+            template = PLAN_TEMPLATES.get(step.script_ref.script_id)
+            if template is None or template.script_ref != step.script_ref:
+                raise PlanCompilationError(
+                    "unregistered_script",
+                    f"{step.script_ref.script_id}@{step.script_ref.version} "
+                    "kayıtlı plan şablonu değil",
+                )
+        else:
+            if step.tool_name not in known_tools:
+                raise PlanCompilationError(
+                    "unregistered_tool",
+                    f"{step.tool_name!r} kayıtlı bir kamu aracı değil",
+                )
+        for binding in step.input_bindings:
+            if binding.source_step_id not in index_by_id:
+                raise PlanCompilationError(
+                    "invalid_input_binding",
+                    f"{step.step_id!r} var olmayan adıma bağlanıyor",
+                )
+            source_index = index_by_id[binding.source_step_id]
+            if source_index == index:
+                raise PlanCompilationError(
+                    "plan_cycle",
+                    f"{step.step_id!r} kendisine bağlanıyor",
+                )
+            if source_index > index:
+                raise PlanCompilationError(
+                    "forward_reference",
+                    f"{step.step_id!r} sonraki bir adıma bağlanıyor",
+                )
+            source = steps[source_index]
+            if binding.source_key != source.output_key:
+                raise PlanCompilationError(
+                    "invalid_input_binding",
+                    f"{step.step_id!r} kaynağın bildirmediği çıktıya bağlanıyor",
+                )
+    if _binding_graph_has_cycle(steps):
+        raise PlanCompilationError("plan_cycle", "Plan adımları döngü oluşturuyor")
+
+
+def compile_typed_plan(
+    *,
+    run_id: str,
+    steps: Sequence[object],
+    requirement_ids: tuple[str, ...],
+    plan_version: int = 1,
+    parent_plan_version: int | None = None,
+) -> CompiledPlan:
+    """Validate an explicit typed-step plan. Used by tests and later workflows."""
+
+    if len(steps) > MAX_PLAN_STEPS:
+        raise PlanCompilationError(
+            "too_many_steps",
+            f"Plan en fazla {MAX_PLAN_STEPS} adım taşıyabilir",
+        )
+    parsed = tuple(_parse_compiled_step(step) for step in steps)
+    try:
+        plan = CompiledPlan(
+            run_id=run_id,
+            plan_version=plan_version,
+            parent_plan_version=parent_plan_version,
+            steps=parsed,
+            requirement_ids=requirement_ids,
+        )
+    except ValidationError as exc:
+        raise PlanCompilationError(
+            "unknown_step_kind",
+            "Plan adımları derlenemedi",
+        ) from exc
+    validate_compiled_plan(plan)
+    return plan
+
+
 def compile_plan(
     *,
     run_id: str,
@@ -388,21 +605,106 @@ def compile_plan(
             "missing_active_artifact",
             f"{script_ref.script_id!r} aktif tablo gerektiriyor",
         )
-    step = CompiledStep(
-        step_id=f"step_1_{script_ref.script_id}",
-        script_ref=template.script_ref,
-        arguments=arguments,
-        requires_active_artifact=template.requires_active_artifact,
-        satisfies_requirement_ids=template.satisfies_requirement_ids,
-        verifier_ids=template.verifier_ids,
+    if template.steps is not None:
+        bound: list[RecipePlanStep | ToolPlanStep] = []
+        for step in template.steps:
+            if (
+                step.step_kind == "recipe"
+                and step.script_ref == template.script_ref
+            ):
+                bound.append(step.model_copy(update={"arguments": dict(arguments)}))
+            else:
+                bound.append(step)
+        return compile_typed_plan(
+            run_id=run_id,
+            steps=bound,
+            requirement_ids=template.satisfies_requirement_ids,
+            plan_version=plan_version,
+            parent_plan_version=parent_plan_version,
+        )
+    step = _wrap_recipe_step(
+        script_ref=script_ref, arguments=arguments, template=template
     )
-    return CompiledPlan(
+    plan = CompiledPlan(
         run_id=run_id,
         plan_version=plan_version,
         parent_plan_version=parent_plan_version,
         steps=(step,),
         requirement_ids=template.satisfies_requirement_ids,
     )
+    validate_compiled_plan(plan)
+    return plan
+
+
+def recipe_step_for_payload(plan: CompiledPlan) -> RecipePlanStep:
+    """The recipe whose payload finish must verify. Tool steps are skipped."""
+
+    recipes = [step for step in plan.steps if step.step_kind == "recipe"]
+    if not recipes:
+        raise PlanCompilationError(
+            "unregistered_script",
+            "Doğrulanacak kayıtlı tarif adımı yok",
+        )
+    return recipes[-1]
+
+
+def completion_outcome(report: VerificationReport) -> CompletionOutcome:
+    """Distinguish verified answers from verified limitations and unverified failures."""
+
+    if report.verified_limitation_code:
+        return "verified_limitation"
+    if report.blocking_failure_codes or not report.safe_to_synthesize:
+        return "unverified_failure"
+    return "verified_answer"
+
+
+def dispatch_recorded_tool_step(
+    step: ToolPlanStep,
+    *,
+    prior_outputs: Mapping[str, Mapping[str, object]],
+) -> dict[str, object]:
+    """Record a tool step's bounded arguments and output pointer. No live I/O."""
+
+    known_tools = frozenset(get_args(ToolName))
+    if step.tool_name not in known_tools:
+        raise PlanCompilationError(
+            "unregistered_tool",
+            f"{step.tool_name!r} kayıtlı bir kamu aracı değil",
+        )
+    bound_arguments = dict(step.arguments)
+    input_pointer_hashes: list[str] = []
+    for binding in step.input_bindings:
+        source = prior_outputs.get(binding.source_step_id)
+        if source is None or binding.source_key not in source:
+            raise PlanCompilationError(
+                "invalid_input_binding",
+                f"{step.step_id!r} önceki adımın çıktısına bağlanamıyor",
+            )
+        pointer = source[binding.source_key]
+        bound_arguments[binding.target_argument] = pointer
+        input_pointer_hashes.append(f"{binding.source_step_id}:{pointer}")
+    return {
+        "tool_name": step.tool_name,
+        "arguments": bound_arguments,
+        "output_key": step.output_key,
+        "output_pointer": f"{step.step_id}:{step.output_key}",
+        "input_pointer_hashes": tuple(input_pointer_hashes),
+    }
+
+
+def next_graph_node_after_step(
+    plan: CompiledPlan,
+    completed_step_ids: tuple[str, ...],
+    *,
+    still_running: bool,
+) -> Literal["execute_step", "finish", "end"]:
+    """Route after a typed step without consulting a model."""
+
+    if not still_running:
+        return "end"
+    if plan.next_step(completed_step_ids) is not None:
+        return "execute_step"
+    return "finish"
 
 
 def _stop(reason_code: str, detail_tr: str) -> FinishInconclusive:
@@ -424,8 +726,14 @@ def decide(
 
     The order is fixed and never consults a model. Blocking failures are handled
     before progress, so a run cannot walk past a failed check on its way to an
-    answer.
+    answer. A verified limitation is not an unverified failure.
     """
+
+    if report.verified_limitation_code:
+        return FinishVerifiedLimitation(
+            limitation_code=report.verified_limitation_code,
+            detail_tr=explain_refusal(report.verified_limitation_code),
+        )
 
     if report.blocking_failure_codes:
         return _decide_after_failure(

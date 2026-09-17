@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from ..contracts import ExecutionStatus, SourceLocation, ToolResult, WebUrlArgs
 from ..evidence.artifacts import ArtifactStore
 from ..web.artifacts import PublishedWebDocument, publish_web_document
-from ..web.fetch import FetchedResource, SafeFetcher
+from ..web.fetch import FetchedResource, SafeFetcher, redact_url_for_storage
 from ..web.isolation import MAX_OCR_PDF_PAGES, parse_isolated, render_pdf_pages_isolated
 from ..web.parsers import OcrEngine, ParsedDocument
 from ..web.search import SearchBackend
@@ -111,6 +111,8 @@ def run_web_url(
             parsed=parsed,
             source=location,
             run_id=run_id,
+            redirect_chain=fetched.redirect_chain,
+            tls=fetched.tls,
         )
         held["artifact"] = artifact
         needs_ocr = parsed.kind == "image" and not parsed.text
@@ -121,7 +123,7 @@ def run_web_url(
             status=status,
             error_code="ocr_required" if needs_ocr else None,
             artifact_ids=(artifact.ref.artifact_id,),
-            sources=(fetched.final_url,),
+            sources=(redact_url_for_storage(fetched.final_url),),
             warnings_tr=parsed.warnings,
             summary={
                 "artifact_id": artifact.ref.artifact_id,

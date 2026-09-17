@@ -1,0 +1,2122 @@
+{
+  "capabilities": {},
+  "cases": [
+    {
+      "attempt_count": 3,
+      "case_id": "AN01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "762b6878e8742858c89c88d473ed6e48f56976a893ec5312fb9354e6632be4ea",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "3547f5d1b5a01fd0c972123f443f70b20023a812d4ed24cd805c91d5b931e9a1",
+      "reached": [
+        "append_mortgaged_sales_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "e2214f212deac59c2848f06f482f61902aeb85c9154cbc34afc967d6df002ae3",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V03",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "976ad9d9cb0137d531c6396ec4b6734b8c7553a3719b65f90fa80f53be25cc44",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V22",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "81f129b1014c9ea2ea1060d21fe19a8251a2379ff8bf3676708a82c9e3dfd837",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "d7a86315983fe62e9778adcd794b2550f899b33ba235a359d04b5780b39314f2",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "5986082315daf3a195eb3f332467e951b67659f0fc6752e4fcdf0922faa1f7e4",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "08e3e41d50736f64b4cc37f6f3435c0f06d88e53cf1af1ca2831253e5b6cb080",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "e5f862ae814bb4e0c73b3412c2b6904bdd0a050e99b221a871126f9c95a3a953",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "b35675f4ed1f1f14f9c01aefe7e84f38f86f917a97b183400da70ce4a583be9c",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V07",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "8f19ca895bbc64206e3c1e46b16e4dd3be445603b83dcd874d98ee5e692afaf3",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V11",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "ba653fbf5a46e0fe546df696f392df1227d579365f0dd968aaf98775213853cc",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "a112c82ed0161f36240abff868564d48fa2b94e3dc61714be33a0e412cd0e6c7",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "aa822702ff56abc42931c14652869187d6e17d1792c7861f48c2b673dc45dcff",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V25",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "39d3fe33fd8f8a9460d61cbb0d7862a05b16018f9c32868a21ed08ba95fae3ac",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "e89808341c9044fa2e7b85fcdf38282c74d70cf17fa4ee9b28b3f204222d9bcf",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "7fcdadc8733f28bceb22723c6fd27c69804de86cc97c274d831c278404f9aae3",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V21",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "43322e4a64bf368b1c53ef67513ef69cf71db7eeae812db2eb946a066e051c0b",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "6b7df2ce99b383c0e172881bb3bff77af70e62379b53d4a945867192c35f444b",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V21",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "5f99a4239828156c1835b64e69cb0d1c5c0eba1a659cd5611c377af32b631f52",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "61189fc47b817db0445e5a3b1564761331fe57bc622932fcb7f24b7e8510935d",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "9d1eb4c752639f5e0d33ac41dce175eafc9dfbfd329053d7ec0806291b21b492",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "bb3dbe7bbeb814c0604dbbda550dcc9ec90f3bcb3b748c6a16ae6ba5429f4ff2",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "701a60686da9d2d97fc1f92d649635dc8d585aac7f1fd9bd04b31ca032318b4a",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "36bc55ab77d38134bb057402f5ff8f5e56a0217bc9a36e3c4a17f11b4fbff04c",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "1b143e8583f5cae3ee6107403e73422c18b45bad232c5e8a6b74fc2e7d00b1e3",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V03",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "9a23db1864bbb17795f18e86805468d2aaf3f50c7de22b76bb7189ffd11630ef",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "11d95f1a210f62321aff5e8c1e8ce7c07e6f228aadb2bc5f0e338e79d6b580ca",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V06",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "15baf5d586f141fb9d387a1c7ea2b45eb7b64abcaae1c3896d34139b6f4d80c0",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "bde06677d98159d0e2c52118ecdd5a7ecb76d1657835c7719fe5555025c46baa",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V23",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "7b41fbe90ee8292e486c4fd488a0bfebf46f2b5abb973703f243e00372eb68f4",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "9109fba8638064c43dd0637dfffa9e1bcbac064c2357c8385275921161dff726",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "94dc05a6c5ead3cbb6d74eb1fe0748537989a9138827e480c6666e88cfcc946e",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V08",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "2d9bfef8af7f0bec1cc11df6ff326bda4b2e9170f64cee3c35c673d6f854b796",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "28ceb18179f921f502cb638db49a634026140989acca6cbc7f25183dc558c83e",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG05",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "bab103e9da3c5f43e984270670145cdf71bd6868161c3fd89b3599f5c6b97997",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "fb00acf72ad9eacec54fea8788772d04f24697d56f6984c83df7a61a95b8a053",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V22",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "5aa7f0497887427fc4a2bee86b1403aa326a1702918a3df62d0321eebd08fbbd",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "d96c52157f22073ed4307a2fd02d57fa955c42f8183d1566184da1b33c875dc2",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V12",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "35cc854db19f863fc74e993cba6d80b90a988224e89157b82d261a0cc065c971",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "00c3dd3331a281c674609b6ff59f24f52ab9178e3b280abfe4efe2fedf2c624c",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "1251b7f2d505b56ba3e93a1de435bca14e3d0733d3cc4fe2ae4043cc1a474533",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "16ae6cce7e236cdd73ce313098f7b04cdfb80e59fd501c5e060e5795686f6130",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "6c33503de244b7c64bba86764016e7c6ddae39fce420f71a8e7d237845ee2742",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "6b2374f9b2a9eabbb178efcfe785991b892c7431cb58be9a6072691b9287138f",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "17f20d5d0b5cd3e007f2daafe5cc02f7b6cb73e3f7251b4f6b9a69c6d09c9228",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "c6cefca0698ca24290591cbf88f81ae3be025d3ac435285a68003bc2c6bba46c",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "888de570816f280cb0875fa157c642d2b1cb30a46e9d0f9d794a417bd2c21d3d",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "3ff06671a5cab235191d154d9c5124447ca9c7bd4c397dffaaa35dc5cdde5399",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "77eb971d0295a0b0ee57a024af769c885cdb4ff91bf954a0fb74cedadccfd842",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V18",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "ddbc457371ebe90d3e394551c701bfab9763fb1b708aa0bcd6e0f689aa43cb00",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V01",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "99d9207678c0c6941f9fa56d1819cf4b46fbaf3c39f9ebcb37b032ad3bace6ea",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "a52d71bd17298089f09c16fd20454367d1cb6e61787d962069113aa085103979",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "65f6d2e9646eb1db6fc142bfed09c1a04f763ca1d50ca5e76bc2892f91000d3f",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "e044bf31c70016ecaeb889b4181f7e87b41debf9ec7f062c9d41617a065fc99f",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V16",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "88c9ef0712af25330c08faaa8b108676ba5f6c1a8f18c716143d6a428b23ad9c",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "88ac3d77369e45d70fd5785790230a1d7f21ef1322ecda4a441e2309670e9411",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "162b00fed2cc1cbc2cfe4a2e7691a2285ff2c2e55bec51bdcc0a53499255c561",
+      "reached": [
+        "append_mortgaged_sales_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V09",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "4ba86a54fe161519ed34bc0f54978a3510286c5ce2b768d1ea6035ce66de6629",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "4d600e7eee60cf24ead9f39b9984011c8f9fa0253911e169012485ba9cfc63f5",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "081d48dc1364c4235e3e218f99d1125e1b2a5e5ca0fc19cdcb074b337b44a460",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "4db3d4bc96966171940cdd146c713e3aa77bd1643fda21b4db8fc650a3788761",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "fd9e80dc2a85c06bfc6558cec95e488a5020ca5b927fa2f89171a8d7091c2e79",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "16f45511d6afe48a5e9a0bede4862ff7504f7f20db71c930750a5c1a69dc6cd7",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "f4c15e255254970b963aa5b0469080c972599a57a713524abd7e08c44ff8787a",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "c97ad64ca7082da6785950fcb85a737734be0f14e757bab5ad98e3a64fe41b49",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "a1cd1695560b1d54e4fdc62195a213dac7e8e94356a989203ee78de321ddda34",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "202165d2b8189aa2fcb04095b168abe955a940bef73ddd620439af9fc1b7bbed",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "90d3e0e307b94394811bac5b827bfb4424cf107204f705901c60e4b6527152cc",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V13",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "09c9967dd4c7d419384e18a2c5944224028cf70633c9919f67a4d2f33091f763",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "ef0931c0a1bdc24ddfd3afe6e44dbf2dee0c0405fe3e6487d370ef79a57f262b",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "fba0322c36b3079954263d92bfee93899a81bc67ee783600648ffafd10b5b9fd",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V05",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "72abb84b5185c6e34c27ed45e1a846e225cf904f57b5123cf37b131d98b554cc",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "9580a306176e50dda6de8fed766fe05e4b2ac2af50eff1f3c085e00c944fcffa",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "65f17b61a925217d3f8d65c0f160db9d21c666138dd29d1b808ba71d3c3d0d85",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "fd3c3d853a1ec8ac30a86523602a6cb8ab6857c7e4092ea4fdbfaf49b561a88b",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "2c003f925249d7b2d6d1061d6fabe6bb96b8bfde4994a8eb1ccb15a9e3b51256",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "bf9d9632e56cf6397441c721e8c084a4e02b0bc6091a7cbb4bb5180d1db103f4",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "ce97f5e34f5869214dc15366f7effd96e331f3ad2cd56de3bacdf993a4679ecb",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V04",
+      "correct": false,
+      "correct_attempt_count": 2,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "5c4a3a5ba618a8a60954f594c3ef5cd4ec09b85ab69267b6d21bd7b5d9b8026e",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": false
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V20",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "5ea4fbdfac50c6a6addc08dd3c1820a8b9c2ae9ba0a6b7d560f50c707a908692",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V16",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "cb9ab6dcd595aca64067a0d903adfe4fb3483aaa55a4ac0d1add47456cdcc438",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V14",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "2e68ccb31f1ce13bb0b27dba8a4a1302a4946ac9966d482e1aa326543f1adbcf",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V17",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "ea1f7393462f9b4828937bff0d1059b96284718060669de52ecde7e79067dd0f",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "7b2a035edb6d3bc4faec3cb8e6b1e86e9c35147095a36e6b0f86f6ba99d8870b",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "90b0da576356a095e84201f90aa9a6490b2e3e005bf4621b33d9134854ef77c5",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP05",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "6afcc6f76f7544eaef11bf5ae3254cacfd421ed66379ca83ce6188a574337099",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "271e0750ac52de6a0e80547669b377334e8079ecd0cb06c5ed90cea2ac620f92",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "dcd557100c946684d05a3e431f4afdb365df2e8aa5d4288dbc2a13b7032be3d8",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "c8793d0305e2af3a48c3bd8e54c40082c7c0761f6e8733089355278a99f753f7",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "2f2b185185d63fabc1598e37ee8ab233f0f0a053073b703dec2f16900c07f70d",
+      "reached": [
+        "append_mortgaged_sales_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "83e785325605a7d386b712697a39f965b2b256b2c6975ba30278e4b7a0dc23e3",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V19",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "c7d2982d54a652a14f34c587ae04cbf1ca930badde453bb7f67eae93a1603085",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V19",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "c92b5621434f2991bdc19877a00014c1ba8b01f8f4510eb1c4a59ad115786723",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "e2d0349e999b1d539fbd16085ee773ee93a066e42e5a7681e5c42729e26e553b",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V07",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "af4d69954b11637456dc3d4e6c4f0db2d4e12dab7cf5705d8b89628b7b5f9404",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "ad94a4c8922529bafc7db38540d0c375101d682b529b212371bb62e197e3340b",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "dc52e2d7bb6eeff3fb15fcd504fb9bfa3bd02448f6830ae64c573b2a04fc4d3f",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "9e7d1b8700e5500dd0605ca45bdf511028cb027aca9d22ba79c5d50c10d05d79",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "2278acb1e63ec4fc01b7f7de2f2b86bab3a8b604b7b4622939ec22c585d32cab",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V24",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "ab2f5e5793a6ad2344852b307693bb5c977ade9faabafa22382bb91323a6496d",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "a17ee18da1496905913994c28655f3133a916a49133e49dda6c9584b1c15935e",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "451eb4b8d4809f14b454f714606d55b63b8860d696410460fc913a5aac9694a2",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V08",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "cbe133efd573e2b20507c1930f30e48aa8fffb4b1dc3d49c820c57689becf167",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V18",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "98cc37eadb13735a4ceb9db53bb4d8b5f4774deb0fadb458cf2f97d36f21e7b8",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "f5b9638df3b8e4c23dec36c30dc67455313f4d9c5e7c48f7adbad9e34bdb3445",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "ad86c12a89185e00c695ae19c3d4027af1e28fbdf8d57311cff5e9682d541c17",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V09",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "0fd964446482a3539c6848f55805bf3179c36737944c20bcfe5b5e72e1816945",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V20",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "5ecc825cd7803fc2def59234c4ded2eafa63bc83f901231543ca603b01d2ca0e",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V13",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "675ca252e2837a6b94830f043f844a805c1c974a24403dca3b6de85b33eae9e2",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "b5a6bb338122553384320a9cdee2453cce8437b2dd029c6be3b7c463f87fafbc",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "9fb76bd0a7ae8d11e84cfa43de8675dd943e3917c65a1e13492abe4dc84f5582",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "cb991b0aa5c213655adf3b38335c3f1598829d7edafaf7e0b1010a1c9b0d1348",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "a6a52557410dd84797b155397352ee85757cbb086e169f57e1999316eeec419b",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "537f86540e611547ff6235fdb83ef4d339e8574086e873a33b13e3c73eb537e8",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q14V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q14",
+      "parsed": true,
+      "question_sha256": "39e4ee6e25f5ad1eab39f925c77a55be68fb1bff18dca92793afa0f6a8cc2cd9",
+      "reached": [
+        "analyze_province_real_per_capita_growth"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "ba9c5bcbd14b0b0d69b76e5c0f6d079122a67f52ef2a44a6c8a445d408026ddd",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q15V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q15",
+      "parsed": true,
+      "question_sha256": "488273276820ce58e2f6de79dc870e552c8cd78cc4c7b3b1dab3eda051ca91c9",
+      "reached": [
+        "analyze_province_sector_concentration"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "b0985cf984afdd58cfb0e34a138432020ab5ee79fabaf4c094f9bead1acf3ebc",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "b6d8d8e1c2aa12c2637aa4d002a3392187e324c85742bf800173a26408fcac62",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "6dc126abcd4abf611773d4f85c55b50373b8d00ac80aafd0f077533aeb098f5b",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V23",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "9283af5e2d721b38849ddf1daf82874926764a5ab90bd469dd016af376d9568f",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V15",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "3cb2d83d68add8a3f1f68625758a2c11de34d005fe32ee5f1304e807fbac5532",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "LG04",
+      "correct": false,
+      "correct_attempt_count": 1,
+      "error_types": [],
+      "family": "LAG",
+      "parsed": true,
+      "question_sha256": "da45a34598b469a93e9e37471f4143159ec15d1bf8c7152c0215b3195c8cc02f",
+      "reached": [
+        "lagged_association"
+      ],
+      "stable": false
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V11",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "887a5a27553c0e0073aa5e498d5c6d911b28f7697489e63dea1e58e79583ec0a",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "b2582642eb9fe15f06c2b2ecfa102dd75990cfb6ab527c44a7f5ac27b96fec63",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "afe96912d446ffb3fa222aaad72e3fdea920218b9915c7928bfced9b435f5a6d",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q13V06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q13",
+      "parsed": true,
+      "question_sha256": "f50ce0f1af809b8e88734377dc340ac9cf9993dcfffae3c1549d80e4656dd085",
+      "reached": [
+        "analyze_province_credit_deposit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "4801e01b81d797f7dd8bed0e01f41be39a34c7c579f895fd1e4f39270c48f9c1",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "801926d1467f7c26c96b7699ceece38d133ff006ac9961248ddb2b466eafa758",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP06",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "798235b4b79af4c25a92e72bee0ea3295c83e51c3f32a2c175b8413379278356",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "de7c798f55c49616d2873dba85f7d7daa9b81c35fc26d66e4a1ea661b0121901",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V12",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "3cbabb939a729a2328050ce097e2ddfee47a2deb33d892b850605ff5363fd166",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "6d76bf117e488c8bd0aebe8496e6bd20940a8dc676dcd907cad496717168cdeb",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "CP07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "CP",
+      "parsed": true,
+      "question_sha256": "4837aaecc167a6b318d59aca42da719d3b6de19074071959177cddc7949faf2c",
+      "reached": [
+        "change_point"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V15",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "36b6f40ccd1baf7f17799e8979209db8c5ac3b3ad31780a71d2d2cd68361d898",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V17",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "3aafb91c8fe95da012846e61f5e9a0bb9ca0b416c13332317b054eea3fe17756",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "b29f78a5eefa1951812b825e2b542ff09621eaee1a0e452b3e2a4a471de5dd29",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "AN09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "ANOM",
+      "parsed": true,
+      "question_sha256": "b4ba371667588051f7044b8f71ec6e1f5193428de1010a2d1cdc8d6ae8b7afde",
+      "reached": [
+        "anomaly"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "031661771a9a5be358bb1bf714182804b949b135b3132d2ca65e8f20cbb3621e",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "de110e5377ca300d56ba7702d093c0be4d01b302ca8fd50f09995399965b623f",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "0ba049b17de5025f546e735a1cf542abf5b8148c66f20ce982966c1b101902d5",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V14",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "93e9285c9feaf06c8b2c09388755c3e86f8cc4daf17c98a9f2e2cf376e57cf78",
+      "reached": [
+        "analyze_housing_credit_rate"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q21V06",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q21",
+      "parsed": true,
+      "question_sha256": "b431b30d256fe53694aa1894148443e5c1915289809529b6841ee48fb6ca6f0e",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "INDEXV08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "INDEX",
+      "parsed": true,
+      "question_sha256": "5e9952e9e2c79ee257e4822cc58072a8dd820c159f20a1c77d6de222df88d6b0",
+      "reached": [
+        "real_housing_credit_index"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "b5b716797198cfc4d591bb413f0739189e8abc0e67f939a5aec30306dd4adb0e",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "SHAREV06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "SHARE",
+      "parsed": true,
+      "question_sha256": "622d99a61f957d36b71d43acf59b3bf9c160ba9413627701e797bbb32c18b1ef",
+      "reached": [
+        "housing_credit_share"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "f3f934b85fbaae3de85ae9bc5332569a1ab726c3c980640d5f27f0f721ff9b58",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q02V24",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q02",
+      "parsed": true,
+      "question_sha256": "671e140e7daa4934a1560c36ebd5da56a81d97a43da665cf39c56c59b0f276b9",
+      "reached": [
+        "deflate_housing_credit"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q01V25",
+      "correct": false,
+      "correct_attempt_count": 0,
+      "error_types": [],
+      "family": "Q01",
+      "parsed": true,
+      "question_sha256": "ebd614dcd9bc3fda249a1d9eba48b6d852ed64faf2cd965016a14aeaa38bfcea",
+      "reached": [
+        "unsupported"
+      ],
+      "stable": true
+    }
+  ],
+  "correct_routing_and_arguments_count": 131,
+  "created_at_utc": "2026-09-17T00:30:03.324099+00:00",
+  "latency_seconds": {
+    "mean": 7.011,
+    "p50": 6.521,
+    "p95": 11.599
+  },
+  "model": "kkbhackathon2026/Qwen3.8-27B",
+  "parse_success_count": 150,
+  "repeats": 3,
+  "sample_count": 150,
+  "schema_version": "1.0",
+  "selected_mode": "guided_json",
+  "unstable_case_ids": [
+    "LG04",
+    "Q15V04"
+  ]
+}

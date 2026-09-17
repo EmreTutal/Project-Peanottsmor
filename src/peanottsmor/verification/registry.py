@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable
+from decimal import Decimal
 
 from ..contracts import (
     AssertionStatus, RecipePayload, ScriptRef, VerificationReport, VerifiedValue,
@@ -143,15 +144,41 @@ from .province_real_per_capita_growth import (
 )
 from .province_sector_concentration import (
     ARITHMETIC_ID as PROVINCE_SECTOR_ARITHMETIC_ID,
-    CHANGE_ID as PROVINCE_SECTOR_CHANGE_ID,
     RANKING_ID as PROVINCE_SECTOR_RANKING_ID,
     SEMANTICS_ID as PROVINCE_SECTOR_SEMANTICS_ID,
     SHAPE_ID as PROVINCE_SECTOR_SHAPE_ID,
-    verify_change_contributions as verify_province_sector_change,
-    verify_panel_shape as verify_province_sector_shape,
-    verify_ranking_ties as verify_province_sector_ranking,
-    verify_shares_hhi as verify_province_sector_arithmetic,
-    verify_units_population_claims as verify_province_sector_semantics,
+    verify_endpoint_rankings as verify_province_sector_ranking,
+    verify_panel_coverage as verify_province_sector_shape,
+    verify_robustness_claims as verify_province_sector_semantics,
+    verify_share_concentration as verify_province_sector_arithmetic,
+)
+from .web_bddk import (
+    DOCUMENT_INTEGRITY_ID as WEB_BDDK_DOCUMENT_ID,
+    MEASURE_SEMANTICS_ID as WEB_BDDK_MEASURE_ID,
+    PERIOD_CELLS_ID as WEB_BDDK_PERIOD_ID,
+    verify_document_integrity as verify_web_bddk_document,
+    verify_measure_semantics as verify_web_bddk_measure,
+    verify_period_cells as verify_web_bddk_period,
+)
+from .web_bist import (
+    DIRECTION_RECOMPUTED_ID as WEB_BIST_DIRECTION_ID,
+    DOCUMENT_PERIOD_ID as WEB_BIST_PERIOD_ID,
+    EVDS_ALIGNMENT_ID as WEB_BIST_EVDS_ID,
+    FIELDS_AND_UNITS_ID as WEB_BIST_UNITS_ID,
+    verify_direction_recomputed as verify_web_bist_direction,
+    verify_document_period as verify_web_bist_period,
+    verify_evds_alignment as verify_web_bist_evds,
+    verify_fields_and_units as verify_web_bist_units,
+)
+from .web_ocr import (
+    DOCUMENT_INTEGRITY_ID as WEB_OCR_DOCUMENT_ID,
+    LABELS_PERIODS_UNITS_ID as WEB_OCR_LABELS_ID,
+    LAKEHOUSE_RECONCILIATION_ID as WEB_OCR_LAKEHOUSE_ID,
+    PERCENT_CHANGE_ID as WEB_OCR_PERCENT_ID,
+    verify_document_integrity as verify_web_ocr_document,
+    verify_labels_periods_units as verify_web_ocr_labels,
+    verify_lakehouse_reconciliation as verify_web_ocr_lakehouse,
+    verify_percent_change_recomputed as verify_web_ocr_percent,
 )
 
 
@@ -162,7 +189,6 @@ class VerifierRegistryError(RuntimeError):
 VERIFIERS: dict[str, Verifier] = {
     PROVINCE_SECTOR_SHAPE_ID: verify_province_sector_shape,
     PROVINCE_SECTOR_ARITHMETIC_ID: verify_province_sector_arithmetic,
-    PROVINCE_SECTOR_CHANGE_ID: verify_province_sector_change,
     PROVINCE_SECTOR_RANKING_ID: verify_province_sector_ranking,
     PROVINCE_SECTOR_SEMANTICS_ID: verify_province_sector_semantics,
     PROVINCE_REAL_GROWTH_SHAPE_ID: verify_province_real_growth_shape,
@@ -218,6 +244,17 @@ VERIFIERS: dict[str, Verifier] = {
     HOUSING_PRICE_INDEX_ROWS_ID: verify_housing_price_index_row_keys_preserved,
     HOUSING_PRICE_INDEX_VALUES_ID: verify_housing_price_index_source_values,
     HOUSING_PRICE_INDEX_SUMMARY_ID: verify_housing_price_index_summary,
+    WEB_BDDK_DOCUMENT_ID: verify_web_bddk_document,
+    WEB_BDDK_PERIOD_ID: verify_web_bddk_period,
+    WEB_BDDK_MEASURE_ID: verify_web_bddk_measure,
+    WEB_BIST_PERIOD_ID: verify_web_bist_period,
+    WEB_BIST_UNITS_ID: verify_web_bist_units,
+    WEB_BIST_EVDS_ID: verify_web_bist_evds,
+    WEB_BIST_DIRECTION_ID: verify_web_bist_direction,
+    WEB_OCR_DOCUMENT_ID: verify_web_ocr_document,
+    WEB_OCR_LABELS_ID: verify_web_ocr_labels,
+    WEB_OCR_LAKEHOUSE_ID: verify_web_ocr_lakehouse,
+    WEB_OCR_PERCENT_ID: verify_web_ocr_percent,
 }
 
 #: The one operator verifier no plan runs yet, and why.
@@ -255,6 +292,27 @@ PENDING_VERIFIERS: dict[str, str] = {
     ),
     FILTER_MONTHS_ID: _FILTER_PENDING_REASON,
 }
+
+
+def _integral_number(value: object) -> int | float:
+    number = Decimal(str(value))
+    if number == number.to_integral_value():
+        return int(number)
+    return float(number)
+
+
+def _format_tr_int(value: int) -> str:
+    digits = f"{value:d}"
+    parts: list[str] = []
+    while digits:
+        parts.append(digits[-3:])
+        digits = digits[:-3]
+    return ".".join(reversed(parts))
+
+
+def _format_tr_percent(value: Decimal) -> str:
+    quantized = value.quantize(Decimal("0.01"))
+    return f"%{quantized:.2f}".replace(".", ",")
 
 
 def require_registered_verifiers(verifier_ids: Iterable[str]) -> None:
@@ -361,30 +419,32 @@ def verify_recipe_payload(
                 "start_period",
                 "end_period",
                 "period_count",
-                "expected_province_count",
-                "sector_count",
-                "row_count",
-                "top_group_row_count",
-                "max_increase_transition_count",
-                "coverage_status",
-                "tourism_max_increase_periods",
-                "tourism_max_hhi_change",
-                "agriculture_max_increase_periods",
-                "agriculture_max_hhi_change",
+                "province_count",
+                "tourism_start_top_count",
+                "tourism_end_top_count",
+                "agriculture_start_top_count",
+                "agriculture_end_top_count",
+                "tourism_tracked_count",
+                "agriculture_tracked_count",
             ):
                 value = data.summary[name]
-                if name.endswith("_count") or name in {
-                    "period_count",
-                    "sector_count",
-                    "row_count",
-                    "top_group_row_count",
-                    "max_increase_transition_count",
-                }:
-                    verified[name] = int(value)
-                elif name.endswith("_hhi_change"):
-                    verified[name] = float(value)
-                else:
-                    verified[name] = str(value)
+                verified[name] = int(value) if name.endswith("_count") else str(value)
+        if PROVINCE_SECTOR_ARITHMETIC_ID in passed_ids:
+            for name in (
+                "start_tourism_hhi",
+                "start_agriculture_hhi",
+                "end_tourism_hhi",
+                "end_agriculture_hhi",
+            ):
+                verified[name] = float(data.summary[name])
+        if PROVINCE_SECTOR_SEMANTICS_ID in passed_ids:
+            for name in (
+                "start_more_concentrated_sector",
+                "end_more_concentrated_sector",
+                "broad_exposure_status",
+                "map_status",
+            ):
+                verified[name] = str(data.summary[name])
     elif (
         script_ref.script_id
         in {"analyze_credit_deposit_ratio", "analyze_nonperforming_loan_ratio"}
@@ -520,6 +580,62 @@ def verify_recipe_payload(
             if best.get("granger_p") is not None:
                 verified["best_lag_granger_p"] = float(best["granger_p"])
                 units["best_lag_granger_p"] = "p_value"
+    elif script_ref.script_id == "analyze_bist_gold_web" and {
+        WEB_BIST_PERIOD_ID,
+        WEB_BIST_UNITS_ID,
+        WEB_BIST_EVDS_ID,
+        WEB_BIST_DIRECTION_ID,
+        EVIDENCE_ID,
+        SERIES_ID,
+    } <= passed_ids:
+        first, last = data.table_rows[0], data.table_rows[-1]
+        verified["report_period"] = str(data.summary["report_period"])
+        units["report_period"] = "period"
+        verified["start_quantity"] = _integral_number(first["quantity"])
+        units["start_quantity"] = str(first["quantity_unit"])
+        verified["end_quantity"] = _integral_number(last["quantity"])
+        units["end_quantity"] = str(last["quantity_unit"])
+        verified["quantity_unit"] = str(first["quantity_unit"])
+        units["quantity_unit"] = "unit"
+        verified["start_evds_price"] = _integral_number(first["evds_price"])
+        units["start_evds_price"] = str(first["evds_price_unit"])
+        verified["end_evds_price"] = _integral_number(last["evds_price"])
+        units["end_evds_price"] = str(last["evds_price_unit"])
+        verified["evds_price_unit"] = str(last["evds_price_unit"])
+        units["evds_price_unit"] = "unit"
+        verified["quantity_direction"] = str(data.summary["quantity_direction"])
+        units["quantity_direction"] = "direction"
+        verified["price_direction"] = str(data.summary["price_direction"])
+        units["price_direction"] = "direction"
+        verified["directions_same"] = (
+            "aynıdır" if data.summary["directions_same"] else "aynı değildir"
+        )
+        units["directions_same"] = "relation"
+    elif script_ref.script_id == "reconcile_ocr_credit_web" and {
+        WEB_OCR_DOCUMENT_ID,
+        WEB_OCR_LABELS_ID,
+        WEB_OCR_LAKEHOUSE_ID,
+        WEB_OCR_PERCENT_ID,
+        EVIDENCE_ID,
+        SERIES_ID,
+    } <= passed_ids:
+        by_period = {
+            str(row.get("period") or "")[:7]: row for row in data.table_rows
+        }
+        start = by_period["2025-12"]
+        end = by_period["2026-06"]
+        verified["start_month"] = "2025-12"
+        units["start_month"] = "YYYY-MM"
+        verified["end_month"] = "2026-06"
+        units["end_month"] = "YYYY-MM"
+        verified["start_web_value"] = _format_tr_int(int(start["web_value"]))
+        units["start_web_value"] = "TRY_million"
+        verified["end_web_value"] = _format_tr_int(int(end["web_value"]))
+        units["end_web_value"] = "TRY_million"
+        verified["percent_change"] = _format_tr_percent(
+            Decimal(str(data.summary["percent_change"]))
+        )
+        units["percent_change"] = "percent"
 
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(
@@ -533,6 +649,9 @@ def verify_recipe_payload(
                 else "quarter" if name == "quarter"
                 else "coverage_status" if name == "coverage_status"
                 else "robustness_status" if name == "population_robustness_status"
+                else "status" if name in {"broad_exposure_status", "map_status"}
+                else "sector" if name.endswith("_more_concentrated_sector")
+                else "HHI_0_10000" if name.endswith("_hhi")
                 else "quarter" if name in {"start_period", "end_period"}
                 else "quarter_transition" if name.endswith("_max_increase_periods")
                 else "HHI_point" if name.endswith("_hhi_change")

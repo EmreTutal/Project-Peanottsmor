@@ -275,7 +275,7 @@ Sabit politika `housing_growth_policy@1.0.0`:
 5. İlk ayın dönüşüm değeri NULL olur; orijinal 60 satırlı tablo korunur, analitik örneklem 59 satırdır.
 6. Sabit gecikmeler `0,1,2,3` raporlanır; sonuç güçlü olsun diye gecikme aralığı değiştirilmez. Minimum paired observation 48'dir.
 7. Tanım açık olur: lag `k`, KFE büyümesi `t-k` ile reel kredi büyümesi `t` ilişkisini ölçer. İzinli çıktı Pearson ilişki katsayısı, n ve tarih aralığıdır; p-değeri, Granger ve causal coefficient yoktur.
-8. D2-D059 bu eski `weak_association`-only tavanını değiştirir. Q03
+8. D2-D064 bu eski `weak_association`-only tavanını değiştirir. Q03
    `claim_level="causal"` kullanır: uygunluk koruması geçmezse `not_testable`, tutarlı sinyal
    yoksa `inconclusive`, zayıf veya sağlam olmayan sinyalde `weak_association`, dikkat çekici,
    anlamlı ve sağlam ilişkide `causal_claim_not_identified` üretir. `hypothesis_supported` ve

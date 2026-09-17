@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-09-16T20:43:36+03:00",
+  "as_of": "2026-09-17T18:00:00+03:00",
   "baseline": {
     "branch": "main",
-    "commit": "af5aa5a",
+    "commit": "8082a7d",
     "design_version": "1.7",
     "design_status": "locked"
   },
@@ -15,11 +15,11 @@
   },
   "summary": {
     "question_count": 21,
-    "supported": 7,
-    "guardrail": 1,
-    "blocked": 13,
+    "supported": 8,
+    "guardrail": 2,
+    "blocked": 11,
     "unsupported": 0,
-    "active_behavior_count": 8,
+    "active_behavior_count": 10,
     "full_q01_q21_release": false
   },
   "questions": [
@@ -116,8 +116,8 @@
       "id": "Q15",
       "status": "supported",
       "wave": "W2",
-      "decision_refs": ["D2-D050", "D2-D058"],
-      "evidence_refs": ["docs/analysis/Q15_ACCEPTANCE.md"]
+      "decision_refs": ["D2-D050", "D2-D063"],
+      "evidence_refs": ["analysis/tickets/TICKET-D2-012-deterministic-question-wave.md"]
     },
     {
       "id": "Q16",
@@ -127,28 +127,44 @@
     },
     {
       "id": "Q17",
-      "status": "blocked",
+      "status": "guardrail",
       "wave": "W4",
-      "blockers": ["official endpoint TLS chain is not verifiable in the approved trust configuration", "registered recipe/evidence smoke has not passed"]
+      "evidence_refs": [
+        "docs/analysis/W4_Q17_ACTIVATION.md",
+        "Reports/2026-09-17_web-url-tools.md",
+        "tests/test_q17_web_excel.py"
+      ]
     },
     {
       "id": "Q18",
-      "status": "blocked",
+      "status": "supported",
       "wave": "W4",
-      "blockers": ["registered PDF text-table extractor and independent verifier have not passed"]
+      "evidence_refs": [
+        "docs/analysis/W4_Q18_ACTIVATION.md",
+        "Reports/2026-09-17_web-url-tools.md",
+        "tests/test_q18_web_pdf.py"
+      ]
     },
     {
       "id": "Q19",
       "status": "blocked",
       "wave": "W4",
-      "blockers": ["registered OCR-to-lakehouse reconciliation flow and live smoke have not passed"]
+      "blockers": [
+        "live MIA OCR match against the fixture PNG passed on 2026-09-17 with injected transport",
+        "public HTTPS image host for sha 94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6 is not dated; T13 URL has not been sent"
+      ],
+      "evidence_refs": [
+        "docs/analysis/W4_Q19_ACTIVATION.md",
+        "Reports/2026-09-17_web-url-tools.md",
+        "tests/test_q19_web_ocr.py"
+      ]
     },
     {
       "id": "Q20",
       "status": "guardrail",
       "wave": "W1",
       "decision_refs": ["D2-D028"],
-      "evidence_refs": ["docs/analysis/LANGGRAPH_Q20_SPIKE.md", "docs/analysis/MVP_NARROW_ACCEPTANCE.md"]
+      "evidence_refs": ["docs/analysis/LANGGRAPH_Q20_SPIKE.md", "docs/analysis/MVP_NARROW_ACCEPTANCE.md", "tests/test_clarification_resume.py", "tests/test_w4_question_dispositions.py"]
     },
     {
       "id": "Q21",

@@ -100,11 +100,19 @@ class AssertionStatus(StrEnum):
 
 
 class ExecutionStatus(StrEnum):
-    """Envelope status shared by public tool and internal script results."""
+    """Envelope status shared by public tool and internal script results.
+
+    `waiting` is the pause for a user choice that would change the result
+    (question–URL entity conflict). It is not a claim, a planner repair, or a
+    product defect. Existing Q20 product responses still surface as
+    `inconclusive` plus `clarification_required`; this value is the frozen
+    envelope contract later web packages must not invent around.
+    """
 
     OK = "ok"
     INVALID = "invalid"
     INCONCLUSIVE = "inconclusive"
+    WAITING = "waiting"
     ERROR = "error"
 
 

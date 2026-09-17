@@ -16,6 +16,25 @@ MAX_OCR_PDF_PAGES = 5
 MAX_RENDERED_BYTES = 10 * 1024 * 1024
 
 
+def worker_environment() -> dict[str, str]:
+    """Minimal env for the parser worker: no API keys, no inherited secrets."""
+
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "LANG": "C.UTF-8",
+        "PYTHONIOENCODING": "utf-8",
+    }
+    if os.name == "nt":
+        # Windows' interpreter needs these to resolve its own installation and
+        # the per-user site-packages an editable install lands in; without
+        # them the worker can start but fails to import `peanottsmor` at all.
+        for name in ("SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERPROFILE"):
+            value = os.environ.get(name)
+            if value:
+                environment[name] = value
+    return environment
+
+
 def _limit_worker() -> None:
     try:
         import resource
@@ -45,11 +64,6 @@ def parse_isolated(
         },
         separators=(",", ":"),
     )
-    environment = {
-        "PATH": os.environ.get("PATH", ""),
-        "LANG": "C.UTF-8",
-        "PYTHONIOENCODING": "utf-8",
-    }
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "peanottsmor.web.worker"],
@@ -58,7 +72,7 @@ def parse_isolated(
             capture_output=True,
             timeout=timeout_seconds,
             check=False,
-            env=environment,
+            env=worker_environment(),
             preexec_fn=_limit_worker if os.name == "posix" else None,
         )
     except subprocess.TimeoutExpired as exc:
@@ -95,11 +109,6 @@ def render_pdf_pages_isolated(
         },
         separators=(",", ":"),
     )
-    environment = {
-        "PATH": os.environ.get("PATH", ""),
-        "LANG": "C.UTF-8",
-        "PYTHONIOENCODING": "utf-8",
-    }
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "peanottsmor.web.worker"],
@@ -108,7 +117,7 @@ def render_pdf_pages_isolated(
             capture_output=True,
             timeout=timeout_seconds,
             check=False,
-            env=environment,
+            env=worker_environment(),
             preexec_fn=_limit_worker if os.name == "posix" else None,
         )
     except subprocess.TimeoutExpired as exc:

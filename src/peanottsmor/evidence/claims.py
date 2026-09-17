@@ -12,7 +12,16 @@ from ..contracts import (
 from .analytics_claims import ANALYTICS_RENDERERS, ANALYTICS_SCRIPT_IDS
 
 
-RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q21@1.5.0"
+WEB_SCRIPT_IDS = frozenset(
+    {
+        "extract_bddk_monthly_web",
+        "analyze_bist_gold_web",
+        "reconcile_ocr_credit_web",
+    }
+)
+
+
+RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q17_q18_q19_q21@1.6.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -65,7 +74,9 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
 
     script_id = payload.result.script_ref.script_id
     grade = EvidenceGrade.DESCRIPTIVE
-    if script_id in ANALYTICS_SCRIPT_IDS and payload.result.status is ExecutionStatus.INCONCLUSIVE:
+    if (
+        script_id in ANALYTICS_SCRIPT_IDS or script_id in WEB_SCRIPT_IDS
+    ) and payload.result.status is ExecutionStatus.INCONCLUSIVE:
         grade = EvidenceGrade.INCONCLUSIVE
     required = [GRADE_CAVEATS[grade]]
     if script_id == "analyze_housing_credit_rate":
@@ -80,7 +91,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "deflate_housing_credit",
         "append_housing_price_index",
         "append_mortgaged_sales_share",
-    } and script_id not in ANALYTICS_SCRIPT_IDS:
+    } and script_id not in ANALYTICS_SCRIPT_IDS and script_id not in WEB_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -195,6 +206,21 @@ def _year(values: dict[str, VerifiedValue], name: str) -> int:
     ):
         raise UnsafeSynthesis(f"Doğrulanmış yıl eksik: {name}")
     return item.value
+
+
+def _text(values: dict[str, VerifiedValue], name: str) -> str:
+    item = values.get(name)
+    if item is None or not isinstance(item.value, str) or not item.value.strip():
+        raise UnsafeSynthesis(f"Doğrulanmış metin eksik: {name}")
+    return item.value
+
+
+def _direction_tr(direction: str) -> str:
+    mapping = {"up": "yükseldi", "down": "geriledi", "unchanged": "değişmedi"}
+    text = mapping.get(direction)
+    if text is None:
+        raise UnsafeSynthesis(f"Doğrulanmış yön geçersiz: {direction}")
+    return text
 
 
 def render_verified_payload(
@@ -491,72 +517,104 @@ def render_verified_payload(
             GRADE_CAVEATS[grade],
         ]
     elif script.script_id == "analyze_province_sector_concentration":
-        requirement_id = "R_province_sector_concentration_table"
+        requirement_id = "R_province_sector_concentration"
         values = _verified_values(
             payload,
             report,
             requirement_id=requirement_id,
             required_verifiers={
-                "province_sector_concentration.panel_shape",
-                "province_sector_concentration.shares_hhi",
-                "province_sector_concentration.change_contributions",
-                "province_sector_concentration.ranking_ties",
-                "province_sector_concentration.units_population_claims",
+                "province_sector_concentration.panel_coverage",
+                "province_sector_concentration.share_concentration",
+                "province_sector_concentration.endpoint_rankings",
+                "province_sector_concentration.robustness_claims",
                 "common.evidence_binding",
                 "common.series_binding",
             },
         )
         start = values.get("start_period")
         end = values.get("end_period")
-        coverage = values.get("coverage_status")
-        tourism_periods = values.get("tourism_max_increase_periods")
-        agriculture_periods = values.get("agriculture_max_increase_periods")
-        tourism_change = values.get("tourism_max_hhi_change")
-        agriculture_change = values.get("agriculture_max_hhi_change")
+        broad = values.get("broad_exposure_status")
+        map_status = values.get("map_status")
         if (
             start is None
             or end is None
             or not isinstance(start.value, str)
             or not isinstance(end.value, str)
-            or coverage is None
-            or coverage.value != "complete"
-            or tourism_periods is None
-            or agriculture_periods is None
-            or not isinstance(tourism_periods.value, str)
-            or not isinstance(agriculture_periods.value, str)
-            or tourism_change is None
-            or agriculture_change is None
-            or isinstance(tourism_change.value, bool)
-            or isinstance(agriculture_change.value, bool)
-            or not isinstance(tourism_change.value, (int, float))
-            or not isinstance(agriculture_change.value, (int, float))
+            or broad is None
+            or broad.value != "not_testable"
+            or map_status is None
+            or map_status.value != "limitation"
         ):
-            raise UnsafeSynthesis("Doğrulanmış Q15 dönem/HHI özeti eksik")
+            raise UnsafeSynthesis("Doğrulanmış Q15 dönem/sınırlama bilgisi eksik")
         period_count = _count(values, "period_count")
-        province_count = _count(values, "expected_province_count")
-        sector_count = _count(values, "sector_count")
+        province_count = _count(values, "province_count")
+        tourism_tracked = _count(values, "tourism_tracked_count")
+        agriculture_tracked = _count(values, "agriculture_tracked_count")
+        hhi_names = (
+            "start_tourism_hhi",
+            "start_agriculture_hhi",
+            "end_tourism_hhi",
+            "end_agriculture_hhi",
+        )
+        hhi_values: dict[str, float] = {}
+        for name in hhi_names:
+            item = values.get(name)
+            if (
+                item is None
+                or isinstance(item.value, bool)
+                or not isinstance(item.value, (int, float))
+                or not 0 <= item.value <= 10_000
+            ):
+                raise UnsafeSynthesis(f"Doğrulanmış Q15 HHI değeri eksik: {name}")
+            hhi_values[name] = float(item.value)
+        start_sector = values.get("start_more_concentrated_sector")
+        end_sector = values.get("end_more_concentrated_sector")
+        allowed_sectors = {"tourism", "agriculture", "equal"}
+        if (
+            start_sector is None
+            or end_sector is None
+            or start_sector.value not in allowed_sectors
+            or end_sector.value not in allowed_sectors
+        ):
+            raise UnsafeSynthesis("Doğrulanmış Q15 yoğunlaşma karşılaştırması eksik")
+        sector_tr = {"tourism": "turizm", "agriculture": "tarım"}
+        start_comparison = (
+            "iki sektörün HHI'sı eşitti"
+            if start_sector.value == "equal"
+            else f"{sector_tr[str(start_sector.value)]} daha yoğundu"
+        )
+        end_comparison = (
+            "iki sektörün HHI'sı eşitti"
+            if end_sector.value == "equal"
+            else f"{sector_tr[str(end_sector.value)]} daha yoğundu"
+        )
         answer = (
-            f"{start.value}–{end.value} arasında {period_count} çeyrekte "
-            f"{province_count} il ve {sector_count} sektör incelendi. "
-            f"Turizmde en yüksek çeyreklik HHI değişimi {tourism_periods.value} "
-            f"döneminde {tourism_change.value:g} puan; Ziraat ve Balıkçılıkta "
-            f"{agriculture_periods.value} döneminde {agriculture_change.value:g} "
-            "puan oldu. Tam il payları ve değişime katkılar tabloda korunmuştur."
+            f"{start.value}–{end.value} arasında {province_count} il ve {period_count} çeyrek "
+            f"incelendi. HHI (0–10.000) başlangıçta turizm için "
+            f"{hhi_values['start_tourism_hhi']:.2f}, tarım için "
+            f"{hhi_values['start_agriculture_hhi']:.2f}; bitişte turizm için "
+            f"{hhi_values['end_tourism_hhi']:.2f}, tarım için "
+            f"{hhi_values['end_agriculture_hhi']:.2f}. HHI'ya göre başlangıçta "
+            f"{start_comparison}, bitişte {end_comparison}; uç-dönem birleşiminde turizm için "
+            f"{tourism_tracked}, tarım için "
+            f"{agriculture_tracked} il izlendi."
         )
         used_names = (
             "start_period",
             "end_period",
             "period_count",
-            "expected_province_count",
-            "sector_count",
-            "tourism_max_increase_periods",
-            "tourism_max_hhi_change",
-            "agriculture_max_increase_periods",
-            "agriculture_max_hhi_change",
+            "province_count",
+            "tourism_tracked_count",
+            "agriculture_tracked_count",
+            *hhi_names,
+            "start_more_concentrated_sector",
+            "end_more_concentrated_sector",
+            "broad_exposure_status",
+            "map_status",
         )
         caveats = [
-            "Kaynak değerler çeyrek sonu stok bakiyeleridir; yeni kredi kullandırımını göstermez.",
-            "YURT DIŞI bakiyesi yurt içi il HHI hesabından ayrılmış ve kanıtta korunmuştur.",
+            "Değerler nominal sektör kredi stokudur; yeni kredi kullandırımını veya reel büyümeyi göstermez.",
+            "Geniş maruziyet bileşenlerinin ayrık olduğu doğrulanmadığı için ikincil kontrol test edilemedi.",
             "Harita, güvenilir il-geometri eşlemesi bulunmadığı için yayımlanmadı.",
             GRADE_CAVEATS[grade],
         ]
@@ -627,6 +685,87 @@ def render_verified_payload(
             "share_decreased_month_count",
             "share_unchanged_month_count",
             "share_column",
+        )
+        caveats = [GRADE_CAVEATS[grade]]
+    elif script.script_id == "analyze_bist_gold_web":
+        requirement_id = "R_web_bist_gold_table"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "web_bist.document_period",
+                "web_bist.fields_and_units",
+                "web_bist.evds_alignment",
+                "web_bist.direction_recomputed",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        report_period = _text(values, "report_period")
+        start_quantity = values["start_quantity"].value
+        end_quantity = values["end_quantity"].value
+        quantity_unit = _text(values, "quantity_unit")
+        start_price = values["start_evds_price"].value
+        end_price = values["end_evds_price"].value
+        price_unit = _text(values, "evds_price_unit")
+        quantity_direction = _text(values, "quantity_direction")
+        price_direction = _text(values, "price_direction")
+        same = _text(values, "directions_same")
+        answer = (
+            f"Borsa İstanbul Altın İşlemleri belgesinin rapor dönemi "
+            f"{report_period}. İşlem miktarı {start_quantity} {quantity_unit} "
+            f"düzeyinden {end_quantity} {quantity_unit} düzeyine "
+            f"{_direction_tr(quantity_direction)}. EVDS BIST altın kapanışı "
+            f"({price_unit}) {start_price} düzeyinden {end_price} düzeyine "
+            f"{_direction_tr(price_direction)}. Fiyat yönü ile işlem miktarı "
+            f"yönü {same}. Nedensellik iddiası yoktur."
+        )
+        used_names = (
+            "report_period",
+            "start_quantity",
+            "end_quantity",
+            "quantity_unit",
+            "quantity_direction",
+            "start_evds_price",
+            "end_evds_price",
+            "evds_price_unit",
+            "price_direction",
+            "directions_same",
+        )
+        caveats = [GRADE_CAVEATS[grade]]
+    elif script.script_id == "reconcile_ocr_credit_web":
+        requirement_id = "R_web_ocr_credit_reconciliation"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "web_ocr.document_integrity",
+                "web_ocr.labels_periods_units",
+                "web_ocr.lakehouse_reconciliation",
+                "web_ocr.percent_change_recomputed",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start = _month(values, "start_month")
+        end = _month(values, "end_month")
+        start_web = _text(values, "start_web_value")
+        end_web = _text(values, "end_web_value")
+        percent = _text(values, "percent_change")
+        answer = (
+            f"Görseldeki toplam kredi stoku {start} döneminde {start_web} "
+            f"milyon TL, {end} döneminde {end_web} milyon TL olarak okundu "
+            f"ve BDDK aylık serisiyle uzlaştı. Dönemler arası yüzde değişim "
+            f"{percent}."
+        )
+        used_names = (
+            "start_month",
+            "end_month",
+            "start_web_value",
+            "end_web_value",
+            "percent_change",
         )
         caveats = [GRADE_CAVEATS[grade]]
     elif script.script_id == "append_housing_price_index":

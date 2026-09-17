@@ -2,10 +2,35 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+
+from .common import MeasureType
+from .mvp import ArtifactRef
+from .script import ScriptRef
+
+#: Reviewed official hosts live in ``config/web/source_policy.v1.json``.
+#: Title, snippet, or model judgment cannot promote a URL.
+SourceClass = Literal["reviewed_official", "official_unreviewed", "open_web"]
+
+#: Placeholder ``run_id`` the fixture search backend stamps when the caller
+#: has not supplied one. W4-2's run-scope store will pass the real run id.
+FIXTURE_SEARCH_RUN_ID = "run_fixture"
+
+
+def derive_candidate_id(run_id: str, backend_id: str, canonical_url: str) -> str:
+    """Deterministic candidate id: ``sha256(run_id + backend_id + canonical_url)``.
+
+    Fields are joined with NUL so a suffix of one cannot collide with a prefix
+    of the next. The hex digest matches ``SearchCandidate.candidate_id``.
+    """
+
+    payload = f"{run_id}\0{backend_id}\0{canonical_url}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 class WebSearchArgs(BaseModel):
@@ -55,14 +80,44 @@ class SearchCandidate(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     candidate_id: str = Field(pattern=r"^[a-zA-Z0-9_-]+$")
+    run_id: str = Field(min_length=1)
+    rank: int = Field(ge=1)
     url: HttpUrl
     title: str = Field(min_length=1, max_length=500)
     published_at: datetime | None = None
     backend_id: str = Field(min_length=1, max_length=100)
+    source_class: SourceClass
+
+
+class SearchCandidateRecord(BaseModel):
+    """Persistent run-scope candidate row used by the SQLite candidate store.
+
+    ``candidate_id`` is ``derive_candidate_id(run_id, backend_id, canonical url)``.
+    This record is not evidence.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(pattern=r"^[a-zA-Z0-9_-]+$")
+    run_id: str = Field(min_length=1)
+    rank: int = Field(ge=1)
+    url: HttpUrl
+    title: str = Field(min_length=1, max_length=500)
+    source_class: SourceClass
+    published_at: datetime | None = None
+    backend_id: str = Field(min_length=1, max_length=100)
+    created_at: datetime
 
 
 class SourceLocation(BaseModel):
-    """Stable location of extracted bytes or a value inside them."""
+    """Stable location of extracted bytes or a value inside them.
+
+    ``url`` is the final fetched URL. ``sha256`` is the raw content hash.
+    ``fetched_at`` is fetch time. ``extraction_method`` names the parser.
+    ``page`` / ``sheet`` / ``cell`` / ``region`` stay; ``locator`` is the
+    optional HTML/PDF text anchor. Old payloads without ``locator`` still
+    validate.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -73,4 +128,33 @@ class SourceLocation(BaseModel):
     sheet: str | None = Field(default=None, max_length=200)
     cell: str | None = Field(default=None, pattern=r"^[A-Z]+[1-9][0-9]*$")
     region: str | None = Field(default=None, max_length=200)
+    locator: str | None = Field(default=None, max_length=500)
     extraction_method: str = Field(min_length=1, max_length=100)
+
+
+class ExtractedValue(BaseModel):
+    """One normalised value with its raw text, semantics, and source location."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    value_id: str = Field(min_length=1)
+    field_id: str = Field(min_length=1)
+    raw_text: str
+    normalized_value: Decimal | str
+    period: str | None = None
+    unit: str | None = None
+    currency: str | None = None
+    measure_type: MeasureType | None = None
+    source: SourceLocation
+    extractor_ref: ScriptRef
+
+
+class WebDataset(BaseModel):
+    """Bounded extraction bound to the immutable document artifact it came from."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    document_artifact: ArtifactRef
+    schema_id: str = Field(min_length=1)
+    values: tuple[ExtractedValue, ...]
+    warnings_tr: tuple[str, ...] = ()

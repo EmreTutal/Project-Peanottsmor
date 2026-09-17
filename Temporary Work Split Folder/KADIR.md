@@ -13,6 +13,7 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - Problem: Q03 ("add the house price index, test whether price growth explains why credit did not respond to lower rates, say if untestable") is blocked on the full Day 2 scientific plan (D2-002), which nobody has started and which will not exist before the freeze. There is no written decision on what the demo version of Q03 is allowed to claim.
 - Solved when: a design decision is written in `docs/analysis/DAY2_DESIGN_DECISIONS.md` and referenced from `analysis/tickets/TICKET-D2-013-analytical-operator-wave.md`, stating what Q03 computes for the demo, what grade ceiling it may report, and what it explicitly does not claim. Can must sign off, since the design lock is theirs.
 - Hands off to: item 3 below cannot start until this is written.
+- **Status as of 2026-09-17:** T17 mentor questions 2 (causality expectation) and 4 (whether a calibrated `inconclusive` counts as success) are still formally open in `docs/YOL_HARITASI.md`. The product already caps causality at association/Granger and does not claim a causal effect.
 
 ### 2. Q09 and Q04 cannot be answered because no step can build their ratio (task T01, Medium)
 - Status: **implementation done on 17 Sept 2026; live routing handoff pending.** Registered

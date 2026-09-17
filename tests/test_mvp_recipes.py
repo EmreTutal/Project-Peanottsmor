@@ -28,6 +28,7 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
     # may choose and the runtime cannot answer.
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
+        "analyze_bist_gold_web",
         "analyze_consumer_loan_composition",
         "analyze_credit_deposit_ratio",
         "analyze_housing_credit_rate",
@@ -40,9 +41,11 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
         "append_mortgaged_sales_share",
         "change_point",
         "deflate_housing_credit",
+        "extract_bddk_monthly_web",
         "housing_credit_share",
         "lagged_association",
         "real_housing_credit_index",
+        "reconcile_ocr_credit_web",
     ]
     with tempfile.TemporaryDirectory() as directory:
         first = Path(directory) / "first.json"

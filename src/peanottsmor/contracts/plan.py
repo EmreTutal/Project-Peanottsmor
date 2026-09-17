@@ -9,11 +9,20 @@ is the object that gets executed, so no value can be swapped in between.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .script import ScriptRef
+from .tool import ToolName
+
+#: Small outputs a later step may bind. Raw HTML/PDF/OCR/rows are not on this list.
+BindingSourceKey = Literal[
+    "candidate_id",
+    "document_artifact_ref",
+    "extraction_artifact_ref",
+    "table_artifact_ref",
+]
 
 
 class PlanStep(BaseModel):
@@ -63,6 +72,63 @@ class AnalysisPlan(BaseModel):
         default=None,
         description="Set when the model must ask instead of act. Blocks execution.",
     )
+
+
+class InputBinding(BaseModel):
+    """Bind one previous step's allowed small output into a later argument.
+
+    The model never writes these. Templates and ``compile_plan`` do.
+    ``source_key`` is closed: candidate id, document/extraction/table artifact
+    refs. It must also equal the source step's ``output_key``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source_step_id: str = Field(min_length=1)
+    source_key: BindingSourceKey
+    target_argument: str = Field(min_length=1)
+
+
+class ToolPlanStep(BaseModel):
+    """One public-tool invocation in a code-owned compiled plan."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    step_kind: Literal["tool"] = "tool"
+    step_id: str = Field(min_length=1)
+    tool_name: ToolName
+    arguments: dict[str, object] = Field(default_factory=dict)
+    input_bindings: tuple[InputBinding, ...] = ()
+    output_key: BindingSourceKey
+    satisfies_requirement_ids: tuple[str, ...] = ()
+
+
+class RecipePlanStep(BaseModel):
+    """One registered recipe invocation in a code-owned compiled plan.
+
+    Existing single-recipe plans wrap as this type. ``script_ref`` keeps the
+    field name callers already read off ``plan.steps[0]``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    step_kind: Literal["recipe"] = "recipe"
+    step_id: str = Field(min_length=1)
+    script_ref: ScriptRef
+    arguments: dict[str, object] = Field(default_factory=dict)
+    input_bindings: tuple[InputBinding, ...] = ()
+    output_key: BindingSourceKey = "table_artifact_ref"
+    satisfies_requirement_ids: tuple[str, ...] = Field(min_length=1)
+    verifier_ids: tuple[str, ...] = Field(min_length=1)
+    requires_active_artifact: bool = False
+
+
+CompiledPlanStep = Annotated[
+    RecipePlanStep | ToolPlanStep,
+    Field(discriminator="step_kind"),
+]
+#: Back-compat alias of the discriminated union. Do not construct this name.
+CompiledStep = CompiledPlanStep
 
 
 class SeriesResolutionRef(BaseModel):

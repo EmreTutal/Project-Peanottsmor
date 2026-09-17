@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import re
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 from typing import Any, Protocol
@@ -22,6 +24,37 @@ MAX_ARCHIVE_RATIO = 1_000
 MAX_PDF_PAGES = 200
 MAX_IMAGE_PIXELS = 40_000_000
 MAX_EXTRACTED_TEXT = 2_000_000
+MAX_CSV_ROWS = 10_000
+MAX_CSV_COLUMNS = 256
+MAX_TEXT_BLOCKS = 2_000
+_CSV_DELIMITERS = ",;\t"
+_HTML_BLOCK_TAGS = frozenset(
+    {
+        "p",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "li",
+        "div",
+        "blockquote",
+        "pre",
+        "article",
+        "section",
+        "header",
+        "footer",
+        "dt",
+        "dd",
+        "figcaption",
+        "caption",
+    }
+)
+_BUILTIN_DATE_NUMFMT = frozenset(
+    {14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 30, 36, 45, 46, 47, 50, 57, 58}
+)
+_DATE_FORMAT_TOKEN = re.compile(r"(yy|dd|hh|ss|mm)")
 
 
 @dataclass(frozen=True)
@@ -75,6 +108,41 @@ class OcrEngine(Protocol):
     def extract(self, image_bytes: bytes, *, media_type: str) -> str: ...
 
 
+def decode_registered_text(content: bytes) -> tuple[str, str]:
+    """Decode with the small registered set only: UTF-8 with or without BOM."""
+
+    if content.startswith(b"\xef\xbb\xbf"):
+        try:
+            return content.decode("utf-8-sig"), "utf-8-sig"
+        except UnicodeDecodeError as exc:
+            raise WebError(
+                "malformed_document", "Metin kayıtlı UTF-8 kodlamasıyla okunamadı"
+            ) from exc
+    try:
+        return content.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError as exc:
+        raise WebError(
+            "malformed_document", "Metin kayıtlı UTF-8 kodlamasıyla okunamadı"
+        ) from exc
+
+
+def _bounded_text_blocks(
+    blocks: list[dict[str, object]], *, limit: int = MAX_EXTRACTED_TEXT
+) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
+    used = 0
+    for block in blocks[:MAX_TEXT_BLOCKS]:
+        remaining = limit - used
+        if remaining <= 0:
+            break
+        text = str(block.get("text", ""))[:remaining]
+        item = dict(block)
+        item["text"] = text
+        out.append(item)
+        used += len(text)
+    return out
+
+
 class _VisibleHTMLParser(HTMLParser):
     def __init__(self, base_url: str) -> None:
         super().__init__(convert_charrefs=True)
@@ -86,6 +154,10 @@ class _VisibleHTMLParser(HTMLParser):
         self._table: list[list[str]] | None = None
         self._row: list[str] | None = None
         self._cell: list[str] | None = None
+        self._tag_counts: dict[str, int] = {}
+        self._open_blocks: list[tuple[str, int]] = []
+        self._loose_text = 0
+        self.text_blocks: list[dict[str, object]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lowered = tag.lower()
@@ -96,6 +168,9 @@ class _VisibleHTMLParser(HTMLParser):
             self.links.append(urljoin(self.base_url, attr_map["href"] or ""))
         if lowered in {"iframe", "img", "source"} and attr_map.get("src"):
             self.links.append(urljoin(self.base_url, attr_map["src"] or ""))
+        if lowered in _HTML_BLOCK_TAGS and self.hidden_depth == 0:
+            self._tag_counts[lowered] = self._tag_counts.get(lowered, 0) + 1
+            self._open_blocks.append((lowered, self._tag_counts[lowered]))
         if lowered == "table":
             self._table = []
         elif lowered == "tr" and self._table is not None:
@@ -107,6 +182,12 @@ class _VisibleHTMLParser(HTMLParser):
         lowered = tag.lower()
         if lowered in {"script", "style", "noscript", "template"}:
             self.hidden_depth = max(0, self.hidden_depth - 1)
+        if (
+            lowered in _HTML_BLOCK_TAGS
+            and self._open_blocks
+            and self._open_blocks[-1][0] == lowered
+        ):
+            self._open_blocks.pop()
         if lowered in {"td", "th"} and self._cell is not None and self._row is not None:
             self._row.append(" ".join(self._cell).strip())
             self._cell = None
@@ -119,6 +200,13 @@ class _VisibleHTMLParser(HTMLParser):
                 self.tables.append(self._table)
             self._table = None
 
+    def _locator_for_text(self) -> str:
+        if self._open_blocks:
+            tag, ordinal = self._open_blocks[-1]
+            return f"html/{tag}[{ordinal}]"
+        self._loose_text += 1
+        return f"html/text[{self._loose_text}]"
+
     def handle_data(self, data: str) -> None:
         if self.hidden_depth:
             return
@@ -127,6 +215,13 @@ class _VisibleHTMLParser(HTMLParser):
             self.text_parts.append(stripped)
             if self._cell is not None:
                 self._cell.append(stripped)
+            else:
+                locator = self._locator_for_text()
+                if self.text_blocks and self.text_blocks[-1]["locator"] == locator:
+                    previous = str(self.text_blocks[-1]["text"])
+                    self.text_blocks[-1]["text"] = f"{previous} {stripped}"
+                else:
+                    self.text_blocks.append({"locator": locator, "text": stripped})
 
 
 _STATIC_DOCUMENT_URL = re.compile(
@@ -162,16 +257,60 @@ def parse_html(content: bytes, *, source_url: str) -> ParsedDocument:
         text="\n".join(parser.text_parts)[:MAX_EXTRACTED_TEXT],
         links=unique_links,
         tables=tables,
-        metadata={"javascript_executed": False},
+        metadata={
+            "javascript_executed": False,
+            "text_blocks": _bounded_text_blocks(parser.text_blocks),
+        },
     )
 
 
 def parse_text(content: bytes) -> ParsedDocument:
+    text, encoding = decode_registered_text(content)
+    return ParsedDocument(
+        kind="text",
+        text=text[:MAX_EXTRACTED_TEXT],
+        metadata={"encoding": encoding, "flatten": False},
+    )
+
+
+def parse_csv(content: bytes) -> ParsedDocument:
+    text, encoding = decode_registered_text(content)
+    sample = text[:4096]
+    delimiter = ","
+    header_row = False
     try:
-        text = content.decode("utf-8")
-    except UnicodeDecodeError:
-        text = content.decode("utf-8-sig", errors="replace")
-    return ParsedDocument(kind="text", text=text[:MAX_EXTRACTED_TEXT])
+        dialect = csv.Sniffer().sniff(sample, delimiters=_CSV_DELIMITERS)
+        delimiter = dialect.delimiter
+        header_row = csv.Sniffer().has_header(sample)
+    except csv.Error:
+        pass
+    try:
+        reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+        rows: list[tuple[ExtractedCell, ...]] = []
+        for row_number, row in enumerate(reader, start=1):
+            if row_number > MAX_CSV_ROWS:
+                raise WebError("content_too_large", "CSV satır sınırını aşıyor")
+            if len(row) > MAX_CSV_COLUMNS:
+                raise WebError("content_too_large", "CSV sütun sınırını aşıyor")
+            rows.append(
+                tuple(
+                    ExtractedCell(value=cell, locator=f"csv/r{row_number}c{column}")
+                    for column, cell in enumerate(row, start=1)
+                )
+            )
+    except csv.Error as exc:
+        raise WebError("malformed_document", "CSV ayrıştırılamadı") from exc
+    return ParsedDocument(
+        kind="csv",
+        text=text[:MAX_EXTRACTED_TEXT],
+        tables=(ExtractedTable(name="csv_table", rows=tuple(rows)),) if rows else (),
+        metadata={
+            "encoding": encoding,
+            "delimiter": delimiter,
+            "header_row": header_row,
+            "registered_locale": None,
+        },
+    )
 
 
 def _safe_zip(content: bytes) -> zipfile.ZipFile:
@@ -196,11 +335,37 @@ def _safe_zip(content: bytes) -> zipfile.ZipFile:
     return archive
 
 
+def _archive_member(archive: zipfile.ZipFile, name: str) -> str:
+    wanted = name.lstrip("/")
+    names = archive.namelist()
+    if name in names:
+        return name
+    if wanted in names:
+        return wanted
+    for item in names:
+        if item.lstrip("/") == wanted:
+            return item
+    raise KeyError(name)
+
+
 def _xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
     try:
-        return ElementTree.fromstring(archive.read(name))
-    except (KeyError, ElementTree.ParseError) as exc:
+        raw = archive.read(_archive_member(archive, name))
+    except KeyError as exc:
         raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    try:
+        return ElementTree.fromstring(raw)
+    except ElementTree.ParseError as exc:
+        raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+
+
+def _opc_part_path(target: str, *, relative_to: str = "xl") -> str:
+    posix = target.replace("\\", "/")
+    if posix.startswith("/"):
+        return posix.lstrip("/")
+    return str(PurePosixPath(relative_to) / posix).replace(f"{relative_to}/../", "")
 
 
 def _xlsx_value(cell: ElementTree.Element, shared: list[str], ns: dict[str, str]) -> object:
@@ -230,6 +395,58 @@ def _xlsx_value(cell: ElementTree.Element, shared: list[str], ns: dict[str, str]
         return raw
 
 
+def _custom_format_is_date(code: str) -> bool:
+    stripped = re.sub(r'"[^"]*"', "", code).lower()
+    stripped = re.sub(r"\[.*?\]", "", stripped)
+    if any(token in stripped for token in ("general", "0.00", "#,##")):
+        if not _DATE_FORMAT_TOKEN.search(stripped):
+            return False
+    return bool(_DATE_FORMAT_TOKEN.search(stripped))
+
+
+def _xlsx_date_style_indexes(archive: zipfile.ZipFile, ns: dict[str, str]) -> dict[int, bool]:
+    names = set(archive.namelist())
+    if "xl/styles.xml" not in names:
+        return {}
+    root = _xml(archive, "xl/styles.xml")
+    custom = {
+        int(node.attrib["numFmtId"]): node.attrib.get("formatCode", "")
+        for node in root.findall("main:numFmts/main:numFmt", ns)
+        if node.attrib.get("numFmtId", "").isdigit()
+    }
+    indexes: dict[int, bool] = {}
+    for index, xf in enumerate(root.findall("main:cellXfs/main:xf", ns)):
+        raw_id = xf.attrib.get("numFmtId", "0")
+        if not raw_id.isdigit():
+            indexes[index] = False
+            continue
+        num_fmt_id = int(raw_id)
+        if num_fmt_id in _BUILTIN_DATE_NUMFMT:
+            indexes[index] = True
+        elif num_fmt_id in custom:
+            indexes[index] = _custom_format_is_date(custom[num_fmt_id])
+        else:
+            indexes[index] = False
+    return indexes
+
+
+def _excel_serial_to_iso(serial: float, *, date1904: bool) -> str | None:
+    if serial < 0:
+        return None
+    if not date1904 and serial < 61:
+        return None
+    origin = datetime(1904, 1, 1) if date1904 else datetime(1899, 12, 30)
+    try:
+        days = int(serial)
+        fraction = float(serial) - days
+        moment = origin + timedelta(days=days, seconds=round(fraction * 86400))
+    except (OverflowError, OSError, ValueError):
+        return None
+    if abs(fraction) < 1e-12:
+        return moment.date().isoformat()
+    return moment.replace(microsecond=0).isoformat(timespec="seconds")
+
+
 def parse_xlsx(content: bytes) -> ParsedDocument:
     ns = {
         "main": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
@@ -249,6 +466,11 @@ def parse_xlsx(content: bytes) -> ParsedDocument:
                 for item in root.findall("main:si", ns)
             ]
         workbook = _xml(archive, "xl/workbook.xml")
+        date1904 = False
+        workbook_pr = workbook.find("main:workbookPr", ns)
+        if workbook_pr is not None and workbook_pr.attrib.get("date1904") in {"1", "true"}:
+            date1904 = True
+        date_styles = _xlsx_date_style_indexes(archive, ns)
         relationships = _xml(archive, "xl/_rels/workbook.xml.rels")
         rel_targets = {
             relation.attrib["Id"]: relation.attrib["Target"]
@@ -257,14 +479,21 @@ def parse_xlsx(content: bytes) -> ParsedDocument:
         }
         tables: list[ExtractedTable] = []
         formula_count = 0
+        merged_ranges: list[str] = []
+        date_serial_cells: list[dict[str, object]] = []
+        warnings: list[str] = []
         for sheet in workbook.findall(".//main:sheet", ns):
             name = sheet.attrib.get("name", "sheet")
             relation_id = sheet.attrib.get(f"{{{ns['rel']}}}id")
             if relation_id not in rel_targets:
                 continue
             target = rel_targets[relation_id]
-            sheet_path = str(PurePosixPath("xl") / target).replace("xl/../", "")
+            sheet_path = _opc_part_path(target)
             sheet_root = _xml(archive, sheet_path)
+            for merge in sheet_root.findall(".//main:mergeCell", ns):
+                ref = merge.attrib.get("ref")
+                if ref:
+                    merged_ranges.append(f"{name}!{ref}")
             rows: list[tuple[ExtractedCell, ...]] = []
             for row in sheet_root.findall(".//main:row", ns):
                 cells: list[ExtractedCell] = []
@@ -272,19 +501,39 @@ def parse_xlsx(content: bytes) -> ParsedDocument:
                     coordinate = cell.attrib.get("r", "A1")
                     if cell.find("main:f", ns) is not None:
                         formula_count += 1
+                    value = _xlsx_value(cell, shared, ns)
+                    style_index = cell.attrib.get("s")
+                    if (
+                        isinstance(value, (int, float))
+                        and style_index is not None
+                        and style_index.isdigit()
+                        and date_styles.get(int(style_index))
+                    ):
+                        iso_date = _excel_serial_to_iso(float(value), date1904=date1904)
+                        record: dict[str, object] = {
+                            "locator": f"{name}!{coordinate}",
+                            "date_serial": True,
+                            "serial": value,
+                        }
+                        if iso_date is not None:
+                            record["iso_date"] = iso_date
+                        else:
+                            warnings.append(
+                                f"{name}!{coordinate} tarih stili taşıyor; seri dönüştürülmedi."
+                            )
+                        date_serial_cells.append(record)
                     cells.append(
                         ExtractedCell(
-                            value=_xlsx_value(cell, shared, ns),
+                            value=value,
                             locator=f"{name}!{coordinate}",
                         )
                     )
                 if cells:
                     rows.append(tuple(cells))
             tables.append(ExtractedTable(name=name, rows=tuple(rows)))
-        warnings = ()
         if formula_count:
-            warnings = (
-                f"{formula_count} formül hücresi çalıştırılmadı ve değeri boş bırakıldı.",
+            warnings.append(
+                f"{formula_count} formül hücresi çalıştırılmadı ve değeri boş bırakıldı."
             )
         return ParsedDocument(
             kind="excel",
@@ -292,10 +541,16 @@ def parse_xlsx(content: bytes) -> ParsedDocument:
             metadata={
                 "format": "xlsx",
                 "formula_cells_ignored": formula_count,
+                "formula_cached_values_used": False,
                 "external_links_followed": False,
                 "macros_executed": False,
+                "merged_ranges": merged_ranges,
+                "merged_cells_filled": False,
+                "date_serial_cells": date_serial_cells,
+                "date1904": date1904,
+                "registered_locale": None,
             },
-            warnings=warnings,
+            warnings=tuple(warnings),
         )
     finally:
         archive.close()
@@ -327,7 +582,12 @@ def parse_xls(content: bytes) -> ParsedDocument:
         return ParsedDocument(
             kind="excel",
             tables=tables,
-            metadata={"format": "xls", "macros_executed": False},
+            metadata={
+                "format": "xls",
+                "macros_executed": False,
+                "formula_cached_values_used": False,
+                "registered_locale": None,
+            },
         )
     except Exception as exc:
         if isinstance(exc, WebError):
@@ -346,9 +606,35 @@ def parse_pdf(content: bytes) -> ParsedDocument:
             raise WebError("content_too_large", "PDF sayfa sınırını aşıyor")
         page_text: list[str] = []
         tables: list[ExtractedTable] = []
+        text_blocks: list[dict[str, object]] = []
         for page_number, page in enumerate(document, start=1):
             extracted = page.get_text("text") or ""
             page_text.append(f"[page:{page_number}]\n{extracted}")
+            try:
+                raw_dict = page.get_text("dict") or {}
+            except Exception:
+                raw_dict = {}
+            ordinal = 0
+            for block in raw_dict.get("blocks", []):
+                if block.get("type") not in {0, None}:
+                    continue
+                pieces: list[str] = []
+                for line in block.get("lines", ()):
+                    for span in line.get("spans", ()):
+                        piece = str(span.get("text", "")).strip()
+                        if piece:
+                            pieces.append(piece)
+                joined_block = " ".join(pieces)
+                if not joined_block:
+                    continue
+                ordinal += 1
+                text_blocks.append(
+                    {
+                        "locator": f"page[{page_number}]/text[{ordinal}]",
+                        "text": joined_block,
+                        "page": page_number,
+                    }
+                )
             finder = getattr(page, "find_tables", None)
             if finder is not None:
                 # PyMuPDF may print an optional-layout-package suggestion to
@@ -389,6 +675,8 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                     if not text.split("\n", 1)[-1].strip()
                 ],
                 "table_extraction": "pymupdf",
+                "text_blocks": _bounded_text_blocks(text_blocks),
+                "positional_fallback": False,
             },
         )
     except WebError:
@@ -405,14 +693,25 @@ def inspect_image(content: bytes, media_type: str) -> ParsedDocument:
         from PIL import Image
     except ImportError as exc:
         raise WebError("parser_unavailable", "Görsel okuyucusu kurulu değil") from exc
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    width = 0
+    height = 0
     try:
+        with Image.open(io.BytesIO(content)) as header_image:
+            width, height = header_image.size
+            if width <= 0 or height <= 0 or width * height > MAX_IMAGE_PIXELS:
+                raise WebError("content_too_large", "Görsel piksel sınırını aşıyor")
         with Image.open(io.BytesIO(content)) as image:
+            image.load()
             width, height = image.size
-            image.verify()
+            if width * height > MAX_IMAGE_PIXELS:
+                raise WebError("content_too_large", "Görsel piksel sınırını aşıyor")
+    except WebError:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise WebError("content_too_large", "Görsel piksel sınırını aşıyor") from exc
     except Exception as exc:
         raise WebError("malformed_document", "Görsel ayrıştırılamadı") from exc
-    if width * height > MAX_IMAGE_PIXELS:
-        raise WebError("content_too_large", "Görsel piksel sınırını aşıyor")
     return ParsedDocument(
         kind="image",
         metadata={"width": width, "height": height, "media_type": media_type},
@@ -432,9 +731,12 @@ class ParserRegistry:
     ) -> ParsedDocument:
         if media_type in {"text/html", "application/xhtml+xml"}:
             return parse_html(content, source_url=source_url)
+        if media_type == "text/csv":
+            return parse_csv(content)
         if media_type.startswith("text/") or media_type in {
             "application/json",
             "application/xml",
+            "text/xml",
         }:
             return parse_text(content)
         if media_type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":

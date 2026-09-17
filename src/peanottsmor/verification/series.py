@@ -21,7 +21,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from ..contracts import SeriesMeta
+from ..contracts import CatalogStatus, SeriesMeta
 from ..contracts.orchestration import VerificationCheck
 from .base import VerificationInput, Verifier, failed, month_key, not_testable, passed
 
@@ -31,6 +31,10 @@ RULE = (
     "kapsadigi aylari iceriyor olmali"
 )
 FAILURE_CODE = "series_binding_rejected"
+
+#: ``comparison_only`` series may back a published comparison, not a standalone
+#: claim. Q18 is that comparison: EVDS BIST gold vs PDF quantity directions.
+COMPARISON_ONLY_ALLOWED_SCRIPT_IDS = frozenset({"analyze_bist_gold_web"})
 
 #: `.../src/peanottsmor/verification/series.py` -> repository root.
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -75,7 +79,11 @@ def build_series_binding(catalog: tuple[SeriesMeta, ...]) -> Verifier:
             if series is None:
                 problems.append(f"{series_id}: kayitli degil")
                 continue
-            if not series.status.usable:
+            comparison_allowed = (
+                series.status is CatalogStatus.COMPARISON_ONLY
+                and data.script_ref.script_id in COMPARISON_ONLY_ALLOWED_SCRIPT_IDS
+            )
+            if not series.status.usable and not comparison_allowed:
                 note = f" ({series.notes[0]})" if series.notes else ""
                 problems.append(f"{series_id}: durum {series.status.value}{note}")
                 continue

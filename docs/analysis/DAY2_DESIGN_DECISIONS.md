@@ -3,8 +3,8 @@
 ```text
 design_version: 1.8
 lock_status: locked
-locked_at: 2026-09-17T16:17:38+03:00
-lock_authorization: User message selecting CAUSAL_CLAIM_NOT_IDENTIFIED under delegated Can authority (D2-D059)
+locked_at: 2026-09-16T16:35:39.2638189+03:00
+lock_authorization: User message: "1" (D2-D063)
 created_at: 2026-09-11T22:40:21.8891318+03:00
 input_manifest: output/day2-analysis/20260911T224021/input_manifest.json
 ```
@@ -16,10 +16,10 @@ source reconciliation passed. Version 1.3 locks the Q13 province-ranking contrac
 through D2-D037. Version 1.4 locks the integration-first sequencing decision in D2-D038 and
 adopts the merged operator-backed Q05/Q13/Q21 baseline without changing their estimands.
 Version 1.5 keeps Q01 on its weekly-bulletin last-observation series and requires a separate
-acceptance record in D2-D039. Version 1.6 locks the Q14 design in D2-D040 through D2-D049;
-version 1.7 locks the Q15 design in D2-D050 through D2-D058. Version 1.8 locks the bounded Q03
-demo claim contract in D2-D059. Any further substantive change requires a preserved amendment
-and a user-approved new version.
+acceptance record in D2-D039. Version 1.6 locks the Q14 design in D2-D040 through D2-D049.
+Version 1.7 locks the Q15 sector-concentration design in D2-D050 through D2-D063.
+Version 1.8 locks the bounded Q03 demo claim contract in D2-D064. Any further substantive
+change requires a preserved amendment and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -1724,273 +1724,436 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Approval timestamp:** 2026-09-16T01:13:32.5375500+03:00
 - **Approval evidence:** User message: "1"
 
-## D2-D050 — Q15 uses the source-defined primary cash sector balances
+## D2-D050 — Q15 uses the 81 domestic provinces as its concentration universe
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** Which source fields should define the tourism and agriculture balances used in
-  Q15's primary provincial concentration calculation?
+- **Question:** Which entity universe and denominator should define each province's share of
+  tourism and agriculture credit in a quarter?
 - **Options considered:**
-  1. Use the primary cash-credit fields `turizm` and `ziraat_ve_balikcilik`; label the latter
-     transparently as “Ziraat ve Balıkçılık (sorudaki tarım)” and exclude the `takipteki_*` and
-     `gayrinakdi_*` fields from the primary denominator.
-  2. Add non-performing cash claims to the primary cash balances while excluding non-cash
-     exposures.
-  3. Produce three co-primary concentration views for primary cash, non-performing, and
-     non-cash balances.
-- **Agent recommendation and tradeoffs:** Option 1. It follows the source-defined sector
-  identity, preserves a single interpretable denominator, and avoids combining balances with
-  different economic meanings. Option 2 changes the requested balance concept; option 3 is
-  broader but makes the primary Q15 result ambiguous.
-- **User decision:** Option 1. Use `turizm` and `ziraat_ve_balikcilik` as the primary balances,
-  keep non-performing and non-cash fields outside the primary calculation, and expose the full
-  source meaning of the agriculture label.
-- **User rationale:** The user asked that the choice be derived from the hackathon opening
-  brief, then explicitly approved the source-semantic route. The brief requires correct-source
-  selection, preservation of units/frequency/meaning, deterministic computation, and verified
-  evidence rather than an opaque or silently redefined measure.
-- **Scientific implication:** Q15 describes the provincial concentration of the two declared
-  primary cash-credit stocks. It does not describe total exposure, credit risk including
-  non-performing claims, or non-cash commitments. Alternative balance families may be added
-  only as separately named analyses under a later approved amendment.
-- **Artifacts affected:** Q15 recipe, series requirements, result schema, denominator lineage,
-  renderer labels, verifier, evidence payload, fault-injection tests, capability fixture, and
+  1. Use the 81 domestic provinces as both the ranking universe and sector-total denominator;
+     exclude `YURT DIŞI` from both and report its balance separately for transparency.
+  2. Include `YURT DIŞI` in the sector-total denominator while excluding it from the province
+     ranking.
+  3. Use the domestic-only share as primary and add a second all-location share including
+     `YURT DIŞI`.
+- **Agent recommendation and tradeoffs:** Option 1. It answers the province-distribution
+  question directly, makes displayed province shares sum to 100% within each sector-quarter,
+  and prevents changes outside the province universe from mechanically changing every
+  province's primary share. It does not reconcile the primary denominator to the source's
+  all-location total, so the excluded `YURT DIŞI` balance and exclusion rule must remain visible.
+  Option 2 produces province shares that do not sum to 100%. Option 3 provides more context but
+  creates two valid share definitions and a larger verification surface without being required
+  by the question.
+- **User decision:** Option 1. Each primary sector share uses the sum across the 81 domestic
+  provinces in the same quarter. `YURT DIŞI` is excluded from the denominator and ranking and
+  retained as a separately reported transparency field.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Q15 measures concentration within Türkiye's province universe,
+  not each province's share of the source's worldwide total. Tourism and agriculture each use
+  their own same-quarter domestic total. The two sectors' denominators may not be mixed, and
+  `YURT DIŞI` may not silently enter a province share or ranking.
+- **Artifacts affected:** Q15 entity filter, denominator contract, result schema, chart/map
+  totals, evidence payload, independent verifier, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:56:16.5590208+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T01:56:16.5590208+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D051 — Q15 ranks both endpoints and tracks their union
+
+- **Status:** approved; included in locked version 1.7
+- **Question:** How should Q15 select the provinces described as having the greatest sectoral
+  concentration over 2021-Q1 through 2026-Q2?
+- **Options considered:**
+  1. Calculate separate top-ten lists at 2021-Q1 and 2026-Q2 for each sector, then track the
+     union of the two endpoint lists across all 22 quarters.
+  2. Select only the 2026-Q2 top ten and show their historical trajectories.
+  3. Select the ten provinces with the highest average share across all 22 quarters.
+- **Agent recommendation and tradeoffs:** Option 1. It captures both provinces that became
+  prominent and former leaders that lost share, avoids conditioning the entire historical view
+  on the final quarter, and keeps the selection rule bounded and reproducible. The union can
+  contain more than ten provinces per sector, so its charts and tables are longer than option 2.
+  Option 2 can hide declining former leaders; option 3 emphasizes persistent concentration but
+  can smooth away structural endpoint change.
+- **User decision:** Option 1. Produce separate 2021-Q1 and 2026-Q2 top-ten lists for tourism
+  and agriculture and track each sector's endpoint-list union across every quarter.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Endpoint membership, entry, exit, share change, and rank change
+  are descriptive results under a pre-specified selection rule. A province need not be in the
+  final top ten to remain visible when it was a starting-period leader. Tourism and agriculture
+  keep separate tracking universes and may not share a forced common province list.
+- **Artifacts affected:** Q15 endpoint ranking tables, trajectory-selection logic, chart series,
+  map layers, evidence payload, independent verifier, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T01:58:00.1548348+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T01:58:00.1548348+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D052 — Q15 measures endpoint share change in percentage points
+
+- **Status:** approved; included in locked version 1.7
+- **Question:** Which metric should be primary when describing how a province's sector share
+  changed from 2021-Q1 to 2026-Q2?
+- **Options considered:**
+  1. Use endpoint percentage-point share change as primary, accompanied by start/end ranks and
+     rank change; retain relative share change only as secondary context.
+  2. Use relative percentage change in province share as primary.
+  3. Use nominal sector-credit balance growth as primary.
+- **Agent recommendation and tradeoffs:** Option 1. Percentage-point change directly measures
+  redistribution of a fixed 100% domestic-sector total, remains defined when a starting share
+  is zero, and does not let tiny bases dominate the headline. Relative change can still expose
+  proportional movement but is unstable around zero. Balance growth answers a different scale-
+  growth question and can rise everywhere without any change in concentration.
+- **User decision:** Option 1. Primary endpoint movement is
+  `share_pct_2026Q2 - share_pct_2021Q1`, with start/end rank and rank change. Relative share
+  change is secondary and may not determine rankings or headline wording.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Q15's change claims concern redistribution of sector balances
+  across provinces rather than nominal credit growth. A positive percentage-point change means
+  a province gained domestic sector share; it does not by itself mean that its nominal balance
+  increased or identify a cause.
+- **Artifacts affected:** Q15 endpoint comparison table, trajectory summary, ranking schema,
+  evidence payload, renderer, independent verifier, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T02:02:36.1665883+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T02:02:36.1665883+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D053 — Q15 supplements province rankings with quarterly CR10 and HHI
+
+- **Status:** approved; included in locked version 1.7
+- **Question:** Should Q15 measure overall sector concentration in addition to naming the
+  provinces with the largest shares?
+- **Options considered:**
+  1. Keep province shares and rankings primary and add quarterly CR10 and HHI series for each
+     sector.
+  2. Report only province shares and top-ten lists.
+  3. Summarize concentration only with HHI.
+- **Agent recommendation and tradeoffs:** Option 1. Rankings answer where balances are
+  concentrated, while CR10 and HHI show whether the full domestic distribution is becoming more
+  or less concentrated. This adds explanation and independent-verification work but avoids
+  inferring system-wide concentration solely from selected leaders. Option 2 is simpler but can
+  miss redistribution outside the displayed top ten. Option 3 hides which provinces generate
+  the concentration and does not satisfy the province-list portion of the question.
+- **User decision:** Option 1. Province shares and endpoint rankings remain primary. For each
+  sector-quarter, also calculate CR10 as the sum of that quarter's actual ten largest domestic
+  province shares and HHI as the sum of squared shares across all 81 domestic provinces.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** CR10 membership is recalculated independently in every quarter
+  and must not be restricted to the D2-D051 endpoint-union tracking set. HHI and CR10 describe
+  concentration but do not explain its causes. Tourism and agriculture are calculated against
+  their separate same-quarter domestic totals before comparison.
+- **Artifacts affected:** Q15 concentration time series, result schema, charts, evidence
+  payload, renderer, independent reference calculations, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T02:09:32.7522271+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T02:09:32.7522271+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D054 — Q15 preserves exact ties at the published top-ten boundary
+
+- **Status:** approved; included in locked version 1.7
+- **Question:** How should Q15 handle exact province-share ties at the tenth position of a
+  published endpoint ranking?
+- **Options considered:**
+  1. Use unrounded shares and include every province exactly tied at the tenth-place boundary;
+     use normalized province name only to order tied rows for display.
+  2. Force exactly ten published rows by breaking the tie alphabetically.
+  3. Force exactly ten published rows using the previous quarter's share as a tie-breaker.
+- **Agent recommendation and tradeoffs:** Option 1. It does not exclude an observationally
+  equal province using an economically arbitrary rule and keeps display rounding from changing
+  membership. A published list can contain more than ten rows. Option 2 is fixed-length but
+  arbitrary; option 3 changes the endpoint ranking by introducing another period.
+- **User decision:** Option 1. Preserve all exact tenth-boundary ties using full-precision
+  shares; normalized province-name order affects presentation only.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Display rounding never creates or breaks a ranking tie. The
+  expanded-tie rule applies to published province lists. Quarterly CR10 remains the sum of
+  exactly the ten largest shares by definition; if the tenth share is tied, selecting any ten
+  tied observations produces the same numerical CR10 and the tie is recorded as metadata.
+- **Artifacts affected:** Q15 endpoint ranking algorithm, ranking schema, renderer, tie metadata,
+  fault-injection tests, independent verifier, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T02:11:10.0097876+03:00
+- **Supersedes / superseded by:** none
+- **Approval timestamp:** 2026-09-16T02:11:10.0097876+03:00
+- **Approval evidence:** User message: "1"
+
+## D2-D055 — Q15 requires a complete balanced province-quarter panel
+
+- **Status:** approved; included in locked version 1.7
+- **Question:** How should Q15 respond to a missing, duplicate, or invalid required
+  province-sector-quarter observation?
+- **Options considered:**
+  1. Require a unique, complete 81-province by 22-quarter panel for both sectors, with finite
+     non-negative values and a positive domestic sector total in every quarter; otherwise return
+     a typed coverage failure rather than a partial ranking.
+  2. Recalculate each quarter's denominator from whichever provinces are observed.
+  3. Treat missing values as zero balances.
+- **Agent recommendation and tradeoffs:** Option 1. It keeps the province universe and
+  denominator comparable through time, distinguishes a true zero from missing data, and fails
+  visibly when the requested comparison is not supported. It sacrifices partial answers when a
+  single required cell is unavailable. Option 2 lets data absence mechanically change every
+  province's share; option 3 conflates no observation with no credit.
+- **User decision:** Option 1. Q15 requires all 81 domestic provinces at every quarter from
+  2021-Q1 through 2026-Q2 for tourism and agriculture, with unique, finite, non-negative values
+  and strictly positive sector-quarter totals. Violations produce a typed unsupported result.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** A numeric zero remains valid evidence of zero recorded sector
+  balance, but an absent or non-numeric value may never be imputed as zero. Q15 will not compare
+  shares computed from changing province populations or silently aggregate duplicates.
+- **Artifacts affected:** Q15 panel coverage gate, failure taxonomy, eligibility report, recipe,
+  evidence payload, independent verifier, fault-injection tests, fixture activation, and
   TICKET-D2-012.
-- **Timestamp:** 2026-09-16T15:42:46+03:00
+- **Timestamp:** 2026-09-16T02:12:20.8672002+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:42:46+03:00
-- **Approval evidence:** User message: "evet"
+- **Approval timestamp:** 2026-09-16T02:12:20.8672002+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D051 — Q15 uses the 81 domestic provinces and preserves foreign exposure separately
+## D2-D056 — Q15 computes shares from source stocks and reports nominal balance context
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** Which entity universe should define each sector-quarter concentration measure?
+- **Question:** Which unit and inflation treatment should Q15 use for sector balances and
+  concentration calculations?
 - **Options considered:**
-  1. Compute the primary result over the 81 domestic provinces and preserve `YURT DIŞI` as a
-     separate contextual evidence row.
-  2. Treat `YURT DIŞI` as an eighty-second concentration entity.
-  3. Remove `YURT DIŞI` from both the calculation and the evidence payload.
-- **Agent recommendation and tradeoffs:** Option 1. Q15 asks for provincial concentration and
-  `YURT DIŞI` is not a province. Keeping it as separate evidence preserves source coverage and
-  exposes the consequence of the exclusion. Option 2 changes every domestic share and the HHI;
-  option 3 weakens traceability.
-- **User decision:** Option 1 under the user's standing instruction to make the remaining Q15
-  choices from the hackathon opening brief.
-- **User rationale:** The opening brief requires the correct data population and complete
-  provenance. A domestic-province estimand with separately reported foreign exposure satisfies
-  both requirements without silently changing the source total.
-- **Scientific implication:** Domestic province shares use the sum across exactly 81 provinces.
-  `YURT DIŞI` is excluded from the HHI and province ranks but its raw balance and share of the
-  all-row source total are retained by sector and quarter.
-- **Artifacts affected:** Q15 population contract, result schema, evidence payload, renderer,
-  verifier, coverage tests, and TICKET-D2-012.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Compute shares and concentration directly from source thousand-TRY stocks, present endpoint
+     balance context in nominal million TRY, and do not add an inflation adjustment.
+  2. Deflate every province balance with national CPI before calculating shares.
+  3. Publish shares and concentration measures without any balance values.
+- **Agent recommendation and tradeoffs:** Option 1. The same-quarter province shares, rankings,
+  CR10, and HHI are invariant to a common national deflator, so CPI would add dependency and
+  verification surface without changing the requested concentration results. Nominal endpoint
+  balances retain useful scale context but must be labeled as stocks rather than flows or real
+  growth. Option 3 is simpler but removes scale context.
+- **User decision:** Option 1. Use the source's thousand-TRY sector-credit stocks for all
+  calculations; report selected balances in nominal million TRY and apply no CPI transformation.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Q15 describes the geographic distribution of recorded nominal
+  sector-credit stock. A balance is not new loan origination or a within-quarter credit flow.
+  Nominal balance movement is not labeled real growth. Unit conversion is exactly
+  `million_try = thousand_try / 1000` and cannot affect shares or rankings.
+- **Artifacts affected:** Q15 unit lineage, transformation contract, result schema, evidence
+  payload, renderer labels, independent verifier, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T03:10:06.0584741+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T03:10:06.0584741+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D052 — Q15 reports a full-precision domestic HHI on the 0–10,000 scale
+## D2-D057 — Q15 shows unsmoothed quarterly shares
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** How should sector concentration be calculated and scaled?
+- **Question:** How should Q15 display the 22-quarter path of province sector shares?
 - **Options considered:**
-  1. For every sector-quarter, calculate province share `s_i = balance_i / domestic_total` and
-     `HHI = 10,000 * sum(s_i^2)` over the 81-province universe; retain full precision and round
-     only for display.
-  2. Report the same index on the 0–1 scale.
-  3. Replace HHI with the largest-province share or a top-k share.
-- **Agent recommendation and tradeoffs:** Option 1. It implements the reviewed DQ15 request
-  directly, is reproducible from the province shares, and uses the conventional readable HHI
-  scale. Option 2 is mathematically equivalent but less familiar; option 3 loses distributional
-  information and does not satisfy the explicit HHI requirement.
-- **User decision:** Option 1 under the user's standing opening-brief instruction.
-- **User rationale:** A typed deterministic formula, explicit denominator, and reversible
-  result best match the required tool-driven and independently verifiable system.
-- **Scientific implication:** HHI is a descriptive concentration index, not a causal or risk
-  measure. Province shares must sum to one within the declared tolerance before the HHI is
-  publishable. Neither shares nor squared shares may be rounded before aggregation or ranking.
-- **Artifacts affected:** Q15 calculation operator/recipe, result schema, formula lineage,
-  verifier, display formatting, and numerical fault tests.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Plot observed quarterly shares without smoothing or indexing, using separate tourism and
+     agriculture panels; display CR10 and HHI in separate concentration views.
+  2. Rebase every province's 2021-Q1 share to 100 and plot relative paths.
+  3. Plot four-quarter moving averages of province shares.
+- **Agent recommendation and tradeoffs:** Option 1. It preserves actual share levels, keeps the
+  paths directly consistent with endpoint tables, and does not hide abrupt redistribution. It
+  can create dense charts because the endpoint-union set can exceed ten provinces, so layout
+  must manage complexity without changing the calculation. Option 2 hides actual concentration
+  levels; option 3 loses boundary observations and smooths real movements.
+- **User decision:** Option 1. Show all 22 observed quarterly shares for each sector's endpoint-
+  union province set, with no smoothing or rebasing. Plot quarterly CR10 and HHI separately.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Every plotted province point is an observed share of the same-
+  quarter domestic sector total. Visual layout or interactive filtering may improve readability,
+  but no hidden smoothing, interpolation, or index transformation may replace the primary series.
+- **Artifacts affected:** Q15 chart contract, result schema, renderer, evidence payload,
+  independent verifier, snapshot tests, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T03:12:35.8085973+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T03:12:35.8085973+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D053 — Q15 defines the largest increase quarter-to-quarter and decomposes it by province
+## D2-D058 — Q15 maps both endpoints without coupling map availability to numeric support
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** What does “the period with the largest concentration increase” mean and how
-  should province contributions be attributed?
+- **Question:** Which periods should Q15 map, and should missing trusted province geometry block
+  the verified financial answer?
 - **Options considered:**
-  1. Sort the 22 declared quarters chronologically; define `delta_hhi_t = HHI_t - HHI_t-1`
-     within each sector and each province's contribution as
-     `10,000 * (s_i,t^2 - s_i,t-1^2)`. Select the largest unrounded delta for each sector and
-     retain all exact ties.
-  2. Compare every quarter only with the first quarter.
-  3. Select the largest annual change or search several windows and retain the strongest one.
-- **Agent recommendation and tradeoffs:** Option 1. It is the direct, auditable definition of a
-  period-to-period increase and the contributions reconcile algebraically to the HHI change.
-  Option 2 measures cumulative change; option 3 introduces a result-dependent window search.
-- **User decision:** Option 1 under the user's standing opening-brief instruction.
-- **User rationale:** The opening brief requires multi-step calculations whose intermediate
-  values and final claims can be verified. The additive full-precision decomposition provides
-  that trace.
-- **Scientific implication:** Each sector has 21 quarter-to-quarter comparisons. Contributions
-  across all 81 provinces must sum to the selected HHI change within the D2-D013 tolerance.
-  Positive and negative contributions are both preserved; the result cannot be described as
-  new lending because the inputs are quarter-end stocks.
-- **Artifacts affected:** Q15 period summary, maximum-increase table, contribution table,
-  lineage, renderer, verifier, and ordering/tie fault tests.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Produce separate 2021-Q1 and 2026-Q2 maps for tourism and agriculture, using a fixed color
+     scale within each sector; allow numeric outputs to pass independently and return a typed
+     map-only limitation when a complete trusted geometry join is unavailable.
+  2. Map only 2026-Q2 for each sector.
+  3. Produce an animated map for all 22 quarters.
+- **Agent recommendation and tradeoffs:** Option 1. Four endpoint maps make the requested
+  geographic change visible without the implementation and review burden of 22-frame animation.
+  Separating financial verification from geometry availability preserves a correct table across
+  datasets while preventing fuzzy joins or misleading point substitutes. It produces more
+  artifacts than option 2.
+- **User decision:** Option 1. Produce four endpoint choropleths; use one fixed scale across the
+  two endpoints within each sector. Require an audited complete 81-province geometry crosswalk
+  for maps, otherwise return `map_limitation` without invalidating verified numeric outputs.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Colors are directly comparable through time within tourism and
+  within agriculture, but not necessarily across the two sector-specific scales. Geometry
+  coverage, unmatched keys, boundary source, and geometry hash are separate evidence. No fuzzy-
+  name or centroid fallback may silently substitute for province polygons.
+- **Artifacts affected:** Q15 map contract, geometry coverage report, color-scale metadata,
+  evidence payload, renderer, map verifier, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T03:14:32.0339989+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T03:14:32.0339989+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D054 — Q15 fails closed on panel, period, denominator, and unit defects
+## D2-D059 — Q15 keeps registered sector loans primary and bounds a broad-exposure robustness view
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** How should Q15 behave when the requested panel or its typed metadata is
-  incomplete or invalid?
+- **Question:** Should Q15's tourism and agriculture balances use the registered primary loan
+  fields alone or combine them with non-performing and non-cash sector fields?
 - **Options considered:**
-  1. Require the exact 2021-Q1–2026-Q2 quarterly grid, 81 declared domestic provinces plus one
-     separate `YURT DIŞI` row per quarter, unique period-entity keys, non-missing non-negative
-     sector balances, positive domestic denominators, and known `TRY_thousand` stock metadata.
-     Withhold invalid sector results and return a typed limitation with explicit coverage.
-  2. Compute over available rows and label the result complete.
-  3. Fill missing values with zero and deduplicate records automatically.
-- **Agent recommendation and tradeoffs:** Option 1. Missing provinces, duplicate keys, invalid
-  quarter labels, zero totals, or unknown units can materially change concentration and must not
-  be repaired silently. Options 2 and 3 can produce plausible but population-inconsistent
-  results.
-- **User decision:** Option 1 under the user's standing opening-brief instruction.
-- **User rationale:** The opening brief explicitly requires missing-data, date, frequency, unit,
-  and quality checks before analysis and treats validation as a cross-cutting trust layer.
-- **Scientific implication:** An unaffected sector may be returned only as a typed
-  `partial_result`; no cross-sector or complete-horizon headline is allowed when either required
-  result is withheld. Expected counts, missing/extra entities, duplicate keys, invalid fields,
-  and affected periods must be named. No imputation, silent aggregation, or implicit frequency
-  conversion is permitted.
-- **Artifacts affected:** Q15 preconditions, typed limitations, coverage payload, verifier,
-  renderer, fault-injection tests, and capability gate.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Use only registered `turizm` and `ziraat_ve_balikcilik` fields.
+  2. Add the corresponding non-performing (`takipteki_*`) fields to the registered fields.
+  3. Add registered, non-performing, and non-cash (`gayrinakdi_*`) fields into one primary
+     measure.
+  4. Hybrid: keep option 1 as the primary Q15 contract and calculate option 3 only as a separately
+     labeled broad-sector-exposure robustness view when source metadata proves the components are
+     definitionally compatible and non-overlapping.
+- **Agent recommendation and tradeoffs:** The initial recommendation was option 1 because it
+  matches the registered question series, preserves portability, and avoids silently combining
+  funded loans, non-performing balances, and contingent non-cash obligations. After the user
+  asked about option 3, option 4 was proposed to preserve its risk-context benefit without
+  changing the primary estimand. It adds a metadata/composition gate and may legitimately return
+  `not_testable` on datasets without compatible component definitions.
+- **User decision:** Option 4. Primary rankings, shares, CR10, and HHI use only
+  `finturk.sectoral.tourism` and `finturk.sectoral.agriculture`. A separate broad-exposure view
+  may sum primary, corresponding `takipteki_*`, and corresponding `gayrinakdi_*` fields only
+  after a documented non-overlap and definition-compatibility check.
+- **User rationale:** The user wanted the broader exposure information from option 3 without
+  sacrificing the safer and more portable registered-series primary result.
+- **Scientific implication:** Broad exposure is not called sector-credit balance and cannot
+  replace, rerank, pass, or fail the primary Q15 result. Its coverage, formula, component
+  definitions, and differences from the primary rankings are reported separately. If component
+  disjointness or comparability is not established, robustness status is `not_testable`; no
+  silent summation is allowed.
+- **Artifacts affected:** Q15 primary series contract, optional component-metadata gate,
+  robustness schema, transformation lineage, evidence payload, renderer, independent verifier,
+  portability tests, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T03:16:25.1937678+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T03:16:25.1937678+03:00
+- **Approval evidence:** User message: "4 ile devam et"
 
-## D2-D055 — Q15 preserves complete machine-readable shares and uses bounded presentation views
+## D2-D060 — Q15 remains strictly descriptive
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** Which numerical and visual outputs should present the concentration result
-  without losing auditability or overloading the user interface?
+- **Question:** What is the strongest permitted claim level for Q15's province shares and
+  sector-concentration changes?
 - **Options considered:**
-  1. Preserve all 81 province shares and contributions in machine-readable tables; provide a
-     sector-quarter HHI/delta table, top-ten province-share views with full-precision boundary
-     ties, the maximum-increase contribution view, and HHI/share trend charts. Produce a map
-     only when a trusted complete geometry join exists; otherwise return a map-only limitation.
-  2. Return only headline provinces and rounded values.
-  3. Require a map and fail the full numerical result when geometry is unavailable.
-- **Agent recommendation and tradeoffs:** Option 1. It combines an inspectable complete result
-  with usable tables and charts. Boundary ties prevent arbitrary membership changes; a
-  conditional map keeps financial correctness independent of optional geometry. Option 2 loses
-  audit detail; option 3 couples a valid numerical result to an unrelated presentation asset.
-- **User decision:** Option 1 under the user's standing opening-brief instruction.
-- **User rationale:** The opening brief allows tables, charts, dashboards, and other analytical
-  outputs but makes correctness, evidence, modularity, and traceability mandatory.
-- **Scientific implication:** Ranking membership uses unrounded shares and includes every exact
-  tie at the tenth-place boundary. Source balances remain authoritative in thousand TRY; any
-  million-TRY display equals an exact `/1000` view and retains the raw value. The latest-quarter
-  view is a presentation default only and cannot replace the complete time series.
-- **Artifacts affected:** Q15 result contract, tables, charts, optional map, evidence/download
-  payload, UI/CLI renderer, and tie/scale tests.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Report only verified descriptive levels, rankings, entries/exits, share changes, CR10, HHI,
+     coverage, and bounded robustness; make no causal or explanatory attribution.
+  2. Add a separately labeled section of untested economic hypotheses.
+  3. Add external tourism, production, income, or policy data and explain the differences.
+- **Agent recommendation and tradeoffs:** Option 1. Q15 is a deterministic distribution and
+  concentration task with no approved identification strategy. It can state where and how the
+  distribution changed but not why. Option 2 risks readers treating hypotheses as findings;
+  option 3 is a separate associational or causal study requiring new data, design decisions,
+  diagnostics, and validation gates.
+- **User decision:** Option 1. Q15 may describe province shares, ranks, endpoint movements, and
+  concentration changes but may not attribute them to demand, production, disasters, policy,
+  bank behavior, or other causes.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** A higher province share, CR10, or HHI means greater observed
+  geographic concentration of the recorded stock under the named metric. It does not establish
+  sector development, credit supply, economic performance, risk, or a causal mechanism. The
+  optional broad-exposure view cannot raise this evidence ceiling.
+- **Artifacts affected:** Q15 claim schema, renderer wording, evidence payload, claim verifier,
+  causal-overclaim fault tests, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T16:00:30.8607262+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T16:00:30.8607262+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D056 — Q15 requires independent full-panel recomputation and adversarial checks
+## D2-D061 — Q15 uses HHI as the primary sector-wide concentration measure
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** What verification evidence is required before Q15 can become supported?
+- **Question:** Which metric should govern a sector-wide statement that tourism credit is more
+  or less geographically concentrated than agriculture credit?
 - **Options considered:**
-  1. Independently recompute period/entity coverage, sector totals, all province shares, share
-     sums, HHI values, chronological deltas, maximum-increase membership, province
-     contributions, unit lineage, and any display conversions without calling the executor's
-     calculation path; require targeted fault-injection tests.
-  2. Accept the executor output when its schema and self-reported invariants pass.
-  3. Ask an LLM critic to judge numerical plausibility.
-- **Agent recommendation and tradeoffs:** Option 1. It follows the already approved risk-tiered
-  verifier architecture and detects validly shaped but numerically or semantically wrong output.
-  It costs a second small implementation path; options 2 and 3 do not provide independent
-  numerical authority.
-- **User decision:** Option 1 under the user's standing opening-brief instruction.
-- **User rationale:** The opening brief explicitly requires result verification, evidence, and
-  correctness controls across the complete analytical chain.
-- **Scientific implication:** Q15 remains blocked unless the independent reference path catches
-  injected foreign-entity inclusion, duplicate/missing provinces, wrong sector columns, wrong
-  denominator or scale, reordered periods, rounded rank reversal, contribution mismatch,
-  incomplete output, and causal or flow-language corruption. D2-D013 tolerances govern
-  deterministic floating-point comparisons; exact facts must match exactly.
-- **Artifacts affected:** Q15 reference verifier, registry dispatch, validation report,
-  fault-injection suite, evidence payload, fixture evaluation, and capability matrix.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Use HHI as the pre-declared primary full-distribution measure and CR10 as secondary top-tail
+     context; disclose any disagreement.
+  2. Permit an unqualified concentration comparison only when HHI and CR10 agree in direction.
+  3. Normalize and combine HHI and CR10 into a composite concentration score.
+- **Agent recommendation and tradeoffs:** Option 1. HHI uses all 81 province shares and gives a
+  single pre-declared basis for sector-wide comparison, while CR10 explains how much of the
+  sector sits in the largest ten provinces. It requires clear interpretation because HHI gives
+  larger shares more weight. Option 2 is conservative but makes one metric's interpretation
+  contingent on another metric measuring a different feature. Option 3 invents an unsupported
+  weighting rule.
+- **User decision:** Option 1. HHI determines the primary sector-wide concentration comparison;
+  CR10 remains a separately reported secondary measure. If their directional readings differ,
+  the difference is stated explicitly and CR10 does not replace the HHI headline.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** HHI is calculated from all 81 same-quarter domestic shares and is
+  fixed before outcome inspection. CR10 describes top-ten mass rather than the entire shape.
+  Neither metric identifies a cause, and a metric disagreement is evidence about distribution
+  shape rather than permission to select the preferred result.
+- **Artifacts affected:** Q15 concentration contract, result schema, renderer wording, evidence
+  payload, claim verifier, independent calculations, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T16:01:40.0452775+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T16:01:40.0452775+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D057 — Q15 has a strictly descriptive claim ceiling
+## D2-D062 — Q15 reports exact change magnitudes without invented materiality thresholds
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** What interpretation may Q15 attach to observed provincial concentration and its
-  change over time?
+- **Question:** How should Q15 describe numerically non-zero changes when no domain-validated
+  practical-importance threshold exists?
 - **Options considered:**
-  1. Report only verified balances, shares, HHI levels, changes, ranks, and contribution
-     decompositions; state that the data do not identify economic causes.
-  2. Add province-specific economic explanations based on plausible context.
-  3. Describe concentration changes as effects of policy, tourism demand, agricultural
-     conditions, or lending behavior.
-- **Agent recommendation and tradeoffs:** Option 1. Q15 is a deterministic descriptive panel
-  analysis without an approved identification design. Options 2 and 3 can turn conjecture into
-  an unsupported finding.
-- **User decision:** Option 1 under the user's standing opening-brief instruction.
-- **User rationale:** The requested project must validate its conclusions and must not let
-  fluent model output exceed the evidence produced by deterministic tools.
-- **Scientific implication:** Renderer and claim gates prohibit causal verbs, province-level
-  causal attribution, and describing stock changes as new credit issuance. External context may
-  be proposed only as a separately labeled future research question with additional data and an
-  approved design; it cannot affect Q15 support status or numerical results.
-- **Artifacts affected:** Q15 claim schema, renderer, evidence card, claim verifier, causal-
-  language fault tests, and TICKET-D2-012.
-- **Timestamp:** 2026-09-16T15:45:18+03:00
+  1. Report exact province-share, CR10, and HHI changes and use directional language without
+     calling them meaningful, significant, sharp, or economically important.
+  2. Define fixed thresholds such as one percentage point for province share, five percentage
+     points for CR10, and 100 HHI points.
+  3. Derive thresholds from historical volatility or standard deviations in the analyzed data.
+- **Agent recommendation and tradeoffs:** Option 1. It preserves measured direction and
+  magnitude without importing unsupported competition-law cutoffs or result-dependent
+  classifications into a descriptive geographic-credit task. It does not provide a binary
+  importance label. Option 2 is easy to communicate but arbitrary here; option 3 adds a model-
+  dependent threshold selected from the same outcomes being described.
+- **User decision:** Option 1. Report full-precision stored values and appropriately rounded
+  display values for all changes, but do not label a change economically meaningful or
+  statistically significant without a separately approved and justified threshold.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Q15 can say a share or concentration metric was higher, lower,
+  increased, or decreased by a named amount. It cannot infer practical importance from a non-
+  zero value, and generic HHI thresholds from other regulatory contexts are not transferred to
+  provincial sector-credit distribution.
+- **Artifacts affected:** Q15 claim gate, result schema, renderer wording, evidence payload,
+  independent verifier, overstatement fault tests, fixture activation, and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T16:34:08.5025732+03:00
 - **Supersedes / superseded by:** none
-- **Approval timestamp:** 2026-09-16T15:45:18+03:00
-- **Approval evidence:** User message: "bundan sonraki kararları açılış konuşmasında istenen projeye göre karar ver."
+- **Approval timestamp:** 2026-09-16T16:34:08.5025732+03:00
+- **Approval evidence:** User message: "1"
 
-## D2-D058 — Lock the Q15 design as version 1.7
+## D2-D063 — Lock the Q15 design as version 1.7
 
 - **Status:** approved; included in locked version 1.7
-- **Question:** Is the complete Q15 decision set in D2-D050 through D2-D057 ready to be frozen
-  as the executable design?
+- **Question:** Is the complete Q15 decision set in D2-D050 through D2-D062 ready to be frozen
+  as the next executable design version?
 - **Options considered:**
-  1. Lock the complete set as version 1.7 and enter implementation.
+  1. Lock the complete set as version 1.7, update the implementation ticket, and proceed to
+     execution.
   2. Keep grill-me open and revise one or more Q15 choices before implementation.
-- **Agent recommendation and tradeoffs:** Option 1. Sector balances, entity universe, HHI
-  formula and scale, change/contribution estimand, panel and unit failure behavior, output
-  contract, independent verification, and the descriptive claim ceiling are explicit enough to
-  implement without a result-dependent substantive choice.
-- **User decision:** Option 1. Lock D2-D050 through D2-D057 as version 1.7 and proceed.
-- **User rationale:** The user delegated the remaining choices to the opening-brief principles,
-  reviewed the resulting summary, and explicitly answered “tamam” to the version 1.7 lock
-  question.
-- **Scientific implication:** Q15 implementation and verification must trace to D2-D050 through
-  D2-D057. Observed values cannot be used to change the universe, denominator, formula, period
-  selection, presentation membership, or claim language without a new preserved amendment.
-- **Artifacts affected:** decision-register header, Q15 recipe/verifier/evidence contracts,
-  fixture activation, capability matrix, W2 acceptance, and TICKET-D2-012.
-- **Timestamp:** 2026-09-16T16:07:04+03:00
+- **Agent recommendation and tradeoffs:** Option 1. The entity universe, sector definitions,
+  denominators, endpoint and trajectory rules, concentration measures, ties, units, coverage,
+  maps, bounded robustness, claim ceiling, and change-language policy are explicit enough to
+  implement and independently verify without inventing a result-dependent choice. Later
+  substantive changes require a preserved amendment rather than an informal edit.
+- **User decision:** Option 1. Lock D2-D050 through D2-D062 as design version 1.7 and proceed to
+  ticketing and implementation.
+- **User rationale:** Not separately stated; the user selected option 1.
+- **Scientific implication:** Q15 execution and verification must trace to D2-D050 through
+  D2-D062. Observed province rankings, CR10, HHI, maps, or robustness results cannot be used to
+  revise those choices without a new user-approved version.
+- **Artifacts affected:** decision-register header, Q15 ticket, recipe, verifier, evidence and
+  rendering contracts, fixture activation, capability matrix, narrow evaluation, current status,
+  and TICKET-D2-012.
+- **Timestamp:** 2026-09-16T16:35:39.2638189+03:00
 - **Supersedes / superseded by:** extends locked version 1.6; superseded by none
-- **Approval timestamp:** 2026-09-16T16:07:04+03:00
-- **Approval evidence:** User message: "tamam"
-
-## D2-D059 — Q03 uses a causal-question contract without making a causal claim
+- **Approval timestamp:** 2026-09-16T16:35:39.2638189+03:00
+- **Approval evidence:** User message: "1"
+## D2-D064 — Q03 uses a causal-question contract without making a causal claim
 
 - **Status:** approved; included in locked version 1.8
 - **Question:** When the bounded Q03 demo finds a strong lagged relationship between house-price

@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from ..contracts import ExecutionStatus, SearchCandidate, ToolResult, WebSearchArgs
+from ..web.candidates import CandidateStore
 from ..web.search import SearchBackend
+from ..web.source_policy import apply_source_policy
 from .boundary import ToolOutcome, call_tool
 
 TOOL_NAME = "web_search"
@@ -20,7 +22,7 @@ class WebSearchCall:
 
 def _compact_candidate(candidate: SearchCandidate) -> dict[str, object]:
     return {
-        "candidate_id": candidate.candidate_id,
+        "candidate_id": candidate.candidate_id[:16],
         "title": candidate.title[:48],
         "host": (urlsplit(str(candidate.url)).hostname or "")[:48],
         "published_at": (
@@ -29,11 +31,21 @@ def _compact_candidate(candidate: SearchCandidate) -> dict[str, object]:
     }
 
 
-def run_web_search(args: WebSearchArgs, *, backend: SearchBackend) -> WebSearchCall:
+def run_web_search(
+    args: WebSearchArgs,
+    *,
+    backend: SearchBackend,
+    store: CandidateStore | None = None,
+    run_id: str | None = None,
+) -> WebSearchCall:
     held: dict[str, tuple[SearchCandidate, ...]] = {}
 
     def handler() -> ToolOutcome:
-        candidates = tuple(backend.search(args)[: args.max_results])
+        candidates = apply_source_policy(backend.search(args), args.source_policy)[
+            : args.max_results
+        ]
+        if store is not None and run_id:
+            store.put(run_id, candidates)
         held["candidates"] = candidates
         if not candidates:
             return ToolOutcome(

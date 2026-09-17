@@ -17,12 +17,25 @@ than fail when the phase history cannot be opened.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..contracts import ActiveArtifactRef
 from ..evidence import ArtifactStore
+from ..web.fetch import redact_url_for_storage
+
+_PUBLIC_TOOL_NAMES = frozenset(
+    {
+        "lakehouse",
+        "web_search",
+        "web_url",
+        "anomaly",
+        "causality",
+        "change_detection",
+    }
+)
 
 
 class CheckSummary(BaseModel):
@@ -60,6 +73,15 @@ class RunTrace(BaseModel):
     checks: tuple[CheckSummary, ...] = ()
     grade: str | None = None
     renderer_version: str | None = None
+    last_tool_name: str | None = None
+    search_backend_id: str | None = None
+    document_sha256: str | None = None
+    parser_version: str | None = None
+    extractor_version: str | None = None
+    elapsed_ms: int | None = None
+    fetched_at: str | None = None
+    extraction_method: str | None = None
+    ocr_model: str | None = None
 
     @property
     def passed_check_count(self) -> int:
@@ -68,6 +90,47 @@ class RunTrace(BaseModel):
 
 class TraceUnavailable(RuntimeError):
     """The run's published record could not be read."""
+
+
+def redact_recorded_url(url: str) -> str:
+    """Redact signed query values and userinfo before a URL is shown or logged."""
+
+    return redact_url_for_storage(url)
+
+
+def _optional_str(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value
+    return None
+
+
+def _optional_tool_name(value: object) -> str | None:
+    name = _optional_str(value)
+    if name in _PUBLIC_TOOL_NAMES:
+        return name
+    return None
+
+
+def _optional_int(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    return None
+
+
+def _script_ref_version(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if isinstance(value, Mapping):
+        script_id = _optional_str(value.get("script_id"))
+        version = _optional_str(value.get("version"))
+        if script_id and version:
+            return f"{script_id}@{version}"
+        return script_id or version
+    return None
 
 
 def _version_dir(store: ArtifactStore, ref: ActiveArtifactRef) -> Path:
@@ -125,6 +188,8 @@ def read_checkpoint_pointers(database_path: Path, run_id: str) -> dict[str, str 
     return {
         "context_package_id": values.get("context_package_id"),
         "step_id": values.get("step_id"),
+        "last_tool_name": values.get("last_tool_name"),
+        "candidate_set_id": values.get("candidate_set_id"),
     }
 
 
@@ -173,6 +238,12 @@ def build_run_trace(
         if isinstance(check, dict) and check.get("verifier_id")
     )
     pointers = read_checkpoint_pointers(database_path, run_id)
+    document_sha256 = _optional_str(evidence.get("document_sha256")) or _optional_str(
+        evidence.get("image_sha256")
+    )
+    elapsed = _optional_int(evidence.get("elapsed_ms"))
+    if elapsed is None:
+        elapsed = _optional_int(result.get("elapsed_ms"))
 
     return RunTrace(
         run_id=run_id,
@@ -189,7 +260,9 @@ def build_run_trace(
             if isinstance(evidence.get("dataset_sha256"), str)
             else None
         ),
-        sources=tuple(str(source) for source in result.get("sources", [])),
+        sources=tuple(
+            redact_recorded_url(str(source)) for source in result.get("sources", [])
+        ),
         checks=checks,
         grade=(
             str(evidence["grade"]) if isinstance(evidence.get("grade"), str) else None
@@ -199,4 +272,19 @@ def build_run_trace(
             if isinstance(evidence.get("renderer_version"), str)
             else None
         ),
+        last_tool_name=_optional_tool_name(pointers.get("last_tool_name"))
+        or _optional_tool_name(evidence.get("producer"))
+        or _optional_tool_name(result.get("tool_name")),
+        search_backend_id=_optional_str(evidence.get("backend_id"))
+        or _optional_str(evidence.get("search_backend_id")),
+        document_sha256=document_sha256,
+        parser_version=_script_ref_version(evidence.get("parser_ref"))
+        or _script_ref_version(evidence.get("parser_version")),
+        extractor_version=_script_ref_version(evidence.get("extractor_ref"))
+        or _script_ref_version(evidence.get("extractor_version")),
+        elapsed_ms=elapsed,
+        fetched_at=_optional_str(evidence.get("fetched_at")),
+        extraction_method=_optional_str(evidence.get("extraction_method")),
+        ocr_model=_optional_str(evidence.get("ocr_model_id"))
+        or _optional_str(evidence.get("ocr_model")),
     )
