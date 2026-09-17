@@ -1,3 +1,19 @@
+---
+title: Project Peanottsmor
+emoji: 🏠
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
+<!--
+The YAML block above is Hugging Face Spaces' required config (docs/deployment_decisions.md,
+T13-D003) — it is read only by Spaces' build system, harmless on GitHub. Do not remove it without
+updating the deployed Space; see analysis/tickets/TICKET-T13-deployment.md.
+-->
+
 # Project-Peanottsmor
 
 ## Arayüzü çalıştırma ve şu an yanıtlanabilen sorular
@@ -46,6 +62,33 @@ soruları `missing_context` döner. Q05, Q13, Q14 ve Q15 bağımsız çalışır
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
+## Genel erişilebilir dağıtım (T13)
+
+Uygulama Hugging Face Spaces'te Docker SDK ile çalışır (karar kaydı:
+[`docs/deployment_decisions.md`](docs/deployment_decisions.md), tiket:
+[`analysis/tickets/TICKET-T13-deployment.md`](analysis/tickets/TICKET-T13-deployment.md)).
+Soğuk kurulumdan çalışan sayfaya:
+
+```bash
+# 1. huggingface.co/new-space -> SDK: Docker -> Hardware: CPU basic (free) -> Visibility: Public
+# 2. Space ayarlarında (Settings -> Variables and secrets -> "New secret") şu secret'ları ekle:
+#    MIA_API_KEY, EVDS_API_KEY  (gerçek değerleri asla repoya yazma)
+# 3. huggingface.co/settings/tokens adresinden "write" yetkili bir access token üret.
+# 4. Git push kimlik doğrulamasını bir kere kur:
+pip install -U huggingface_hub
+hf auth login          # token'ı burada yapıştır
+# 5. Space'in git uzak adresini repo köküne ekle (kullanici-adi ve Space adını kendi seçimine göre değiştir):
+git remote add hf https://huggingface.co/spaces/<kullanici-adi>/<space-adi>
+# 6. Bu repoyu Space'e it:
+git push hf main
+# 7. Build bitince Space'in URL'i (https://<kullanici-adi>-<space-adi>.hf.space)
+#    tarayıcıda açılır; ilk kurulumda outbound erişim doğrulama kaydı için
+#    docs/analysis/T13_DEPLOYMENT_SMOKE.md dosyasına bakın.
+```
+
+Ücretsiz CPU Basic donanımı 48 saat ziyaretçisiz kalırsa uyur (~30-60 sn ilk açılış
+gecikmesi); bu risk `docs/deployment_decisions.md` T13-D003'te bilinçli kabul edilmiştir.
+Sorun çıkarsa yedek plan Render Starter (`$7/ay`, aynı `Dockerfile`).
 
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
