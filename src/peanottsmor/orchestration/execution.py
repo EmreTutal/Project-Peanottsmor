@@ -12,12 +12,14 @@ answering a broken run the same way.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from ..contracts import (
     AnswerResponse,
+    ArtifactRef,
     ExecuteSelection,
     ExecutionStatus,
     QuestionRequest,
@@ -186,6 +188,63 @@ def execute_recipe(
             error_code=exc.error_code,
             answer_tr=explain_refusal(exc.error_code, str(exc)),
         ) from exc
+
+
+def publish_verified_limitation(
+    *,
+    run_id: str,
+    selection: ExecuteSelection,
+    payload: RecipePayload,
+    limitation_code: str,
+    request: QuestionRequest,
+    registry: ScriptRegistry,
+    artifact_store: ArtifactStore,
+    extra_artifacts: Sequence[ArtifactRef] = (),
+) -> AnswerResponse:
+    """Persist sources and existing table/evidence; do not synthesise a claim.
+
+    A verified limitation already read the source and confirmed the bound.
+    Publishing the observation table is not the same as publishing a derived
+    number the question asked for.
+    """
+
+    limitation_result = payload.result.model_copy(
+        update={
+            "status": ExecutionStatus.INCONCLUSIVE,
+            "error_code": limitation_code,
+        }
+    )
+    limitation_payload = payload.model_copy(
+        update={
+            "answer_tr": explain_refusal(limitation_code),
+            "result": limitation_result,
+        }
+    )
+    if limitation_payload.table_rows:
+        published = publish_recipe_payload(
+            run_id=run_id,
+            selection=selection,
+            payload=limitation_payload,
+            request=request,
+            registry=registry,
+            artifact_store=artifact_store,
+        )
+        extras = [item for item in extra_artifacts if item not in published.artifacts]
+        if extras:
+            return published.model_copy(
+                update={"artifacts": [*published.artifacts, *extras]}
+            )
+        return published
+    return AnswerResponse(
+        run_id=run_id,
+        status=ExecutionStatus.INCONCLUSIVE,
+        selected_script=selection.script_ref,
+        answer_tr=explain_refusal(limitation_code),
+        artifacts=list(extra_artifacts),
+        sources=list(payload.result.sources),
+        warnings_tr=list(payload.result.warnings_tr),
+        error_code=limitation_code,
+    )
 
 
 def publish_recipe_payload(

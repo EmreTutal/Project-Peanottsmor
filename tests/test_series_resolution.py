@@ -34,11 +34,16 @@ from peanottsmor.contracts.common import (
     TrustLevel,
 )
 from peanottsmor.verification.base import VerificationInput
-from peanottsmor.verification.series import VERIFIER_ID, build_series_binding
+from peanottsmor.verification.series import (
+    COMPARISON_ONLY_ALLOWED_SCRIPT_IDS,
+    VERIFIER_ID,
+    build_series_binding,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 Q01 = ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0")
+Q18 = ScriptRef(script_id="analyze_bist_gold_web", version="1.0.0")
 
 
 def _series(
@@ -343,6 +348,43 @@ class TheVerifierGoesRedTests(unittest.TestCase):
         self.assertIs(check.status, AssertionStatus.NOT_TESTABLE)
         self.assertEqual(check.severity, "blocking")
 
+    def test_comparison_only_is_allowed_only_for_the_bist_gold_recipe(self) -> None:
+        self.assertEqual(
+            COMPARISON_ONLY_ALLOWED_SCRIPT_IDS, frozenset({"analyze_bist_gold_web"})
+        )
+        catalog = (
+            _series(
+                "evds.gold",
+                status=CatalogStatus.COMPARISON_ONLY,
+                coverage=("2026-07", "2026-08"),
+            ),
+        )
+        verify = build_series_binding(catalog)
+        months = (
+            {"month_start": "2026-07-01"},
+            {"month_start": "2026-08-01"},
+        )
+        evidence = {"series_ids": ["evds.gold"]}
+        allowed = verify(
+            VerificationInput(
+                run_id="run_q18",
+                script_ref=Q18,
+                table_rows=months,
+                evidence=evidence,
+            )
+        )
+        self.assertIs(allowed.status, AssertionStatus.PASSED)
+        refused = verify(
+            VerificationInput(
+                run_id="run_q01",
+                script_ref=Q01,
+                table_rows=months,
+                evidence=evidence,
+            )
+        )
+        self.assertIs(refused.status, AssertionStatus.FAILED)
+        self.assertIn("comparison_only", str(refused.observed))
+
 
 class TheLiveRecipesStillBindTests(unittest.TestCase):
     def test_the_repository_catalog_accepts_what_the_recipes_declare(self) -> None:
@@ -366,3 +408,30 @@ class TheLiveRecipesStillBindTests(unittest.TestCase):
                     )
                 )
                 self.assertIs(check.status, AssertionStatus.PASSED)
+
+    def test_evds_bist_gold_binds_only_for_the_q18_recipe(self) -> None:
+        verify = build_series_binding(load_catalog(ROOT))
+        gold = ["evds.bist_gold_close.try_per_gram"]
+        months = (
+            {"month_start": "2026-07-01"},
+            {"month_start": "2026-08-01"},
+        )
+        allowed = verify(
+            VerificationInput(
+                run_id="run_q18",
+                script_ref=Q18,
+                table_rows=months,
+                evidence={"series_ids": gold},
+            )
+        )
+        self.assertIs(allowed.status, AssertionStatus.PASSED)
+        refused = verify(
+            VerificationInput(
+                run_id="run_q01",
+                script_ref=Q01,
+                table_rows=months,
+                evidence={"series_ids": gold},
+            )
+        )
+        self.assertIs(refused.status, AssertionStatus.FAILED)
+        self.assertIn("comparison_only", str(refused.observed))

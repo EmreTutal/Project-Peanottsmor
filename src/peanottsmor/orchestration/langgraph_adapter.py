@@ -22,12 +22,13 @@ import os
 import re
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ..contracts import (
     AnswerResponse,
+    ArtifactRef,
     ClarificationAnswer,
     ClarificationOption,
     ClarificationView,
@@ -37,6 +38,7 @@ from ..contracts import (
     QuestionRequest,
     RecipePayload,
     execution_fingerprint,
+    tool_execution_fingerprint,
 )
 from ..evidence import (
     ArtifactStore, LoadedArtifact, UnsafeSynthesis, add_required_caveats,
@@ -46,7 +48,15 @@ from ..llm import Selector, selection_output_schema
 from ..scripts.registry import ScriptRegistry
 from .context import compile_selection_context
 from .constraints import extract_reference_month, reference_month_error_code
-from .engine import CompiledPlan, PlanCompilationError, compile_plan
+from .engine import (
+    CompiledPlan,
+    PlanCompilationError,
+    compile_plan,
+    completion_outcome,
+    dispatch_recorded_tool_step,
+    next_graph_node_after_step,
+    recipe_step_for_payload,
+)
 from .graph_state import (
     ArtifactPointer,
     OrchestratorGraphState,
@@ -65,6 +75,7 @@ from .execution import (
     failure_response,
     load_active_artifact,
     publish_recipe_payload,
+    publish_verified_limitation,
     run_selection,
 )
 from .state_store import OrchestratorStateStore, RevisionConflict
@@ -123,6 +134,9 @@ class _RunCarrier:
     plan: CompiledPlan | None = None
     requested_reference_month: str | None = None
     failure: RunFailure | None = None
+    spent_fingerprints: list[str] = field(default_factory=list)
+    step_outputs: dict[str, dict[str, object]] = field(default_factory=dict)
+    published_artifacts: list[ArtifactRef] = field(default_factory=list)
 
 
 def question_sha256(question_tr: str) -> str:
@@ -278,33 +292,109 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         )
 
     def execute_step(state: OrchestratorGraphState) -> OrchestratorGraphState:
-        current = advance(from_graph_state(state), Phase.RECIPE_EXECUTION)
-        selection = carrier.selection
-        assert selection is not None
-        fingerprint = execution_fingerprint(
-            selection.script_ref,
-            dict(selection.arguments),
-            _input_identities(deps.request),
+        current_model = from_graph_state(state)
+        current = (
+            current_model
+            if current_model.phase == Phase.RECIPE_EXECUTION
+            else advance(current_model, Phase.RECIPE_EXECUTION)
         )
+        selection = carrier.selection
+        plan = carrier.plan
+        assert selection is not None and plan is not None
+        completed = list(current.completed_step_ids or [])
+        step = plan.next_step(tuple(completed))
+        if step is None:
+            return to_graph_state(current)
+
         try:
+            if step.step_kind == "tool":
+                recorded = dispatch_recorded_tool_step(
+                    step, prior_outputs=carrier.step_outputs
+                )
+                fingerprint = tool_execution_fingerprint(
+                    step.tool_name,
+                    dict(recorded["arguments"]),
+                    tuple(recorded["input_pointer_hashes"]),
+                )
+                if fingerprint in carrier.spent_fingerprints:
+                    raise RunFailure(
+                        status=ExecutionStatus.ERROR,
+                        error_code="execution_failed",
+                        answer_tr=explain_refusal("execution_failed"),
+                    )
+                carrier.spent_fingerprints.append(fingerprint)
+                carrier.step_outputs[step.step_id] = {
+                    step.output_key: recorded["output_pointer"]
+                }
+                completed.append(step.step_id)
+                pointer_updates: dict[str, object] = {
+                    "execution_fingerprint": fingerprint,
+                    "step_id": step.step_id,
+                    "completed_step_ids": completed,
+                    "last_tool_name": step.tool_name,
+                }
+                if step.output_key == "candidate_id":
+                    pointer_updates["candidate_set_id"] = recorded["output_pointer"]
+                return to_graph_state(current.model_copy(update=pointer_updates))
+
+            recipe_selection = selection
+            if selection.script_ref != step.script_ref:
+                recipe_selection = ExecuteSelection(
+                    decision="execute",
+                    script_ref=step.script_ref,
+                    arguments=dict(step.arguments),
+                )
+            fingerprint = execution_fingerprint(
+                recipe_selection.script_ref,
+                dict(recipe_selection.arguments),
+                _input_identities(deps.request),
+            )
+            if fingerprint in carrier.spent_fingerprints:
+                raise RunFailure(
+                    status=ExecutionStatus.ERROR,
+                    error_code="execution_failed",
+                    answer_tr=explain_refusal("execution_failed"),
+                )
             payload = execute_recipe(
                 run_id=current.run_id,
-                selection=selection,
+                selection=recipe_selection,
                 warnings_tr=carrier.warnings_tr,
                 request=deps.request,
                 active=carrier.active,
                 registry=deps.registry,
                 repo_root=deps.repo_root,
             )
+        except PlanCompilationError as exc:
+            error_code = (
+                "execution_failed"
+                if exc.reason_code == "unregistered_tool"
+                else exc.reason_code
+            )
+            failure = RunFailure(
+                status=ExecutionStatus.ERROR
+                if error_code == "execution_failed"
+                else ExecutionStatus.INVALID,
+                error_code=error_code,
+                answer_tr=explain_refusal(error_code, str(exc)),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
         except RunFailure as failure:
             carrier.failure = failure
             return _stop(current, failure)
 
+        carrier.spent_fingerprints.append(fingerprint)
         carrier.payload = payload
+        carrier.step_outputs[step.step_id] = {
+            step.output_key: f"{current.run_id}:{step.step_id}"
+        }
+        completed.append(step.step_id)
         return to_graph_state(
             current.model_copy(
                 update={
                     "execution_fingerprint": fingerprint,
+                    "step_id": step.step_id,
+                    "completed_step_ids": completed,
                 }
             )
         )
@@ -313,13 +403,17 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         current = advance(from_graph_state(state), Phase.RESULT_VERIFICATION)
         selection, payload, plan = carrier.selection, carrier.payload, carrier.plan
         assert selection is not None and payload is not None and plan is not None
-        step = plan.steps[0]
+        step = recipe_step_for_payload(plan)
         try:
             payload = add_required_caveats(payload)
             report = verify_recipe_payload(
                 run_id=current.run_id,
-                script_ref=selection.script_ref,
-                arguments=dict(selection.arguments),
+                script_ref=step.script_ref,
+                arguments=dict(
+                    selection.arguments
+                    if selection.script_ref == step.script_ref
+                    else step.arguments
+                ),
                 payload=payload,
                 verifier_ids=step.verifier_ids,
                 requirement_ids=step.satisfies_requirement_ids,
@@ -342,7 +436,48 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         current = current.model_copy(
             update={"verification_report_id": report.report_id}
         )
-        if not report.safe_to_synthesize:
+        outcome = completion_outcome(report)
+        if outcome == "verified_limitation":
+            limitation_code = report.verified_limitation_code or "data_limitation"
+            try:
+                answer = publish_verified_limitation(
+                    run_id=current.run_id,
+                    selection=selection,
+                    payload=payload,
+                    limitation_code=limitation_code,
+                    request=deps.request,
+                    registry=deps.registry,
+                    artifact_store=deps.artifact_store,
+                    extra_artifacts=tuple(carrier.published_artifacts),
+                )
+            except RunFailure:
+                answer = AnswerResponse(
+                    run_id=current.run_id,
+                    status=ExecutionStatus.INCONCLUSIVE,
+                    selected_script=selection.script_ref,
+                    answer_tr=explain_refusal(limitation_code),
+                    artifacts=list(carrier.published_artifacts),
+                    sources=list(payload.result.sources),
+                    warnings_tr=list(payload.result.warnings_tr),
+                    error_code=limitation_code,
+                )
+            carrier.answer = answer
+            carrier.published_artifacts = list(answer.artifacts)
+            table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+            produced = (
+                ArtifactPointer(artifact_id=table.artifact_id, version=table.version)
+                if table is not None
+                else current.document_artifact
+            )
+            return to_graph_state(
+                advance(
+                    current,
+                    Phase.INCONCLUSIVE,
+                    error_code=limitation_code,
+                    produced_artifact=produced,
+                )
+            )
+        if outcome == "unverified_failure" or not report.safe_to_synthesize:
             failure = RunFailure(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code=report.blocking_failure_codes[0],
@@ -414,7 +549,6 @@ def build_orchestrator_graph(
     for source, following in (
         ("select_recipe", "validate_plan"),
         ("validate_plan", "execute_step"),
-        ("execute_step", "finish"),
     ):
         builder.add_conditional_edges(
             source,
@@ -423,6 +557,24 @@ def build_orchestrator_graph(
             ),
             {following: following, END: END},
         )
+
+    def route_after_execute(state: OrchestratorGraphState) -> str:
+        if not _still_running(state):
+            return END
+        plan = carrier.plan
+        if plan is None:
+            return "finish"
+        completed = tuple(state.get("completed_step_ids") or [])
+        nxt = next_graph_node_after_step(
+            plan, completed, still_running=True
+        )
+        return END if nxt == "end" else nxt
+
+    builder.add_conditional_edges(
+        "execute_step",
+        route_after_execute,
+        {"execute_step": "execute_step", "finish": "finish", END: END},
+    )
     builder.add_edge("finish", END)
     return builder.compile(checkpointer=checkpointer)
 
@@ -773,13 +925,18 @@ def answer_question(
     produced = next(
         (ref for ref in carrier.answer.artifacts if ref.kind == "table"), None
     )
+    if produced is not None and carrier.answer.error_code is None:
+        active = {"artifact_id": produced.artifact_id, "version": produced.version}
+    elif deps.request.active_artifact is not None:
+        active = {
+            "artifact_id": deps.request.active_artifact.artifact_id,
+            "version": deps.request.active_artifact.version,
+        }
+    else:
+        active = None
     updated_session = store.apply_command(
         command,
-        active_artifact=(
-            {"artifact_id": produced.artifact_id, "version": produced.version}
-            if produced is not None
-            else None
-        ),
+        active_artifact=active,
         pending_run_id=None,
         last_run_id=identity,
     )

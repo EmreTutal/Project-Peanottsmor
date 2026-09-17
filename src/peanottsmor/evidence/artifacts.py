@@ -22,6 +22,7 @@ from ..contracts import (
     ScriptRef,
     SeriesTable,
     TableArtifactMetadata,
+    VERIFIED_LIMITATION_CODES,
 )
 from ..scripts.registry import canonical_json
 from ..validation.dataset import file_sha256
@@ -60,6 +61,11 @@ class ArtifactStore:
         if not result_path.is_file() or not table_path.is_file():
             raise ArtifactStoreError("missing_context", "Active artifact does not exist")
         answer = AnswerResponse.model_validate_json(result_path.read_text(encoding="utf-8"))
+        if answer.error_code in VERIFIED_LIMITATION_CODES:
+            raise ArtifactStoreError(
+                "missing_context",
+                "Doğrulanmış sınırlama tablosu aktif girdi olarak kullanılamaz",
+            )
         if answer.selected_script is None:
             raise ArtifactStoreError("data_precondition_failed", "Artifact producer is missing")
         table_refs = [artifact for artifact in answer.artifacts if artifact.kind == "table"]

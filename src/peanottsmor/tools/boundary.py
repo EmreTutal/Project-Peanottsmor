@@ -97,10 +97,16 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "unsupported_content_encoding": ExecutionStatus.INVALID,
     "unsupported_active_content": ExecutionStatus.INVALID,
     "candidate_not_found": ExecutionStatus.INVALID,
-    "malformed_document": ExecutionStatus.INVALID,
     # A valid request for which the external source or extraction path could
-    # not establish a claim. These are not planner bugs.
+    # not establish a claim. These are not planner bugs. W4 product rule: a
+    # broken document or a parser time limit is inconclusive — the request was
+    # honest; the bytes or the budget did not yield a claim. Mapping either to
+    # `invalid` would invite a planner repair; mapping a timeout to `error`
+    # would dress a limit as a defect.
+    "malformed_document": ExecutionStatus.INCONCLUSIVE,
+    "parser_timeout": ExecutionStatus.INCONCLUSIVE,
     "search_backend_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "web_url_disabled": ExecutionStatus.INCONCLUSIVE,
     "search_no_results": ExecutionStatus.INCONCLUSIVE,
     "resource_unavailable": ExecutionStatus.INCONCLUSIVE,
     "fetch_timeout": ExecutionStatus.INCONCLUSIVE,
@@ -111,22 +117,32 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "data_limitation_stock_flow": ExecutionStatus.INCONCLUSIVE,
     "measure_type_mismatch": ExecutionStatus.INCONCLUSIVE,
     "period_unit_mismatch": ExecutionStatus.INCONCLUSIVE,
+    "extraction_schema_mismatch": ExecutionStatus.INCONCLUSIVE,
+    "source_reconciliation_failed": ExecutionStatus.INCONCLUSIVE,
+    "source_policy_unresolved": ExecutionStatus.INCONCLUSIVE,
+    # TLS that cannot be verified is a limitation, never a path that turns
+    # verification off. The only honest envelope is inconclusive.
+    "tls_unverified": ExecutionStatus.INCONCLUSIVE,
     "value_invalid": ExecutionStatus.INVALID,
     "division_by_zero": ExecutionStatus.INCONCLUSIVE,
+    # Question–URL entity conflict: pause for the user before any fetch.
+    "clarification_required": ExecutionStatus.WAITING,
     # Deployment/parser defects are product errors, not facts about the data.
     "parser_unavailable": ExecutionStatus.ERROR,
-    "parser_timeout": ExecutionStatus.ERROR,
     "parser_failed": ExecutionStatus.ERROR,
 }
 
 # Worst status wins when child results combine. `invalid` outranks
 # `inconclusive`: a call that was asked for something it could not accept did
 # not merely fail to establish a claim, it never ran the asked-for work.
+# `waiting` outranks `inconclusive` so a user pause is not folded into "no
+# claim"; it still loses to `invalid` and `error`.
 _SEVERITY: dict[ExecutionStatus, int] = {
     ExecutionStatus.OK: 0,
     ExecutionStatus.INCONCLUSIVE: 1,
-    ExecutionStatus.INVALID: 2,
-    ExecutionStatus.ERROR: 3,
+    ExecutionStatus.WAITING: 2,
+    ExecutionStatus.INVALID: 3,
+    ExecutionStatus.ERROR: 4,
 }
 
 

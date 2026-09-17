@@ -100,6 +100,21 @@ from ..analytics.recipes.real_housing_credit_index import (
     SCRIPT_REF as REAL_INDEX_SCRIPT_REF,
     analyze_real_housing_credit_index,
 )
+from ..analytics.recipes.extract_bddk_monthly_web import (
+    ExtractBddkMonthlyWebParams,
+    SCRIPT_REF as Q17_SCRIPT_REF,
+    extract_bddk_monthly_web,
+)
+from ..analytics.recipes.analyze_bist_gold_web import (
+    AnalyzeBistGoldWebParams,
+    SCRIPT_REF as Q18_SCRIPT_REF,
+    analyze_bist_gold_web,
+)
+from ..analytics.recipes.reconcile_ocr_credit_web import (
+    Params as ReconcileOcrCreditWebParams,
+    SCRIPT_REF as Q19_SCRIPT_REF,
+    handler as reconcile_ocr_credit_web,
+)
 from ..contracts import ScriptRef
 from .spec import RegisteredOperator, RegisteredScript, ScriptSpec
 
@@ -510,6 +525,49 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=LaggedAssociationParams,
                 handler=analyze_lagged_association,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q17_SCRIPT_REF,
+                    name_tr="BDDK aylık konut kredisi stoku (web)",
+                    description_tr=(
+                        "BDDK Aylık Bülten Excel'inden 2024 konut kredisi ay sonu "
+                        "stoklarını hücre konumlarıyla okur; yeni kullandırım "
+                        "üretmez, stok/akım sınırını doğrulanmış limitation olarak "
+                        "yayımlar."
+                    ),
+                    params_model=ExtractBddkMonthlyWebParams,
+                ),
+                params_model=ExtractBddkMonthlyWebParams,
+                handler=extract_bddk_monthly_web,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q18_SCRIPT_REF,
+                    name_tr="BIST altın işlemleri ve EVDS fiyat yönü",
+                    description_tr=(
+                        "Borsa İstanbul Altın İşlemleri PDF'inden miktar ve hacimleri "
+                        "çıkarır, EVDS BIST altın kapanışı ile örtüşen aylarda yön "
+                        "karşılaştırması yapar; nedensellik iddiası yoktur."
+                    ),
+                    params_model=AnalyzeBistGoldWebParams,
+                ),
+                params_model=AnalyzeBistGoldWebParams,
+                handler=analyze_bist_gold_web,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q19_SCRIPT_REF,
+                    name_tr="OCR toplam kredi ve lakehouse uzlaştırması",
+                    description_tr=(
+                        "Görselden etiketli toplam kredi stoklarını okur, BDDK aylık "
+                        "lakehouse serisiyle uzlaştırır ve eşleşirse yüzde değişimi "
+                        "bağımsız hesaplar."
+                    ),
+                    params_model=ReconcileOcrCreditWebParams,
+                ),
+                params_model=ReconcileOcrCreditWebParams,
+                handler=reconcile_ocr_credit_web,
             ),
         )
     )

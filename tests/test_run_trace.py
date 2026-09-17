@@ -219,6 +219,10 @@ class ShownEqualsRecordedTests(RunTraceTestCase):
                 self.assertTrue(
                     any(value in line for value in known), f"kayıtta yok: {line}"
                 )
+        self.assertIsNone(trace.last_tool_name)
+        self.assertIsNone(trace.search_backend_id)
+        self.assertIsNone(trace.document_sha256)
+        self.assertIsNone(trace.elapsed_ms)
 
 
 class DegradesRatherThanLiesTests(RunTraceTestCase):

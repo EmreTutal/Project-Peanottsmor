@@ -123,23 +123,14 @@ class ManifestDescribesSourcesTests(unittest.TestCase):
             for item in manifest.items
             if item.kind == "recipe_descriptor"
         ]
-        self.assertEqual(
-            named,
-            [
-                "analyze_consumer_loan_composition@1.0.0",
-                "analyze_housing_credit_rate@1.0.0",
-                "analyze_province_credit_deposit@1.0.0",
-                "analyze_province_real_per_capita_growth@1.0.0",
-                "analyze_province_sector_concentration@1.0.0",
-                "anomaly@1.0.0",
-                "append_mortgaged_sales_share@1.0.0",
-                "change_point@1.0.0",
-                "deflate_housing_credit@1.0.0",
-                "housing_credit_share@1.0.0",
-                "lagged_association@1.0.0",
-                "real_housing_credit_index@1.0.0",
-            ],
-        )
+        expected = [
+            f"{item['script_ref']['script_id']}@{item['script_ref']['version']}"
+            for item in _descriptors()
+        ]
+        self.assertEqual(named, expected)
+        self.assertIn("extract_bddk_monthly_web@1.0.0", named)
+        self.assertIn("analyze_bist_gold_web@1.0.0", named)
+        self.assertIn("reconcile_ocr_credit_web@1.0.0", named)
 
     def test_an_absent_active_table_is_still_recorded(self) -> None:
         kinds = [item.kind for item in _compile().manifest.items]

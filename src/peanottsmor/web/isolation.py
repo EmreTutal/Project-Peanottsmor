@@ -16,7 +16,9 @@ MAX_OCR_PDF_PAGES = 5
 MAX_RENDERED_BYTES = 10 * 1024 * 1024
 
 
-def _worker_environment() -> dict[str, str]:
+def worker_environment() -> dict[str, str]:
+    """Minimal env for the parser worker: no API keys, no inherited secrets."""
+
     environment = {
         "PATH": os.environ.get("PATH", ""),
         "LANG": "C.UTF-8",
@@ -62,7 +64,6 @@ def parse_isolated(
         },
         separators=(",", ":"),
     )
-    environment = _worker_environment()
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "peanottsmor.web.worker"],
@@ -71,7 +72,7 @@ def parse_isolated(
             capture_output=True,
             timeout=timeout_seconds,
             check=False,
-            env=environment,
+            env=worker_environment(),
             preexec_fn=_limit_worker if os.name == "posix" else None,
         )
     except subprocess.TimeoutExpired as exc:
@@ -108,7 +109,6 @@ def render_pdf_pages_isolated(
         },
         separators=(",", ":"),
     )
-    environment = _worker_environment()
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "peanottsmor.web.worker"],
@@ -117,7 +117,7 @@ def render_pdf_pages_isolated(
             capture_output=True,
             timeout=timeout_seconds,
             check=False,
-            env=environment,
+            env=worker_environment(),
             preexec_fn=_limit_worker if os.name == "posix" else None,
         )
     except subprocess.TimeoutExpired as exc:

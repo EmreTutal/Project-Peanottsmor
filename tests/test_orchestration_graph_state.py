@@ -92,6 +92,32 @@ class StateKeepsNoUserTextTests(unittest.TestCase):
 
 
 class PointersAreExactTests(unittest.TestCase):
+    def test_new_pointer_fields_are_optional(self) -> None:
+        state = _state()
+        self.assertIsNone(state.candidate_set_id)
+        self.assertIsNone(state.document_artifact)
+        self.assertIsNone(state.web_dataset_artifact)
+        self.assertIsNone(state.completed_step_ids)
+        self.assertIsNone(state.last_tool_name)
+
+    def test_checkpoint_state_holds_only_pointers_not_document_bytes(self) -> None:
+        state = _state(
+            candidate_set_id="cset_1",
+            document_artifact=ArtifactPointer(artifact_id="doc_bddk", version=1),
+            web_dataset_artifact=ArtifactPointer(artifact_id="webds_1", version=1),
+            completed_step_ids=["s_fetch", "s_recipe"],
+        )
+        dumped = json.dumps(to_graph_state(state), ensure_ascii=False)
+        self.assertNotIn(QUESTION, dumped)
+        self.assertNotIn("document.bin", dumped)
+        self.assertNotIn("<html", dumped)
+        self.assertNotIn("</html>", dumped)
+        self.assertNotIn("PK\u0003\u0004", dumped)
+        self.assertLess(len(dumped), 4000)
+        restored = from_graph_state(json.loads(dumped))
+        self.assertEqual(restored.document_artifact.artifact_id, "doc_bddk")
+        self.assertEqual(restored.completed_step_ids, ["s_fetch", "s_recipe"])
+
     def test_an_artifact_version_starts_at_one(self) -> None:
         with self.assertRaises(pydantic.ValidationError):
             ArtifactPointer(artifact_id="artifact_a", version=0)

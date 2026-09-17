@@ -77,6 +77,7 @@ class VerdictIsComputedTests(unittest.TestCase):
             "safe_to_continue": True,
             "safe_to_synthesize": True,
             "blocking_failure_codes": (),
+            "verified_limitation_code": "data_limitation_stock_flow",
         }
         for field, value in cases.items():
             with self.assertRaises(pydantic.ValidationError, msg=field):
@@ -144,6 +145,17 @@ class BudgetStopsLoopsTests(unittest.TestCase):
         advanced = budget.spend("selector_logical_calls")
         self.assertEqual(budget.selector_logical_calls, 0)
         self.assertEqual(advanced.selector_logical_calls, 1)
+
+    def test_web_budget_counters_default_without_breaking_old_constructors(self) -> None:
+        budget = RunBudget()
+        self.assertEqual(budget.max_runtime_seconds, 45)
+        self.assertEqual(budget.max_search_calls, 1)
+        self.assertEqual(budget.max_search_candidates, 5)
+        self.assertEqual(budget.max_document_fetches, 3)
+        self.assertEqual(budget.max_link_hops_after_landing_page, 1)
+        self.assertEqual(budget.max_ocr_pages, 5)
+        self.assertEqual(budget.max_plan_steps, 8)
+        self.assertEqual(budget.max_transport_retry_per_external_call, 1)
 
 
 class ClarificationBindingTests(unittest.TestCase):

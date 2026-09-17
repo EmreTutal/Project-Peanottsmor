@@ -30,6 +30,24 @@ def trace_lines(trace: RunTrace) -> tuple[str, ...]:
         lines.append("Faz izi: " + " → ".join(trace.phases))
     if trace.context_package_id:
         lines.append(f"Context paketi: {trace.context_package_id}")
+    if trace.last_tool_name:
+        lines.append(f"Araç: {trace.last_tool_name}")
+    if trace.search_backend_id:
+        lines.append(f"Arama backend: {trace.search_backend_id}")
+    if trace.document_sha256:
+        lines.append(f"Belge sha256: {trace.document_sha256}")
+    if trace.parser_version:
+        lines.append(f"Parser: {trace.parser_version}")
+    if trace.extractor_version:
+        lines.append(f"Extractor: {trace.extractor_version}")
+    if trace.extraction_method:
+        lines.append(f"Yöntem: {trace.extraction_method}")
+    if trace.ocr_model:
+        lines.append(f"OCR modeli: {trace.ocr_model}")
+    if trace.fetched_at:
+        lines.append(f"Fetch zamanı: {trace.fetched_at}")
+    if trace.elapsed_ms is not None:
+        lines.append(f"Süre: {trace.elapsed_ms} ms")
 
     table = f"Tablo: {trace.artifact_id} v{trace.artifact_version}"
     if trace.parent_version is not None:

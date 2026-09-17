@@ -6,6 +6,37 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Borsa İstanbul Altın İşlemleri PDF'inden miktar ve hacimleri çıkarır, EVDS BIST altın kapanışı ile örtüşen aylarda yön karşılaştırması yapar; nedensellik iddiası yoktur.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "BIST altın işlemleri ve EVDS fiyat yönü",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "landing_url": {
+            "default": "https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri",
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "title": "Landing Url",
+            "type": "string"
+          }
+        },
+        "title": "AnalyzeBistGoldWebParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_bist_gold_web",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri içindeki payını ve nominal/reel yıllık değişimini hesaplar.",
       "kind": "recipe",
       "lifecycle": "stable",
@@ -531,6 +562,59 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "BDDK Aylık Bülten Excel'inden 2024 konut kredisi ay sonu stoklarını hücre konumlarıyla okur; yeni kullandırım üretmez, stok/akım sınırını doğrulanmış limitation olarak yayımlar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "BDDK aylık konut kredisi stoku (web)",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_content_hint": {
+            "default": "excel",
+            "enum": [
+              "auto",
+              "html",
+              "text",
+              "excel",
+              "pdf",
+              "image"
+            ],
+            "title": "Expected Content Hint",
+            "type": "string"
+          },
+          "required_year": {
+            "default": 2024,
+            "maximum": 2100,
+            "minimum": 2000,
+            "title": "Required Year",
+            "type": "integer"
+          },
+          "url": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ExtractBddkMonthlyWebParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "extract_bddk_monthly_web",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Adlandırılmış bir koşulu sağlayan dönemleri tutar; koşul kümesi kapalıdır, serbest ifade kabul edilmez.",
       "kind": "operator",
       "lifecycle": "stable",
@@ -860,6 +944,62 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "rebase_index",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Görselden etiketli toplam kredi stoklarını okur, BDDK aylık lakehouse serisiyle uzlaştırır ve eşleşirse yüzde değişimi bağımsız hesaplar.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "OCR toplam kredi ve lakehouse uzlaştırması",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_month": {
+            "default": "2026-06",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "start_month": {
+            "default": "2025-12",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Tolerance"
+          },
+          "url": {
+            "minLength": 8,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "Params",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "reconcile_ocr_credit_web",
         "version": "1.0.0"
       }
     }

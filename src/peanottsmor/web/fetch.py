@@ -5,15 +5,46 @@ from __future__ import annotations
 import hashlib
 import http.client
 import ipaddress
+import os
 import socket
 import ssl
 import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Mapping, Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
 from .errors import WebError
+from .tls import (
+    TlsTrace,
+    TlsTrustPolicy,
+    is_certificate_verification_error,
+    tls_unverified_error,
+)
+
+_CREDENTIAL_QUERY_KEYS = frozenset(
+    {
+        "access_token",
+        "apikey",
+        "api_key",
+        "auth",
+        "authorization",
+        "awsaccesskeyid",
+        "credential",
+        "key",
+        "password",
+        "sig",
+        "signature",
+        "token",
+    }
+)
+
+
+def _is_credential_query_key(key: str) -> bool:
+    normalized = key.strip().casefold().replace("-", "_")
+    if normalized in _CREDENTIAL_QUERY_KEYS:
+        return True
+    return normalized.endswith(("_token", "_signature", "_credential", "_apikey"))
 
 
 @dataclass(frozen=True)
@@ -64,11 +95,18 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         raw = socket.create_connection(
             (self._resolved_ip, self.port), self.timeout, self.source_address
         )
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        try:
+            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        except BaseException:
+            raw.close()
+            raise
 
 
 class HttpsTransport:
     """Direct HTTPS transport pinned to the address that policy inspected."""
+
+    def __init__(self, *, trust_policy: TlsTrustPolicy | None = None) -> None:
+        self.trust_policy = trust_policy or TlsTrustPolicy.from_env()
 
     def get(
         self,
@@ -82,14 +120,15 @@ class HttpsTransport:
         path = parsed.path or "/"
         if parsed.query:
             path += f"?{parsed.query}"
-        connection = _PinnedHTTPSConnection(
-            parsed.hostname or "",
-            resolved_ip,
-            port=parsed.port or 443,
-            timeout=timeout_seconds,
-            context=ssl.create_default_context(),
-        )
+        connection: _PinnedHTTPSConnection | None = None
         try:
+            connection = _PinnedHTTPSConnection(
+                parsed.hostname or "",
+                resolved_ip,
+                port=parsed.port or 443,
+                timeout=timeout_seconds,
+                context=self.trust_policy.ssl_context(),
+            )
             connection.request(
                 "GET",
                 path,
@@ -112,12 +151,21 @@ class HttpsTransport:
                 headers={key.lower(): value for key, value in response.getheaders()},
                 body=body,
             )
+        except WebError:
+            raise
         except (TimeoutError, socket.timeout) as exc:
             raise WebError("fetch_timeout", "Kaynak zaman sınırında yanıt vermedi") from exc
-        except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
-            raise WebError("resource_unavailable", "Kaynağa güvenli bağlantı kurulamadı") from exc
+        except Exception as exc:
+            if is_certificate_verification_error(exc):
+                raise tls_unverified_error(exc, hostname=parsed.hostname) from exc
+            if isinstance(exc, (OSError, http.client.HTTPException, ssl.SSLError)):
+                raise WebError(
+                    "resource_unavailable", "Kaynağa güvenli bağlantı kurulamadı"
+                ) from exc
+            raise
         finally:
-            connection.close()
+            if connection is not None:
+                connection.close()
 
 
 @dataclass(frozen=True)
@@ -129,6 +177,7 @@ class FetchedResource:
     sha256: str
     fetched_at: datetime
     redirect_chain: tuple[str, ...]
+    tls: TlsTrace | None = None
 
 
 _HINT_MEDIA = {
@@ -141,6 +190,31 @@ _HINT_MEDIA = {
     "pdf": {"application/pdf"},
     "image": {"image/png", "image/jpeg", "image/gif", "image/webp", "image/tiff"},
 }
+
+
+def redact_url_for_storage(url: str) -> str:
+    """Drop userinfo and credential-like query values before persistence."""
+
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    changed = parsed.username is not None or parsed.password is not None
+    redacted_pairs: list[tuple[str, str]] = []
+    for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+        if _is_credential_query_key(key):
+            redacted_pairs.append((key, "[redacted]"))
+            changed = True
+        else:
+            redacted_pairs.append((key, value))
+    if not changed:
+        return url
+    return parsed._replace(
+        netloc=host,
+        query=urlencode(redacted_pairs, doseq=True),
+    ).geturl()
 
 
 def _normalise_media_type(value: str | None) -> str:
@@ -223,9 +297,17 @@ class SafeFetcher:
         transport: FetchTransport | None = None,
         limits: FetchLimits | None = None,
         test_allowed_urls: frozenset[str] = frozenset(),
+        trust_policy: TlsTrustPolicy | None = None,
+        enabled: bool | None = None,
     ) -> None:
-        self.transport = transport or HttpsTransport()
+        self.trust_policy = trust_policy or TlsTrustPolicy.from_env()
+        self.transport = transport or HttpsTransport(trust_policy=self.trust_policy)
         self.limits = limits or FetchLimits()
+        self.enabled = (
+            os.environ.get("WEB_URL_ENABLED", "1") == "1"
+            if enabled is None
+            else enabled
+        )
         if test_allowed_urls and isinstance(self.transport, HttpsTransport):
             raise ValueError("test URL istisnası yalnız enjekte transport ile kullanılabilir")
         self.test_allowed_urls = test_allowed_urls
@@ -255,6 +337,8 @@ class SafeFetcher:
         return hostname, sorted(addresses)[0]
 
     def fetch(self, url: str, *, expected_content_hint: str = "auto") -> FetchedResource:
+        if not self.enabled:
+            raise WebError("web_url_disabled", "Web URL aracı yönetici tarafından kapatıldı")
         if expected_content_hint not in {"auto", *_HINT_MEDIA}:
             raise WebError("arguments_invalid", "Beklenen içerik türü geçersiz")
         current = url
@@ -274,7 +358,7 @@ class SafeFetcher:
                 location = headers.get("location")
                 if not location or redirect_count >= self.limits.max_redirects:
                     raise WebError("unsafe_redirect", "Yönlendirme sınırı veya hedefi geçersiz")
-                chain.append(current)
+                chain.append(redact_url_for_storage(current))
                 current = urljoin(current, location)
                 continue
             if response.status < 200 or response.status >= 300:
@@ -292,6 +376,9 @@ class SafeFetcher:
                     raise WebError("mime_mismatch", "Bildirilen ve gözlenen dosya türü uyuşmuyor")
             if expected_content_hint != "auto" and media_type not in _HINT_MEDIA[expected_content_hint]:
                 raise WebError("mime_mismatch", "Kaynak beklenen içerik türünde değil")
+            tls_trace = None
+            if isinstance(self.transport, HttpsTransport):
+                tls_trace = self.transport.trust_policy.trace()
             return FetchedResource(
                 requested_url=url,
                 final_url=current,
@@ -300,5 +387,6 @@ class SafeFetcher:
                 sha256=hashlib.sha256(content).hexdigest(),
                 fetched_at=datetime.now(timezone.utc),
                 redirect_chain=tuple(chain),
+                tls=tls_trace,
             )
         raise WebError("unsafe_redirect", "Yönlendirme sınırı aşıldı")

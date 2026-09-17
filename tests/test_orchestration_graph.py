@@ -175,6 +175,7 @@ def test_the_checkpoint_trace_is_readable_from_another_process(workspace) -> Non
     assert final["context_package_id"].startswith("ctx_")
     assert final["produced_artifact"]["version"] == 1
     assert final["error_code"] is None
+    assert final["completed_step_ids"] == [f"step_1_{Q01_SCRIPT}"]
 
 
 def test_the_checkpoint_holds_the_question_only_as_a_hash(workspace) -> None:
@@ -184,6 +185,9 @@ def test_the_checkpoint_holds_the_question_only_as_a_hash(workspace) -> None:
     assert QUESTION_Q01 not in stored
     assert "konut kredisi" not in stored.lower()
     assert len(inspected["final"]["question_sha256"]) == 64
+    assert "document.bin" not in stored
+    assert "<html" not in stored
+    assert "</html>" not in stored
 
 
 def test_a_resubmitted_command_does_no_work_in_a_new_process(workspace) -> None:
@@ -376,3 +380,104 @@ def test_product_q20_resumes_in_another_process_and_preserves_the_active_table(w
     }
     assert inspected["session"]["active_artifact"] == inspected["final"]["input_artifact"]
     assert inspected["session"]["pending_run_id"] is None
+
+
+def test_execute_step_loops_typed_tools_without_document_bytes(tmp_path) -> None:
+    from peanottsmor.contracts import (
+        ExecuteSelection,
+        InputBinding,
+        Phase,
+        QuestionRequest,
+        ScriptRef,
+        ToolPlanStep,
+    )
+    from peanottsmor.evidence import ArtifactStore
+    from peanottsmor.orchestration.engine import compile_typed_plan
+    from peanottsmor.orchestration.graph_state import RunStateModel, to_graph_state
+    from peanottsmor.orchestration.langgraph_adapter import (
+        RunDependencies,
+        _RunCarrier,
+        _build_nodes,
+        question_sha256,
+    )
+    from peanottsmor.scripts.registry import build_registry
+
+    plan = compile_typed_plan(
+        run_id="run_tools",
+        requirement_ids=("R_housing_credit_rate_table",),
+        steps=[
+            ToolPlanStep(
+                step_id="s_search",
+                tool_name="web_search",
+                arguments={"query": "BDDK"},
+                output_key="candidate_id",
+            ),
+            ToolPlanStep(
+                step_id="s_fetch",
+                tool_name="web_url",
+                output_key="document_artifact_ref",
+                input_bindings=(
+                    InputBinding(
+                        source_step_id="s_search",
+                        source_key="candidate_id",
+                        target_argument="candidate_id",
+                    ),
+                ),
+            ),
+        ],
+    )
+    deps = RunDependencies(
+        request=QuestionRequest(question_tr=QUESTION_Q01),
+        selector=_EmptySelector(),
+        registry=build_registry(),
+        artifact_store=ArtifactStore(
+            ROOT,
+            artifact_root=tmp_path / "artifacts",
+            temp_root=tmp_path / "tmp",
+        ),
+        repo_root=ROOT,
+    )
+    carrier = _RunCarrier()
+    carrier.plan = plan
+    carrier.selection = ExecuteSelection(
+        decision="execute",
+        script_ref=ScriptRef(script_id=Q01_SCRIPT, version="1.0.0"),
+        arguments={},
+    )
+    _select, _validate, execute_step, _finish = _build_nodes(deps, carrier)
+    hashed = question_sha256(QUESTION_Q01)
+    initial = to_graph_state(
+        RunStateModel(
+            run_id="run_tools",
+            session_id="sess_tools",
+            command_id="cmd_tools",
+            domain_revision=0,
+            phase=Phase.PLAN_VALIDATION,
+            question_sha256=hashed,
+            plan_version=1,
+            step_id="s_search",
+        )
+    )
+    after_first = execute_step(initial)
+    after_second = execute_step(after_first)
+    assert after_first["completed_step_ids"] == ["s_search"]
+    assert after_second["completed_step_ids"] == ["s_search", "s_fetch"]
+    assert after_first["candidate_set_id"]
+    assert after_first["last_tool_name"] == "web_search"
+    assert after_second["last_tool_name"] == "web_url"
+    # Recorder-only web_url does not fetch, so the checkpoint must not invent
+    # a document pointer. Recipes publish the real document after I/O.
+    assert after_first.get("document_artifact") is None
+    assert after_second.get("document_artifact") is None
+    dumped = json.dumps(after_second, ensure_ascii=False)
+    assert "<html" not in dumped
+    assert "document.bin" not in dumped
+    assert QUESTION_Q01 not in dumped
+    from peanottsmor.orchestration.engine import next_graph_node_after_step
+
+    assert (
+        next_graph_node_after_step(
+            plan, tuple(after_second["completed_step_ids"]), still_running=True
+        )
+        == "finish"
+    )

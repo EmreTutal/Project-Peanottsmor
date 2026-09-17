@@ -12,7 +12,16 @@ from ..contracts import (
 from .analytics_claims import ANALYTICS_RENDERERS, ANALYTICS_SCRIPT_IDS
 
 
-RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q21@1.5.0"
+WEB_SCRIPT_IDS = frozenset(
+    {
+        "extract_bddk_monthly_web",
+        "analyze_bist_gold_web",
+        "reconcile_ocr_credit_web",
+    }
+)
+
+
+RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q17_q18_q19_q21@1.6.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -65,7 +74,9 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
 
     script_id = payload.result.script_ref.script_id
     grade = EvidenceGrade.DESCRIPTIVE
-    if script_id in ANALYTICS_SCRIPT_IDS and payload.result.status is ExecutionStatus.INCONCLUSIVE:
+    if (
+        script_id in ANALYTICS_SCRIPT_IDS or script_id in WEB_SCRIPT_IDS
+    ) and payload.result.status is ExecutionStatus.INCONCLUSIVE:
         grade = EvidenceGrade.INCONCLUSIVE
     required = [GRADE_CAVEATS[grade]]
     if script_id == "analyze_housing_credit_rate":
@@ -77,7 +88,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "analyze_province_sector_concentration",
         "deflate_housing_credit",
         "append_mortgaged_sales_share",
-    } and script_id not in ANALYTICS_SCRIPT_IDS:
+    } and script_id not in ANALYTICS_SCRIPT_IDS and script_id not in WEB_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
     result = payload.result.model_copy(update={"warnings_tr": warnings})
@@ -174,6 +185,21 @@ def _year(values: dict[str, VerifiedValue], name: str) -> int:
     ):
         raise UnsafeSynthesis(f"Doğrulanmış yıl eksik: {name}")
     return item.value
+
+
+def _text(values: dict[str, VerifiedValue], name: str) -> str:
+    item = values.get(name)
+    if item is None or not isinstance(item.value, str) or not item.value.strip():
+        raise UnsafeSynthesis(f"Doğrulanmış metin eksik: {name}")
+    return item.value
+
+
+def _direction_tr(direction: str) -> str:
+    mapping = {"up": "yükseldi", "down": "geriledi", "unchanged": "değişmedi"}
+    text = mapping.get(direction)
+    if text is None:
+        raise UnsafeSynthesis(f"Doğrulanmış yön geçersiz: {direction}")
+    return text
 
 
 def render_verified_payload(
@@ -547,6 +573,87 @@ def render_verified_payload(
             "share_decreased_month_count",
             "share_unchanged_month_count",
             "share_column",
+        )
+        caveats = [GRADE_CAVEATS[grade]]
+    elif script.script_id == "analyze_bist_gold_web":
+        requirement_id = "R_web_bist_gold_table"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "web_bist.document_period",
+                "web_bist.fields_and_units",
+                "web_bist.evds_alignment",
+                "web_bist.direction_recomputed",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        report_period = _text(values, "report_period")
+        start_quantity = values["start_quantity"].value
+        end_quantity = values["end_quantity"].value
+        quantity_unit = _text(values, "quantity_unit")
+        start_price = values["start_evds_price"].value
+        end_price = values["end_evds_price"].value
+        price_unit = _text(values, "evds_price_unit")
+        quantity_direction = _text(values, "quantity_direction")
+        price_direction = _text(values, "price_direction")
+        same = _text(values, "directions_same")
+        answer = (
+            f"Borsa İstanbul Altın İşlemleri belgesinin rapor dönemi "
+            f"{report_period}. İşlem miktarı {start_quantity} {quantity_unit} "
+            f"düzeyinden {end_quantity} {quantity_unit} düzeyine "
+            f"{_direction_tr(quantity_direction)}. EVDS BIST altın kapanışı "
+            f"({price_unit}) {start_price} düzeyinden {end_price} düzeyine "
+            f"{_direction_tr(price_direction)}. Fiyat yönü ile işlem miktarı "
+            f"yönü {same}. Nedensellik iddiası yoktur."
+        )
+        used_names = (
+            "report_period",
+            "start_quantity",
+            "end_quantity",
+            "quantity_unit",
+            "quantity_direction",
+            "start_evds_price",
+            "end_evds_price",
+            "evds_price_unit",
+            "price_direction",
+            "directions_same",
+        )
+        caveats = [GRADE_CAVEATS[grade]]
+    elif script.script_id == "reconcile_ocr_credit_web":
+        requirement_id = "R_web_ocr_credit_reconciliation"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "web_ocr.document_integrity",
+                "web_ocr.labels_periods_units",
+                "web_ocr.lakehouse_reconciliation",
+                "web_ocr.percent_change_recomputed",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start = _month(values, "start_month")
+        end = _month(values, "end_month")
+        start_web = _text(values, "start_web_value")
+        end_web = _text(values, "end_web_value")
+        percent = _text(values, "percent_change")
+        answer = (
+            f"Görseldeki toplam kredi stoku {start} döneminde {start_web} "
+            f"milyon TL, {end} döneminde {end_web} milyon TL olarak okundu "
+            f"ve BDDK aylık serisiyle uzlaştı. Dönemler arası yüzde değişim "
+            f"{percent}."
+        )
+        used_names = (
+            "start_month",
+            "end_month",
+            "start_web_value",
+            "end_web_value",
+            "percent_change",
         )
         caveats = [GRADE_CAVEATS[grade]]
     elif script.script_id in ANALYTICS_SCRIPT_IDS:
