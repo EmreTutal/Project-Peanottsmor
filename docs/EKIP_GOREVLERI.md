@@ -134,7 +134,7 @@ Sahip: ekipçe atanmalı.
 
 Bitti koşulu: model bake-off gerçek seçeneklerle koşabilir ve 20 Eylül'de varsayılan saat riski kalmaz.
 
-## Can — veri ve bilimsel tasarım sahibi
+## Can — veri başı
 
 - Gün 2 açık kararlarını `grill-me` ile tamamla ve tasarım sürümünü açıkça kilitle.
 - Gate 0–7 çıktılarının aynı input hash'i ve karar kimliklerini taşımasını sağla.
