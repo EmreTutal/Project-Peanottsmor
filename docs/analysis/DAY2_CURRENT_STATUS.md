@@ -1,7 +1,7 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-17T14:31:16+03:00
+status_at: 2026-09-17T16:05:00+03:00
 design_version: 1.7
 design_status: locked
 gate_0_status: pass
@@ -15,9 +15,9 @@ dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: main
 baseline_commit: 8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
-capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
-test_result: 1,048/1,048 passed; 360 subtests passed
-web_worktree_test_result: 1,257 passed, 5 skipped (live Search/Q17/Q18/OCR opt-in)
+capability_summary: 8 supported; 2 guardrail; 11 blocked; 0 unsupported
+baseline_test_result: 1,048/1,048 passed; 360 subtests passed
+current_worktree_test_result: 1,269 passed, 6 skipped; 361 subtests passed (live Search/Q17/Q18/OCR/Q19 public URL opt-in)
 ```
 
 ## Current position
@@ -37,10 +37,11 @@ web_worktree_test_result: 1,257 passed, 5 skipped (live Search/Q17/Q18/OCR opt-i
   Data availability alone does not mark a question supported; each question must pass its own
   execution, evidence, and verification gate.
 - The complete handoff reports 19 data-ready and two guardrail-ready questions. Data readiness
-  is not a support claim. The runtime executes Q01/Q02/Q05/Q13/Q14/Q15/Q21 and Q20's
-  clarification-then-limitation path. The four locked baseline cases and all four W2 cases,
-  Q05, Q13, Q14, and Q15, pass. The other 13 questions remain blocked and are not active until
-  their activation gates pass.
+  is not a support claim. The runtime executes Q01/Q02/Q05/Q13/Q14/Q15/Q18/Q21 and Q17/Q20's
+  guardrail paths; Q20 clarifies before returning its limitation. The four locked baseline
+  cases and all four W2 cases (Q05, Q13, Q14, and Q15) pass. Q17 is a verified stock/flow
+  guardrail; Q18 is a live BIST PDF table. The other 11 questions remain blocked and are not
+  active until their activation gates pass.
 - The reviewed catalog/lakehouse bridge, operator-backed Q05/Q13/Q14/Q21 baseline, safe web
   document boundary, and verified change-point/anomaly/lagged-association tools are integrated
   on `main`. The Day 2 scientific-analysis branch (`data/day1-day2-handoff`) merged into `main`

@@ -26,6 +26,25 @@ QUANTITY_LABELS = ("İşlem miktarı", "İŞLEM MİKTARI", "İşlem Miktarı")
 VOLUME_TL_LABELS = ("İşlem hacmi TL", "İşlem Hacmi (TL)", "İŞLEM HACMİ (TL)", "İŞLEM HACMİ TL")
 VOLUME_USD_LABELS = ("İşlem hacmi USD", "İşlem Hacmi (USD)", "İŞLEM HACMİ (USD)", "İŞLEM HACMİ USD")
 VOLUME_EUR_LABELS = ("İşlem hacmi EUR", "İşlem Hacmi (EUR)", "İŞLEM HACMİ (EUR)", "İŞLEM HACMİ EUR")
+OFFICIAL_TITLE_LABELS = (
+    "KIYMETLİ MADENLER PİYASASI ALTIN İŞLEM VERİLERİ",
+    "Kiymetli Madenler Piyasası Altın İşlem Verileri",
+)
+OFFICIAL_REQUIRED_LABELS = (
+    "KIYMETLİ MADENLER PİYASASI ALTIN İŞLEM VERİLERİ",
+    "AY/MONTH",
+    "Hacim/Volume (TL)",
+    "Hacim/Volume (USD)",
+    "Hacim/Volume (EUR)",
+    "(KG)",
+)
+# Official KMP table: TL vol, TL kg, TL n, USD vol, USD kg, USD n,
+# EUR vol, EUR kg, EUR n, total kg. No positional "first number on the page".
+_OFFICIAL_ROW_WIDTH = 10
+_OFFICIAL_TL_VOLUME = 0
+_OFFICIAL_USD_VOLUME = 3
+_OFFICIAL_EUR_VOLUME = 6
+_OFFICIAL_TOTAL_QUANTITY = 9
 
 _REQUIRED_LABEL_GROUPS = (
     REPORT_PERIOD_LABELS,
@@ -87,12 +106,25 @@ class BistGoldTransactionsExtractor(Extractor):
         source: SourceLocation,
     ) -> WebDataset:
         text = unicodedata.normalize("NFC", parsed.text)
-        self._require_label_groups(text)
         blocks = _text_blocks(parsed)
         if not blocks:
             raise WebError(
                 "extraction_schema_mismatch",
                 "PDF metin anchörleri bulunamadı",
+            )
+        if any(alias in text for alias in REPORT_PERIOD_LABELS):
+            self._require_label_groups(text)
+        elif _collapsed(OFFICIAL_TITLE_LABELS[0]) in _collapsed(text):
+            return self._extract_official_table(
+                text,
+                blocks,
+                document_artifact=document_artifact,
+                source=source,
+            )
+        else:
+            raise WebError(
+                "extraction_schema_mismatch",
+                "Belgede beklenen etiketler bulunamadı",
             )
 
         report_period_text: str | None = None
@@ -215,6 +247,115 @@ class BistGoldTransactionsExtractor(Extractor):
                 "extraction_schema_mismatch",
                 "Belgede beklenen etiketler bulunamadı",
             )
+
+    def _extract_official_table(
+        self,
+        text: str,
+        blocks: tuple[_TextBlock, ...],
+        *,
+        document_artifact: ArtifactRef,
+        source: SourceLocation,
+    ) -> WebDataset:
+        collapsed = _collapsed(text)
+        missing = [
+            label for label in OFFICIAL_REQUIRED_LABELS if _collapsed(label) not in collapsed
+        ]
+        if missing:
+            raise WebError(
+                "extraction_schema_mismatch",
+                "Belgede beklenen etiketler bulunamadı",
+            )
+        title_block = next(
+            (
+                block
+                for block in blocks
+                if _first_alias(
+                    unicodedata.normalize("NFC", block.text), OFFICIAL_TITLE_LABELS
+                )
+            ),
+            None,
+        )
+        if title_block is None:
+            raise WebError(
+                "extraction_schema_mismatch",
+                "Rapor dönemi etiketi bulundu ama değer bağlanamadı",
+            )
+        years = _YEAR.findall(unicodedata.normalize("NFC", title_block.text))
+        if len(years) != 1:
+            raise WebError("extraction_schema_mismatch", "Rapor dönemi yılı okunamadı")
+        year = years[0]
+        rows: list[_MonthRow] = []
+        seen_periods: set[str] = set()
+        for block in blocks:
+            month = _official_month_name(block.text)
+            if month is None:
+                continue
+            numbers = [_parse_tr_number(match.group(0)) for match in _NUMBER.finditer(block.text)]
+            if len(numbers) == 1 and numbers[0] == 0:
+                continue
+            if len(numbers) != _OFFICIAL_ROW_WIDTH:
+                raise WebError(
+                    "extraction_schema_mismatch",
+                    "Etiketli aylık işlem satırı bulunamadı",
+                )
+            period = f"{year}-{month:02d}"
+            if period in seen_periods:
+                raise WebError(
+                    "extraction_schema_mismatch",
+                    f"Yinelenen aylık işlem satırı: {period}",
+                )
+            seen_periods.add(period)
+            quantity = numbers[_OFFICIAL_TOTAL_QUANTITY]
+            row = _MonthRow(
+                raw_period=period,
+                period_locator=block.locator,
+                period_page=block.page,
+            )
+            row.period = period
+            row.quantity = quantity
+            row.quantity_unit = "kg"
+            row.quantity_locator = block.locator
+            row.quantity_page = block.page
+            row.quantity_raw = block.text
+            row.volume_tl = numbers[_OFFICIAL_TL_VOLUME]
+            row.volume_tl_locator = block.locator
+            row.volume_tl_page = block.page
+            row.volume_tl_raw = block.text
+            row.volume_usd = numbers[_OFFICIAL_USD_VOLUME]
+            row.volume_usd_locator = block.locator
+            row.volume_usd_page = block.page
+            row.volume_usd_raw = block.text
+            row.volume_eur = numbers[_OFFICIAL_EUR_VOLUME]
+            row.volume_eur_locator = block.locator
+            row.volume_eur_page = block.page
+            row.volume_eur_raw = block.text
+            rows.append(_finish_row(row))
+        if not rows:
+            raise WebError(
+                "extraction_schema_mismatch",
+                "Etiketli aylık işlem satırı bulunamadı",
+            )
+        report_months = tuple(row.period for row in rows)
+        report_span = _period_span(report_months)
+        values: list[ExtractedValue] = [
+            _value(
+                value_id="v_report_period",
+                field_id="report_period",
+                raw_text=title_block.text,
+                normalized=report_span,
+                period=report_span,
+                source=source,
+                page=title_block.page or _page_from_locator(title_block.locator),
+                locator=title_block.locator,
+            )
+        ]
+        for row in rows:
+            values.extend(_row_values(row, source=source, start=len(values) + 1))
+        return WebDataset(
+            document_artifact=document_artifact,
+            schema_id=self.spec.schema_id,
+            values=tuple(values),
+        )
 
 
 class _TextBlock:
@@ -370,6 +511,22 @@ def _parse_period_token(raw: str) -> tuple[str, ...]:
 def _fold_tr(text: str) -> str:
     normalized = unicodedata.normalize("NFC", text)
     return normalized.replace("İ", "i").replace("I", "ı").casefold()
+
+
+def _collapsed(text: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
+
+
+def _official_month_name(text: str) -> int | None:
+    folded = _fold_tr(text).strip()
+    if folded.startswith("toplam"):
+        return None
+    for name, index in sorted(_MONTH_TR.items(), key=lambda item: len(item[0]), reverse=True):
+        if folded.startswith(name) and (
+            len(folded) == len(name) or folded[len(name)] in " /-\t"
+        ):
+            return index
+    return None
 
 
 def _period_span(months: tuple[str, ...]) -> str:

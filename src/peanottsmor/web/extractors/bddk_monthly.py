@@ -120,7 +120,11 @@ def _label_corpus(parsed: ParsedDocument) -> str:
 
 def _has_stock_label(corpus: str) -> bool:
     lowered = corpus.lower()
-    return any(label.lower() in lowered for label in STOCK_LABELS)
+    if any(label.lower() in lowered for label in STOCK_LABELS):
+        return True
+    if any(token in lowered for token in FLOW_TOKENS):
+        return False
+    return "konut" in lowered and "(milyon tl)" in lowered and "toplam" in lowered
 
 
 def _located_cells(parsed: ParsedDocument) -> tuple["_Cell", ...]:
@@ -137,6 +141,9 @@ def _located_cells(parsed: ParsedDocument) -> tuple["_Cell", ...]:
 def _extract_konut_stock(
     cells: tuple["_Cell", ...], *, required_year: int
 ) -> tuple["_Observation", ...]:
+    official = _try_year_month_export(cells, required_year=required_year)
+    if official is not None:
+        return official
     wide = _try_wide(cells, required_year=required_year)
     if wide is not None:
         return wide
@@ -147,6 +154,83 @@ def _extract_konut_stock(
         "extraction_schema_mismatch",
         "Konut kredisi stok satırı etiketle bulunamadı",
     )
+
+
+def _try_year_month_export(
+    cells: tuple["_Cell", ...], *, required_year: int
+) -> tuple["_Observation", ...] | None:
+    """Official GelismisExceleAktar layout: year + month columns, Konut Toplam."""
+
+    by_row: dict[tuple[str, int], list[_Cell]] = {}
+    for cell in cells:
+        by_row.setdefault((cell.sheet, cell.row), []).append(cell)
+
+    header_key: tuple[str, int] | None = None
+    value_col: str | None = None
+    for key, row_cells in by_row.items():
+        for cell in row_cells:
+            text = cell.text.lower()
+            if (
+                "konut" in text
+                and "(milyon tl)" in text
+                and "toplam" in text
+                and not _is_flow_label(text)
+            ):
+                header_key = key
+                value_col = cell.col
+                break
+        if header_key is not None:
+            break
+    if header_key is None or value_col is None:
+        return None
+
+    observations: list[_Observation] = []
+    for key, row_cells in by_row.items():
+        if key == header_key:
+            continue
+        year_cell = next(
+            (cell for cell in row_cells if _as_year(cell.value) == required_year),
+            None,
+        )
+        if year_cell is None:
+            continue
+        month_cell = next(
+            (
+                cell
+                for cell in row_cells
+                if cell.col != year_cell.col
+                and cell.col != value_col
+                and _as_month(cell.value) is not None
+            ),
+            None,
+        )
+        value_cell = next(
+            (
+                cell
+                for cell in row_cells
+                if cell.col == value_col and _as_decimal(cell.value) is not None
+            ),
+            None,
+        )
+        if month_cell is None or value_cell is None:
+            continue
+        month = _as_month(month_cell.value)
+        number = _as_decimal(value_cell.value)
+        if month is None or number is None:
+            continue
+        period = f"{required_year:04d}-{month:02d}"
+        observations.append(
+            _Observation(
+                period=period,
+                number=number,
+                cell=value_cell,
+                raw_text=str(value_cell.value),
+            )
+        )
+    if not observations:
+        return None
+    _require_year_coverage(tuple(item.period for item in observations), required_year)
+    return tuple(sorted(observations, key=lambda item: item.period))
 
 
 def _try_wide(
@@ -349,6 +433,32 @@ def _is_konut_label(text: str) -> bool:
 def _is_flow_label(text: str) -> bool:
     lowered = text.lower()
     return any(token in lowered for token in FLOW_TOKENS)
+
+
+def _as_year(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and 1990 <= value <= 2100:
+        return value
+    if isinstance(value, float) and value.is_integer() and 1990 <= int(value) <= 2100:
+        return int(value)
+    text = str(value).strip() if value is not None else ""
+    if text.isdigit() and 1990 <= int(text) <= 2100:
+        return int(text)
+    return None
+
+
+def _as_month(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and 1 <= value <= 12:
+        return value
+    if isinstance(value, float) and value.is_integer() and 1 <= int(value) <= 12:
+        return int(value)
+    text = str(value).strip() if value is not None else ""
+    if text.isdigit() and 1 <= int(text) <= 12:
+        return int(text)
+    return None
 
 
 def _as_decimal(value: object) -> Decimal | None:

@@ -335,11 +335,37 @@ def _safe_zip(content: bytes) -> zipfile.ZipFile:
     return archive
 
 
+def _archive_member(archive: zipfile.ZipFile, name: str) -> str:
+    wanted = name.lstrip("/")
+    names = archive.namelist()
+    if name in names:
+        return name
+    if wanted in names:
+        return wanted
+    for item in names:
+        if item.lstrip("/") == wanted:
+            return item
+    raise KeyError(name)
+
+
 def _xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
     try:
-        return ElementTree.fromstring(archive.read(name))
-    except (KeyError, ElementTree.ParseError) as exc:
+        raw = archive.read(_archive_member(archive, name))
+    except KeyError as exc:
         raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    try:
+        return ElementTree.fromstring(raw)
+    except ElementTree.ParseError as exc:
+        raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+
+
+def _opc_part_path(target: str, *, relative_to: str = "xl") -> str:
+    posix = target.replace("\\", "/")
+    if posix.startswith("/"):
+        return posix.lstrip("/")
+    return str(PurePosixPath(relative_to) / posix).replace(f"{relative_to}/../", "")
 
 
 def _xlsx_value(cell: ElementTree.Element, shared: list[str], ns: dict[str, str]) -> object:
@@ -462,7 +488,7 @@ def parse_xlsx(content: bytes) -> ParsedDocument:
             if relation_id not in rel_targets:
                 continue
             target = rel_targets[relation_id]
-            sheet_path = str(PurePosixPath("xl") / target).replace("xl/../", "")
+            sheet_path = _opc_part_path(target)
             sheet_root = _xml(archive, sheet_path)
             for merge in sheet_root.findall(".//main:mergeCell", ns):
                 ref = merge.attrib.get("ref")

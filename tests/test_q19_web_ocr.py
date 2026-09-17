@@ -51,6 +51,7 @@ from peanottsmor.web.parsers import ParsedDocument
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "web" / "q19_total_credit.png"
 FIXTURE_URL = "http://127.0.0.1:8765/q19_total_credit.png"
+FIXTURE_SHA256 = "94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6"
 START_VALUE = 23_122_195
 END_VALUE = 26_783_572
 EXPECTED_PERCENT = (Decimal(END_VALUE) / Decimal(START_VALUE) - Decimal(1)) * Decimal(
@@ -205,6 +206,20 @@ def test_extractor_uses_bbox_region_when_layout_exists() -> None:
     locators = {value.period: value.source.region for value in dataset.values}
     assert locators["2025-12"] == "region[492,343,800,400]"
     assert locators["2026-06"] == "region[492,464,800,520]"
+
+
+def test_extractor_reads_unlimited_ocr_layout_tokens() -> None:
+    wrapped = (
+        "<|ref|>BANKACILIK SEKTÖRÜ TOPLAM KREDİ<|det|>[[10,10],[200,40]]<|/det|>"
+        "<|ref|>BDDK Aylık Bülten • Stok değer • Birim: milyon TL"
+        "<|det|>[[10,50],[400,80]]<|/det|>"
+        "<|ref|>2025 Aralık 23.122.195<|det|>[[10,90],[400,120]]<|/det|>"
+        "<|ref|>2026 Haziran 26.783.572<|det|>[[10,130],[400,160]]<|/det|>"
+    )
+    dataset = _extract(wrapped)
+    by_period = {value.period: value.normalized_value for value in dataset.values}
+    assert by_period["2025-12"] == Decimal(START_VALUE)
+    assert by_period["2026-06"] == Decimal(END_VALUE)
 
 
 def test_extractor_iso_months_and_missing_unit_or_period() -> None:
@@ -551,12 +566,62 @@ def test_live_mia_ocr_smoke_does_not_log_secrets() -> None:
             ocr_engine=engine,
         )
     except ScriptExecutionError as exc:
-        assert exc.error_code in {
-            "extraction_schema_mismatch",
-            "ocr_failed",
-            "ocr_unavailable",
-        }
-        return
+        pytest.fail(
+            f"live OCR must yield match or mismatch, not {exc.error_code}: {exc}"
+        )
+
     dumped = str(payload.evidence) + payload.answer_tr + str(payload.result.summary)
     assert settings.mia_api_key not in dumped
     assert payload.evidence["ocr_raw_text"]
+    assert payload.evidence["image_sha256"] == FIXTURE_SHA256
+    values = {row["period"]: row for row in payload.table_rows}
+    assert set(values) == {"2025-12", "2026-06"}
+    data = _input(payload)
+    assert verify_document_integrity(data).status is AssertionStatus.PASSED
+    assert verify_labels_periods_units(data).status is AssertionStatus.PASSED
+
+    matched = bool(payload.result.summary["matched"])
+    if matched:
+        assert payload.result.status is ExecutionStatus.OK
+        assert payload.result.summary["percent_change"] is not None
+        assert Decimal(str(payload.result.summary["percent_change"])) == EXPECTED_PERCENT
+        assert values["2025-12"]["lakehouse_value"] == START_VALUE
+        assert values["2026-06"]["lakehouse_value"] == END_VALUE
+        assert verify_lakehouse_reconciliation(data).status is AssertionStatus.PASSED
+        assert verify_percent_change_recomputed(data).status is AssertionStatus.PASSED
+        assert verify_evidence_binding(data).status is AssertionStatus.PASSED
+        assert verify_series_binding(data).status is AssertionStatus.PASSED
+        assert "%" in payload.answer_tr
+        return
+
+    assert payload.result.status is ExecutionStatus.INCONCLUSIVE
+    assert payload.result.error_code == "source_reconciliation_failed"
+    assert payload.result.summary["percent_change"] is None
+    assert values["2025-12"]["web_value"] is not None
+    assert values["2026-06"]["web_value"] is not None
+    assert values["2025-12"]["lakehouse_value"] == START_VALUE
+    assert values["2026-06"]["lakehouse_value"] == END_VALUE
+    assert "%" not in payload.answer_tr
+    lake = verify_lakehouse_reconciliation(data)
+    assert lake.status is AssertionStatus.FAILED
+    assert lake.failure_code == "source_reconciliation_failed"
+    assert verify_percent_change_recomputed(data).status is AssertionStatus.NOT_APPLICABLE
+
+
+def _live_public_image_url() -> str:
+    return os.environ.get("PEANOTTSMOR_LIVE_Q19_PUBLIC_URL", "").strip()
+
+
+@pytest.mark.skipif(
+    not _live_public_image_url(),
+    reason="PEANOTTSMOR_LIVE_Q19_PUBLIC_URL is unset; T13 public host is not dated",
+)
+def test_live_q19_public_https_image_matches_fixture_hash() -> None:
+    from peanottsmor.web.fetch import SafeFetcher
+
+    url = _live_public_image_url()
+    assert url.startswith("https://")
+    fetched = SafeFetcher().fetch(url, expected_content_hint="image")
+    assert fetched.sha256 == FIXTURE_SHA256
+    assert fetched.media_type.startswith("image/")
+    assert fetched.final_url.startswith("https://")

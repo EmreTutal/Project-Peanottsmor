@@ -19,7 +19,12 @@ from ...contracts import (
     WebDataset,
 )
 from ..errors import WebError
-from ..ocr import hash_normalized_ocr_text, hash_ocr_payload, regions_from_ocr_layout
+from ..ocr import (
+    hash_normalized_ocr_text,
+    hash_ocr_payload,
+    regions_from_ocr_layout,
+    strip_ocr_layout_tokens,
+)
 from ..parsers import ParsedDocument
 from .base import Extractor, ExtractorSpec
 
@@ -108,7 +113,7 @@ class OcrCreditExtractor(Extractor):
         source: SourceLocation,
     ) -> WebDataset:
         fingerprint_ocr(parsed)
-        text = parsed.text
+        text = strip_ocr_layout_tokens(parsed.text)
         if not _LABEL_RE.search(text):
             raise WebError(
                 "extraction_schema_mismatch",
@@ -138,7 +143,7 @@ class OcrCreditExtractor(Extractor):
                     "extraction_schema_mismatch",
                     f"Belgede beklenen dönem bulunamadı: {period}",
                 )
-            number_match = _NUMBER_RE.search(text, match.end(), match.end() + 80)
+            number_match = _NUMBER_RE.search(text, match.end(), match.end() + 400)
             if number_match is None:
                 raise WebError(
                     "extraction_schema_mismatch",

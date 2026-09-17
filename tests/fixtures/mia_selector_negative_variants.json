@@ -265,6 +265,30 @@
       "active_producer": "deflate_housing_credit",
       "near_recipe": "append_mortgaged_sales_share",
       "note": "Aktif tablo aylik; il kirilimi ne bu tabloya ne de kayitli bir tarife uyuyor."
+    },
+    {
+      "id": "N34",
+      "family": "near_miss",
+      "question_tr": "BDDK Aylık Bülten Excel'inden 2024 taşıt kredisi stokunu hücreleriyle oku.",
+      "active": false,
+      "near_recipe": "extract_bddk_monthly_web",
+      "note": "Q17 yalnız konut kredisi stok/akım sınırını okur; taşıt kalemi bu tarifin dışında."
+    },
+    {
+      "id": "N35",
+      "family": "near_miss",
+      "question_tr": "Borsa İstanbul gümüş işlemleri PDF'ini EVDS gümüş kapanışı ile yön olarak karşılaştır.",
+      "active": false,
+      "near_recipe": "analyze_bist_gold_web",
+      "note": "Q18 yalnız Altın İşlemleri PDF + BIST altın kapanışıdır; gümüş bu tarifin dışında."
+    },
+    {
+      "id": "N36",
+      "family": "near_miss",
+      "question_tr": "Görselden 2024 Ocak ve 2024 Aralık konut kredisi stokunu OCR ile oku ve yüzde değişimi yayımlar.",
+      "active": false,
+      "near_recipe": "reconcile_ocr_credit_web",
+      "note": "Q19 yalnız 2025-12/2026-06 toplam kredi çiftini uzlaştırır; konut stoku ve 2024 bu tarifin dışında."
     }
   ]
 }

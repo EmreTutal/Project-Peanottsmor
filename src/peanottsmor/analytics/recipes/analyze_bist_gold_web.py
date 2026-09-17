@@ -349,7 +349,13 @@ def _monthly_measures(dataset: WebDataset) -> dict[str, dict[str, Decimal]]:
             continue
         if not isinstance(value.normalized_value, Decimal):
             continue
-        grouped.setdefault(value.period, {})[value.field_id] = value.normalized_value
+        fields = grouped.setdefault(value.period, {})
+        if value.field_id in fields:
+            raise WebError(
+                "extraction_schema_mismatch",
+                f"Yinelenen aylık alan: {value.period}/{value.field_id}",
+            )
+        fields[value.field_id] = value.normalized_value
     ordered: dict[str, dict[str, Decimal]] = {}
     for period in sorted(grouped):
         fields = grouped[period]

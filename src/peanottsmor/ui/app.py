@@ -60,7 +60,7 @@ class CanonicalQuestionsUnavailable(Exception):
 #: them into the process environment; Settings.from_env() only reads
 #: os.environ, so bridge the ones it needs before constructing Settings.
 #: docs/deployment_decisions.md T13-D004, analysis/tickets/TICKET-T13-deployment.md.
-_SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY")
+_SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
 
 
 def _bridge_streamlit_secrets_into_env(st) -> None:

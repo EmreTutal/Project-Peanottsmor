@@ -9,7 +9,12 @@ import zlib
 
 from peanottsmor.web.isolation import parse_isolated, render_pdf_pages_isolated, worker_environment
 from peanottsmor.web.errors import WebError
-from peanottsmor.web.ocr import hash_normalized_ocr_text, hash_ocr_payload, regions_from_ocr_layout
+from peanottsmor.web.ocr import (
+    hash_normalized_ocr_text,
+    hash_ocr_payload,
+    regions_from_ocr_layout,
+    strip_ocr_layout_tokens,
+)
 from peanottsmor.web.parsers import (
     MAX_IMAGE_PIXELS,
     ParserRegistry,
@@ -127,6 +132,45 @@ def _xlsx_parts(
         for name, payload in (extra or {}).items():
             archive.writestr(name, payload)
     return buffer.getvalue()
+
+
+def test_xlsx_reads_package_root_sheet_target_and_utf8_bom() -> None:
+    buffer = io.BytesIO()
+    bom = b"\xef\xbb\xbf"
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "xl/workbook.xml",
+            bom
+            + (
+                b'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                b'<sheets><sheet name="Rapor" sheetId="1" r:id="rId1"/></sheets></workbook>'
+            ),
+        )
+        archive.writestr(
+            "xl/_rels/workbook.xml.rels",
+            bom
+            + (
+                b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                b'<Relationship Id="rId1" Target="/xl/worksheets/sheet.xml" '
+                b'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/>'
+                b"</Relationships>"
+            ),
+        )
+        archive.writestr(
+            "xl/worksheets/sheet.xml",
+            bom
+            + (
+                b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                b'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Konut</t></is></c>'
+                b'<c r="B1"><v>12</v></c></row></sheetData></worksheet>'
+            ),
+        )
+    document = parse_xlsx(buffer.getvalue())
+    cells = [cell for row in document.tables[0].rows for cell in row]
+    assert document.tables[0].name == "Rapor"
+    assert any(cell.locator == "Rapor!A1" and cell.value == "Konut" for cell in cells)
+    assert any(cell.locator == "Rapor!B1" and cell.value == 12 for cell in cells)
 
 
 def test_html_visible_text_has_stable_ordinal_locators() -> None:
@@ -347,6 +391,13 @@ def test_ocr_layout_maps_regions_without_inventing_confidence() -> None:
     text_hash = hash_normalized_ocr_text("Konut kredisi")
     assert raw_hash != text_hash
     assert len(raw_hash) == 64
+
+
+def test_strip_ocr_layout_tokens_keeps_labels() -> None:
+    visible = strip_ocr_layout_tokens(
+        "<|ref|>Toplam kredi<|det|>[[1,2],[3,4]]<|/det|> milyon TL"
+    )
+    assert visible == "Toplam kredi milyon TL"
 
 
 def test_worker_environment_strips_api_keys(monkeypatch: pytest.MonkeyPatch) -> None:

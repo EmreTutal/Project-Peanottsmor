@@ -55,7 +55,7 @@ class FetchLimits:
     max_expanded_bytes: int = 25 * 1024 * 1024
 
     def __post_init__(self) -> None:
-        ceilings = (2, 15.0, 10 * 1024 * 1024, 25 * 1024 * 1024)
+        ceilings = (2, 30.0, 10 * 1024 * 1024, 25 * 1024 * 1024)
         values = (
             self.max_redirects,
             self.timeout_seconds,
@@ -186,6 +186,7 @@ _HINT_MEDIA = {
     "excel": {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.ms-excel",
+        "application/ms-excel",
     },
     "pdf": {"application/pdf"},
     "image": {"image/png", "image/jpeg", "image/gif", "image/webp", "image/tiff"},
@@ -256,6 +257,7 @@ def _media_types_compatible(claimed: str, sniffed: str) -> bool:
         {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "application/vnd.ms-excel",
+            "application/ms-excel",
         },
     )
     return any(claimed in group and sniffed in group for group in groups)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -335,6 +335,90 @@ def test_committed_fixture_pdf_extracts() -> None:
     assert any(value.field_id == "report_period" for value in dataset.values)
 
 
+def test_committed_official_pdf_extracts_labeled_table() -> None:
+    import hashlib
+
+    content = (FIXTURES / "q18_kmp_au_official.pdf").read_bytes()
+    assert hashlib.sha256(content).hexdigest() == (
+        "b1b5dbce86659e70d3186ba22e5414e1df44eb7d777d3b36cf963f76072f5831"
+    )
+    dataset = BistGoldTransactionsExtractor().extract(
+        parse_pdf(content), document_artifact=_artifact(), source=_source()
+    )
+    by_field = {(value.period, value.field_id): value for value in dataset.values}
+    assert by_field[("2026-01/2026-08", "report_period")].normalized_value == "2026-01/2026-08"
+    quantity = by_field[("2026-08", "quantity")]
+    assert quantity.normalized_value == 18696
+    assert quantity.unit == "kg"
+    assert quantity.source.locator == "page[1]/text[21]"
+    assert by_field[("2026-08", "volume_tl")].normalized_value == 42_923_527_122
+    assert by_field[("2026-07", "quantity")].normalized_value == 26166
+    months = {value.period for value in dataset.values if value.field_id == "quantity"}
+    assert months == {
+        "2026-01",
+        "2026-02",
+        "2026-03",
+        "2026-04",
+        "2026-05",
+        "2026-06",
+        "2026-07",
+        "2026-08",
+    }
+    assert "2026-09" not in months
+
+
+def test_official_pdf_rejects_duplicate_month_rows() -> None:
+    parsed = parse_pdf((FIXTURES / "q18_kmp_au_official.pdf").read_bytes())
+    blocks = [dict(item) for item in parsed.metadata["text_blocks"]]
+    august = next(
+        item for item in blocks if str(item.get("text", "")).lower().startswith("ağustos")
+    )
+    duplicate = dict(august)
+    duplicate["locator"] = "page[1]/text[999]"
+    duplicate["text"] = str(duplicate["text"]).replace("18.696", "99.999")
+    tampered = replace(
+        parsed,
+        metadata={**parsed.metadata, "text_blocks": [*blocks, duplicate]},
+    )
+
+    with pytest.raises(WebError) as error:
+        BistGoldTransactionsExtractor().extract(
+            tampered, document_artifact=_artifact(), source=_source()
+        )
+    assert error.value.error_code == "extraction_schema_mismatch"
+    assert "Yinelenen" in str(error.value)
+
+
+def test_official_pdf_recipe_aligns_overlap_to_evds() -> None:
+    payload = _payload((FIXTURES / "q18_kmp_au_official.pdf").read_bytes())
+    assert [row["period"] for row in payload.table_rows] == ["2026-07", "2026-08"]
+    first, last = payload.table_rows
+    assert first["quantity"] == 26166
+    assert last["quantity"] == 18696
+    assert last["quantity_unit"] == "kg"
+    assert last["volume_tl"] == 42_923_527_122
+    assert last["price_direction"] == "up"
+    assert last["quantity_direction"] == "down"
+    assert payload.result.summary["directions_same"] is False
+    assert payload.result.summary["report_period"] == "2026-01/2026-08"
+    assert payload.evidence["document_sha256"] == (
+        "b1b5dbce86659e70d3186ba22e5414e1df44eb7d777d3b36cf963f76072f5831"
+    )
+
+
+def test_recipe_rejects_duplicate_month_fields_defensively() -> None:
+    duplicated = synthetic_gold_pdf(
+        rows=(
+            ("2026-07", JULY_QUANTITY, JULY_TL, JULY_USD, JULY_EUR),
+            ("2026-08", AUGUST_QUANTITY, AUGUST_TL, AUGUST_USD, AUGUST_EUR),
+            ("2026-08", 99999, AUGUST_TL, AUGUST_USD, AUGUST_EUR),
+        )
+    )
+    with pytest.raises(ScriptExecutionError) as error:
+        _payload(duplicated)
+    assert error.value.error_code == "extraction_schema_mismatch"
+
+
 def test_missing_labels_and_unlabeled_numbers_are_schema_mismatch() -> None:
     extractor = BistGoldTransactionsExtractor()
     with pytest.raises(WebError) as unlabeled:
@@ -490,6 +574,21 @@ def test_live_bist_smoke() -> None:
     pytest.importorskip("pymupdf")
     payload = analyze_bist_gold_web(Params(), ExecutionContext(repo_root=ROOT))
     assert payload.table_rows
-    assert "quantity_unit" in payload.table_rows[0]
+    last = payload.table_rows[-1]
+    assert last["quantity_unit"] == "kg"
+    assert last["volume_tl_unit"] == "TL"
+    assert last["volume_usd_unit"] == "USD"
+    assert last["volume_eur_unit"] == "EUR"
+    assert last["period"]
+    assert last["quantity"]
+    assert last["volume_tl"]
+    assert last["price_direction"] in {"up", "down", "unchanged"}
+    assert last["quantity_direction"] in {"up", "down", "unchanged"}
     assert payload.evidence["series_ids"] == ["evds.bist_gold_close.try_per_gram"]
+    assert payload.evidence["document_sha256"]
+    assert payload.result.summary["document_sha256"] == payload.evidence["document_sha256"]
     assert all(str(source).startswith("https://") for source in payload.result.sources)
+    input_data = _input(payload)
+    for verifier in WEB_VERIFIERS:
+        check = verifier(input_data)
+        assert check.status is AssertionStatus.PASSED, (verifier.__name__, check.failure_code, check.observed)

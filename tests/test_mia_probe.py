@@ -38,19 +38,6 @@ UNMEASURED_RECIPES: dict[str, str] = {
             "Aynı merge. Ek olarak dereceli bir hüküm döndürüyor; doğru yönlendirme "
             "ölçütünün yalnız tarif seçimi mi yoksa derece de mi olduğu kararlaşmadı."
         ),
-        "extract_bddk_monthly_web": (
-            "W4 Q17 web Excel tarifidir. URL ve belge argümanı ister; M00 "
-            "varyant seti lakehouse sorularına göre yazıldı, bu tarif henüz "
-            "oraya eklenmedi."
-        ),
-        "analyze_bist_gold_web": (
-            "W4 Q18 PDF+EVDS karşılaştırmasıdır. Açılış demosuna bağlıdır; "
-            "selector varyantları URL/landing yüzeyi kararlaşınca yazılır."
-        ),
-        "reconcile_ocr_credit_web": (
-            "W4 Q19 OCR uzlaştırmasıdır. Görsel URL'si ve OCR motoru ister; "
-            "M00 phrasing setinde henüz ölçülmedi."
-        ),
 }
 
 

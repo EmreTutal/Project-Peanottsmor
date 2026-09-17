@@ -308,6 +308,30 @@ def test_optional_ca_bundle_hash_is_of_file_bytes(tmp_path) -> None:
     assert policy.ca_bundle_path == str(bundle)
 
 
+def test_ms_excel_content_type_is_compatible_with_xlsx_bytes() -> None:
+    fetcher = SafeFetcher(
+        transport=FakeTransport(
+            {
+                "https://fixture.test/xls": response(
+                    b"PK\x03\x04" + b"\x00" * 32,
+                    content_type="application/ms-excel",
+                )
+            }
+        ),
+        test_allowed_urls=frozenset({"https://fixture.test/xls"}),
+    )
+    fetched = fetcher.fetch("https://fixture.test/xls", expected_content_hint="excel")
+    assert fetched.media_type == (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+
+def test_fetch_limits_allow_thirty_second_reviewed_timeout() -> None:
+    assert FetchLimits(timeout_seconds=30.0).timeout_seconds == 30.0
+    with pytest.raises(ValueError, match="tavan"):
+        FetchLimits(timeout_seconds=30.1)
+
+
 def test_tls_unverified_message_never_contains_pem() -> None:
     pem = "-----BEGIN CERTIFICATE-----\nMIIFake\n-----END CERTIFICATE-----"
     error = tls_unverified_error(

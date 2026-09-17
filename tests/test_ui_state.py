@@ -115,8 +115,8 @@ def test_canonical_questions_pair_every_case_with_its_recorded_status() -> None:
     assert all(question["status"] in STATUS_MARKS for question in questions)
     assert questions[1]["depends_on"] == "Q01"
     by_id = {question["id"]: question["status"] for question in questions}
-    assert by_id["Q17"] == "blocked"
-    assert by_id["Q18"] == "blocked"
+    assert by_id["Q17"] == "guardrail"
+    assert by_id["Q18"] == "supported"
     assert by_id["Q19"] == "blocked"
     assert by_id["Q20"] == "guardrail"
     assert "destekleniyor denmez" in STATUS_MARKS["blocked"][1]

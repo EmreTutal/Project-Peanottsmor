@@ -11,8 +11,9 @@ aligned_at: 2026-09-17T00:00:00+03:00
 phase_0_status: pass
 repository_baseline: main@8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
-capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
-test_result: 1,048/1,048 passed; 360 subtests passed
+capability_summary: 8 supported; 2 guardrail; 11 blocked; 0 unsupported
+baseline_test_result: 1,048/1,048 passed; 360 subtests passed
+current_worktree_test_result: 1,269/1,269 passed; 361 subtests passed
 ```
 
 ## Outcome
@@ -31,10 +32,10 @@ specification remain regression baselines.
   independent operator verification, the safe web-document boundary, and verified
   change-point/anomaly/lagged-association tools, alongside the Day 2 scientific-analysis
   feature mart (D2-002) and descriptive-diagnostics package (D2-003).
-- The public runtime has executable deterministic recipes for Q01, Q02, Q05, Q13, Q14, Q15,
-  and Q21. Q20 has a tested clarification-then-limitation path; the four locked baseline cases
-  plus all four W2 cases pass.
-- Full test result: 1,048/1,048 passed; 360 subtests passed.
+- The public runtime at the pinned baseline has executable deterministic recipes for Q01, Q02,
+  Q05, Q13, Q14, Q15, and Q21. Q20 has a tested clarification-then-limitation path; the four
+  locked baseline cases plus all four W2 cases pass.
+- Baseline test result: 1,048/1,048 passed; 360 subtests passed.
 - D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
   chain; this plan adds activation waves rather than replacing those contracts.
 

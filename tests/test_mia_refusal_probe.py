@@ -27,9 +27,6 @@ UNMEASURED_RECIPES = {
     "anomaly",
     "change_point",
     "lagged_association",
-    "extract_bddk_monthly_web",
-    "analyze_bist_gold_web",
-    "reconcile_ocr_credit_web",
 }
 
 
