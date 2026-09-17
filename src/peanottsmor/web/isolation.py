@@ -16,6 +16,23 @@ MAX_OCR_PDF_PAGES = 5
 MAX_RENDERED_BYTES = 10 * 1024 * 1024
 
 
+def _worker_environment() -> dict[str, str]:
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "LANG": "C.UTF-8",
+        "PYTHONIOENCODING": "utf-8",
+    }
+    if os.name == "nt":
+        # Windows' interpreter needs these to resolve its own installation and
+        # the per-user site-packages an editable install lands in; without
+        # them the worker can start but fails to import `peanottsmor` at all.
+        for name in ("SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERPROFILE"):
+            value = os.environ.get(name)
+            if value:
+                environment[name] = value
+    return environment
+
+
 def _limit_worker() -> None:
     try:
         import resource
@@ -45,11 +62,7 @@ def parse_isolated(
         },
         separators=(",", ":"),
     )
-    environment = {
-        "PATH": os.environ.get("PATH", ""),
-        "LANG": "C.UTF-8",
-        "PYTHONIOENCODING": "utf-8",
-    }
+    environment = _worker_environment()
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "peanottsmor.web.worker"],
@@ -95,11 +108,7 @@ def render_pdf_pages_isolated(
         },
         separators=(",", ":"),
     )
-    environment = {
-        "PATH": os.environ.get("PATH", ""),
-        "LANG": "C.UTF-8",
-        "PYTHONIOENCODING": "utf-8",
-    }
+    environment = _worker_environment()
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "peanottsmor.web.worker"],

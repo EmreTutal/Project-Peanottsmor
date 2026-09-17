@@ -241,27 +241,23 @@ def _operator_spec(
     )
 
 
-def _q15_registration() -> RegisteredScript:
-    return RegisteredScript(
-        spec=_spec(
-            script_ref=Q15_SCRIPT_REF,
-            name_tr="İllerde sektörel kredi yoğunlaşması",
-            description_tr=(
-                "Turizm ile ziraat ve balıkçılık nakdi kredi stoklarının "
-                "81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il "
-                "katkılarını hesaplar; YURT DIŞI satırını ayrı tutar."
-            ),
-            params_model=ProvinceSectorConcentrationParams,
-        ),
-        params_model=ProvinceSectorConcentrationParams,
-        handler=analyze_province_sector_concentration,
-    )
-
-
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
-            _q15_registration(),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=Q15_SCRIPT_REF,
+                    name_tr="İllerde turizm ve tarım kredisi yoğunlaşması",
+                    description_tr=(
+                        "İki FinTürk çeyreği arasında turizm ve tarım kredi stoklarının "
+                        "81 il içindeki paylarını, uç-dönem sıralamalarını, CR10 ve HHI "
+                        "yoğunlaşma ölçülerini karşılaştırır."
+                    ),
+                    params_model=ProvinceSectorConcentrationParams,
+                ),
+                params_model=ProvinceSectorConcentrationParams,
+                handler=analyze_province_sector_concentration,
+            ),
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q14_SCRIPT_REF,

@@ -15,6 +15,7 @@ dependencies = [
     "openai>=1.40",
     # The script registry imports the analytics recipes, so these are core:
     # `pip install -e .` must be enough to build the registry.
+    "numpy>=2.0",
     "statsmodels>=0.14",
     "scipy>=1.13",
     "ruptures>=1.1",

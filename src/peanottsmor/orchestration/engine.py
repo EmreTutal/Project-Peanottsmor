@@ -95,13 +95,12 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             script_id="analyze_province_sector_concentration", version="1.0.0"
         ),
         requires_active_artifact=False,
-        satisfies_requirement_ids=("R_province_sector_concentration_table",),
+        satisfies_requirement_ids=("R_province_sector_concentration",),
         verifier_ids=(
-            "province_sector_concentration.panel_shape",
-            "province_sector_concentration.shares_hhi",
-            "province_sector_concentration.change_contributions",
-            "province_sector_concentration.ranking_ties",
-            "province_sector_concentration.units_population_claims",
+            "province_sector_concentration.panel_coverage",
+            "province_sector_concentration.share_concentration",
+            "province_sector_concentration.endpoint_rankings",
+            "province_sector_concentration.robustness_claims",
             "common.evidence_binding",
             "common.series_binding",
         ),

@@ -1,7 +1,7 @@
 # TICKET-D2-003: Produce descriptive evidence and pre-model diagnostics
 
 ## Status
-Blocked
+Gate passed
 
 ## Context
 Gate 4 describes the data and time-series properties before fitted results are allowed to
@@ -63,4 +63,17 @@ registry.
 Plan 1.0; D2-D015–D2-D019, D2-D022, D2-D024–D2-D025, D2-D027.
 
 ## Blockers / open questions
-TICKET-D2-002 must pass.
+None. TICKET-D2-002 passed. Diagnostic ambiguity is recorded and does not authorize an
+unapproved model change.
+
+## Gate result
+
+- Run: `20260916T180000` (development run; final clean-revision run is recorded at commit)
+- Descriptive statistics: 234 rows
+- Locked common-sample correlations: 28 rows, all using 61 observations
+- Pre-model diagnostics: 61 rows, including 12 ADF and 12 KPSS views
+- Figures: four deterministic SVG files with units, sources, transformations, and period
+- Fixed-window result: log mortgaged sales and mortgaged-sales share have contextual
+  `|SMD| >= 0.5` instability flags; no window is excluded
+- Candidate unusual months remain in the feature mart and primary sample where eligible
+- No primary coefficient was fitted and the claim level remains descriptive

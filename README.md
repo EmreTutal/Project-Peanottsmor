@@ -21,10 +21,8 @@ fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını geçtikçe k
 olarak açılır. Güncel tek soru-durum kaydı
 [`docs/analysis/CAPABILITY_MATRIX.json`](docs/analysis/CAPABILITY_MATRIX.json)
 dosyasıdır. Q21'in deterministik fixture ve ürün akışı
-geçmektedir. Q05, Q13 ve Q14'ün de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
-geçmektedir. Q15'in tasarım, yürütme, kanıt, hata enjeksiyonu, bağımsız doğrulama, fixture ve
-canlı MIA smoke kapıları geçmiştir; Q15 varsayılan ürün registry'sinde etkindir. Q05, Q13,
-Q14 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
+geçmektedir. Q05, Q13, Q14 ve Q15'in de deterministik yürütme, kanıt ve bağımsız doğrulama kapıları
+geçmektedir. Q05, Q13, Q14, Q15 ve Q21'in canlı MIA yönlendirme başarımı henüz ayrıca ölçülmemiştir.
 Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
 ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
 
@@ -39,8 +37,8 @@ ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
    düşük illeri göster.`
 6. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında illerin kişi başına reel kredi
    ve mevduat değişimini karşılaştır.`
-7. `2021 ilk çeyrek-2026 ikinci çeyrek arasında turizm ve tarım kredilerinin il
-   bazındaki dağılımını ve yoğunlaşmasını göster.`
+7. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında turizm ve tarım kredilerinin
+   il paylarını ve yoğunlaşmasını karşılaştır.`
 
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
 sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
@@ -57,14 +55,13 @@ akışları bulunur. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı ka
 aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
 [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
-## Güncel ekip devri — 16 Eylül 2026
+## Güncel ekip devri — 17 Eylül 2026
 
-Kanonik çalışma bazı `main@af5aa5a`, tasarım kaydı `1.7 (locked)` ve güncel
-çalışma ağacındaki tam test sonucu 1.025 geçen test + sandbox dışında doğrulanan
-tek yerel-soket testi olmak üzere 1.026/1.026'dır; ayrıca 360 alt test geçmiştir. Güncel kritik yol ve soru
-durumları [Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden
-ve onun bağladığı capability matrix'ten okunur: 7 `supported`, 1 `guardrail`,
-13 `blocked`, 0 `unsupported`.
+Day 2 bilimsel hattı (D2-001–D2-003) ve `main@8082a7d`in W3/W4/Q15 hattı bu
+tarihte birleştirildi; tasarım kaydı `1.7 (locked)`, tam test sonucu 1.048/1.048 geçti;
+360 alt test geçti. Güncel kritik yol ve soru durumları
+[Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden ve onun bağladığı
+capability matrix'ten okunur: 7 `supported`, 1 `guardrail`, 13 `blocked`, 0 `unsupported`.
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
@@ -106,9 +103,8 @@ stoklarını doğrudan tüketici kredisi toplamıyla uzlaştırır; yıl sonu pa
 ve TÜFE ile reel yıllık değişimleri ve sıralama değişimlerini üretir. Bağımsız Q13
 tarifi FinTürk il panelinde kredi/mevduat oranlarını hesaplayıp sıralar; Q14 tarifi
 kişi başı kredi ve mevduatı tam çeyrek-sonu TÜFE'siyle reel hale getirip ayrı büyüme
-sıralamalarını ve kesişimini üretir. Q15 tarifi turizm ile ziraat ve balıkçılık
-kredi stoklarının 81 ildeki paylarını, HHI yoğunlaşmasını ve değişime il katkılarını
-22 çeyrek için hesaplar; `YURT DIŞI` satırını yurt içi HHI dışında kanıtta korur. Canlı
+sıralamalarını ve kesişimini üretir. Q15 tarifi turizm ve tarım kredi stoklarının 81 il
+içindeki paylarını, uç-dönem liderlerini ve çeyreklik CR10/HHI yoğunlaşmasını doğrular. Canlı
 seçim için MIA anahtarı yalnız ortamda tutulur.
 
 ```powershell

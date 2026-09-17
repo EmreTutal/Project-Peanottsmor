@@ -1,350 +1,342 @@
-"""Independent raw-source recomputation for the Q15 concentration result."""
+"""Independent panel, concentration, ranking, and claim checks for Q15."""
 
 from __future__ import annotations
 
-import csv
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
+from ..catalog import load_catalog
 from ..contracts.orchestration import VerificationCheck
+from ..lakehouse import build_panel_table, column_name
 from .base import VerificationInput, decimal_of, failed, passed
 
 
-SHAPE_ID = "province_sector_concentration.panel_shape"
-ARITHMETIC_ID = "province_sector_concentration.shares_hhi"
-CHANGE_ID = "province_sector_concentration.change_contributions"
-RANKING_ID = "province_sector_concentration.ranking_ties"
-SEMANTICS_ID = "province_sector_concentration.units_population_claims"
-
+SHAPE_ID = "province_sector_concentration.panel_coverage"
+ARITHMETIC_ID = "province_sector_concentration.share_concentration"
+RANKING_ID = "province_sector_concentration.endpoint_rankings"
+SEMANTICS_ID = "province_sector_concentration.robustness_claims"
+TOURISM = "finturk.sectoral.tourism"
+AGRICULTURE = "finturk.sectoral.agriculture"
+SERIES_IDS = (TOURISM, AGRICULTURE)
+SECTORS = ("tourism", "agriculture")
+SERIES_BY_SECTOR = {"tourism": TOURISM, "agriculture": AGRICULTURE}
 EXPECTED_PROVINCES = 81
-TOP_GROUP_SIZE = 10
-AGGREGATE_ENTITY = "YURT DIŞI"
-HHI_SCALE = Decimal("10000")
-DISPLAY_TOLERANCE = Decimal("0.0000005")
-SECTORS = (
-    ("tourism", "Turizm", "turizm"),
-    (
-        "agriculture_and_fisheries",
-        "Ziraat ve Balıkçılık (sorudaki tarım)",
-        "ziraat_ve_balikcilik",
-    ),
-)
+GROUP_SIZE = 10
+HUNDRED = Decimal("100")
+MILLION = Decimal("1000")
+TOLERANCE = Decimal("0.0000005")
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
 REQUIRED_COLUMNS = (
     "month_start",
-    "period_label",
-    "sector",
-    "sector_label_tr",
+    "end_month",
     "entity",
-    "rank_desc",
-    "balance_try_million",
-    "province_share_percent",
-    "hhi_0_10000",
-    "hhi_change_qoq",
-    "hhi_contribution_qoq",
-    "is_top_group",
-    "is_max_increase_period",
+    "sector",
+    "start_rank_desc",
+    "end_rank_desc",
+    "rank_change",
+    "start_share_percent",
+    "end_share_percent",
+    "share_change_percentage_points",
+    "relative_share_change_percent",
+    "start_balance_million_try",
+    "end_balance_million_try",
+    "in_start_top_group",
+    "in_end_top_group",
 )
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_SOURCE = _REPO_ROOT / "data/handoff/agent_questions_full_v1/finturk_sectoral_credits.csv"
 
 
-def _periods() -> tuple[str, ...]:
-    values: list[str] = []
-    year, quarter = 2021, 1
-    while (year, quarter) <= (2026, 2):
-        values.append(f"{year:04d}-{quarter * 3:02d}")
-        quarter += 1
-        if quarter == 5:
-            year, quarter = year + 1, 1
-    return tuple(values)
+def _period(year: int, quarter: int) -> str:
+    return f"{year:04d}-{quarter * 3:02d}"
 
 
-def _label(period: str) -> str:
-    year, month = period.split("-")
-    return f"{year}-Q{int(month) // 3}"
+def _quarter_periods(start: str, end: str) -> tuple[str, ...]:
+    year, month = (int(part) for part in start.split("-"))
+    end_year, end_month = (int(part) for part in end.split("-"))
+    result: list[str] = []
+    while (year, month) <= (end_year, end_month):
+        result.append(f"{year:04d}-{month:02d}")
+        month += 3
+        if month > 12:
+            year, month = year + 1, month - 12
+    return tuple(result)
 
 
-def _q6(value: Decimal) -> Decimal:
-    return value.quantize(Decimal("0.000001"))
+def _arguments(data: VerificationInput) -> tuple[str, str, tuple[str, ...]]:
+    defaults = {"start_year": 2021, "start_quarter": 1, "end_year": 2026, "end_quarter": 2}
+    values: dict[str, int] = {}
+    for name, default in defaults.items():
+        value = data.arguments.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} okunamadı")
+        values[name] = value
+    if not 1 <= values["start_quarter"] <= 4 or not 1 <= values["end_quarter"] <= 4:
+        raise ValueError("geçersiz çeyrek")
+    if (values["start_year"], values["start_quarter"]) >= (
+        values["end_year"],
+        values["end_quarter"],
+    ):
+        raise ValueError("geçersiz dönem sırası")
+    start = _period(values["start_year"], values["start_quarter"])
+    end = _period(values["end_year"], values["end_quarter"])
+    return start, end, _quarter_periods(start, end)
 
 
-def _arguments(data: VerificationInput) -> None:
-    expected = {
-        "start_year": 2021,
-        "start_quarter": 1,
-        "end_year": 2026,
-        "end_quarter": 2,
-    }
-    for name, wanted in expected.items():
-        observed = data.arguments.get(name, wanted)
-        if isinstance(observed, bool) or observed != wanted:
-            raise ValueError(f"{name} kilitli Q15 ufkuyla uyuşmuyor")
+def _rank(value: Decimal, population: dict[str, Decimal]) -> int:
+    return 1 + sum(other > value for other in population.values())
 
 
-def _raw_decimal(row: dict[str, str], column: str, key: str) -> Decimal:
-    raw = (row.get(column) or "").strip()
-    try:
-        value = Decimal(raw)
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"{key}/{column}: bakiye okunamadı") from exc
-    if not value.is_finite() or value < 0:
-        raise ValueError(f"{key}/{column}: bakiye negatif veya sonlu değil")
-    return value
+def _comparison(tourism: Decimal, agriculture: Decimal) -> str:
+    return "tourism" if tourism > agriculture else "agriculture" if agriculture > tourism else "equal"
 
 
-@lru_cache(maxsize=1)
-def _expected() -> dict[str, object]:
-    periods = _periods()
-    with _SOURCE.open("r", encoding="utf-8-sig", newline="") as handle:
-        raw_rows = list(csv.DictReader(handle))
+@lru_cache(maxsize=8)
+def _reference(start: str, end: str) -> dict[str, object]:
+    catalog = load_catalog(_REPO_ROOT)
+    panel = build_panel_table(
+        SERIES_IDS,
+        catalog=catalog,
+        repo_root=_REPO_ROOT,
+        start_period=start,
+        end_period=end,
+    )
+    expected_periods = _quarter_periods(start, end)
+    if tuple(panel.periods) != expected_periods:
+        raise ValueError("çeyrek dizisi eksik")
+    if len(panel.entities) != EXPECTED_PROVINCES:
+        raise ValueError("il evreni eksik")
+    if tuple(panel.aggregate_entities) != ("YURT DIŞI",):
+        raise ValueError("YURT DIŞI ayrımı eksik")
 
-    indexed: dict[tuple[str, str], dict[str, str]] = {}
-    for row in raw_rows:
-        try:
-            period = f"{int(row['yil']):04d}-{int(row['ay']):02d}"
-        except (KeyError, ValueError) as exc:
-            raise ValueError("kaynak dönem anahtarı okunamadı") from exc
-        if period not in periods:
-            continue
-        entity = (row.get("sehir") or "").strip()
-        key = (period, entity)
-        if not entity or key in indexed:
-            raise ValueError(f"kaynakta boş/yinelenen dönem-il anahtarı: {key}")
-        indexed[key] = row
+    indexed: dict[tuple[str, str], dict[str, object]] = {}
+    for source_row in panel.rows:
+        key = (str(source_row[panel.entity_column]), str(source_row[panel.period_column]))
+        if key in indexed:
+            raise ValueError(f"yinelenen panel anahtarı: {key}")
+        indexed[key] = dict(source_row)
 
-    observed_periods = tuple(sorted({period for period, _entity in indexed}))
-    if observed_periods != periods:
-        raise ValueError("kaynakta istenen çeyreklerden biri eksik veya fazla")
-    entities_by_period = {
-        period: {entity for p, entity in indexed if p == period}
-        for period in periods
-    }
-    first_entities = entities_by_period[periods[0]]
-    if any(entities != first_entities for entities in entities_by_period.values()):
-        raise ValueError("kaynak dönemlerinin varlık evreni değişiyor")
-    if AGGREGATE_ENTITY not in first_entities:
-        raise ValueError("YURT DIŞI kaynak satırı yok")
-    domestic = tuple(sorted(first_entities - {AGGREGATE_ENTITY}))
-    if len(domestic) != EXPECTED_PROVINCES:
-        raise ValueError(f"81 il beklenirken {len(domestic)} bulundu")
-
-    calculated: dict[str, dict[str, dict[str, object]]] = {}
-    for sector, label, source_column in SECTORS:
-        by_period: dict[str, dict[str, object]] = {}
-        previous_shares: dict[str, Decimal] | None = None
-        previous_hhi: Decimal | None = None
-        for period in periods:
-            balances = {
-                entity: _raw_decimal(
-                    indexed[(period, entity)], source_column, f"{period}/{entity}"
-                )
-                for entity in domestic
-            }
-            total = sum(balances.values(), Decimal("0"))
+    balances: dict[str, dict[str, dict[str, Decimal]]] = {sector: {} for sector in SECTORS}
+    shares: dict[str, dict[str, dict[str, Decimal]]] = {sector: {} for sector in SECTORS}
+    concentration: dict[tuple[str, str], dict[str, object]] = {}
+    aggregate: dict[tuple[str, str], Decimal] = {}
+    for sector in SECTORS:
+        column = column_name(SERIES_BY_SECTOR[sector])
+        for period in expected_periods:
+            values: dict[str, Decimal] = {}
+            for entity in panel.entities:
+                raw = indexed[(entity, period)].get(column)
+                if raw is None:
+                    raise ValueError(f"eksik hücre: {sector}/{entity}/{period}")
+                value = Decimal(str(raw))
+                if not value.is_finite() or value < 0:
+                    raise ValueError(f"geçersiz hücre: {sector}/{entity}/{period}")
+                values[entity] = value
+            total = sum(values.values(), Decimal("0"))
             if total <= 0:
-                raise ValueError(f"{sector}/{period}: pozitif yurt içi toplam yok")
-            foreign = _raw_decimal(
-                indexed[(period, AGGREGATE_ENTITY)],
-                source_column,
-                f"{period}/{AGGREGATE_ENTITY}",
-            )
-            shares = {entity: balance / total for entity, balance in balances.items()}
-            hhi = HHI_SCALE * sum((value * value for value in shares.values()), Decimal("0"))
-            delta = None if previous_hhi is None else hhi - previous_hhi
-            contributions = (
-                {entity: None for entity in domestic}
-                if previous_shares is None
-                else {
-                    entity: HHI_SCALE
-                    * (shares[entity] * shares[entity] - previous_shares[entity] * previous_shares[entity])
-                    for entity in domestic
-                }
-            )
-            ordered_shares = sorted(shares.values(), reverse=True)
-            threshold = ordered_shares[TOP_GROUP_SIZE - 1]
-            ordered_entities = tuple(sorted(domestic, key=lambda item: (-shares[item], item)))
-            by_period[period] = {
-                "label": label,
+                raise ValueError(f"pozitif toplam yok: {sector}/{period}")
+            share_values = {entity: value / total * HUNDRED for entity, value in values.items()}
+            ordered = sorted(share_values.items(), key=lambda item: (-item[1], item[0]))
+            tenth = ordered[GROUP_SIZE - 1][1]
+            label = f"{period[:4]}-Q{int(period[5:7]) // 3}"
+            concentration[(sector, label)] = {
                 "total": total,
-                "foreign": foreign,
-                "foreign_share": foreign / (total + foreign),
-                "shares": shares,
-                "balances": balances,
-                "hhi": hhi,
-                "delta": delta,
-                "contributions": contributions,
-                "ordered_entities": ordered_entities,
-                "top_entities": {entity for entity in domestic if shares[entity] >= threshold},
+                "cr10": sum((value for _, value in ordered[:GROUP_SIZE]), Decimal("0")),
+                "hhi": sum((value * value for value in share_values.values()), Decimal("0")),
+                "tenth": tenth,
+                "tie_count": sum(value == tenth for _, value in ordered),
             }
-            previous_shares, previous_hhi = shares, hhi
-        max_delta = max(
-            value["delta"]
-            for value in list(by_period.values())[1:]
-            if isinstance(value["delta"], Decimal)
-        )
-        max_periods = tuple(
-            period for period in periods[1:] if by_period[period]["delta"] == max_delta
-        )
-        calculated[sector] = {
-            "label": label,
-            "source_column": source_column,
-            "periods": by_period,
-            "max_delta": max_delta,
-            "max_periods": max_periods,
+            balances[sector][period] = values
+            shares[sector][period] = share_values
+            aggregate_raw = indexed[("YURT DIŞI", period)].get(column)
+            if aggregate_raw is None:
+                raise ValueError(f"YURT DIŞI eksik: {sector}/{period}")
+            aggregate_value = Decimal(str(aggregate_raw))
+            if not aggregate_value.is_finite() or aggregate_value < 0:
+                raise ValueError(f"YURT DIŞI geçersiz: {sector}/{period}")
+            aggregate[(sector, label)] = aggregate_value
+
+    selected: dict[str, dict[str, set[str]]] = {}
+    expected_rows: dict[tuple[str, str], dict[str, object]] = {}
+    endpoint_groups: dict[str, dict[str, list[str]]] = {}
+    for sector in SECTORS:
+        selected[sector] = {}
+        for label, period in (("start", start), ("end", end)):
+            threshold = sorted(shares[sector][period].values(), reverse=True)[GROUP_SIZE - 1]
+            selected[sector][label] = {
+                entity for entity, value in shares[sector][period].items() if value >= threshold
+            }
+        tracked = selected[sector]["start"] | selected[sector]["end"]
+        endpoint_groups[sector] = {
+            "start": sorted(selected[sector]["start"]),
+            "end": sorted(selected[sector]["end"]),
+            "tracked_union": sorted(tracked),
         }
-    return {"periods": periods, "domestic": domestic, "calculated": calculated}
+        for entity in tracked:
+            start_share = shares[sector][start][entity]
+            end_share = shares[sector][end][entity]
+            start_rank = _rank(start_share, shares[sector][start])
+            end_rank = _rank(end_share, shares[sector][end])
+            expected_rows[(sector, entity)] = {
+                "start_rank_desc": start_rank,
+                "end_rank_desc": end_rank,
+                "rank_change": start_rank - end_rank,
+                "start_share": start_share,
+                "end_share": end_share,
+                "share_change": end_share - start_share,
+                "relative_change": (
+                    None
+                    if start_share == 0
+                    else (end_share / start_share - Decimal("1")) * HUNDRED
+                ),
+                "start_balance_million": balances[sector][start][entity] / MILLION,
+                "end_balance_million": balances[sector][end][entity] / MILLION,
+                "in_start": entity in selected[sector]["start"],
+                "in_end": entity in selected[sector]["end"],
+            }
+    return {
+        "periods": expected_periods,
+        "entities": tuple(panel.entities),
+        "balances": balances,
+        "shares": shares,
+        "concentration": concentration,
+        "aggregate": aggregate,
+        "selected": selected,
+        "endpoint_groups": endpoint_groups,
+        "rows": expected_rows,
+    }
 
 
-def _rows(data: VerificationInput) -> dict[tuple[str, str, str], dict[str, object]]:
-    indexed: dict[tuple[str, str, str], dict[str, object]] = {}
+def _rows(data: VerificationInput) -> dict[tuple[str, str], dict[str, object]]:
+    if tuple(data.columns) != REQUIRED_COLUMNS:
+        raise ValueError(f"kolon sözleşmesi farklı: {data.columns}")
+    indexed: dict[tuple[str, str], dict[str, object]] = {}
     for row in data.table_rows:
-        key = (
-            str(row.get("sector", "")),
-            str(row.get("month_start", ""))[:7],
-            str(row.get("entity", "")),
-        )
-        if not all(key) or key in indexed:
-            raise ValueError(f"çıktıda geçersiz/yinelenen anahtar: {key}")
+        key = (str(row.get("sector")), str(row.get("entity")))
+        if key in indexed:
+            raise ValueError(f"yinelenen sonuç satırı: {key}")
         indexed[key] = dict(row)
     return indexed
 
 
-def _expected_keys(expected: dict[str, object]) -> set[tuple[str, str, str]]:
-    periods = expected["periods"]
-    domestic = expected["domestic"]
-    return {
-        (sector, period, entity)
-        for sector, _label_tr, _column in SECTORS
-        for period in periods  # type: ignore[union-attr]
-        for entity in domestic  # type: ignore[union-attr]
-    }
+def _close(actual: object, expected: Decimal) -> bool:
+    return abs(decimal_of(actual) - expected) <= TOLERANCE
 
 
-def _expected_summary(expected: dict[str, object]) -> dict[str, object]:
-    calculated = expected["calculated"]
-    tourism = calculated["tourism"]  # type: ignore[index]
-    agriculture = calculated["agriculture_and_fisheries"]  # type: ignore[index]
-    top_rows = sum(
-        len(values["top_entities"])
-        for sector_data in calculated.values()  # type: ignore[union-attr]
-        for values in sector_data["periods"].values()
-    )
-    return {
-        "start_period": "2021-Q1",
-        "end_period": "2026-Q2",
-        "period_count": 22,
-        "expected_province_count": EXPECTED_PROVINCES,
-        "sector_count": 2,
-        "row_count": 22 * EXPECTED_PROVINCES * 2,
-        "top_group_row_count": top_rows,
-        "max_increase_transition_count": len(tourism["max_periods"])
-        + len(agriculture["max_periods"]),
-        "coverage_status": "complete",
-        "tourism_max_increase_periods": ",".join(_label(item) for item in tourism["max_periods"]),
-        "tourism_max_hhi_change": float(_q6(tourism["max_delta"])),
-        "agriculture_max_increase_periods": ",".join(
-            _label(item) for item in agriculture["max_periods"]
-        ),
-        "agriculture_max_hhi_change": float(_q6(agriculture["max_delta"])),
-    }
-
-
-def verify_panel_shape(data: VerificationInput) -> VerificationCheck:
-    rule = "Q15 tam 22 çeyrek, 81 il ve iki kilitli sektörün bütün dönem-il satırlarını yayımlamalı"
+def verify_panel_coverage(data: VerificationInput) -> VerificationCheck:
+    rule = "Q15 tam 81-il x 22-çeyrek paneli ve ayrı YURT DIŞI bağlamını kullanmalı"
     try:
-        _arguments(data)
-        expected = _expected()
+        start, end, periods = _arguments(data)
+        reference = _reference(start, end)
         rows = _rows(data)
-        if data.columns != REQUIRED_COLUMNS:
-            raise ValueError(f"kolonlar yanlış: {data.columns}")
-        if set(rows) != _expected_keys(expected):
-            raise ValueError(f"satır evreni yanlış: {len(rows)}")
-        calculated = expected["calculated"]
-        for (sector, period, entity), row in rows.items():
-            sector_data = calculated[sector]  # type: ignore[index]
-            if (
-                row.get("month_start") != f"{period}-01"
-                or row.get("period_label") != _label(period)
-                or row.get("sector_label_tr") != sector_data["label"]
-                or row.get("entity") != entity
-            ):
-                raise ValueError(f"{sector}/{period}/{entity}: kimlik alanı yanlış")
-        expected_summary = _expected_summary(expected)
-        if data.summary != expected_summary:
-            raise ValueError("özet kaynak referansıyla uyuşmuyor")
+        expected_rows = reference["rows"]
+        if set(rows) != set(expected_rows):
+            raise ValueError("uç-dönem birleşik il kümesi farklı")
+        expected_summary = {
+            "start_period": f"{start[:4]}-Q{int(start[5:7]) // 3}",
+            "end_period": f"{end[:4]}-Q{int(end[5:7]) // 3}",
+            "period_count": len(periods),
+            "province_count": EXPECTED_PROVINCES,
+            "tourism_start_top_count": len(reference["selected"]["tourism"]["start"]),
+            "tourism_end_top_count": len(reference["selected"]["tourism"]["end"]),
+            "agriculture_start_top_count": len(reference["selected"]["agriculture"]["start"]),
+            "agriculture_end_top_count": len(reference["selected"]["agriculture"]["end"]),
+            "tourism_tracked_count": len(reference["endpoint_groups"]["tourism"]["tracked_union"]),
+            "agriculture_tracked_count": len(reference["endpoint_groups"]["agriculture"]["tracked_union"]),
+        }
+        for name, expected in expected_summary.items():
+            if data.summary.get(name) != expected:
+                raise ValueError(f"özet farklı: {name}")
         coverage = data.evidence.get("coverage")
-        if coverage != {
+        if not isinstance(coverage, dict) or coverage != {
             "status": "complete",
-            "expected_period_count": 22,
-            "observed_period_count": 22,
-            "expected_province_count": EXPECTED_PROVINCES,
-            "observed_province_count": EXPECTED_PROVINCES,
-            "aggregate_entities": [AGGREGATE_ENTITY],
-            "missing_or_invalid_rows": [],
+            "expected_province_count": 81,
+            "observed_province_count": 81,
+            "expected_quarter_count": len(periods),
+            "observed_quarter_count": len(periods),
+            "aggregate_entities": ["YURT DIŞI"],
             "imputation": False,
         }:
-            raise ValueError("kapsama kanıtı yanlış")
+            raise ValueError("kapsama kanıtı farklı")
     except (ValueError, KeyError, TypeError) as exc:
         return failed(
             SHAPE_ID,
             rule,
-            failure_code="province_sector_concentration_shape_mismatch",
+            failure_code="province_sector_concentration_coverage_mismatch",
             observed=str(exc),
         )
-    return passed(SHAPE_ID, rule, observed="22 çeyrek x 81 il x 2 sektör")
+    return passed(SHAPE_ID, rule, observed=f"{EXPECTED_PROVINCES} il; {len(periods)} çeyrek")
 
 
-def verify_shares_hhi(data: VerificationInput) -> VerificationCheck:
-    rule = "Q15 il paylarını 81-il toplamından, HHI'yi 10000*pay-kareleri toplamından bağımsız yeniden hesaplamalı"
+def verify_share_concentration(data: VerificationInput) -> VerificationCheck:
+    rule = "Q15 il paylarını aynı sektör-çeyrek toplamından, CR10 ve HHI'yı bağımsız hesaplamalı"
     try:
-        _arguments(data)
-        expected = _expected()
+        start, end, periods = _arguments(data)
+        reference = _reference(start, end)
         rows = _rows(data)
-        calculated = expected["calculated"]
-        source_rows = data.evidence.get("source_values")
-        if not isinstance(source_rows, list):
-            raise ValueError("tam hassasiyetli kaynak değer kanıtı yok")
-        source_index: dict[tuple[str, str, str], dict[str, object]] = {}
-        for raw in source_rows:
-            if not isinstance(raw, dict):
-                raise ValueError("kaynak değer satırı nesne değil")
-            key = (str(raw.get("sector")), str(raw.get("period")), str(raw.get("entity")))
-            if key in source_index:
-                raise ValueError(f"yinelenen kaynak değer satırı: {key}")
-            source_index[key] = raw
-        if set(source_index) != _expected_keys(expected):
-            raise ValueError("kaynak değer satır evreni yanlış")
-
-        for key, row in rows.items():
-            sector, period, entity = key
-            period_data = calculated[sector]["periods"][period]  # type: ignore[index]
-            balance = period_data["balances"][entity]
-            share = period_data["shares"][entity]
-            hhi = period_data["hhi"]
-            comparisons = {
-                "balance_try_million": balance / Decimal("1000"),
-                "province_share_percent": share * Decimal("100"),
-                "hhi_0_10000": hhi,
+        for key, expected in reference["rows"].items():
+            row = rows[key]
+            numeric = {
+                "start_share_percent": expected["start_share"],
+                "end_share_percent": expected["end_share"],
+                "share_change_percentage_points": expected["share_change"],
+                "start_balance_million_try": expected["start_balance_million"],
+                "end_balance_million_try": expected["end_balance_million"],
             }
-            for name, wanted in comparisons.items():
-                if abs(decimal_of(row.get(name)) - wanted) > DISPLAY_TOLERANCE:
-                    raise ValueError(f"{key}: {name} yanlış")
-            raw = source_index[key]
-            if (
-                decimal_of(raw.get("balance_try_thousand")) != balance
-                or decimal_of(raw.get("share_unrounded")) != share
-                or decimal_of(raw.get("hhi_unrounded")) != hhi
+            for name, value in numeric.items():
+                if not _close(row.get(name), value):
+                    raise ValueError(f"satır aritmetiği farklı: {key}/{name}")
+            relative = expected["relative_change"]
+            if relative is None:
+                if row.get("relative_share_change_percent") is not None:
+                    raise ValueError(f"sıfır taban göreli değişimi tanımlı: {key}")
+            elif not _close(row.get("relative_share_change_percent"), relative):
+                raise ValueError(f"göreli değişim farklı: {key}")
+
+        concentration_rows = data.evidence.get("concentration_series")
+        if not isinstance(concentration_rows, list) or len(concentration_rows) != len(periods) * 2:
+            raise ValueError("yoğunlaşma serisi eksik")
+        observed_concentration: dict[tuple[str, str], dict[str, object]] = {}
+        for item in concentration_rows:
+            if not isinstance(item, dict):
+                raise ValueError("yoğunlaşma satırı nesne değil")
+            key = (str(item.get("sector")), str(item.get("period")))
+            if key in observed_concentration:
+                raise ValueError(f"yinelenen yoğunlaşma satırı: {key}")
+            observed_concentration[key] = item
+        for key, expected in reference["concentration"].items():
+            observed = observed_concentration.get(key)
+            if observed is None:
+                raise ValueError(f"yoğunlaşma satırı yok: {key}")
+            for field, name in (
+                ("domestic_total_thousand_try", "total"),
+                ("cr10_percent", "cr10"),
+                ("hhi_0_10000", "hhi"),
+                ("tenth_share_percent", "tenth"),
             ):
-                raise ValueError(f"{key}: tam hassasiyetli bakiye/pay/HHI kanıtı yanlış")
-        if data.evidence.get("units") != {
-            "source_balance": {"currency": "TRY", "scale": "thousand", "measure": "stock"},
-            "display_balance": {"currency": "TRY", "scale": "million", "conversion": "/1000"},
-            "province_share": "percent",
-            "hhi": "0_to_10000",
-            "hhi_change_and_contribution": "HHI_points",
-        }:
-            raise ValueError("birim/ölçek kanıtı yanlış")
+                if decimal_of(observed.get(field)) != expected[name]:
+                    raise ValueError(f"yoğunlaşma değeri farklı: {key}/{field}")
+            if observed.get("tenth_boundary_tie_count") != expected["tie_count"]:
+                raise ValueError(f"eşitlik metadatası farklı: {key}")
+
+        start_label = f"{start[:4]}-Q{int(start[5:7]) // 3}"
+        end_label = f"{end[:4]}-Q{int(end[5:7]) // 3}"
+        summary_hhi = {
+            "start_tourism_hhi": reference["concentration"][("tourism", start_label)]["hhi"],
+            "start_agriculture_hhi": reference["concentration"][("agriculture", start_label)]["hhi"],
+            "end_tourism_hhi": reference["concentration"][("tourism", end_label)]["hhi"],
+            "end_agriculture_hhi": reference["concentration"][("agriculture", end_label)]["hhi"],
+        }
+        for name, expected in summary_hhi.items():
+            if not _close(data.summary.get(name), expected):
+                raise ValueError(f"özet HHI farklı: {name}")
+
+        shares = reference["shares"]
+        for sector in SECTORS:
+            for period in periods:
+                share_total = sum(shares[sector][period].values(), Decimal("0"))
+                if abs(share_total - HUNDRED) > Decimal("1e-24"):
+                    raise ValueError(f"pay toplamı yüzde 100 değil: {sector}/{period}")
     except (ValueError, KeyError, TypeError) as exc:
         return failed(
             ARITHMETIC_ID,
@@ -352,124 +344,54 @@ def verify_shares_hhi(data: VerificationInput) -> VerificationCheck:
             failure_code="province_sector_concentration_arithmetic_mismatch",
             observed=str(exc),
         )
-    return passed(ARITHMETIC_ID, rule, observed=f"{len(rows)} il-pay satırı yeniden hesaplandı")
+    return passed(ARITHMETIC_ID, rule, observed=f"{len(periods) * 2} sektör-çeyrek")
 
 
-def verify_change_contributions(data: VerificationInput) -> VerificationCheck:
-    rule = "Q15 çeyreklik HHI farkını ve 10000*(pay_t^2-pay_t-1^2) il katkılarını tam hassasiyetle uzlaştırmalı"
+def verify_endpoint_rankings(data: VerificationInput) -> VerificationCheck:
+    rule = "Q15 iki uç dönemi ayrı sıralamalı, tam eşitlikleri korumalı ve birleşik kümeyi izlemeli"
     try:
-        expected = _expected()
+        start, end, periods = _arguments(data)
+        reference = _reference(start, end)
         rows = _rows(data)
-        calculated = expected["calculated"]
-        source_rows = data.evidence.get("source_values")
-        if not isinstance(source_rows, list):
-            raise ValueError("kaynak değer kanıtı yok")
-        source_index = {
-            (str(item["sector"]), str(item["period"]), str(item["entity"])): item
-            for item in source_rows
-            if isinstance(item, dict)
-        }
-        for key, row in rows.items():
-            sector, period, entity = key
-            period_data = calculated[sector]["periods"][period]  # type: ignore[index]
-            delta = period_data["delta"]
-            contribution = period_data["contributions"][entity]
-            raw = source_index[key]
-            if delta is None:
-                if row.get("hhi_change_qoq") is not None or raw.get("hhi_change_qoq_unrounded") is not None:
-                    raise ValueError(f"{key}: ilk dönem HHI farkı boş değil")
-            else:
-                if abs(decimal_of(row.get("hhi_change_qoq")) - delta) > DISPLAY_TOLERANCE:
-                    raise ValueError(f"{key}: HHI farkı yanlış")
-                if decimal_of(raw.get("hhi_change_qoq_unrounded")) != delta:
-                    raise ValueError(f"{key}: tam HHI farkı yanlış")
-            if contribution is None:
-                if row.get("hhi_contribution_qoq") is not None or raw.get("hhi_contribution_qoq_unrounded") is not None:
-                    raise ValueError(f"{key}: ilk dönem katkısı boş değil")
-            else:
-                if abs(decimal_of(row.get("hhi_contribution_qoq")) - contribution) > DISPLAY_TOLERANCE:
-                    raise ValueError(f"{key}: katkı yanlış")
-                if decimal_of(raw.get("hhi_contribution_qoq_unrounded")) != contribution:
-                    raise ValueError(f"{key}: tam katkı yanlış")
+        for key, expected in reference["rows"].items():
+            row = rows[key]
+            fields = {
+                "start_rank_desc": expected["start_rank_desc"],
+                "end_rank_desc": expected["end_rank_desc"],
+                "rank_change": expected["rank_change"],
+                "in_start_top_group": expected["in_start"],
+                "in_end_top_group": expected["in_end"],
+            }
+            for name, value in fields.items():
+                if row.get(name) != value:
+                    raise ValueError(f"sıralama alanı farklı: {key}/{name}")
+        if data.evidence.get("endpoint_groups") != reference["endpoint_groups"]:
+            raise ValueError("uç dönem grupları farklı")
 
-        expected_max: list[dict[str, object]] = []
-        periods = expected["periods"]
-        for sector, _label_tr, _source_column in SECTORS:
-            sector_data = calculated[sector]  # type: ignore[index]
-            for period in sector_data["max_periods"]:
-                previous = periods[periods.index(period) - 1]  # type: ignore[union-attr]
-                period_data = sector_data["periods"][period]
-                contribution_sum = sum(
-                    (
-                        value
-                        for value in period_data["contributions"].values()
-                        if value is not None
-                    ),
-                    Decimal("0"),
-                )
-                if abs(contribution_sum - sector_data["max_delta"]) > Decimal("1e-20"):
-                    raise ValueError(f"{sector}/{period}: katkı toplamı HHI farkıyla uzlaşmıyor")
-                expected_max.append(
-                    {
-                        "sector": sector,
-                        "from_period": previous,
-                        "to_period": period,
-                        "from_period_label": _label(previous),
-                        "to_period_label": _label(period),
-                        "hhi_change_unrounded": sector_data["max_delta"],
-                        "province_contribution_sum_unrounded": contribution_sum,
-                    }
-                )
-        observed_max = data.evidence.get("maximum_increases")
-        if not isinstance(observed_max, list) or len(observed_max) != len(expected_max):
-            raise ValueError("en büyük artış satırları eksik/fazla")
-        for observed, wanted in zip(observed_max, expected_max, strict=True):
-            if not isinstance(observed, dict):
-                raise ValueError("en büyük artış satırı nesne değil")
-            for name in ("sector", "from_period", "to_period", "from_period_label", "to_period_label"):
-                if observed.get(name) != wanted[name]:
-                    raise ValueError(f"en büyük artış {name} alanı yanlış")
-            for name in ("hhi_change_unrounded", "province_contribution_sum_unrounded"):
-                if abs(decimal_of(observed.get(name)) - wanted[name]) > Decimal("1e-20"):
-                    raise ValueError(f"en büyük artış {name} alanı yanlış")
-    except (ValueError, KeyError, TypeError, IndexError) as exc:
-        return failed(
-            CHANGE_ID,
-            rule,
-            failure_code="province_sector_concentration_change_mismatch",
-            observed=str(exc),
+        trajectory = data.evidence.get("province_share_series")
+        expected_count = sum(
+            len(reference["endpoint_groups"][sector]["tracked_union"]) * len(periods)
+            for sector in SECTORS
         )
-    return passed(CHANGE_ID, rule, observed=f"{len(expected_max)} maksimum geçiş ve tüm il katkıları")
-
-
-def verify_ranking_ties(data: VerificationInput) -> VerificationCheck:
-    rule = "Q15 yuvarlanmamış payla sıralamalı ve onuncu sıra tam eşitliklerinin tamamını korumalı"
-    try:
-        expected = _expected()
-        rows = _rows(data)
-        calculated = expected["calculated"]
-        expected_order: list[tuple[str, str, str]] = []
-        for sector, _label_tr, _source_column in SECTORS:
-            sector_data = calculated[sector]  # type: ignore[index]
-            for period in expected["periods"]:  # type: ignore[union-attr]
-                values = sector_data["periods"][period]
-                shares = values["shares"]
-                top_entities = values["top_entities"]
-                for entity in values["ordered_entities"]:
-                    key = (sector, period, entity)
-                    expected_order.append(key)
-                    rank = 1 + sum(other > shares[entity] for other in shares.values())
-                    row = rows[key]
-                    if row.get("rank_desc") != rank or row.get("is_top_group") != (entity in top_entities):
-                        raise ValueError(f"{key}: sıra veya ilk-grup üyeliği yanlış")
-                    if row.get("is_max_increase_period") != (period in sector_data["max_periods"]):
-                        raise ValueError(f"{key}: maksimum-artış işareti yanlış")
-        observed_order = [
-            (str(row["sector"]), str(row["month_start"])[:7], str(row["entity"]))
-            for row in data.table_rows
-        ]
-        if observed_order != expected_order:
-            raise ValueError("çıktı dönem/pay sırası yanlış")
+        if not isinstance(trajectory, list) or len(trajectory) != expected_count:
+            raise ValueError("izleme serisi satır sayısı farklı")
+        trajectory_index: dict[tuple[str, str, str], dict[str, object]] = {}
+        for item in trajectory:
+            if not isinstance(item, dict):
+                raise ValueError("izleme satırı nesne değil")
+            key = (str(item.get("sector")), str(item.get("entity")), str(item.get("period")))
+            if key in trajectory_index:
+                raise ValueError(f"yinelenen izleme satırı: {key}")
+            trajectory_index[key] = item
+        for sector in SECTORS:
+            for entity in reference["endpoint_groups"][sector]["tracked_union"]:
+                for period in periods:
+                    label = f"{period[:4]}-Q{int(period[5:7]) // 3}"
+                    observed = trajectory_index.get((sector, entity, label))
+                    if observed is None:
+                        raise ValueError(f"izleme noktası yok: {sector}/{entity}/{label}")
+                    if decimal_of(observed.get("share_percent")) != reference["shares"][sector][period][entity]:
+                        raise ValueError(f"izleme payı farklı: {sector}/{entity}/{label}")
     except (ValueError, KeyError, TypeError) as exc:
         return failed(
             RANKING_ID,
@@ -477,83 +399,93 @@ def verify_ranking_ties(data: VerificationInput) -> VerificationCheck:
             failure_code="province_sector_concentration_ranking_mismatch",
             observed=str(exc),
         )
-    return passed(RANKING_ID, rule, observed=f"{data.summary['top_group_row_count']} ilk-grup satırı")
+    return passed(RANKING_ID, rule, observed=f"{len(rows)} birleşik uç-dönem satırı")
 
 
-def verify_units_population_claims(data: VerificationInput) -> VerificationCheck:
-    rule = "Q15 yalnız ana nakdi sektör stoklarını, 81 ili ve ayrı YURT DIŞI kanıtını kullanmalı; harita ve nedensellik uydurmamalı"
+def verify_robustness_claims(data: VerificationInput) -> VerificationCheck:
+    rule = "Q15 geniş maruziyeti koşullu bırakmalı, harita uydurmamalı ve yalnız betimsel dil kullanmalı"
     try:
-        expected = _expected()
-        calculated = expected["calculated"]
-        if data.evidence.get("series_ids") != [
-            "finturk.sectoral.tourism",
-            "finturk.sectoral.agriculture",
-        ]:
-            raise ValueError("yanlış sektör serileri kullanıldı")
-        expected_rules = {
-            "sectors": {
-                "tourism": "finturk.sectoral.tourism",
-                "agriculture_and_fisheries": "finturk.sectoral.agriculture",
-            },
-            "agriculture_label": "Ziraat ve Balıkçılık (sorudaki tarım)",
-            "entity_universe": "81_domestic_provinces",
-            "aggregate_policy": "exclude_YURT_DISI_from_domestic_HHI_keep_as_context",
-            "share": "province_balance / domestic_81_province_total",
-            "hhi": "10000 * sum(province_share^2)",
-            "change": "HHI_t - HHI_t_minus_1",
-            "province_contribution": "10000 * (share_t^2 - share_t_minus_1^2)",
-            "ranking_precision": "unrounded_decimal",
-            "boundary_ties": "include_all_exact_ties_at_rank_10",
-            "missing": "fail_closed_no_imputation",
-            "claim_level": "descriptive",
-        }
-        if data.evidence.get("rules") != expected_rules:
-            raise ValueError("formül/evren/iddia kuralları yanlış")
-        pipeline = data.evidence.get("operator_pipeline")
-        if not isinstance(pipeline, dict) or pipeline.get("operator_ref") != "panel_hhi@1.0.0":
-            raise ValueError("sürümlü panel HHI operatör lineage'ı yok")
-        invocations = pipeline.get("invocations")
-        if not isinstance(invocations, list) or len(invocations) != 2:
-            raise ValueError("panel HHI operatör çağrıları eksik")
-
-        foreign = data.evidence.get("foreign_context")
-        if not isinstance(foreign, list) or len(foreign) != 44:
-            raise ValueError("YURT DIŞI kanıt satırları eksik")
-        observed_foreign = {
+        start, end, periods = _arguments(data)
+        reference = _reference(start, end)
+        broad = data.evidence.get("broad_exposure_robustness")
+        if broad != {
+            "status": "not_testable",
+            "reason_code": "component_non_overlap_not_documented",
+            "requested_components": [
+                "registered_sector_credit",
+                "nonperforming_sector_credit",
+                "noncash_sector_exposure",
+            ],
+            "silent_sum_used": False,
+            "primary_result_affected": False,
+        }:
+            raise ValueError("geniş maruziyet kapısı farklı")
+        map_evidence = data.evidence.get("map")
+        if not isinstance(map_evidence, dict):
+            raise ValueError("harita kanıtı yok")
+        if (
+            map_evidence.get("status") != "limitation"
+            or map_evidence.get("code") != "map_limitation"
+            or map_evidence.get("fixed_scale_within_sector") is not True
+            or map_evidence.get("fallback_used") is not False
+        ):
+            raise ValueError("harita sınırlaması farklı")
+        rules = data.evidence.get("rules")
+        if not isinstance(rules, dict) or any(
+            rules.get(name) != value
+            for name, value in {
+                "entity_universe": "81_domestic_provinces",
+                "aggregate_policy": "YURT_DISI_excluded_and_reported_separately",
+                "denominator": "same_sector_same_quarter_domestic_total",
+                "primary_concentration_metric": "hhi",
+                "claim_level": "descriptive",
+                "materiality_threshold": "none",
+            }.items()
+        ):
+            raise ValueError("kural kanıtı farklı")
+        aggregate_rows = data.evidence.get("aggregate_context")
+        if not isinstance(aggregate_rows, list) or len(aggregate_rows) != len(periods) * 2:
+            raise ValueError("YURT DIŞI bağlamı eksik")
+        observed_aggregate = {
             (str(item.get("sector")), str(item.get("period"))): item
-            for item in foreign
+            for item in aggregate_rows
             if isinstance(item, dict)
         }
-        if len(observed_foreign) != 44:
-            raise ValueError("YURT DIŞI kanıt anahtarları yineleniyor")
-        for sector, _label_tr, _source_column in SECTORS:
-            for period in expected["periods"]:  # type: ignore[union-attr]
-                item = observed_foreign[(sector, period)]
-                values = calculated[sector]["periods"][period]  # type: ignore[index]
-                if (
-                    item.get("entity") != AGGREGATE_ENTITY
-                    or item.get("included_in_domestic_hhi") is not False
-                    or decimal_of(item.get("balance_try_thousand")) != values["foreign"]
-                    or decimal_of(item.get("share_of_all_rows_unrounded")) != values["foreign_share"]
-                ):
-                    raise ValueError(f"{sector}/{period}: YURT DIŞI kanıtı yanlış")
-        if data.evidence.get("map") != {
-            "status": "limitation",
-            "code": "map_limitation",
-            "reason_tr": "Depoda doğrulanmış il-geometri kimlik eşlemesi bulunmuyor.",
-            "fallback_used": False,
-        }:
-            raise ValueError("güvenilmez harita/fallback yayımlandı")
-        warnings = " ".join(data.warnings_tr).casefold()
+        for key, expected in reference["aggregate"].items():
+            observed = observed_aggregate.get(key)
+            if observed is None or observed.get("included_in_domestic_denominator") is not False:
+                raise ValueError(f"YURT DIŞI politikası farklı: {key}")
+            if decimal_of(observed.get("balance_thousand_try")) != expected:
+                raise ValueError(f"YURT DIŞI bakiyesi farklı: {key}")
+
+        concentration = reference["concentration"]
+        start_label = f"{start[:4]}-Q{int(start[5:7]) // 3}"
+        end_label = f"{end[:4]}-Q{int(end[5:7]) // 3}"
+        summary_values = {
+            "start_more_concentrated_sector": _comparison(
+                concentration[("tourism", start_label)]["hhi"],
+                concentration[("agriculture", start_label)]["hhi"],
+            ),
+            "end_more_concentrated_sector": _comparison(
+                concentration[("tourism", end_label)]["hhi"],
+                concentration[("agriculture", end_label)]["hhi"],
+            ),
+            "broad_exposure_status": "not_testable",
+            "map_status": "limitation",
+        }
+        for name, value in summary_values.items():
+            if data.summary.get(name) != value:
+                raise ValueError(f"iddia özeti farklı: {name}")
         forbidden = (
             "neden oldu",
             "sebep oldu",
-            "yol açtı",
-            "nedensellik kanıtlandı",
-            "yeni kredi kullandırımı arttı",
+            "anlamlı artış",
+            "önemli artış",
+            "yeni kredi kullandırımını gösterir",
         )
-        if any(phrase in warnings for phrase in forbidden):
-            raise ValueError("nedensel veya stoktan-akıma geçen dil yayımlandı")
+        text = " ".join(data.warnings_tr).casefold()
+        if any(term in text for term in forbidden):
+            raise ValueError("yasaklı nedensel/maddilik/akım dili")
     except (ValueError, KeyError, TypeError) as exc:
         return failed(
             SEMANTICS_ID,
@@ -561,4 +493,4 @@ def verify_units_population_claims(data: VerificationInput) -> VerificationCheck
             failure_code="province_sector_concentration_semantics_mismatch",
             observed=str(exc),
         )
-    return passed(SEMANTICS_ID, rule, observed="ana nakdi stok; 81 il; YURT DIŞI ayrı; iddia betimsel")
+    return passed(SEMANTICS_ID, rule, observed="betimsel; geniş görünüm/harita sınırlı")

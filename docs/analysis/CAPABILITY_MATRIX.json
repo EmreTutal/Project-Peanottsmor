@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-09-16T20:43:36+03:00",
+  "as_of": "2026-09-17T00:00:00+03:00",
   "baseline": {
     "branch": "main",
-    "commit": "af5aa5a",
+    "commit": "8082a7d",
     "design_version": "1.7",
     "design_status": "locked"
   },
@@ -116,8 +116,8 @@
       "id": "Q15",
       "status": "supported",
       "wave": "W2",
-      "decision_refs": ["D2-D050", "D2-D058"],
-      "evidence_refs": ["docs/analysis/Q15_ACCEPTANCE.md"]
+      "decision_refs": ["D2-D050", "D2-D063"],
+      "evidence_refs": ["analysis/tickets/TICKET-D2-012-deterministic-question-wave.md"]
     },
     {
       "id": "Q16",

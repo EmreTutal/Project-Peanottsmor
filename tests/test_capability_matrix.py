@@ -76,32 +76,37 @@ def test_only_verified_product_behaviors_are_active() -> None:
 def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
     assert _matrix()["baseline"] == {
         "branch": "main",
-        "commit": "af5aa5a",
+        "commit": "8082a7d",
         "design_version": "1.7",
         "design_status": "locked",
     }
 
     aligned_docs = {
-        "README.md": ("main@af5aa5a", "1.7 (locked)", "1.026/1.026", "13 `blocked`"),
+        "README.md": (
+            "main@8082a7d",
+            "1.7 (locked)",
+            "1.048/1.048",
+            "13 `blocked`",
+        ),
         "docs/analysis/DAY2_CURRENT_STATUS.md": (
-            "baseline_commit: af5aa5a",
+            "baseline_commit: 8082a7d",
             "branch: main",
             "design_version: 1.7",
             "phase_0_status: pass",
-            "1,026/1,026",
+            "1,048/1,048",
             "13 blocked",
         ),
         "docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md": (
             "plan_version: 1.7",
-            "repository_baseline: main@af5aa5a",
+            "repository_baseline: main@8082a7d",
             "phase_0_status: pass",
-            "1,026/1,026",
+            "1,048/1,048",
             "13 blocked",
         ),
         "analysis/tickets/README.md": (
-            "main@af5aa5a",
+            "main@8082a7d",
             "1.7 (locked)",
-            "1,026/1,026",
+            "1,048/1,048",
             "13 blocked",
         ),
     }

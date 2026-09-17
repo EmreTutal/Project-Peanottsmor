@@ -15,6 +15,9 @@
 !/data/catalog/datasets.csv
 !/data/catalog/series_bindings.csv
 !/data/catalog/series_registry_full_v1.csv
+# The locked Day 2 feature mart and its quality record are small reviewed analysis artifacts.
+!/data/features/day2_feature_matrix.csv
+!/data/quality/day2_feature_quality.json
 
 # Local databases, logs and temporary files.
 /runtime/**

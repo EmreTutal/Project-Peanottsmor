@@ -1,20 +1,22 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-16T20:43:36+03:00
-baseline_commit: af5aa5a
+status_at: 2026-09-17T00:00:00+03:00
 design_version: 1.7
 design_status: locked
 gate_0_status: pass
 phase_0_status: pass
 scope_wave_w0: pass
 scope_wave_w1: pass
-scope_wave_w2: pass (Q05/Q13/Q14/Q15)
+scope_wave_w2: pass (Q05/Q13/Q14/Q15 independently verified)
+scientific_gate_3: pass (D2-002 plan/DAG/feature mart independently verified)
+scientific_gate_4: pass (D2-003 descriptives/pre-model diagnostics independently verified)
 dataset_sha256: 27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5
 branch: main
+baseline_commit: 8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
 capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
-test_result: 1026/1026 passed; 360 subtests passed
+test_result: 1,048/1,048 passed; 360 subtests passed
 ```
 
 ## Current position
@@ -34,14 +36,15 @@ test_result: 1026/1026 passed; 360 subtests passed
   Data availability alone does not mark a question supported; each question must pass its own
   execution, evidence, and verification gate.
 - The complete handoff reports 19 data-ready and two guardrail-ready questions. Data readiness
-  is not a support claim. The runtime
-  executes Q01/Q02/Q05/Q13/Q14/Q15/Q21 and Q20's clarification-then-limitation path. The four locked
-  baseline cases and all four W2 cases, Q05, Q13, Q14, and Q15, pass. The other 13 questions
-  remain blocked and are not active until their activation gates pass.
+  is not a support claim. The runtime executes Q01/Q02/Q05/Q13/Q14/Q15/Q21 and Q20's
+  clarification-then-limitation path. The four locked baseline cases and all four W2 cases,
+  Q05, Q13, Q14, and Q15, pass. The other 13 questions remain blocked and are not active until
+  their activation gates pass.
 - The reviewed catalog/lakehouse bridge, operator-backed Q05/Q13/Q14/Q21 baseline, safe web
   document boundary, and verified change-point/anomaly/lagged-association tools are integrated
-  on `main` at `af5aa5a`. W0 and
-  the D2-D038 integration gate pass without changing the Q01/Q02 parity anchors.
+  on `main`. The Day 2 scientific-analysis branch (`data/day1-day2-handoff`) merged into `main`
+  on 2026-09-17, bringing D2-002 (feature mart) and D2-003 (descriptive diagnostics) alongside
+  it. W0 and the D2-D038 integration gate pass without changing the Q01/Q02 parity anchors.
 - W1 passes in the product runner: Q21 continues Q02 immutably, independently recomputes the
   mortgaged-sales ratio and rate-down direction counts, and Q20 retains its conflict-first
   clarification/limitation path. W2 passes: Q05 independently reconciles all monthly
@@ -52,18 +55,15 @@ test_result: 1026/1026 passed; 360 subtests passed
   ties, aggregate exclusion, map limitation, and noncausal claim contract. Q14 independently
   recomputes exact endpoint coverage, CPI deflation, cumulative and annualized growth, separate
   credit/deposit rankings, boundary ties, overlap, typed TÜİK limitation, and noncausal claims.
-  Q15 now independently recomputes the complete 22-quarter, 81-province, two-sector panel,
-  domestic totals and shares, HHI, quarter-to-quarter changes, province contributions, ties,
-  thousand-to-million-TRY display conversion, separate `YURT DIŞI` evidence, map limitation,
-  and descriptive claim ceiling. Its explicit fixture evaluation and separately reported live
-  MIA routing smoke each pass 1/1; Q15 is active in the default product registry. The reviewed TÜİK assessment is
-  `Q14_TUIK_POPULATION_ASSESSMENT.md`; exact 2026-Q2 province
+  The reviewed TÜİK assessment is `Q14_TUIK_POPULATION_ASSESSMENT.md`; exact 2026-Q2 province
   population is unavailable, so no interpolation or projection is used.
-  The sandboxed full repository suite passes 1,025 tests and 360 subtests; its only failure is the
-  environment's prohibition on binding a local fixture socket. That test passes in an isolated
-  permitted run, so the working-tree result is 1,026/1,026. The deterministic narrow
-  evaluation passes all eight active cases. Q15's required live MIA routing smoke passes 1/1;
-  Q05/Q13/Q14 live MIA routing accuracy has not yet been measured and is not claimed.
+  Q15 independently verifies the complete 81-province × 22-quarter tourism/agriculture panel,
+  domestic denominators, endpoint-union rankings, percentage-point changes, quarterly CR10/HHI,
+  `YURT DIŞI` exclusion, nominal-stock units, broad-exposure `not_testable` status, map-only
+  limitation, and descriptive claim ceiling under decisions D2-D050–D2-D063 (design version 1.7).
+  Its deterministic execution, evidence, and independent-verification gates pass; live MIA
+  routing accuracy has not yet been measured for it separately.
+  Q05/Q13/Q14 live MIA routing accuracy also has not yet been measured and is not claimed.
 
 ## D-gate evidence closure
 
@@ -103,30 +103,32 @@ to make the two values equal.
 ### 21-question scope activation
 
 `W0 catalog/lakehouse integration` → `W1 Q01/Q02/Q20/Q21 baseline` →
-`W2 deterministic table/panel questions (passed: Q05/Q13/Q14/Q15)` → `W3 question-level activation on landed analytical tools` +
-`W4 URL/file boundary` → `W5 — sealed Q01-Q21 release gate`
+`W2 deterministic table/panel questions (passed: Q05/Q13/Q14/Q15)` → `W3 question-level activation
+on landed analytical tools` + `W4 URL/file boundary` → `W5 — sealed Q01-Q21 release gate`
 
 The locked workplan and stop conditions are in
 `docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`.
 
 ### Data and scientific analysis
 
-`D2-001 input integrity (Gate passed)` → `D2-002 plan/DAG/features (ready)` → `D2-003 descriptives` →
-`D2-004 primary model` → `D2-005 robustness/report`
+`D2-001 input integrity (Gate passed)` → `D2-002 plan/DAG/features (Gate passed)` →
+`D2-003 descriptives (Gate passed)` → `D2-004 primary model (ready with hard downgrade)` →
+`D2-005 robustness/report`
 
 ### Global agent and evaluation
 
 `D2-006 typed runtime` → `D2-007 verifier/evidence` → `D2-008 sealed benchmark` →
 `D2-009 model bake-off/release`
 
-D2-002 is ready and D2-006 can continue in parallel. D2-004 remains dependent on the locked plan,
-feature mart, and descriptive diagnostics rather than on any unresolved integrity issue.
+D2-002 and D2-003 have passed while D2-006 may proceed in parallel. D2-004 is ready, but the
+observed stationarity ambiguity and fixed-window differences make its pre-approved hard
+diagnostic-downgrade rule consequential.
 
 ## Inputs and owners needed from the team
 
 | Need | Required role | Expected contribution | Blocks |
 |---|---|---|---|
-| Day 2 plan, DAG, and feature mart | Data-analysis owner | Start D2-002 using the verified immutable Day 1 snapshot; preserve the locked design and record the canonical dataset hash | D2-003–D2-005 |
+| Primary model and conservative inference | Data-analysis owner | Start D2-004 on the verified 61-row sample; preserve the locked model and withhold the headline if material diagnostics fail | D2-005 |
 | Typed planner and controlled tool runtime | Backend / agent-runtime engineer | Own D2-006; implement typed state graph, guarded universal tools, immutable handles, budgets, and fail-closed recovery | D2-007–D2-009 |
 | Independent numerical and evidence checks | Verification / QA engineer | Own D2-007 after runtime contracts stabilize; build reference computations, invariants, claim gate, and fault-injection tests | D2-008–D2-009 |
 | Hidden-case and gold-answer custody | Benchmark steward independent of model tuning | Own D2-008; freeze datasets, splits, gold answers, tolerances, and first-run records without tuning leakage | D2-008–D2-009 |
@@ -135,18 +137,18 @@ feature mart, and descriptive diagnostics rather than on any unresolved integrit
 
 ## What the data-analysis owner will do next
 
-Gate 0 has passed. Continue with D2-002 through D2-005: materialize the locked plan and causal
-graph, build the feature mart, generate descriptive evidence, estimate the direct three-month
-model with conservative inference, run the bounded robustness suite, and publish the claim
-audit/report. No model specification will be changed after results without a versioned user-
-approved amendment.
+Gates 0–4 have passed. D2-002 materialized the locked plan, causal graph, 66-row feature mart,
+and 61-row primary common sample. D2-003 produced descriptive statistics, common-sample
+correlations, four labelled figures, and complementary ADF/KPSS diagnostics without fitting the
+primary exposure coefficient. Continue with conservative inference in D2-004. No model
+specification will be changed after results without a versioned user-approved amendment.
 
-For product-scope expansion, W2 is complete: Q05/Q13/Q14 pass their deterministic gates, and
-Q15's version 1.7 design, execution, evidence, fault-injection, independent verification,
-regression, Day 1 integrity, fixture, and separately reported live MIA smoke gates pass. Q15 is
-active in the default product registry. Continue W3 question-level activation and live routing
-measurement on the landed analytical tools alongside W4 URL/file activation; do not claim live
-MIA routing quality for Q05/Q13/Q14 until measured.
+For product-scope expansion, Q01's source-acceptance choice and Q05/Q13/Q14/Q15's deterministic
+execution/evidence/verifier gates are complete, so W2 is closed. Continue W3 question-level
+activation and live routing measurement on the landed analytical tools (change-point, anomaly,
+lagged-association) alongside W4 URL/file activation once its safe fetch/OCR/PDF/Excel contracts
+are ready. Do not claim live MIA routing quality for Q05/Q13/Q14/Q15 until it is measured
+separately.
 
 ## Repository references
 

@@ -127,15 +127,13 @@ from .province_real_per_capita_growth import (
 )
 from .province_sector_concentration import (
     ARITHMETIC_ID as PROVINCE_SECTOR_ARITHMETIC_ID,
-    CHANGE_ID as PROVINCE_SECTOR_CHANGE_ID,
     RANKING_ID as PROVINCE_SECTOR_RANKING_ID,
     SEMANTICS_ID as PROVINCE_SECTOR_SEMANTICS_ID,
     SHAPE_ID as PROVINCE_SECTOR_SHAPE_ID,
-    verify_change_contributions as verify_province_sector_change,
-    verify_panel_shape as verify_province_sector_shape,
-    verify_ranking_ties as verify_province_sector_ranking,
-    verify_shares_hhi as verify_province_sector_arithmetic,
-    verify_units_population_claims as verify_province_sector_semantics,
+    verify_endpoint_rankings as verify_province_sector_ranking,
+    verify_panel_coverage as verify_province_sector_shape,
+    verify_robustness_claims as verify_province_sector_semantics,
+    verify_share_concentration as verify_province_sector_arithmetic,
 )
 
 
@@ -146,7 +144,6 @@ class VerifierRegistryError(RuntimeError):
 VERIFIERS: dict[str, Verifier] = {
     PROVINCE_SECTOR_SHAPE_ID: verify_province_sector_shape,
     PROVINCE_SECTOR_ARITHMETIC_ID: verify_province_sector_arithmetic,
-    PROVINCE_SECTOR_CHANGE_ID: verify_province_sector_change,
     PROVINCE_SECTOR_RANKING_ID: verify_province_sector_ranking,
     PROVINCE_SECTOR_SEMANTICS_ID: verify_province_sector_semantics,
     PROVINCE_REAL_GROWTH_SHAPE_ID: verify_province_real_growth_shape,
@@ -339,30 +336,32 @@ def verify_recipe_payload(
                 "start_period",
                 "end_period",
                 "period_count",
-                "expected_province_count",
-                "sector_count",
-                "row_count",
-                "top_group_row_count",
-                "max_increase_transition_count",
-                "coverage_status",
-                "tourism_max_increase_periods",
-                "tourism_max_hhi_change",
-                "agriculture_max_increase_periods",
-                "agriculture_max_hhi_change",
+                "province_count",
+                "tourism_start_top_count",
+                "tourism_end_top_count",
+                "agriculture_start_top_count",
+                "agriculture_end_top_count",
+                "tourism_tracked_count",
+                "agriculture_tracked_count",
             ):
                 value = data.summary[name]
-                if name.endswith("_count") or name in {
-                    "period_count",
-                    "sector_count",
-                    "row_count",
-                    "top_group_row_count",
-                    "max_increase_transition_count",
-                }:
-                    verified[name] = int(value)
-                elif name.endswith("_hhi_change"):
-                    verified[name] = float(value)
-                else:
-                    verified[name] = str(value)
+                verified[name] = int(value) if name.endswith("_count") else str(value)
+        if PROVINCE_SECTOR_ARITHMETIC_ID in passed_ids:
+            for name in (
+                "start_tourism_hhi",
+                "start_agriculture_hhi",
+                "end_tourism_hhi",
+                "end_agriculture_hhi",
+            ):
+                verified[name] = float(data.summary[name])
+        if PROVINCE_SECTOR_SEMANTICS_ID in passed_ids:
+            for name in (
+                "start_more_concentrated_sector",
+                "end_more_concentrated_sector",
+                "broad_exposure_status",
+                "map_status",
+            ):
+                verified[name] = str(data.summary[name])
     elif script_ref.script_id == "deflate_housing_credit":
         if ROW_KEYS_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -449,6 +448,9 @@ def verify_recipe_payload(
                 else "quarter" if name == "quarter"
                 else "coverage_status" if name == "coverage_status"
                 else "robustness_status" if name == "population_robustness_status"
+                else "status" if name in {"broad_exposure_status", "map_status"}
+                else "sector" if name.endswith("_more_concentrated_sector")
+                else "HHI_0_10000" if name.endswith("_hhi")
                 else "quarter" if name in {"start_period", "end_period"}
                 else "quarter_transition" if name.endswith("_max_increase_periods")
                 else "HHI_point" if name.endswith("_hhi_change")

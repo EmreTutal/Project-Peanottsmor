@@ -172,35 +172,38 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Turizm ile ziraat ve balıkçılık nakdi kredi stoklarının 81 ildeki çeyreklik paylarını, HHI yoğunlaşmasını ve il katkılarını hesaplar; YURT DIŞI satırını ayrı tutar.",
+      "description_tr": "İki FinTürk çeyreği arasında turizm ve tarım kredi stoklarının 81 il içindeki paylarını, uç-dönem sıralamalarını, CR10 ve HHI yoğunlaşma ölçülerini karşılaştırır.",
       "kind": "recipe",
       "lifecycle": "stable",
-      "name_tr": "İllerde sektörel kredi yoğunlaşması",
+      "name_tr": "İllerde turizm ve tarım kredisi yoğunlaşması",
       "parameters_schema": {
         "additionalProperties": false,
-        "description": "The locked Q15 horizon; alternative windows require a design amendment.",
         "properties": {
           "end_quarter": {
-            "const": 2,
             "default": 2,
+            "maximum": 4,
+            "minimum": 1,
             "title": "End Quarter",
             "type": "integer"
           },
           "end_year": {
-            "const": 2026,
             "default": 2026,
+            "maximum": 2100,
+            "minimum": 1900,
             "title": "End Year",
             "type": "integer"
           },
           "start_quarter": {
-            "const": 1,
             "default": 1,
+            "maximum": 4,
+            "minimum": 1,
             "title": "Start Quarter",
             "type": "integer"
           },
           "start_year": {
-            "const": 2021,
             "default": 2021,
+            "maximum": 2100,
+            "minimum": 1900,
             "title": "Start Year",
             "type": "integer"
           }
