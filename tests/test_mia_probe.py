@@ -25,19 +25,32 @@ M00_FAMILIES = {"Q01": 25, "Q02": 25}
 #: `PENDING_VERIFIERS`. A recipe added without either variants or an entry here
 #: still fails the coverage test, which is the point.
 UNMEASURED_RECIPES: dict[str, str] = {
-    "anomaly": (
-        "16 Eylül'de merge ile geldi. Üçü de aktif tablo üzerine çalışıyor ve "
-        "varyantları, hangi seri üzerinde hangi parametrelerle çağrıldığının "
-        "kararlaştırılmasını gerektiriyor; ölçüm o karardan sonra anlamlı."
-    ),
-    "change_point": (
-        "Aynı merge. Aynı gerekçe: aktif tablo bağımlı ve parametre yüzeyi "
-        "henüz varyant yazacak kadar oturmadı."
-    ),
-    "lagged_association": (
-        "Aynı merge. Ek olarak dereceli bir hüküm döndürüyor; doğru yönlendirme "
-        "ölçütünün yalnız tarif seçimi mi yoksa derece de mi olduğu kararlaşmadı."
-    ),
+        "anomaly": (
+            "16 Eylül'de merge ile geldi. Üçü de aktif tablo üzerine çalışıyor ve "
+            "varyantları, hangi seri üzerinde hangi parametrelerle çağrıldığının "
+            "kararlaştırılmasını gerektiriyor; ölçüm o karardan sonra anlamlı."
+        ),
+        "change_point": (
+            "Aynı merge. Aynı gerekçe: aktif tablo bağımlı ve parametre yüzeyi "
+            "henüz varyant yazacak kadar oturmadı."
+        ),
+        "lagged_association": (
+            "Aynı merge. Ek olarak dereceli bir hüküm döndürüyor; doğru yönlendirme "
+            "ölçütünün yalnız tarif seçimi mi yoksa derece de mi olduğu kararlaşmadı."
+        ),
+        "extract_bddk_monthly_web": (
+            "W4 Q17 web Excel tarifidir. URL ve belge argümanı ister; M00 "
+            "varyant seti lakehouse sorularına göre yazıldı, bu tarif henüz "
+            "oraya eklenmedi."
+        ),
+        "analyze_bist_gold_web": (
+            "W4 Q18 PDF+EVDS karşılaştırmasıdır. Açılış demosuna bağlıdır; "
+            "selector varyantları URL/landing yüzeyi kararlaşınca yazılır."
+        ),
+        "reconcile_ocr_credit_web": (
+            "W4 Q19 OCR uzlaştırmasıdır. Görsel URL'si ve OCR motoru ister; "
+            "M00 phrasing setinde henüz ölçülmedi."
+        ),
 }
 
 

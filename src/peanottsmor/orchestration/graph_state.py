@@ -93,6 +93,14 @@ class RunStateModel(BaseModel):
     pending_clarification: PendingClarificationPointer | None = None
     confirmed_facts: dict[str, object] | None = None
     error_code: str | None = None
+    candidate_set_id: str | None = None
+    document_artifact: ArtifactPointer | None = None
+    web_dataset_artifact: ArtifactPointer | None = None
+    completed_step_ids: list[str] | None = None
+    #: Last public tool that `execute_step` recorded a pointer for. Absent on
+    #: recipe-only plans. Elapsed time is not stored here: the step recorder
+    #: does not perform I/O.
+    last_tool_name: str | None = None
 
 
 class OrchestratorGraphState(TypedDict, total=False):
@@ -120,6 +128,11 @@ class OrchestratorGraphState(TypedDict, total=False):
     pending_clarification: dict[str, object] | None
     confirmed_facts: dict[str, object] | None
     error_code: str | None
+    candidate_set_id: str | None
+    document_artifact: dict[str, object] | None
+    web_dataset_artifact: dict[str, object] | None
+    completed_step_ids: list[str] | None
+    last_tool_name: str | None
 
 
 def to_graph_state(state: RunStateModel) -> OrchestratorGraphState:

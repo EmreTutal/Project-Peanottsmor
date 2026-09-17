@@ -48,8 +48,8 @@ formül/makro/external link çalıştırmaz. Parser alt süreci anahtar taşıma
 açamaz. PDF ve eski `.xls` okuyucuları `pip install -e '.[web]'` grubundadır; bunlar
 kurulu değilse araç sessizce eksik sonuç vermek yerine `parser_unavailable` döndürür.
 
-Bu kodun varlığı W4 desteği anlamına gelmez. Canlı search backend smoke'u, Q17-Q19'un
-recipe/evidence entegrasyonu ve bağımsız kabul kapıları geçmeden ilgili sorular
+Bu kodun varlığı W4 desteği anlamına gelmez. Çevrimdışı recipe/evidence kapıları
+geçmiş olsa da canlı Search, BDDK TLS ve MIA OCR smoke'ları geçmeden Q17–Q19
 "supported" olarak ilan edilmez.
 
 Bunlar ayrı servis değildir; tek modüler Python uygulamasının mantıksal

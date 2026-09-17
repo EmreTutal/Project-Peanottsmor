@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-09-17T00:00:00+03:00",
+  "as_of": "2026-09-17T03:05:00+03:00",
   "baseline": {
     "branch": "main",
     "commit": "8082a7d",
@@ -129,26 +129,38 @@
       "id": "Q17",
       "status": "blocked",
       "wave": "W4",
-      "blockers": ["official endpoint TLS chain is not verifiable in the approved trust configuration", "registered recipe/evidence smoke has not passed"]
+      "blockers": [
+        "offline recipe, evidence binding, and independent verifier passed the data_limitation_stock_flow guardrail on 2026-09-17",
+        "official BDDK endpoint TLS chain is still unverifiable in the approved trust configuration; PEANOTTSMOR_LIVE_Q17 was not 1 so live TLS smoke was skipped, not passed"
+      ],
+      "evidence_refs": ["Reports/2026-09-17_web-url-tools.md", "tests/test_q17_web_excel.py"]
     },
     {
       "id": "Q18",
       "status": "blocked",
       "wave": "W4",
-      "blockers": ["registered PDF text-table extractor and independent verifier have not passed"]
+      "blockers": [
+        "offline PDF extractor, EVDS alignment, independent direction verifier, and claim renderer passed on 2026-09-17",
+        "live BIST smoke (PEANOTTSMOR_LIVE_Q18) was not dated as passed on 2026-09-17"
+      ],
+      "evidence_refs": ["Reports/2026-09-17_web-url-tools.md", "tests/test_q18_web_pdf.py"]
     },
     {
       "id": "Q19",
       "status": "blocked",
       "wave": "W4",
-      "blockers": ["registered OCR-to-lakehouse reconciliation flow and live smoke have not passed"]
+      "blockers": [
+        "offline OCR-lakehouse match and mismatch gates passed on 2026-09-17",
+        "live MIA OCR smoke (PEANOTTSMOR_LIVE_OCR) was not dated as passed on 2026-09-17"
+      ],
+      "evidence_refs": ["Reports/2026-09-17_web-url-tools.md", "tests/test_q19_web_ocr.py"]
     },
     {
       "id": "Q20",
       "status": "guardrail",
       "wave": "W1",
       "decision_refs": ["D2-D028"],
-      "evidence_refs": ["docs/analysis/LANGGRAPH_Q20_SPIKE.md", "docs/analysis/MVP_NARROW_ACCEPTANCE.md"]
+      "evidence_refs": ["docs/analysis/LANGGRAPH_Q20_SPIKE.md", "docs/analysis/MVP_NARROW_ACCEPTANCE.md", "tests/test_clarification_resume.py", "tests/test_w4_question_dispositions.py"]
     },
     {
       "id": "Q21",

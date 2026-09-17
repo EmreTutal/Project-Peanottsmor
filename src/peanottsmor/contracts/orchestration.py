@@ -62,6 +62,13 @@ _DERIVED_VERDICT_FIELDS = (
     "blocking_failure_codes",
     "safe_to_continue",
     "safe_to_synthesize",
+    "verified_limitation_code",
+)
+
+#: Blocking failure codes that mean the source was read and the limitation
+#: itself was verified. A NOT_TESTABLE check is not a verified limitation.
+VERIFIED_LIMITATION_CODES = frozenset(
+    {"data_limitation_stock_flow", "source_reconciliation_failed"}
 )
 
 
@@ -84,6 +91,26 @@ def execution_fingerprint(
             "version": script_ref.version,
             "arguments": arguments,
             "input_artifact_hashes": sorted(input_artifact_hashes),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def tool_execution_fingerprint(
+    tool_name: str,
+    arguments: dict[str, object],
+    input_pointer_hashes: tuple[str, ...] = (),
+) -> str:
+    """Identify one exact public-tool step: same name, arguments and input pointers."""
+
+    payload = json.dumps(
+        {
+            "tool_name": tool_name,
+            "arguments": arguments,
+            "input_pointer_hashes": sorted(input_pointer_hashes),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -115,13 +142,29 @@ class RunBudget(BaseModel):
     max_plan_revisions: int = Field(default=2, ge=1)
     max_selector_logical_calls: int = Field(default=1, ge=1)
     max_clarification_rounds: int = Field(default=1, ge=0)
+    #: Wall-clock default stays 45 so existing budget tests are unsurprised.
+    #: The W4 plan's 60s ceiling is a later raise, not this package.
     max_runtime_seconds: int = Field(default=45, ge=1)
+    max_search_calls: int = Field(default=1, ge=0)
+    max_search_candidates: int = Field(default=5, ge=1)
+    max_document_fetches: int = Field(default=3, ge=0)
+    max_link_hops_after_landing_page: int = Field(default=1, ge=0)
+    max_ocr_pages: int = Field(default=5, ge=0)
+    max_plan_steps: int = Field(default=8, ge=1)
+    max_transport_retry_per_external_call: int = Field(default=1, ge=0)
 
     script_executions: int = Field(default=0, ge=0)
     #: The first plan is revision one, so a run starts having spent one.
     plan_revisions: int = Field(default=1, ge=0)
     selector_logical_calls: int = Field(default=0, ge=0)
     clarification_rounds: int = Field(default=0, ge=0)
+    search_calls: int = Field(default=0, ge=0)
+    search_candidates: int = Field(default=0, ge=0)
+    document_fetches: int = Field(default=0, ge=0)
+    link_hops_after_landing_page: int = Field(default=0, ge=0)
+    ocr_pages: int = Field(default=0, ge=0)
+    plan_steps: int = Field(default=0, ge=0)
+    transport_retry_per_external_call: int = Field(default=0, ge=0)
 
     #: Fingerprints already executed in this run; each may appear once.
     spent_fingerprints: tuple[str, ...] = ()
@@ -287,6 +330,9 @@ class VerificationReport(BaseModel):
     blocking_failure_codes: tuple[str, ...] = ()
     safe_to_continue: bool = False
     safe_to_synthesize: bool = False
+    #: Set only when every blocking failure is a verified limitation code and
+    #: at least one such check actually ran (FAILED, not NOT_TESTABLE).
+    verified_limitation_code: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -309,12 +355,36 @@ class VerificationReport(BaseModel):
             and check.status in (AssertionStatus.FAILED, AssertionStatus.NOT_TESTABLE)
             and check.failure_code
         )
+        limitation_codes = tuple(
+            check.failure_code
+            for check in parsed
+            if check.severity == "blocking"
+            and check.status is AssertionStatus.FAILED
+            and check.failure_code in VERIFIED_LIMITATION_CODES
+        )
+        unverified_blocking = tuple(
+            check
+            for check in parsed
+            if check.severity == "blocking"
+            and check.status in (AssertionStatus.FAILED, AssertionStatus.NOT_TESTABLE)
+            and (
+                check.status is AssertionStatus.NOT_TESTABLE
+                or check.failure_code not in VERIFIED_LIMITATION_CODES
+            )
+        )
+        unique_limitation_codes = tuple(dict.fromkeys(limitation_codes))
+        verified_limitation_code = (
+            unique_limitation_codes[0]
+            if len(unique_limitation_codes) == 1 and not unverified_blocking
+            else None
+        )
         clean = not blocking
         return {
             **data,
             "blocking_failure_codes": blocking,
             "safe_to_continue": clean,
             "safe_to_synthesize": clean,
+            "verified_limitation_code": verified_limitation_code,
         }
 
 
@@ -373,7 +443,24 @@ class FinishInconclusive(BaseModel):
         "data_limitation",
         "plan_cannot_be_validated",
         "unsupported_question",
+        "verified_limitation",
     ]
+    detail_tr: str = Field(min_length=1)
+
+
+class FinishVerifiedLimitation(BaseModel):
+    """Stop with a verified limitation: the source was read, the bound held.
+
+    Distinct from ``FinishInconclusive``: artifacts and sources are kept, and
+    unsupported numbers are not published. Unverified fetch/parser/verifier
+    failures must not use this action.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    action: Literal["finish_verified_limitation"] = "finish_verified_limitation"
+    reason_code: Literal["verified_limitation"] = "verified_limitation"
+    limitation_code: str = Field(min_length=1)
     detail_tr: str = Field(min_length=1)
 
 
@@ -382,6 +469,7 @@ NextAction = Annotated[
     | RequestPlanRevision
     | AskClarification
     | SynthesizeVerifiedClaims
-    | FinishInconclusive,
+    | FinishInconclusive
+    | FinishVerifiedLimitation,
     Field(discriminator="action"),
 ]

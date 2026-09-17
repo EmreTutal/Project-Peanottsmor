@@ -23,7 +23,14 @@ FAMILIES = {"near_miss", "absent_series", "missing_context", "out_of_domain"}
 
 #: Mirrors `tests/test_mia_probe.py`: registered, selectable, and not yet
 #: aimed at by any near miss -- with the reason, so it stays a decision.
-UNMEASURED_RECIPES = {"anomaly", "change_point", "lagged_association"}
+UNMEASURED_RECIPES = {
+    "anomaly",
+    "change_point",
+    "lagged_association",
+    "extract_bddk_monthly_web",
+    "analyze_bist_gold_web",
+    "reconcile_ocr_credit_web",
+}
 
 
 @pytest.fixture(scope="module")

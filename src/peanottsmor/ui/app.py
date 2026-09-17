@@ -14,6 +14,7 @@ from peanottsmor.config import Settings, SettingsError
 from peanottsmor.contracts import (
     ActiveArtifactRef,
     AnswerResponse,
+    ArtifactRef,
     ClarificationAnswer,
     ClarificationView,
     ExecutionStatus,
@@ -23,7 +24,11 @@ from peanottsmor.evidence import ArtifactStore
 from peanottsmor.llm import MiaSelector
 from peanottsmor.orchestration import answer_clarification, answer_question
 from peanottsmor.orchestration.langgraph_adapter import DATABASE_RELATIVE_PATH
-from peanottsmor.orchestration.trace import TraceUnavailable, build_run_trace
+from peanottsmor.orchestration.trace import (
+    TraceUnavailable,
+    build_run_trace,
+    redact_recorded_url,
+)
 from peanottsmor.scripts.registry import build_registry
 from peanottsmor.ui.trace_view import trace_lines
 
@@ -39,13 +44,12 @@ CAPABILITY_MATRIX_PATH = Path("docs/analysis/CAPABILITY_MATRIX.json")
 STATUS_MARKS: dict[str, tuple[str, str]] = {
     "supported": ("✅", "çalışıyor"),
     "guardrail": ("❓", "hesap değil, netleştirme veya veri sınırı döner"),
-    "blocked": ("⛔", "kayıtlı tarif yok, reddedilir"),
+    "blocked": ("⛔", "aktivasyon kapısı henüz geçmedi; destekleniyor denmez"),
     "unsupported": ("⛔", "kapsam dışı"),
 }
 
 #: The question box, so a picked question can be written into it before the rerun.
 QUESTION_WIDGET_KEY = "question_input"
-
 
 class CanonicalQuestionsUnavailable(Exception):
     """The canonical list could not be read; the message names what is missing."""
@@ -91,6 +95,30 @@ def _canonical_questions(repo_root: Path) -> tuple[str, list[dict[str, object]]]
         for case in cases
     ]
     return as_of, listed
+
+
+def verified_table_ref(answer: AnswerResponse) -> ArtifactRef | None:
+    """Active-table candidate: a published table from a verified OK result only."""
+
+    if answer.status is not ExecutionStatus.OK:
+        return None
+    return next((item for item in answer.artifacts if item.kind == "table"), None)
+
+
+def display_table_ref(answer: AnswerResponse) -> ArtifactRef | None:
+    """Table shown on the page. Document artifacts never qualify."""
+
+    return next((item for item in answer.artifacts if item.kind == "table"), None)
+
+
+def should_update_active_table(answer: AnswerResponse) -> bool:
+    return verified_table_ref(answer) is not None
+
+
+def _script_id(answer: AnswerResponse) -> str | None:
+    if answer.selected_script is None:
+        return None
+    return answer.selected_script.script_id
 
 
 def _session_id(session_state: MutableMapping[str, object]) -> str:
@@ -219,12 +247,11 @@ def _render_debug_panel(settings) -> None:
         side.caption(
             f"Q01-Q21, `{CANONICAL_QUESTIONS_PATH.name}` sırasıyla. İşaretler "
             f"`{CAPABILITY_MATRIX_PATH.name}` kaydından okundu ({as_of}); kayıt "
-            "son koşumdan eski olabilir. Bir soruya basmak onu soru kutusuna "
-            "yazar, göndermez."
+            "son koşumdan eski olabilir. ⛔ işaretli sorular destekleniyor diye "
+            "gösterilmez. Bir soruya basmak onu soru kutusuna yazar, göndermez."
         )
         for question in questions:
             _render_question_button(side, question)
-
     side.markdown("### Kayıtlı recipe'ler")
     for spec in build_registry().descriptors():
         ref = spec.script_ref
@@ -272,7 +299,7 @@ def main() -> None:
         f'width: {"calc(100% - min(300px, 40vw))" if debug_open else "100%"}; '
         'min-width: 0; }'
         "</style>",
-        unsafe_allow_html=True,
+        unsafe_allow_html=True,  # layout CSS only; fetched HTML never reaches here
     )
     st.title("peanøttsmør")
 
@@ -329,6 +356,7 @@ def main() -> None:
             st.success(resumed.answer_tr)
         else:
             _render_refusal(st, resumed)
+            _render_evidence_card(st, resumed, None)
         return
 
     # A question picked in the debug panel was parked for this run; the box has
@@ -392,7 +420,7 @@ def main() -> None:
         st.rerun()
 
     st.session_state["last_answer"] = answer.model_dump(mode="json")
-    produced = next((item for item in answer.artifacts if item.kind == "table"), None)
+    produced = verified_table_ref(answer)
     if produced is not None:
         st.session_state["active_artifact"] = {
             "artifact_id": produced.artifact_id,
@@ -425,11 +453,10 @@ def _render_stored_answer(settings) -> None:
 def _render_refusal(st, answer) -> None:
     """Draw a run that produced no claim.
 
-    Two things deliberately do not happen here. The error code is not printed:
-    it routes the graph and it names nothing the reader can act on. And the box
-    is only red when the fault is ours -- `error` means something broke, while
-    a refusal we made on purpose is information, and dressing it as a failure
-    tells the reader to retry when the honest message is that we stopped.
+    Two things deliberately do not happen here. The error code is not printed
+    in the main box: it routes the graph and it names nothing the reader can
+    act on. And the box is only red when the fault is ours -- `error` means
+    something broke, while a refusal we made on purpose is information.
     """
 
     if answer.status is ExecutionStatus.ERROR:
@@ -440,8 +467,100 @@ def _render_refusal(st, answer) -> None:
         st.caption(f"Durum: `{answer.status.value}` · Kod: `{answer.error_code}`")
 
 
+def _render_source_link(st, source: str) -> None:
+    redacted = redact_recorded_url(source)
+    if redacted.startswith(("https://", "http://")):
+        st.link_button(redacted, redacted)
+    else:
+        st.caption(redacted)
+
+
+def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
+    st.subheader("Kaynak ve kanıt")
+    script = _script_id(answer)
+    if script == "extract_bddk_monthly_web":
+        st.caption(
+            "Ay sonu stok bakiyesi okundu. Yeni kullandırım (akım) sayısı üretilmedi."
+        )
+    elif script == "analyze_bist_gold_web":
+        st.caption(
+            "Birimler tablodadır (kg, TL/USD/EUR, TL/gr). Nedensellik iddiası yoktur."
+        )
+    elif script == "reconcile_ocr_credit_web":
+        if answer.error_code == "source_reconciliation_failed":
+            st.caption(
+                "Görsel ve lakehouse gözlemleri duruyor; türetilmiş yüzde yayımlanmadı."
+            )
+        else:
+            st.caption("Eşleşen gözlemler için yüzde değişim bağımsız doğrulandı.")
+    elif script is None and answer.clarification is None and answer.error_code == "data_limitation":
+        st.caption("Netleştirme fetch'ten önce yapıldı; endeks serisi indirilmedi.")
+
+    if trace is not None:
+        if trace.fetched_at:
+            st.caption(f"Fetch zamanı: {trace.fetched_at}")
+        if trace.extraction_method:
+            st.caption(f"Yöntem: {trace.extraction_method}")
+        if trace.ocr_model:
+            st.caption(f"OCR: {trace.ocr_model}")
+        if trace.checks:
+            st.caption(
+                f"Doğrulama: {trace.passed_check_count}/{len(trace.checks)} kontrol geçti"
+                + (f" · kanıt derecesi: {trace.grade}" if trace.grade else "")
+            )
+        kinds = ", ".join(item.kind for item in answer.artifacts) or "yok"
+        st.caption(f"Artifact türleri: {kinds}")
+    else:
+        kinds = ", ".join(item.kind for item in answer.artifacts) or "yok"
+        st.caption(f"Artifact türleri: {kinds}")
+        if answer.error_code:
+            st.caption(f"Sınırlama kodu teknik ayrıntıda: `{answer.error_code}`")
+
+    for source in answer.sources:
+        _render_source_link(st, source)
+    if not answer.sources:
+        st.caption("Kayıtlı kaynak URL'si yok.")
+
+
+def _render_unit_captions(st, frame, answer: AnswerResponse) -> None:
+    script = _script_id(answer)
+    unit_columns = [column for column in frame.columns if column.endswith("_unit")]
+    if unit_columns:
+        seen: list[str] = []
+        for column in unit_columns:
+            for value in frame.get_column(column).to_list():
+                if value is None:
+                    continue
+                text = str(value)
+                if text and text not in seen:
+                    seen.append(text)
+        if seen:
+            st.caption("Birimler: " + ", ".join(seen))
+    if script == "analyze_bist_gold_web":
+        st.caption("Karşılaştırma yön tutarlılığıdır; nedensellik kanıtı değildir.")
+    if script == "reconcile_ocr_credit_web" and "percent_change" in frame.columns:
+        values = frame.get_column("percent_change").to_list()
+        if all(value is None or value == "" for value in values):
+            st.caption("Uyuşmazlık: yüzde değişim türetilmedi; her iki gözlem tabloda.")
+        else:
+            st.caption("Eşleşme: tablodaki yüzde değişim doğrulanmış değerdir.")
+
+
+def _load_trace(repo_root, table_ref):
+    try:
+        return build_run_trace(
+            artifact_store=ArtifactStore(repo_root),
+            artifact=ActiveArtifactRef(
+                artifact_id=table_ref.artifact_id, version=table_ref.version
+            ),
+            database_path=repo_root / DATABASE_RELATIVE_PATH,
+        )
+    except TraceUnavailable as exc:
+        return exc
+
+
 def _render_answer(settings, answer: AnswerResponse) -> None:
-    """Draw one answer: verdict, warnings, trace, table, charts, sources."""
+    """Draw one answer: verdict, warnings, evidence, optional verified table."""
 
     import streamlit as st
 
@@ -449,26 +568,44 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
         ref = answer.selected_script
         st.caption(f"Seçilen script: `{ref.script_id}@{ref.version}`")
     if answer.status is ExecutionStatus.INCONCLUSIVE and answer.error_code is None:
-        # An analytics tool that ran and found nothing defensible: a verified
-        # finding with its own artifact and evidence, shown as information and
-        # then drawn in full, table and all.
         st.info(answer.answer_tr)
+    elif answer.status is ExecutionStatus.ERROR:
+        _render_refusal(st, answer)
+        _render_evidence_card(st, answer, None)
+        return
     elif answer.status is not ExecutionStatus.OK:
         _render_refusal(st, answer)
-        return
     else:
         st.success(answer.answer_tr)
     for warning in answer.warnings_tr:
         st.warning(warning)
 
-    table_ref = next((item for item in answer.artifacts if item.kind == "table"), None)
-    if table_ref is None:
-        st.error("Sonuç tablosu üretilmedi.")
-        return
-    _render_trace(settings.repo_root, table_ref)
+    table_ref = display_table_ref(answer)
+    trace = None
+    if table_ref is not None:
+        loaded = _load_trace(settings.repo_root, table_ref)
+        if isinstance(loaded, TraceUnavailable):
+            st.caption(str(loaded))
+        else:
+            trace = loaded
+            with st.expander("Bu cevap nasıl üretildi"):
+                for line in trace_lines(trace):
+                    st.caption(line)
 
-    frame = pl.read_csv(settings.repo_root / table_ref.relative_path)
+    _render_evidence_card(st, answer, trace)
+
+    if table_ref is None:
+        if answer.status is ExecutionStatus.OK:
+            st.error("Sonuç tablosu üretilmedi.")
+        return
+
+    table_path = settings.repo_root / table_ref.relative_path
+    if not table_path.is_file():
+        st.caption("Yayımlanmış tablo dosyası yok.")
+        return
+    frame = pl.read_csv(table_path)
     st.dataframe(frame, use_container_width=True)
+    _render_unit_captions(st, frame, answer)
 
     credit_columns = [
         column
@@ -489,10 +626,6 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
         st.line_chart(
             frame.select("month_start", "housing_loan_rate_percent"), x="month_start"
         )
-
-    st.subheader("Kaynaklar")
-    for source in answer.sources:
-        st.write(source)
 
 
 # `streamlit run` executes this file as __main__; without the call the page stays blank.

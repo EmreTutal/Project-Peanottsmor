@@ -48,3 +48,8 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+markers = [
+    "live_search: opt-in SearXNG live smoke; skipped unless PEANOTTSMOR_LIVE_SEARCH=1",
+]

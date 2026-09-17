@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0",
+  "policy_id": "web_source_policy",
+  "policy_version": "v1",
+  "allowed_modes": [
+    "official_only",
+    "official_first",
+    "open_web"
+  ],
+  "default_mode": "official_first",
+  "records": [
+    {
+      "source_id": "bddk",
+      "institution_id": "bddk",
+      "policy_id": "reviewed_official.bddk",
+      "source_class": "reviewed_official",
+      "host": "bddk.org.tr",
+      "path_prefixes": [],
+      "notes": "Bankacılık Düzenleme ve Denetleme Kurumu. Resmîlik alan adından gelir, sayfa başlığından değil."
+    },
+    {
+      "source_id": "bddk.bulten_aylik",
+      "institution_id": "bddk",
+      "policy_id": "reviewed_official.bddk.bulten_aylik",
+      "source_class": "reviewed_official",
+      "host": "bddk.org.tr",
+      "path_prefixes": [
+        "/BultenAylik/",
+        "/BultenAylik/tr/Home/GelismisExceleAktar"
+      ],
+      "notes": "Aylık bülten ve gelişmiş Excel aktarımı."
+    },
+    {
+      "source_id": "tcmb",
+      "institution_id": "tcmb",
+      "policy_id": "reviewed_official.tcmb",
+      "source_class": "reviewed_official",
+      "host": "tcmb.gov.tr",
+      "path_prefixes": [],
+      "notes": "Türkiye Cumhuriyet Merkez Bankası kamu sitesi."
+    },
+    {
+      "source_id": "tcmb.evds",
+      "institution_id": "tcmb",
+      "policy_id": "reviewed_official.tcmb.evds",
+      "source_class": "reviewed_official",
+      "host": "evds3.tcmb.gov.tr",
+      "path_prefixes": [
+        "/tumSeriler",
+        "/igmevdsms-dis"
+      ],
+      "notes": "EVDS3 elektronik veri dağıtım sistemi. Katalog ve servis uçları."
+    },
+    {
+      "source_id": "borsa_istanbul",
+      "institution_id": "borsa_istanbul",
+      "policy_id": "reviewed_official.borsa_istanbul",
+      "source_class": "reviewed_official",
+      "host": "borsaistanbul.com",
+      "path_prefixes": [],
+      "notes": "Borsa İstanbul. Resmîlik alan adından gelir."
+    },
+    {
+      "source_id": "borsa_istanbul.kmp",
+      "institution_id": "borsa_istanbul",
+      "policy_id": "reviewed_official.borsa_istanbul.kmp",
+      "source_class": "reviewed_official",
+      "host": "borsaistanbul.com",
+      "path_prefixes": [
+        "/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi",
+        "/dosyalar/kmtp"
+      ],
+      "notes": "Kıymetli madenler piyasası sayfası ve KMP dosya yolu (Altın İşlemleri PDF)."
+    },
+    {
+      "source_id": "borsa_istanbul.endeks",
+      "institution_id": "borsa_istanbul",
+      "policy_id": "reviewed_official.borsa_istanbul.endeks",
+      "source_class": "reviewed_official",
+      "host": "borsaistanbul.com",
+      "path_prefixes": [
+        "/endeks"
+      ],
+      "notes": "Endeks sayfaları (xu100, xtumy ve diğerleri)."
+    },
+    {
+      "source_id": "tuik",
+      "institution_id": "tuik",
+      "policy_id": "reviewed_official.tuik",
+      "source_class": "reviewed_official",
+      "host": "tuik.gov.tr",
+      "path_prefixes": [],
+      "notes": "Türkiye İstatistik Kurumu kamu sitesi."
+    },
+    {
+      "source_id": "tuik.data",
+      "institution_id": "tuik",
+      "policy_id": "reviewed_official.tuik.data",
+      "source_class": "reviewed_official",
+      "host": "data.tuik.gov.tr",
+      "path_prefixes": [],
+      "notes": "TÜİK veri dağıtım hostu."
+    },
+    {
+      "source_id": "tuik.data.bulten",
+      "institution_id": "tuik",
+      "policy_id": "reviewed_official.tuik.data.bulten",
+      "source_class": "reviewed_official",
+      "host": "data.tuik.gov.tr",
+      "path_prefixes": [
+        "/Bulten"
+      ],
+      "notes": "TÜİK bülten yolu."
+    }
+  ]
+}

@@ -4,6 +4,12 @@ from pathlib import Path
 
 import pytest
 
+from peanottsmor.contracts import (
+    AnswerResponse,
+    ArtifactRef,
+    ExecutionStatus,
+    ScriptRef,
+)
 from peanottsmor.ui.app import (
     CANONICAL_QUESTIONS_PATH,
     STATUS_MARKS,
@@ -13,9 +19,38 @@ from peanottsmor.ui.app import (
     _command_id,
     _question_button_label,
     _session_id,
+    display_table_ref,
+    should_update_active_table,
+    verified_table_ref,
 )
 
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+_SHA = "b" * 64
+
+
+def _answer(*, status: ExecutionStatus, kinds: tuple[str, ...], script: str | None = None) -> AnswerResponse:
+    artifacts = [
+        ArtifactRef(
+            artifact_id="art_1",
+            version=1,
+            kind=kind,  # type: ignore[arg-type]
+            relative_path=f"data/artifacts/art_1/v0001/{kind}.bin",
+            media_type="application/octet-stream",
+            sha256=_SHA,
+        )
+        for kind in kinds
+    ]
+    return AnswerResponse(
+        run_id="run_ui",
+        status=status,
+        selected_script=(
+            ScriptRef(script_id=script, version="1.0.0") if script else None
+        ),
+        answer_tr="sonuç metni burada",
+        artifacts=artifacts,
+        error_code=None if status is ExecutionStatus.OK else "data_limitation_stock_flow",
+    )
 
 
 def test_session_id_is_created_once_and_reused() -> None:
@@ -46,6 +81,28 @@ def test_clarification_command_binds_choice_and_revision() -> None:
     assert first != _clarification_command_id("clarify_1", "bist100", "session_1", 2)
 
 
+def test_only_verified_ok_table_updates_active_table() -> None:
+    ok_table = _answer(status=ExecutionStatus.OK, kinds=("table", "evidence"))
+    assert should_update_active_table(ok_table)
+    assert verified_table_ref(ok_table) is not None
+    assert verified_table_ref(ok_table).kind == "table"
+
+    limitation_table = _answer(
+        status=ExecutionStatus.INCONCLUSIVE,
+        kinds=("table", "evidence"),
+        script="extract_bddk_monthly_web",
+    )
+    assert not should_update_active_table(limitation_table)
+    assert display_table_ref(limitation_table) is not None
+
+
+def test_document_artifact_does_not_become_active_table() -> None:
+    document_only = _answer(status=ExecutionStatus.OK, kinds=("document", "evidence"))
+    assert verified_table_ref(document_only) is None
+    assert not should_update_active_table(document_only)
+    assert display_table_ref(document_only) is None
+
+
 def test_canonical_questions_pair_every_case_with_its_recorded_status() -> None:
     as_of, questions = _canonical_questions(REPO_ROOT)
 
@@ -57,6 +114,12 @@ def test_canonical_questions_pair_every_case_with_its_recorded_status() -> None:
     # shows rather than hides -- but it must not happen on a committed tree.
     assert all(question["status"] in STATUS_MARKS for question in questions)
     assert questions[1]["depends_on"] == "Q01"
+    by_id = {question["id"]: question["status"] for question in questions}
+    assert by_id["Q17"] == "blocked"
+    assert by_id["Q18"] == "blocked"
+    assert by_id["Q19"] == "blocked"
+    assert by_id["Q20"] == "guardrail"
+    assert "destekleniyor denmez" in STATUS_MARKS["blocked"][1]
 
 
 def test_question_button_shows_question_before_parenthesized_concept() -> None:

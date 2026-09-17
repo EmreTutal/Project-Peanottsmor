@@ -1,0 +1,15 @@
+# Private SearXNG instance for Peanottsmor search.
+# Bind is 127.0.0.1 only — do not publish to 0.0.0.0.
+# The app uses SEARXNG_BASE_URL=http://127.0.0.1:8080.
+# Public SearXNG instances are forbidden.
+# Image tag 2026.8.22-9fea41204 is the release pin (not latest / not an unpinned digest).
+# Docker is not a required runtime dependency of the Python package.
+
+services:
+  searxng:
+    image: docker.io/searxng/searxng:2026.8.22-9fea41204
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped

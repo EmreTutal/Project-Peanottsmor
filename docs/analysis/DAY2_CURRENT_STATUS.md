@@ -1,7 +1,7 @@
 # Day 2 Current Status and Team Needs
 
 ```text
-status_at: 2026-09-17T00:00:00+03:00
+status_at: 2026-09-17T14:31:16+03:00
 design_version: 1.7
 design_status: locked
 gate_0_status: pass
@@ -17,6 +17,7 @@ baseline_commit: 8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
 capability_summary: 7 supported; 1 guardrail; 13 blocked; 0 unsupported
 test_result: 1,048/1,048 passed; 360 subtests passed
+web_worktree_test_result: 1,257 passed, 5 skipped (live Search/Q17/Q18/OCR opt-in)
 ```
 
 ## Current position
