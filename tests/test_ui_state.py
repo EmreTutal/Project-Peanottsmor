@@ -11,6 +11,7 @@ from peanottsmor.ui.app import (
     _canonical_questions,
     _clarification_command_id,
     _command_id,
+    _published_versions,
     _question_button_label,
     _session_id,
 )
@@ -80,3 +81,18 @@ def test_canonical_questions_names_the_file_it_could_not_read(tmp_path) -> None:
         _canonical_questions(tmp_path)
 
     assert CANONICAL_QUESTIONS_PATH.name in str(failure.value)
+
+
+def test_published_versions_are_read_off_the_store(tmp_path) -> None:
+    artifacts = tmp_path / "data" / "artifacts" / "artifact_x"
+    for name in ("v0001", "v0003", "v0002"):
+        (artifacts / name).mkdir(parents=True)
+    # Not a version directory, and not a directory at all.
+    (artifacts / "notes").mkdir()
+    (artifacts / "v0004").write_text("", encoding="utf-8")
+
+    assert _published_versions(tmp_path, "artifact_x") == (1, 2, 3)
+
+
+def test_published_versions_of_an_unknown_table_are_empty(tmp_path) -> None:
+    assert _published_versions(tmp_path, "artifact_missing") == ()
