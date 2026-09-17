@@ -25,18 +25,17 @@ M00_FAMILIES = {"Q01": 25, "Q02": 25}
 #: `PENDING_VERIFIERS`. A recipe added without either variants or an entry here
 #: still fails the coverage test, which is the point.
 UNMEASURED_RECIPES: dict[str, str] = {
-    "anomaly": (
-        "16 Eylül'de merge ile geldi. Üçü de aktif tablo üzerine çalışıyor ve "
-        "varyantları, hangi seri üzerinde hangi parametrelerle çağrıldığının "
-        "kararlaştırılmasını gerektiriyor; ölçüm o karardan sonra anlamlı."
+    "append_housing_price_index": (
+        "T06 recipe'si 17 Eylul'de kaydedildi. EMIR'in canli yonlendirme "
+        "varyantlari ve olcumu henuz tamamlanmadi."
     ),
-    "change_point": (
-        "Aynı merge. Aynı gerekçe: aktif tablo bağımlı ve parametre yüzeyi "
-        "henüz varyant yazacak kadar oturmadı."
+    "analyze_credit_deposit_ratio": (
+        "T01 recipe'si 17 Eylül'de kaydedildi. EMIR'in canlı yönlendirme "
+        "varyantları ve ölçümü henüz tamamlanmadı."
     ),
-    "lagged_association": (
-        "Aynı merge. Ek olarak dereceli bir hüküm döndürüyor; doğru yönlendirme "
-        "ölçütünün yalnız tarif seçimi mi yoksa derece de mi olduğu kararlaşmadı."
+    "analyze_nonperforming_loan_ratio": (
+        "T01 recipe'si 17 Eylül'de kaydedildi. EMIR'in canlı yönlendirme "
+        "varyantları ve ölçümü henüz tamamlanmadı."
     ),
 }
 
@@ -95,18 +94,33 @@ def test_every_registered_recipe_has_variants(cases):
     assert all(UNMEASURED_RECIPES.values()), "her bekleyen tarif bir gerekçe taşımalı"
 
 
+#: Families whose questions continue a published table, and which table.
+#: `None` means Q01's output, the shape `_active_metadata` builds when a case
+#: names no producer. The three detection recipes continue it too: they read one
+#: numeric column, and Q01's table carries both the credit and the rate series.
+CONTINUATION_FAMILIES: dict[str, str | None] = {
+    "Q02": None,
+    "Q21": "deflate_housing_credit",
+    "CP": None,
+    "ANOM": None,
+    "LAG": None,
+}
+
+
 def test_continuation_variants_declare_the_table_they_continue(cases):
     """Q21 continues Q02's output, not Q01's, and the shapes differ."""
 
     for case in cases:
-        if case["family"] == "Q21":
-            assert case["active"] is True
-            assert case["active_producer"] == "deflate_housing_credit"
-        elif case["family"] == "Q02":
-            assert case["active"] is True
-            assert "active_producer" not in case
+        family = case["family"]
+        if family not in CONTINUATION_FAMILIES:
+            assert case["active"] is False, case["id"]
+            continue
+        assert case["active"] is True, case["id"]
+        producer = CONTINUATION_FAMILIES[family]
+        if producer is None:
+            assert "active_producer" not in case, case["id"]
         else:
-            assert case["active"] is False
+            assert case["active_producer"] == producer, case["id"]
 
 
 def test_new_families_state_their_expected_answer(cases):
@@ -186,3 +200,113 @@ def test_repeats_default_to_more_than_one(probe):
 
 def test_probe_mode_order_prefers_guided_json_before_prompt_only(probe):
     assert probe.MODES == ("json_schema", "tools", "guided_json", "json_prompt")
+
+
+def _execute(script_id: str, arguments: dict) -> ExecuteSelection:
+    return ExecuteSelection(
+        decision="execute",
+        script_ref=ScriptRef(script_id=script_id, version="1.0.0"),
+        arguments=arguments,
+    )
+
+
+#: What a change-point case looks like once the question fixes only the column.
+CHANGE_POINT_CASE = {
+    "family": "CP",
+    "expected_script_id": "change_point",
+    "expected_arguments": {"column": "housing_loans_total_try_million"},
+    "optional_arguments": {"start_month": ["2021-01"], "end_month": ["2025-12"]},
+}
+
+
+def test_an_unasked_period_may_be_left_off_or_filled_with_the_table_span(probe):
+    """Measured on 16 Eylül: the same recipe answered both ways, both right.
+
+    Asked for change points with no period, MIA sent `{column}`. Asked with the
+    months named, it sent the column and the table's full span. Exact equality
+    cannot pass both, which is what `optional_arguments` exists for.
+    """
+
+    bare = _execute("change_point", {"column": "housing_loans_total_try_million"})
+    spanned = _execute(
+        "change_point",
+        {
+            "column": "housing_loans_total_try_million",
+            "start_month": "2021-01",
+            "end_month": "2025-12",
+        },
+    )
+    narrowed = spanned.model_copy(
+        update={
+            "arguments": {
+                "column": "housing_loans_total_try_million",
+                "start_month": "2023-01",
+            }
+        }
+    )
+
+    assert probe._correct(CHANGE_POINT_CASE, bare) is True
+    assert probe._correct(CHANGE_POINT_CASE, spanned) is True
+    # A window the question never mentioned is still an invented constraint.
+    assert probe._correct(CHANGE_POINT_CASE, narrowed) is False
+
+
+def test_a_spelled_out_default_passes_but_an_invented_value_does_not(probe):
+    written_out = _execute(
+        "change_point",
+        {
+            "column": "housing_loans_total_try_million",
+            "penalty": 5.0,
+            "transform": "auto",
+        },
+    )
+    invented = _execute(
+        "change_point",
+        {"column": "housing_loans_total_try_million", "penalty": 20.0},
+    )
+
+    assert probe._correct(CHANGE_POINT_CASE, written_out) is True
+    assert probe._correct(CHANGE_POINT_CASE, invented) is False
+
+
+def test_the_declared_defaults_come_from_the_schema_the_selector_was_shown(probe):
+    assert probe._declared_defaults("change_point")["penalty"] == 5.0
+    assert probe._declared_defaults("anomaly")["threshold"] == 3.5
+    assert probe._declared_defaults("lagged_association")["max_lag"] == 6
+    assert probe._declared_defaults("analyze_province_credit_deposit") == {}
+
+
+def test_a_free_argument_must_arrive_carrying_something(probe):
+    """`hypothesis_tr` is the user's sentence; it can be checked, not matched."""
+
+    case = {
+        "family": "LAG",
+        "expected_script_id": "lagged_association",
+        "free_arguments": ["hypothesis_tr"],
+        "expected_arguments": {
+            "cause_column": "housing_loan_rate_percent",
+            "effect_column": "housing_loans_total_try_million",
+            "claim_level": "association",
+        },
+    }
+    arguments = {
+        "cause_column": "housing_loan_rate_percent",
+        "effect_column": "housing_loans_total_try_million",
+        "claim_level": "association",
+    }
+
+    carried = _execute("lagged_association", {**arguments, "hypothesis_tr": "Faiz ve kredi"})
+    blank = _execute("lagged_association", {**arguments, "hypothesis_tr": "   "})
+    reversed_direction = _execute(
+        "lagged_association",
+        {
+            **arguments,
+            "hypothesis_tr": "Faiz ve kredi",
+            "cause_column": "housing_loans_total_try_million",
+            "effect_column": "housing_loan_rate_percent",
+        },
+    )
+
+    assert probe._correct(case, carried) is True
+    assert probe._correct(case, blank) is False
+    assert probe._correct(case, reversed_direction) is False

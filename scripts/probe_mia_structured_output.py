@@ -89,6 +89,80 @@ def _request(case: dict[str, object]) -> QuestionRequest:
     return QuestionRequest(question_tr=str(case["question_tr"]), active_artifact=active)
 
 
+def _declared_defaults(script_id: str) -> dict[str, object]:
+    """The defaults in the parameter schema the selector was handed.
+
+    Read from the descriptor rather than restated in the fixture, and from the
+    schema rather than the model, because the schema is the exact text MIA saw.
+    A default that changes would otherwise keep being scored against a value
+    the model was never shown.
+    """
+
+    for descriptor in build_registry().descriptors():
+        if descriptor.script_ref.script_id != script_id:
+            continue
+        properties = descriptor.parameters_schema.get("properties", {})
+        if not isinstance(properties, dict):
+            return {}
+        return {
+            name: schema["default"]
+            for name, schema in properties.items()
+            if isinstance(schema, dict) and "default" in schema
+        }
+    return {}
+
+
+def _arguments_match(
+    script_id: str, case: dict[str, object], arguments: dict[str, object]
+) -> bool:
+    """Score the arguments the question actually constrains, and nothing else.
+
+    Exact equality was the rule until the three continuation recipes were
+    measured, and it cannot survive them. Asked for change points with no
+    period, MIA sends `{column}`; asked the same thing with the months named,
+    it sends `{column, start_month, end_month}`. Both are right, so no single
+    expected dict can pass both. A lagged-association call carries
+    `hypothesis_tr`, which is the user's own sentence and can never be pinned.
+    And one run answered with `start_month: null` and `transform: "auto"` --
+    the model's own defaults written out rather than left off.
+
+    So four classes instead of one, and the fixture says which is which.
+
+    `expected_arguments` is what the question fixes, compared exactly.
+    `free_arguments` names fields carrying the user's own text: they must
+    arrive and carry something, but what they carry is not scored.
+    `optional_arguments` names fields the question leaves open and lists the
+    values that answer it anyway -- a period the question never restricted may
+    be left off or filled with the table's own span, and both are right, but an
+    invented 2023-01 is still wrong. Everything else may only be absent, null,
+    or equal to the declared default, which forgives a spelled-out default
+    while still failing a `max_lag` nobody asked for.
+
+    This only ever turns a previously-wrong case right, never the reverse, so
+    the recorded 110/110 stands unchanged under it.
+    """
+
+    expected = case["expected_arguments"]
+    free = set(case.get("free_arguments", ()))
+    optional = case.get("optional_arguments", {})
+    for name, value in expected.items():
+        if name not in arguments or arguments[name] != value:
+            return False
+    for name in free:
+        if not str(arguments.get(name) or "").strip():
+            return False
+    defaults = _declared_defaults(script_id)
+    for name, value in arguments.items():
+        if name in expected or name in free or value is None:
+            continue
+        if name in optional and value in optional[name]:
+            continue
+        if name in defaults and value == defaults[name]:
+            continue
+        return False
+    return True
+
+
 def _correct(case: dict[str, object], selection: object) -> bool:
     """Right recipe and right arguments.
 
@@ -107,7 +181,7 @@ def _correct(case: dict[str, object], selection: object) -> bool:
         return (
             selection.script_ref.script_id == expected_script_id
             and selection.script_ref.version == "1.0.0"
-            and selection.arguments == case["expected_arguments"]
+            and _arguments_match(expected_script_id, case, selection.arguments)
         )
     if case["family"] == "Q01":
         return (
