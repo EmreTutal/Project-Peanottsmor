@@ -29,11 +29,14 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
         "analyze_consumer_loan_composition",
+        "analyze_credit_deposit_ratio",
         "analyze_housing_credit_rate",
+        "analyze_nonperforming_loan_ratio",
         "analyze_province_credit_deposit",
         "analyze_province_real_per_capita_growth",
         "analyze_province_sector_concentration",
         "anomaly",
+        "append_housing_price_index",
         "append_mortgaged_sales_share",
         "change_point",
         "deflate_housing_credit",

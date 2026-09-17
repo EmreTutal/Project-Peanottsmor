@@ -72,10 +72,13 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         required.insert(0, NOMINAL_CAVEAT_TR)
     elif script_id not in {
         "analyze_consumer_loan_composition",
+        "analyze_credit_deposit_ratio",
+        "analyze_nonperforming_loan_ratio",
         "analyze_province_credit_deposit",
         "analyze_province_real_per_capita_growth",
         "analyze_province_sector_concentration",
         "deflate_housing_credit",
+        "append_housing_price_index",
         "append_mortgaged_sales_share",
     } and script_id not in ANALYTICS_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
@@ -155,6 +158,24 @@ def _count(values: dict[str, VerifiedValue], name: str) -> int:
     return item.value
 
 
+def _number(values: dict[str, VerifiedValue], name: str) -> float:
+    item = values.get(name)
+    if item is None or isinstance(item.value, bool) or not isinstance(
+        item.value, (int, float)
+    ):
+        raise UnsafeSynthesis(f"Doğrulanmış sayı eksik: {name}")
+    return float(item.value)
+
+
+def _months_text(values: dict[str, VerifiedValue], name: str) -> str:
+    item = values.get(name)
+    if item is None or not isinstance(item.value, str) or not re.fullmatch(
+        r"\d{4}-(0[1-9]|1[0-2])(?:, \d{4}-(0[1-9]|1[0-2]))*", item.value
+    ):
+        raise UnsafeSynthesis(f"Doğrulanmış ay listesi eksik: {name}")
+    return item.value
+
+
 def _month(values: dict[str, VerifiedValue], name: str) -> str:
     item = values.get(name)
     if item is None or not isinstance(item.value, str) or not re.fullmatch(
@@ -219,6 +240,97 @@ def render_verified_payload(
             "rate_down_credit_not_increased_month_count",
         )
         caveats = [NOMINAL_CAVEAT_TR, GRADE_CAVEATS[grade]]
+    elif script.script_id in {
+        "analyze_credit_deposit_ratio",
+        "analyze_nonperforming_loan_ratio",
+    }:
+        is_npl = script.script_id == "analyze_nonperforming_loan_ratio"
+        requirement_id = (
+            "R_nonperforming_loan_ratio_table"
+            if is_npl
+            else "R_credit_deposit_ratio_table"
+        )
+        required_verifiers = {
+            "operator.lineage_intact",
+            "operator.ratio_recomputed",
+            "operator.delta_recomputed",
+            "banking_ratio.summary",
+            "common.evidence_binding",
+            "common.series_binding",
+        }
+        if is_npl:
+            required_verifiers.add("banking_ratio.npl_decomposition")
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers=required_verifiers,
+        )
+        start, end = _month(values, "start_month"), _month(values, "end_month")
+        count = _count(values, "month_count")
+        opening = _number(values, "opening_ratio_percent")
+        closing = _number(values, "closing_ratio_percent")
+        increase_periods = _months_text(values, "fastest_increase_periods")
+        decrease_periods = _months_text(values, "fastest_decrease_periods")
+        increase = _number(values, "fastest_increase_percentage_point")
+        decrease = _number(values, "fastest_decrease_percentage_point")
+        used_names = (
+            "start_month",
+            "end_month",
+            "month_count",
+            "opening_ratio_percent",
+            "closing_ratio_percent",
+            "fastest_increase_periods",
+            "fastest_increase_percentage_point",
+            "fastest_decrease_periods",
+            "fastest_decrease_percentage_point",
+        )
+        if is_npl:
+            decomposition_period = _month(values, "decomposition_period")
+            ratio_change = _number(
+                values, "decomposition_ratio_change_percentage_point"
+            )
+            numerator = _number(
+                values, "decomposition_numerator_contribution_percentage_point"
+            )
+            denominator = _number(
+                values, "decomposition_denominator_contribution_percentage_point"
+            )
+            answer = (
+                f"{start}–{end} dönemindeki {count} ayda takipteki alacak oranı "
+                f"%{opening} değerinden %{closing} değerine geldi. En hızlı artış "
+                f"{increase_periods} döneminde {increase} yüzde puan, en hızlı düşüş "
+                f"{decrease_periods} döneminde {decrease} yüzde puandır. En büyük "
+                f"mutlak hareket olan {decomposition_period} değişimi {ratio_change} "
+                f"yüzde puandır; pay katkısı {numerator}, payda katkısı "
+                f"{denominator} yüzde puandır. Seviye kırılması ayrı devam turunda "
+                "oran kolonu üzerinde incelenir."
+            )
+            used_names = (
+                *used_names,
+                "decomposition_period",
+                "decomposition_ratio_change_percentage_point",
+                "decomposition_numerator_contribution_percentage_point",
+                "decomposition_denominator_contribution_percentage_point",
+            )
+            caveats = [
+                "Pay ve payda katkıları iki olası güncelleme sırasının simetrik ortalamasıdır; gösterim yuvarlama kalanı payda katkısına eklenir.",
+                "Katkı ayrıştırması muhasebesel bir uzlaştırmadır; ekonomik neden veya nedensellik göstermez.",
+                GRADE_CAVEATS[grade],
+            ]
+        else:
+            answer = (
+                f"{start}–{end} dönemindeki {count} ayda kredi/mevduat oranı "
+                f"%{opening} değerinden %{closing} değerine geldi. En hızlı artış "
+                f"{increase_periods} döneminde {increase} yüzde puan, en hızlı düşüş "
+                f"{decrease_periods} döneminde {decrease} yüzde puandır. Seviye "
+                "kırılması ayrı devam turunda oran kolonu üzerinde incelenir."
+            )
+            caveats = [
+                "Kredi ve mevduat değerleri ay sonu stok bakiyeleridir; dönem içi akımı göstermez.",
+                "En hızlı artış ve düşüş aylık oran farkıdır; ekonomik neden atfetmez.",
+                GRADE_CAVEATS[grade],
+            ]
     elif script.script_id == "analyze_consumer_loan_composition":
         requirement_id = "R_consumer_loan_composition_table"
         values = _verified_values(
@@ -517,6 +629,46 @@ def render_verified_payload(
             "share_column",
         )
         caveats = [GRADE_CAVEATS[grade]]
+    elif script.script_id == "append_housing_price_index":
+        requirement_id = "R_housing_price_index_column"
+        values = _verified_values(
+            payload,
+            report,
+            requirement_id=requirement_id,
+            required_verifiers={
+                "housing_price_index.columns_preserved",
+                "housing_price_index.row_keys_preserved",
+                "housing_price_index.source_values",
+                "housing_price_index.summary",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        count = _count(values, "month_count")
+        start = _month(values, "start_month")
+        end = _month(values, "end_month")
+        opening = _number(values, "opening_index")
+        closing = _number(values, "closing_index")
+        column = values.get("index_column")
+        if column is None or column.value != "housing_price_index":
+            raise UnsafeSynthesis("Dogrulanmis KFE sutunu eksik")
+        answer = (
+            f"{start}–{end} arasindaki {count} aylik Q02 tablosuna Konut Fiyat "
+            f"Endeksi sutunu eklendi. Endeks {opening:g} duzeyinden {closing:g} "
+            "duzeyine geldi; onceki hucreler korundu."
+        )
+        used_names = (
+            "month_count",
+            "start_month",
+            "end_month",
+            "opening_index",
+            "closing_index",
+            "index_column",
+        )
+        caveats = [
+            "Bu adim yalniz KFE serisini ekler; iliski veya nedensellik sonucu uretmez.",
+            GRADE_CAVEATS[grade],
+        ]
     elif script.script_id in ANALYTICS_SCRIPT_IDS:
         requirement_id, required_verifiers, render = ANALYTICS_RENDERERS[script.script_id]
         values = _verified_values(

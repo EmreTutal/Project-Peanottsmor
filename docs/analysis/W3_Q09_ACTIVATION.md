@@ -2,7 +2,15 @@
 
 Tarih: **16 Eylül 2026**. Commit: `d7563ee` (`main`, PR #3 birleşimi) üzerinde çalışma ağacı;
 bu kaydın kendisi ve `tools/` altındaki üç analitik handler henüz commit edilmemiş değişikliklerdir.
-Sonuç: **BLOKE — Q09 uçtan uca çalışmadı. Q04 aynı eksikle bloke. Zincirin çalışan kısmı kayıt altında.**
+İlk deneme sonucu: **BLOKE — Q09 uçtan uca çalışmadı. Q04 aynı eksikle bloke oldu.**
+
+17 Eylül çözümü: T01 iki sabit recipe ile uygulandı. `analyze_nonperforming_loan_ratio@1.0.0`
+takipteki alacak oranını, aylık yüzde-puan farkını ve farkın pay/payda katkılarını yayımlar;
+`analyze_credit_deposit_ratio@1.0.0` kredi/mevduat oranını, aylık farkını ve en hızlı
+artış/düşüş dönemlerini yayımlar. İki tabloda da ham kaynak kolonları korunur, ratio ve delta
+bağımsız yeniden hesaplanır ve oran kolonu sonraki turda `change_point` tarafından
+`transform="none"` ile kabul edilir. Canlı MIA yönlendirme ölçümü EMIR'e devredilmiştir; aşağıdaki
+bölümler çözümden önceki başarısız denemenin kaydı olarak korunur.
 
 Bu kayıt `CAPABILITY_MATRIX.json` ve `TICKET-D2-013` satırlarını değiştirmez; hiçbir soru
 uçtan uca doğrulanmadı.

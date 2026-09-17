@@ -406,3 +406,120 @@ Run `python scripts/probe_mia_structured_output.py --repeats 3` and `python scri
 - Probes: `scripts/probe_mia_structured_output.py`, `scripts/probe_mia_refusal_routing.py`.
 - Fixtures and reports: `tests/fixtures/`, `docs/analysis/MIA_ROUTING_PROBE_V2.md`, `docs/analysis/MIA_REFUSAL_PROBE.md`, `runtime/logs/`.
 - Tests: `tests/test_mia_probe.py`, `tests/test_mia_refusal_probe.py`, `tests/test_refusal*.py`.
+
+---
+
+## Q04 and Q09 banking-ratio pipelines
+
+**Date:** 2026-09-17   **Owner:** Kadir (`llelus`)   **Status:** done with limits
+
+### What it does now
+
+The system can answer the monthly credit/deposit-ratio and non-performing-loan-ratio questions
+from January 2021 through June 2026 with verified, version-ready tables. It identifies the
+fastest monthly ratio rises and falls, separates the Q09 ratio movement into numerator and
+denominator contributions, and accepts either ratio as the input to a second-turn level-break
+analysis.
+
+### How it works
+
+1. The selected fixed recipe reads the two reviewed BDDK month-end stock series through the Lakehouse.
+2. The registered ratio operator checks that numerator and denominator are stocks in the same unit.
+3. The registered delta operator adds the ratio's month-to-month difference in percentage points.
+4. Q04 finds every exact tie at the largest increase and decrease in the published delta column.
+5. Q09 averages the numerator-first and denominator-first update orders to obtain symmetric contributions.
+6. The displayed rounding remainder is assigned to the denominator contribution so both displayed contributions add exactly to the displayed ratio change.
+7. Independent verifier code recomputes the ratios, deltas, extrema, contribution formula and evidence binding from the published rows.
+8. The renderer writes the Turkish answer only from verified values and names the ratio column for a `change_point` continuation with no second transformation.
+
+### How we know it works
+
+- Every result runs lineage, ratio, delta, summary, source and evidence checks; Q09 also runs an independent contribution reconciliation check.
+- Fault tests change a ratio delta, contribution or summary period and confirm publication is blocked.
+- The full offline suite passes **1,064 tests and 360 subtests**, with one intentional skip. Rerun with `.venv\\Scripts\\python.exe -m pytest tests -q -p no:cacheprovider --basetemp <writable-empty-directory>`.
+- On the reviewed 66-month data, Q04's fastest increase is 2023-05 at 3.10 percentage points and its fastest decrease is 2022-07 at -5.07 percentage points.
+- Q09's largest absolute monthly move is 2021-11 at -0.30 percentage points: the displayed numerator contribution is 0.17 and denominator contribution is -0.47 percentage points.
+
+### What it does not do
+
+- It does not attribute economic causes to a ratio movement or a detected level break.
+- The Q09 contribution split is an exact accounting reconciliation of the displayed ratio change, not a causal decomposition.
+- It does not introduce generic operator continuation or model-authored formulas; both first-turn calculations remain fixed recipes.
+- Live MIA routing variants and repeated endpoint measurement for the two new script ids remain with EMIR.
+- The canonical capability/status metadata still needs the separate alignment handoff before the debug panel should label Q04 and Q09 supported.
+
+### How to show it
+
+Ask `2021 Ocak-2026 Haziran arasında takipteki alacakların toplam kredilere oranını aylık hesapla; oran değişimini pay ve paydanın hareketlerine ayır.`, then ask `Bu oran seviyesindeki kırılmaları bul.` Point at the preserved source columns, ratio delta, two contribution columns, verification checks and the next artifact version.
+
+### Decisions worth knowing
+
+- Fastest rise and fall are monthly percentage-point differences, while level breaks are a separate continuation analysis.
+- Q09 uses the symmetric two-order contribution rule so the result does not depend on whether the numerator or denominator is imagined to move first.
+- The second turn uses `transform="none"` because the target is already a ratio level; transforming it again would answer a different question.
+
+### Files
+
+- Recipes: `src/peanottsmor/analytics/recipes/banking_ratios.py`.
+- Verification and rendering: `src/peanottsmor/verification/banking_ratios.py`, `src/peanottsmor/verification/registry.py`, `src/peanottsmor/evidence/claims.py`.
+- Registration and planning: `src/peanottsmor/scripts/registry.py`, `src/peanottsmor/orchestration/engine.py`, `config/scripts/registry.v1.json`.
+- Tests: `tests/test_banking_ratio_recipes.py`, `tests/test_mvp_recipes.py`, `tests/test_orchestration_context.py`.
+
+---
+
+## Q02 table house-price-index continuation
+
+**Date:** 2026-09-17   **Owner:** Kadir (`llelus`)   **Status:** done with limits
+
+### What it does now
+
+The user can continue the nominal-and-real housing-credit table by asking for the monthly House
+Price Index. The system publishes version 3 of the same artifact, adds only the KFE column, and
+keeps every prior cell unchanged. A following relationship turn accepts that table and applies
+the causal-question wording boundary approved in D2-D059.
+
+### How it works
+
+1. The registered `append_housing_price_index@1.0.0` recipe accepts only an active Q02 table.
+2. It checks that the table contains exactly one real housing-credit column before continuing.
+3. It reads the reviewed monthly `evds.housing_price_index` series from the checksummed handoff.
+4. It matches KFE to the inherited Q02 month keys without filling, interpolating or changing the period.
+5. It copies every parent row and appends only `housing_price_index`.
+6. Independent checks compare every old cell, row key and KFE value against the parent and reviewed source.
+7. The verified result is published as version 3 of the same artifact with the parent reference and source hash.
+8. `lagged_association@1.0.0` can then compare KFE growth with real housing-credit growth using `claim_level="causal"` and the D2-D059 grade mapping.
+
+### How we know it works
+
+- Four result checks independently verify old-cell preservation, row order, source values and the published summary; the common checks also verify evidence and series binding.
+- Fault tests alter one KFE value and confirm publication is blocked with `housing_price_index_mismatch`.
+- An end-to-end graph test publishes Q01, Q02, KFE and lagged association as versions 1, 2, 3 and 4 of one artifact.
+- The full offline suite passes **1,071 tests and 360 subtests**, with one intentional skip. Rerun with `.venv\\Scripts\\python.exe -m pytest tests -q -p no:cacheprovider --basetemp <writable-empty-directory>`.
+- On the reviewed 60-month demo window, KFE runs from **16.49** in 2021-01 to **204.36** in 2025-12.
+- The real-data relationship scan passes all eligibility guards and returns `weak_association`: lag 1 is notable, but no lag passes the corrected significance threshold and the result is not robust.
+
+### What it does not do
+
+- The append step does not itself test a relationship or make an economic claim; it only prepares the verified table.
+- The following scan does not establish that house-price growth caused or explains the credit response; omitted controls include policy rate, income and housing supply.
+- The current KFE growth series needs one additional difference to pass the stationarity guard; the recorded transform is `pct_change+diff`.
+- The canonical Q03 sentence still needs two user turns because generic multi-step planning was cut before the freeze.
+- Live MIA routing measurement and the deployed rehearsal remain with EMIR and CAN.
+
+### How to show it
+
+After Q01 and Q02, ask `Ayni tabloya aylik Konut Fiyat Endeksini yeni bir sutun olarak ekle.`
+Then ask `Konut fiyat artisi sonraki aylardaki reel konut kredisi buyumesiyle iliskili mi; nedensellik kurulamiyorsa acikca soyle.` Point at artifact versions 2 and 3 to show the unchanged old cells and new KFE column, then at version 4's evidence grade and confounder warning.
+
+### Decisions worth knowing
+
+- The KFE step is a narrow continuation recipe, not a generic formula or multi-step planner, because that larger runtime change is outside the freeze scope.
+- KFE is the proposed leading series and real housing credit is the following series; both are analysed on change scales rather than in trending levels.
+- `claim_level="causal"` does not permit a causal claim; it makes a strong observed relationship resolve to `causal_claim_not_identified` instead of `hypothesis_supported`.
+
+### Files
+
+- Recipe: `src/peanottsmor/analytics/recipes/housing_price_index.py`.
+- Verification and rendering: `src/peanottsmor/verification/housing_price_index.py`, `src/peanottsmor/verification/registry.py`, `src/peanottsmor/evidence/claims.py`.
+- Registration and planning: `src/peanottsmor/scripts/registry.py`, `src/peanottsmor/orchestration/engine.py`, `config/scripts/registry.v1.json`.
+- Tests: `tests/test_q03_housing_price_index.py`, `tests/test_mvp_recipes.py`, `tests/test_orchestration_context.py`.
