@@ -60,6 +60,21 @@ NPL_RATIO_DELTA_COLUMN = f"{NPL_RATIO_COLUMN}_{DELTA_SUFFIX}"
 NPL_NUMERATOR_CONTRIBUTION_COLUMN = "npl_ratio_numerator_contribution_percentage_point"
 NPL_DENOMINATOR_CONTRIBUTION_COLUMN = "npl_ratio_denominator_contribution_percentage_point"
 
+#: `change_point`'s "auto" transform is refused on these because they are
+#: computed ratios, not a registered series -- `analytics/column_semantics.py`
+#: deliberately does not resolve derived columns, since guessing a stock/flow
+#: transform for one it does not recognise is not safe. Both of these are
+#: already-normalised percentages, so "none" (analyse in level) is the correct
+#: explicit value; proven by
+#: `test_change_point_accepts_each_ratio_as_the_next_turn`. A continuation
+#: question naming one of these columns has no way to know that on its own --
+#: `orchestration/execution.py` fills it in from this map when the caller
+#: left `transform` at its default.
+RATIO_COLUMN_TRANSFORM_HINTS: dict[str, str] = {
+    CREDIT_DEPOSIT_RATIO_COLUMN: "none",
+    NPL_RATIO_COLUMN: "none",
+}
+
 _HUNDRED = Decimal("100")
 _HALF = Decimal("0.5")
 _DISPLAY_PLACES = "0.01"

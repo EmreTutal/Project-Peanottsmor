@@ -201,3 +201,56 @@ def test_change_point_accepts_each_ratio_as_the_next_turn() -> None:
         assert continuation.result.summary["column"] == column
         assert continuation.result.summary["transform"] == "none"
         assert len(continuation.table_rows) == 66
+
+
+def test_execute_recipe_fills_in_none_transform_for_a_ratio_column_left_at_auto() -> None:
+    """A continuation naming a ratio column but no transform (what a natural-
+    language question produces when the model leaves the default) must not
+    hit `arguments_invalid` -- the recipe layer already knows "none" is the
+    only correct explicit value for these two computed columns, proven by
+    `test_change_point_accepts_each_ratio_as_the_next_turn` above.
+    """
+
+    from peanottsmor.contracts import ExecuteSelection, QuestionRequest, ScriptRef
+    from peanottsmor.evidence.artifacts import LoadedArtifact
+    from peanottsmor.orchestration.execution import execute_recipe
+
+    change_point_ref = ScriptRef(script_id="change_point", version="1.0.0")
+
+    for payload, column in (
+        (q04_payload(), CREDIT_DEPOSIT_RATIO_COLUMN),
+        (q09_payload(), NPL_RATIO_COLUMN),
+    ):
+        active_rows = tuple(
+            {key: "" if value is None else str(value) for key, value in row.items()}
+            for row in payload.table_rows
+        )
+        active = LoadedArtifact(
+            ref=ActiveArtifactRef(artifact_id="artifact_ratio", version=1),
+            producer=payload.result.script_ref,
+            columns=tuple(payload.table_rows[0].keys()),
+            rows=active_rows,
+        )
+        selection = ExecuteSelection(
+            decision="execute",
+            script_ref=change_point_ref,
+            # No "transform" key at all -- exactly what a natural-language
+            # continuation question produces when it does not know one is
+            # required; ChangePointParams defaults it to "auto".
+            arguments={"column": column},
+        )
+        payload = execute_recipe(
+            run_id="run_ratio_continuation",
+            selection=selection,
+            warnings_tr=(),
+            request=QuestionRequest(
+                question_tr="kırılma bul",
+                active_artifact=ActiveArtifactRef(artifact_id="artifact_ratio", version=1),
+            ),
+            active=active,
+            registry=build_registry(),
+            repo_root=ROOT,
+        )
+
+        assert payload.result.summary["column"] == column
+        assert payload.result.summary["transform"] == "none"

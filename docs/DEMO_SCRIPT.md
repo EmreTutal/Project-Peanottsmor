@@ -1,8 +1,8 @@
 # Demo Script (T15)
 
-**Owner:** Can Yüzbey · **Status:** draft — Tur 1/2/3 tam doğrulandı, Tur 4 (Q03) ve Tur 5 (Q09)
-kısmen doğrulandı (bkz. altlarındaki "Yerel prova" notları) — Tur 5'in kırılma-noktası adımı
-hâlâ bozuk, düzeltme bekleniyor ·
+**Owner:** Can Yüzbey · **Status:** draft — Tur 1-5 tam canlı doğrulandı (bkz. altlarındaki
+"Yerel prova" notları); yalnızca Tur 6/7'nin daha önceki kayıtlı sonuçlarının hâlâ geçerli olduğu
+teyit edilecek ·
 **Depends on:** ~~T13 (deployed URL)~~ **artık gerekmiyor** — ekip 2026-09-18'de demoyu canlıya
 almama kararı aldı, bu yüzden yerel `streamlit run` provası artık geçerli prova sayılıyor (bkz.
 "Açık bağımlılıklar"); KADIR'in Q03/Q09 recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu);
@@ -134,19 +134,30 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   payda katkısı -0.47 yüzde puan." Cevap ayrıca **"seviye kırılması ayrı devam turunda oran kolonu
   üzerinde incelenir"** diyerek kırılma-noktası adımını kendiliğinden ayrı bir devam sorusuna
   erteledi (Q03'teki gibi tek-adım sınırı).
-- **🔴 Bilinen kırıklık — kırılma noktası adımı çalışmıyor:** o devam sorusu **iki farklı ifadeyle
-  de denendi** ("bu oran kolonunda en belirgin seviye kırılmalarını bul" ve tarih aralığını da
-  tekrarlayan açık hâli) ve **ikisi de `arguments_invalid` limitasyon koduyla reddedildi**
-  ("Sorudan çıkardığım parametreler seçilen tarifin kabul ettiği aralığa uymuyor"). Bu bir ifade
-  sorunu gibi görünmüyor — muhtemelen devam-sorusu parametre çıkarımında gerçek bir kırıklık.
-  **Sahneye çıkmadan önce recipe/routing sahibiyle araştırılmalı** (bkz. altındaki not).
-- **Beklenen cevap cümlesi:** yukarıdaki oran+ayrıştırma cümlesi artık gerçek, kırılma-noktası kısmı
-  hâlâ **prova ile doğrulanacak** (şu an başarısız).
-- **Ekranda işaret edilecek:** pay/payda ayrıştırma tablosu (çalışıyor); kırılma noktası
-  işaretleyicisi (çalışmıyor — düzeltilene kadar sahneden çıkar)
-- **Yedek:** kırılma noktası kısmı düzeltilmezse, Tur 5'i yalnızca oran+ayrıştırma cümlesiyle sun ve
-  kırılma noktası iddiasını atla; bu da tur içi bir yedek olduğu için Tur 5'i tamamen düşürmeye
-  gerek yok.
+- **✅ Kırıklık düzeltildi (2026-09-18, Can, Kadir'den yanıt gelmeden — kod düzeyinde iki gerçek
+  kök neden bulundu ve düzeltildi, detaylar `KADIR.md` item 2'de):**
+  1. `change_point`'in `transform="auto"` varsayılanı bu oran kolonları için kasıtlı olarak
+     reddediliyordu (`analytics/column_semantics.py`'nin derived-column güvenlik prensibi — doğru
+     davranış). Devam sorusu bunu bilmiyordu. Düzeltme: MIA'ya veya paylaşılan sistem promptuna
+     **dokunmadan**, seçim sonrası/çalıştırma öncesi `orchestration/execution.py`'de bu iki bilinen
+     kolon + `change_point` + hâlâ `"auto"` ise `transform="none"`'ı otomatik dolduran deterministik
+     bir adım eklendi (`RATIO_COLUMN_TRANSFORM_HINTS`, `banking_ratios.py`).
+  2. Bu düzeltilince ikinci bir gerçek eksik ortaya çıktı: oran kolonlarının `column_semantics.py`
+     içinde `lineage()`'ı boştu, bu yüzden `common.evidence_binding` doğrulaması `inconclusive`
+     (`evidence_binding_incomplete`) veriyordu. `DERIVED_COLUMN_LINEAGE`'a iki kolonun kaynak
+     serilerini (mevcut Q02/Q01 kalıbıyla aynı desende) ekleyerek düzeltildi.
+  Her iki düzeltme de TDD ile (önce başarısız test, sonra düzeltme) yapıldı; tam test paketi
+  1302 geçti/2 bilinen önceden-var-olan hata (Q19 narrow-eval, bununla ilgisiz, `git stash` ile
+  doğrulandı) — regresyon yok.
+- **Beklenen cevap cümlesi (gerçek, canlı CLI koşusundan — `python -m peanottsmor.cli ask`):**
+  *"bddk_nonperforming_loans_month_end_share_of_bddk_total_credit_month_end serisinde 66 gözlem
+  incelendi; hassasiyet kontrolünü geçen kararlı bir kırılma bulunamadı. Ceza değiştirildiğinde
+  kaybolan kırılma adayları: 2022-02, 2022-12, 2025-06. Dönem ortalamaları: 2022-02 öncesi 3.7606;
+  2022-02–2022-12 arası 2.6016; 2022-12–2025-06 arası 1.7806; 2025-06 sonrası 2.5534."* (`status:
+  inconclusive` — dürüst bir sonuç, hata değil; kararlı bir kırılma sağlamlık kontrolünü geçemedi.)
+- **Ekranda işaret edilecek:** pay/payda ayrıştırma tablosu; dönem ortalamaları ve "kararsız"
+  işaretlenen aday kırılma tarihleri, `inconclusive` kanıt derecesi rozeti.
+- **Yedek:** gerekmiyor artık — hem oran hem kırılma-noktası kısmı canlı doğrulandı.
 
 ### Tur 6 — Q18: Borsa İstanbul Altın İşlemleri PDF
 
@@ -194,25 +205,20 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 
 ## Prova planı
 
-1. **Tamamlandı (2026-09-18, yerel):** Tur 1, Tur 2, Tur 3 (Q21) tam doğrulandı. Tur 4 (Q03) canlı
-   doğrulandı ama iki soruya bölünerek sunulmalı. Tur 5 (Q09) kısmen doğrulandı — oran kısmı
-   çalışıyor, kırılma-noktası kısmı `arguments_invalid` ile bozuk.
-2. **Kalan öncelik:** Tur 5'in kırılma-noktası kırıklığını araştır/düzelt (recipe/routing sahibi
-   gerekiyor, bkz. altında) — demo script'teki tüm turların canlı koşusu artık bundan ibaret.
-3. Tur 6, 7 zaten canlı doğrulanmış; prova bunları **tekrar çalıştırıp** sayıların hâlâ aynı
+1. **Tamamlandı (2026-09-18, yerel):** Tur 1, Tur 2, Tur 3 (Q21), Tur 4 (Q03, iki soruya bölünerek)
+   ve Tur 5 (Q09, oran + kırılma-noktası ikisi de) tam canlı doğrulandı.
+2. Tur 6, 7 zaten canlı doğrulanmış; prova bunları **tekrar çalıştırıp** sayıların hâlâ aynı
    çıktığını (veri değişmediyse) teyit etmek için yapılır, keşif için değil.
-4. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
+3. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
    notları o zaman kaldırılır.
 
 ## Açık bağımlılıklar
 
 - ~~T13 olmadan hiçbir tur prova edilemez~~ **2026-09-18'de geçersiz kılındı:** ekip demoyu canlıya
-  almama kararı aldı (bkz. üstteki "Depends on" notu), bu yüzden yerel `streamlit run` provası artık
-  geçerli prova sayılıyor — Tur 1/2/4/5'in yukarıdaki sonuçları bu şekilde elde edildi.
-- **Tur 5'in kırılma-noktası kırıklığı:** `analyze_nonperforming_loan_ratio` tablosu üzerinde
-  devam sorusuyla `change_point` tetiklemek iki farklı ifadeyle de `arguments_invalid` ile
-  reddedildi (2026-09-18, yerel prova). Bu recipe'nin/devam-sorusu parametre çıkarımının sahibiyle
-  (NPL/change_point tarafı Kadir'in P1'i, routing tarafı Emir'in P2'si) araştırılmalı; sahneye
-  çıkmadan önce ya düzeltilmeli ya da Tur 5'in yedeği (yalnızca oran+ayrıştırma) kesinleştirilmeli.
+  almama kararı aldı (bkz. üstteki "Depends on" notu), bu yüzden yerel `streamlit run`/CLI provası
+  artık geçerli prova sayılıyor — Tur 1-5'in yukarıdaki sonuçları bu şekilde elde edildi.
+- ~~Tur 5'in kırılma-noktası kırıklığı~~ **düzeltildi 2026-09-18** (kod değişikliği, bkz. Tur 5'in
+  yukarıdaki notu ve `KADIR.md` item 2) — Kadir'den yanıt gelmeden, iki gerçek kök neden bulunup
+  düzeltildi; Kadir'e/Emir'e ayrıca haber verilecek, dosyaları onların payload'larından.
 - **T17 (Emre — mekan interneti):** sahne planı internet kesintisine karşı yedek gerektiriyor mu
   belirsiz; cevap gelene kadar bu belgeye bir "internet yoksa" bölümü eklenmedi.

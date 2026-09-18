@@ -12,6 +12,10 @@ from peanottsmor.analytics.column_semantics import (
     lineage,
     resolve,
 )
+from peanottsmor.analytics.recipes.banking_ratios import (
+    CREDIT_DEPOSIT_RATIO_COLUMN,
+    NPL_RATIO_COLUMN,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +65,26 @@ def test_lineage_names_the_registered_series_behind_a_derived_column() -> None:
     assert [item.series_id for item in direct] == ["evds.housing_loan_rate"]
     assert lineage("does_not_exist", repo_root=ROOT) == ()
     assert lineage("regime_", repo_root=ROOT) == ()
+
+
+def test_lineage_names_the_two_series_behind_each_banking_ratio_column() -> None:
+    """Without this, evidence-binding refuses to publish either ratio's
+    change_point continuation, even once its transform is supplied -- the
+    verifier has nothing to bind the claim to."""
+
+    credit_deposit = lineage(CREDIT_DEPOSIT_RATIO_COLUMN, repo_root=ROOT)
+    assert [item.series_id for item in credit_deposit] == [
+        "bddk.total_credit.month_end",
+        "bddk.total_deposits.month_end",
+    ]
+    npl = lineage(NPL_RATIO_COLUMN, repo_root=ROOT)
+    assert [item.series_id for item in npl] == [
+        "bddk.nonperforming_loans.month_end",
+        "bddk.total_credit.month_end",
+    ]
+    # Still deliberately unregistered for `resolve`/`auto` transform purposes.
+    assert resolve(CREDIT_DEPOSIT_RATIO_COLUMN, repo_root=ROOT) is None
+    assert resolve(NPL_RATIO_COLUMN, repo_root=ROOT) is None
 
 
 def test_a_missing_registry_file_is_an_error_not_a_default(tmp_path: Path) -> None:

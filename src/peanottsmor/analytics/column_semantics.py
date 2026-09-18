@@ -63,6 +63,22 @@ DERIVED_COLUMN_LINEAGE: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         re.compile(r"^housing_rate_delta_percentage_point$"),
         ("housing_loan_rate_percent",),
     ),
+    # Q04/Q09: banking ratios, each a stock divided by another stock.
+    # `analytics/recipes/banking_ratios.py` computes the exact column names;
+    # hardcoded here rather than imported, matching the other entries above --
+    # this module stays a leaf the recipes depend on, not the reverse.
+    (
+        re.compile(
+            r"^bddk_total_credit_month_end_share_of_bddk_total_deposits_month_end$"
+        ),
+        ("bddk_total_credit_month_end", "bddk_total_deposits_month_end"),
+    ),
+    (
+        re.compile(
+            r"^bddk_nonperforming_loans_month_end_share_of_bddk_total_credit_month_end$"
+        ),
+        ("bddk_nonperforming_loans_month_end", "bddk_total_credit_month_end"),
+    ),
 )
 
 #: Columns an analytics tool appends carry the lineage of the column analysed.
