@@ -1,9 +1,12 @@
 # Demo Script (T15)
 
-**Owner:** Can Yüzbey · **Status:** draft — composition proposed, 3/7 turns still need a
-verified-numbers rehearsal pass · **Depends on:** T13 (deployed URL) for rehearsal; KADIR'in Q03/Q09
-recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu); EMRE'nin mekan-internet cevabı (T17, hâlâ açık —
-sahne planı B seçeneği (yerel + hotspot) bu yüzden hâlâ tutuluyor).
+**Owner:** Can Yüzbey · **Status:** draft — Tur 1/2 tam doğrulandı, Tur 4 (Q03) ve Tur 5 (Q09)
+kısmen doğrulandı (bkz. altlarındaki "Yerel prova" notları), Tur 3 (Q21) hâlâ hiç koşulmadı ·
+**Depends on:** ~~T13 (deployed URL)~~ **artık gerekmiyor** — ekip 2026-09-18'de demoyu canlıya
+almama kararı aldı, bu yüzden yerel `streamlit run` provası artık geçerli prova sayılıyor (bkz.
+"Açık bağımlılıklar"); KADIR'in Q03/Q09 recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu);
+EMRE'nin mekan-internet cevabı (T17, hâlâ açık — sahne planı B seçeneği (yerel + hotspot) bu yüzden
+hâlâ tutuluyor).
 
 Bu belge **yalnızca kaydedilmiş/test edilmiş kanıttan** derlendi (ilke: halisünasyon yok). Her turun
 kanıt satırı, üretildiği dosyayı gösterir. "Prova ile doğrulanacak" işaretli alanlar **uydurulmadı** —
@@ -75,18 +78,36 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 
 ### Tur 4 — Q03: KFE ekleme ve kontrollü nedensellik taraması (bayrak turu)
 
-- **Soru metni:** "Aynı tabloya aylık Konut Fiyat Endeksini yeni bir sütun olarak ekle. Faiz düştüğü
-  halde kredinin artmamasında konut fiyat artışının rolü olabilir mi? Hipotezi test et; nedensellik
-  kurulamıyorsa açıkça söyle."
+- **Soru metni (aslen tek soru olarak planlandı — bkz. "Yerel prova" notu, artık İKİ soruya
+  bölünmüş sunulmalı):** "Aynı tabloya aylık Konut Fiyat Endeksini yeni bir sütun olarak ekle. Faiz
+  düştüğü halde kredinin artmamasında konut fiyat artışının rolü olabilir mi? Hipotezi test et;
+  nedensellik kurulamıyorsa açıkça söyle."
 - **Durum:** `append_housing_price_index@1.0.0`, `lagged_association@1.0.0`, `change_point@1.0.0`
   hepsi registry'de `stable`. 14 Eylül'de "kapıda kapalı" notu (`MVP_NARROW_ACCEPTANCE.md` §5)
   artık geçersiz.
-- **Beklenen cevap cümlesi:** **prova ile doğrulanacak.** Bu, "causality" araç ailesini gösteren tek
-  tur olduğu için önceliği en yüksek prova kalemi — önce bunu canlı ortamda koş.
+- **Yerel prova (2026-09-18, Claude ile, `.env`'de gerçek `MIA_API_KEY`/`EVDS_API_KEY`, T13 URL'si
+  olmadan):** Yukarıdaki tek soru MIA'ya **tek turda** sorulduğunda sistem yalnızca
+  `append_housing_price_index@1.0.0`'ı çalıştırdı ve açıkça "Bu adım yalnız KFE serisini ekler;
+  ilişki veya nedensellik sonucu üretmez" dedi — ilişki testini üretmedi. Bu,
+  `STATUS_AND_WORK_SPLIT.md` T04'te bilinen "orkestratör yalnız `plan.steps[0]`'ı çalıştırır"
+  sınırıyla uyumlu. **Bu yüzden Tur 4 sahnede iki ayrı soru olarak sorulmalı:**
+  1. **4a (sütun ekleme):** yukarıdaki soru metninin ilk cümlesi tek başına — "Aynı tabloya aylık
+     Konut Fiyat Endeksini yeni bir sütun olarak ekle." → `append_housing_price_index@1.0.0`,
+     6/6 doğrulama, tablo v3'e geçti (`artifact_3a8379ff981445988e85e195b04e80cf`, yerel koşu
+     kimliği), "Endeks 16.49 düzeyinden 204.36 düzeyine geldi; önceki hücreler korundu."
+  2. **4b (ilişki testi, devam sorusu):** "Şimdi bu ilişkiyi test et: faiz düştüğü halde konut
+     kredisinin artmamasında konut fiyat artışının rolü olabilir mi? Nedensellik kurulamıyorsa
+     açıkça söyle." → `lagged_association@1.0.0`, 5/5 doğrulama, **kanıt derecesi `inconclusive`**
+     (D2-D064'ün beklediği `causal_claim_not_identified` değil — bu da haritalamadaki geçerli bir
+     sonuç, sadece farklı bir dal). Gerçek sayılar: 57 ortak ay tarandı, en güçlü ilişki 2 ay
+     gecikmede (çapraz korelasyon 0.244, Granger p=0.3208), sağlamlık yeniden çalıştırmalarında
+     korundu, "tarama tutarlı bir yön göstermedi; ilişki kurulamadı."
+- **Beklenen cevap cümlesi:** yukarıdaki 4b sonucu — artık "prova ile doğrulanacak" değil, gerçek
+  canlı sonuç bu.
 - **Kritik anlatım noktası (acceptance_focus'tan, uydurulmadı):** cevap ilişkiyi nedensellik kanıtı
   olarak sunmamalı; nominal/reel ve seviye/değişim serilerini ayrı incelemeli.
-- **Ekranda işaret edilecek:** kanıt kartındaki "nedensellik kurulamadı" veya benzeri açık ifade,
-  değişim-noktası işaretleyicileri
+- **Ekranda işaret edilecek:** kanıt kartındaki "ilişki kurulamadı" ifadesi, sağlamlık
+  yeniden-çalıştırma notu, kanıt derecesi rozeti (`inconclusive`)
 - **Yedek:** bu turun canlı doğrulaması provada başarısız olursa, Tur 4'ü çıkar ve Tur 8'i (Q20,
   zaten doğrulanmış guardrail) sahneye al — 4 araç ailesi hedefi bozulur ama sahne akışı bozulmaz.
 
@@ -99,11 +120,27 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   registry'de `stable`. `docs/analysis/W3_Q09_ACTIVATION.md`'deki örnek cümle **bu recipe'den değil**,
   ondan önceki bir proof-of-concept `change_point` koşusundan (ham NPL seviyesi üzerinde) — bu yüzden
   burada doğrudan kullanılmadı.
-- **Beklenen cevap cümlesi:** **prova ile doğrulanacak** — gerçek recipe ile kayıtlı bir çalıştırma
-  yok.
-- **Ekranda işaret edilecek:** kırılma noktası işaretleyicisi, pay/payda ayrıştırma tablosu
-- **Yedek:** Tur 5 başarısız olursa atla; kalan 6 tur 3 araç ailesini (lakehouse, causality,
-  web_url_agent) hâlâ gösterir.
+- **Yerel prova (2026-09-18, Claude ile, T13 URL'si olmadan):** Oran + pay/payda ayrıştırma kısmı
+  **canlı çalıştı**: `analyze_nonperforming_loan_ratio@1.0.0`, 7/7 doğrulama, tablo
+  `artifact_ed72a7d8fa9341b1a851c362afb2463b v1`. "2021-01–2026-06 döneminde 66 ayda takipteki
+  alacak oranı %4.2663 değerinden %2.8958 değerine geldi. En hızlı artış 2024-07'de 0.16 yüzde puan,
+  en hızlı düşüş 2021-11'de -0.3 yüzde puandır; en büyük mutlak hareket 2021-11, pay katkısı 0.17,
+  payda katkısı -0.47 yüzde puan." Cevap ayrıca **"seviye kırılması ayrı devam turunda oran kolonu
+  üzerinde incelenir"** diyerek kırılma-noktası adımını kendiliğinden ayrı bir devam sorusuna
+  erteledi (Q03'teki gibi tek-adım sınırı).
+- **🔴 Bilinen kırıklık — kırılma noktası adımı çalışmıyor:** o devam sorusu **iki farklı ifadeyle
+  de denendi** ("bu oran kolonunda en belirgin seviye kırılmalarını bul" ve tarih aralığını da
+  tekrarlayan açık hâli) ve **ikisi de `arguments_invalid` limitasyon koduyla reddedildi**
+  ("Sorudan çıkardığım parametreler seçilen tarifin kabul ettiği aralığa uymuyor"). Bu bir ifade
+  sorunu gibi görünmüyor — muhtemelen devam-sorusu parametre çıkarımında gerçek bir kırıklık.
+  **Sahneye çıkmadan önce recipe/routing sahibiyle araştırılmalı** (bkz. altındaki not).
+- **Beklenen cevap cümlesi:** yukarıdaki oran+ayrıştırma cümlesi artık gerçek, kırılma-noktası kısmı
+  hâlâ **prova ile doğrulanacak** (şu an başarısız).
+- **Ekranda işaret edilecek:** pay/payda ayrıştırma tablosu (çalışıyor); kırılma noktası
+  işaretleyicisi (çalışmıyor — düzeltilene kadar sahneden çıkar)
+- **Yedek:** kırılma noktası kısmı düzeltilmezse, Tur 5'i yalnızca oran+ayrıştırma cümlesiyle sun ve
+  kırılma noktası iddiasını atla; bu da tur içi bir yedek olduğu için Tur 5'i tamamen düşürmeye
+  gerek yok.
 
 ### Tur 6 — Q18: Borsa İstanbul Altın İşlemleri PDF
 
@@ -151,17 +188,26 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 
 ## Prova planı
 
-1. **İlk öncelik:** Tur 4 (Q03) ve Tur 5 (Q09) — tek kayıtlı çalıştırması olmayan, "causality"
-   ailesini temsil eden ve en yüksek risk taşıyan turlar. T13 URL'si erişilir olur olmaz ilk koşulacak.
-2. **İkinci öncelik:** Tur 3 (Q21) — recipe var ama örnek koşu yok.
-3. Tur 1, 2, 6, 7 zaten canlı doğrulanmış; prova bunları **tekrar çalıştırıp** sayıların hâlâ aynı
+1. **Tamamlandı (2026-09-18, yerel):** Tur 1, Tur 2 tam doğrulandı (sayılar değişmedi). Tur 4
+   (Q03) canlı doğrulandı ama iki soruya bölünerek sunulmalı. Tur 5 (Q09) kısmen doğrulandı — oran
+   kısmı çalışıyor, kırılma-noktası kısmı `arguments_invalid` ile bozuk.
+2. **Kalan öncelik:** Tur 5'in kırılma-noktası kırıklığını araştır/düzelt (recipe/routing sahibi
+   gerekiyor, bkz. altında); Tur 3 (Q21) — recipe var ama hiç canlı koşu yok, hâlâ ilk provasını
+   bekliyor.
+3. Tur 6, 7 zaten canlı doğrulanmış; prova bunları **tekrar çalıştırıp** sayıların hâlâ aynı
    çıktığını (veri değişmediyse) teyit etmek için yapılır, keşif için değil.
-4. Her koşunun gerçek cevap cümlesi, run ID'si ve varsa fark bu belgeye geri yazılır — "prova ile
-   doğrulanacak" notları o zaman kaldırılır.
+4. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
+   notları o zaman kaldırılır.
 
 ## Açık bağımlılıklar
 
-- **T13** olmadan hiçbir tur canlı URL üzerinde prova edilemez (yerel `preview_start` ile smoke
-  yapılabilir ama CAN.md bunu "T13'e bağımlı" saymış; yerel koşu bir provaya sayılmaz).
+- ~~T13 olmadan hiçbir tur prova edilemez~~ **2026-09-18'de geçersiz kılındı:** ekip demoyu canlıya
+  almama kararı aldı (bkz. üstteki "Depends on" notu), bu yüzden yerel `streamlit run` provası artık
+  geçerli prova sayılıyor — Tur 1/2/4/5'in yukarıdaki sonuçları bu şekilde elde edildi.
+- **Tur 5'in kırılma-noktası kırıklığı:** `analyze_nonperforming_loan_ratio` tablosu üzerinde
+  devam sorusuyla `change_point` tetiklemek iki farklı ifadeyle de `arguments_invalid` ile
+  reddedildi (2026-09-18, yerel prova). Bu recipe'nin/devam-sorusu parametre çıkarımının sahibiyle
+  (NPL/change_point tarafı Kadir'in P1'i, routing tarafı Emir'in P2'si) araştırılmalı; sahneye
+  çıkmadan önce ya düzeltilmeli ya da Tur 5'in yedeği (yalnızca oran+ayrıştırma) kesinleştirilmeli.
 - **T17 (Emre — mekan interneti):** sahne planı internet kesintisine karşı yedek gerektiriyor mu
   belirsiz; cevap gelene kadar bu belgeye bir "internet yoksa" bölümü eklenmedi.

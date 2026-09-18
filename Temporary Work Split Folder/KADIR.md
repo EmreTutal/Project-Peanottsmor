@@ -26,6 +26,19 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - Solved when: a user can type the Q09 question and the Q04 question and get a verified ratio table published as a versioned artifact with sources, so that a second turn asking where the level changed runs change detection on the ratio column and returns a verified answer. Both must pass the full test suite and the registry test that pins script ids.
 - Where it lives: `src/peanottsmor/analytics/recipes/`, `src/peanottsmor/verification/`, `src/peanottsmor/scripts/registry.py`, `src/peanottsmor/orchestration/engine.py`, `config/scripts/registry.v1.json`.
 - Hands off to: EMIR (P2) needs the new script ids registered on `main` before measuring live routing. Tell EMIR the moment they land.
+- **Status update 2026-09-18 (Can, live local rehearsal for T15):** the ratio+decomposition half
+  works live — asked Q09's exact question text against `main@c9c09ce` with a real `MIA_API_KEY`,
+  `analyze_nonperforming_loan_ratio@1.0.0` ran, 7/7 verified (NPL ratio 4.2663%→2.8958% over 66
+  months, largest move 2021-11, pay/payda contribution split correct). **But the second-turn
+  `change_point` call this item's status line describes (`transform="none"`) could not be
+  triggered via a natural-language follow-up question** — tried twice, once vague ("bu oran
+  kolonunda en belirgin seviye kırılmalarını bul") and once with the date range repeated
+  explicitly, both refused with limitation code `arguments_invalid` ("Sorudan çıkardığım
+  parametreler seçilen tarifin kabul ettiği aralığa uymuyor"). Not re-tried with more phrasings —
+  handing off instead of guessing further, since `transform="none"` being a designed parameter
+  suggests either the continuation's parameter extraction (MIA routing side, EMIR/T07) or the
+  recipe's accepted-argument range (this side) needs a look before Tur 5 of `docs/DEMO_SCRIPT.md`
+  can show the break-point half live. Full note in `docs/DEMO_SCRIPT.md` Tur 5.
 
 ### 3. Q03 cannot be answered because the Q02 table has no house price index column (task T06, Medium)
 - Status: **implementation done on 17 Sept 2026; live routing/demo handoff pending.**
