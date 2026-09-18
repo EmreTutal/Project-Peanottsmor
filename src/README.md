@@ -12,7 +12,7 @@ doğrulamayı Python yapar.**
 | `ingestion/` | BDDK/EVDS erişimi, ham dosya saklama, çekim manifestleri | **Çalışıyor** |
 | `normalization/` | Ham bayt → `Observation`; tip, tarih, birim ve kalite | **Kaynak parser'ları yazıldı** |
 | `catalog/` | İki kayıt defterini okuma, ifadeyi seriye deterministik bağlama | 52 seri; `exact/ambiguous/blocked/none` |
-| `lakehouse/` | `series_id` → dosya/sütun/snapshot bağlama, seri ve panel tablosu üretme | 13 veri kümesi; DuckDB henüz yok |
+| `lakehouse/` | `series_id` → dosya/sütun/snapshot bağlama, seri ve panel tablosu üretme | 13 veri kümesi; DuckDB kapsam dışı (17 Eylül kararı) |
 | `analytics/primitives/` | `filter_period`, `resample`, `align`, `deflate`, `growth` | Boş |
 | `analytics/recipes/` | Sürümlü recipe paketleri; model seçer, yazmaz | **Q01/Q02/Q21 yazıldı** |
 | `validation/` | Semantik, plan, yöntem ve sonuç doğrulayıcıları | **Dar MVP veri kapısı yazıldı** |

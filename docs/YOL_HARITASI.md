@@ -92,7 +92,7 @@ zorlama varsayımı yapılmasın.
 |---|---|---|---|---|
 | A01 | Tool/script kayıt defteri sözleşmesi | Public `ToolName`; exact `ScriptRef`; ayrı `ToolResult`/`ScriptResult`; Pydantic parametre şemaları ve tipli `input_requirements` | Ad alanları ayrılmış; boş faz ve geçersiz kind/audience reddediliyor; katalog durumu, birim, stok/akım, frekans, toplulaştırma, fiyat bazı ve lineage yürütmeden önce doğrulanıyor; `PlanStep.script_ref` yalnız exact kayıtlı sürüme gidebiliyor | V06 |
 | A02 | Primitives v1 | `filter_period`, `align`, `resample`, `deflate`, `growth`, `join_left` | Her primitive birim testli; `deflate` baz ayını ve endeksi çıktıda taşıyor; `resample` haftalık→aylık politikayı (takvim ayı ortalaması) açıkça kaydediyor | A01, V05 |
-| A03 | Plan derleyici ve yürütücü | `lakehouse/` DuckDB compiler + kısıtlı executor | Yalnız kayıtlı kimliklerden parametreli sorgu derleniyor; serbest SQL yolu yok; süre/bellek sınırı ve dar dosya erişimi uygulanıyor | A02 |
+| A03 | Seri tablosu kurucu | `lakehouse/` kayıtlı seri kimliklerinden CSV snapshot okuyucu (DuckDB kapsam dışı; bkz. MIMARI_KARARLAR 17 Eylül kararı) | Yalnız kayıtlı kimliklerden tablo kuruluyor; serbest SQL yolu yok; okunan dosya `datasets.csv` ile pinli ve hash'i doğrulanıyor | A02 |
 | A04 | Artifact ve tablo sürümü | `contracts/` içine artifact/tablo sürüm tipi + `data/artifacts/<id>/vNNNN/` yazıcısı | `table.parquet`, `plan.json`, `metadata.json`, `evidence.json` birlikte yazılıyor; yayımlanan v1 bir daha değişmiyor | A03 |
 | A05 | Tablo koruma kontrolü | `validation/preserve.py` | `preserve_columns` / `preserve_row_keys` v1→v2→v3 zincirinde hücre bazında kontrol ediliyor; ihlal sonucu `invalid`, sessiz geçiş değil | A04 |
 | A06 | Anomali aracı | `analytics/recipes/anomaly_v1` | Yöntem, eşik ve eksik veri etkisi çıktıda görünür; anomali otomatik olarak "hata" veya "sebep" sayılmıyor | A02 |
@@ -159,7 +159,7 @@ Kapı = "buradan sonrası anlamlı" noktası. Tarih değil, koşul.
 | Kapı | Anlamı | Koşul |
 |---|---|---|
 | **G1 Gerçek veri** | Artık varsayımla çalışmıyoruz | D01, D02 |
-| **G2 Sorgulanabilir veri** | Bir seri DuckDB'den geliyor ve katalogdan çözülüyor | V05, V06, V07 |
+| **G2 Sorgulanabilir veri** | Bir seri kayıtlı CSV snapshot'ından `lakehouse/` ile geliyor ve katalogdan çözülüyor | V05, V06, V07 |
 | **G3 Koddan tablo** | 60 aylık tablo doğru birimle koddan üretiliyor | A02, A03, A04 |
 | **G4 İlk uçtan uca** | Türkçe soru → plan → doğrulama → araç → tablo | P02–P05 + G3 |
 | **G5 Kanıtlı** | Hiçbir sayı kanıtsız ekrana çıkamıyor | K01–K03, P06 |

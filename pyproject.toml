@@ -9,7 +9,6 @@ description = "Traceable financial data ingestion and analysis for BDDK and EVDS
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
-    "duckdb>=1.0",
     "pyarrow>=16",
     "polars>=1.0",
     "openai>=1.40",
