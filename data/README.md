@@ -8,28 +8,37 @@ Bu klasör indirilen veriler ve kalıcı analiz çıktıları içindir. Repo çe
 
 `handoff/agent_questions_full_v1/` daha geniş kabul soru seti için BDDK, EVDS, TCMB, BIST ve FinTürk dosyalarını, kaynak kayıtlarını ve checksum'larını içerir. Dosya hazırlığı ile katalog/script entegrasyonunun durumu paketin README'sinde ayrı belirtilir.
 
-| Klasör | İçerik |
-|---|---|
-| `raw/` | Orijinal kaynak dosyaları; BDDK haftalık/aylık/FinTürk, EVDS ve yeni web kaynakları |
-| `normalized/` | Kaynağın özgün frekansında normalize edilmiş Parquet gözlemleri |
-| `curated/` | Onaylı hizalama ve metriklerle hazırlanmış, yeniden üretilebilir analiz tabloları |
-| `catalog/` | Kaynaklardan derlenen ve gözden geçirilen seri kataloğunun sürümleri |
-| `manifests/` | İndirme, normalizasyon ve snapshot kayıtları; kaynak, hash ve dosya ilişkileri |
-| `quality/` | Veri kapsamı, eksiklik ve kalite kontrol raporları |
-| `quarantine/` | Ayrıştırılamayan veya kalite kontrolünü geçemeyen kayıtlar ve hata açıklaması |
-| `artifacts/` | Soruya özel tablo sürümleri, plan, grafik, rapor ve kanıtlar |
-| `runs/` | Analiz çalıştırmalarının durumu, deneme soyağacı ve context paketleri |
+| Klasör | Durum | İçerik |
+|---|---|---|
+| `raw/` | kullanılıyor | Orijinal kaynak dosyaları; BDDK haftalık/aylık/FinTürk, EVDS ve yeni web kaynakları |
+| `normalized/` | **kullanılmıyor** | Planlanmıştı (özgün frekansta normalize edilmiş gözlemler); hiçbir kod bu klasöre yazmıyor/okumuyor |
+| `curated/` | **kullanılmıyor** | Planlanmıştı (onaylı hizalama/metrik tabloları); dönüşümler bunun yerine doğrudan recipe kodunda hesaplanıyor |
+| `catalog/` | kullanılıyor | Seri kataloğu — **CSV** dosyaları (`series_registry_full_v1.csv`, `series_bindings.csv`, `series_aliases.csv`), Parquet değil |
+| `manifests/` | kullanılıyor | İndirme ve snapshot kayıtları; kaynak, hash ve dosya ilişkileri |
+| `quality/` | **kullanılmıyor** | Planlanmıştı, hiçbir kod bu klasöre yazmıyor/okumuyor |
+| `quarantine/` | **kullanılmıyor** | Planlanmıştı, hiçbir kod bu klasöre yazmıyor/okumuyor |
+| `handoff/` | kullanılıyor | Sürümlü, gözden geçirilmiş ekip devir paketleri (aşağıdaki "Sürümlü ekip devri istisnası") |
+| `artifacts/` | kullanılıyor | Soruya özel tablo (`table.csv`), sonuç (`result.json`), metadata ve kanıt sürümleri |
+| `runs/` | kullanılıyor | Analiz çalıştırmalarının durumu, deneme soyağacı ve context paketleri |
 
-Katman adları `raw` (bronze), `normalized` (silver) ve `curated` (gold) olarak
-sabittir. Medallion adları yalnız konuşma dilinde kullanılır; klasör adına
-parantez veya ikinci bir isim eklenmez — kabuk, glob ve URL'lerde sorun çıkarır.
+Tam gerekçe ve kod referansları: [`Reports/2026-09-18_data-docs-reconciliation.md`](../Reports/2026-09-18_data-docs-reconciliation.md).
+
+Katman adları `raw` (bronze), `normalized` (silver) ve `curated` (gold) olarak planlanmıştı;
+yukarıdaki tabloda görüldüğü gibi yalnız `raw` gerçekten dolduruluyor. Medallion adları yalnız
+konuşma dilinde kullanılır; klasör adına parantez veya ikinci bir isim eklenmez.
 
 `runs/<run_id>/` altında `state.json`, `attempts/<attempt_id>/` ve
 `context/<context_package_id>.json` bulunur. Yeniden deneme önceki denemeyi
 ezmez; yeni bir `attempt` olarak eklenir, böylece kanıt soyağacı bozulmaz.
 
-Ham dosya üzerinde düzeltme yapılmaz. Önceki normalize/snapshot sürümü yeni indirmeyle sessizce değiştirilmez. `curated/` ortak veri ürünleri, `artifacts/` kullanıcı analizine özel sonuçlar içindir.
+Ham dosya üzerinde düzeltme yapılmaz. Önceki indirme yeni indirmeyle sessizce değiştirilmez — her çekim yeni bir manifestle kaydedilir. `artifacts/` kullanıcı analizine özel sonuçlar içindir (`curated/` planlandığı gibi kurulmadı, yukarıdaki tabloya bakın).
 
-Ayrıntılı adlandırma ve devir kuralları: [Veri ve dosya yapısı](../docs/VERI_DOSYA_YAPISI.md).
+Ayrıntılı adlandırma ve devir kuralları, ve hangi klasörün gerçekten kullanıldığının güncel
+işaretlemesi: [Veri ve dosya yapısı](../docs/VERI_DOSYA_YAPISI.md). Kısaca: `normalized/`,
+`curated/`, `quality/`, `quarantine/` iskelet olarak duruyor, hiçbir kod onlara
+yazmıyor/onlardan okumuyor — görev T18'de DuckDB katmanıyla birlikte bilinçli olarak atlandı.
 
-Yerel DuckDB dosyası `runtime/db/` altında tutulur; kalıcı veri kaynağı Parquet ve manifestlerdir. Yerel veritabanı yeniden kurulabilecek şekilde tasarlanacaktır. Oturumların geri yüklenmesi için gereken kalıcı tablo/plan kayıtları `data/artifacts/` içinde bulunur.
+**2026-09-18 düzeltmesi:** bu satır 13 Eylül'de yazılmıştı ve artık yanlış — ~~"Yerel DuckDB
+dosyası `runtime/db/` altında tutulur"~~. DuckDB hiç kullanılmadı (T18); `runtime/db/` boş.
+Kalıcı veri kaynağı CSV dosyaları (ham çekim + katalog registry'leri) ve manifestlerdir. Oturumların
+geri yüklenmesi için gereken kalıcı tablo/kanıt kayıtları `data/artifacts/` içinde bulunur.

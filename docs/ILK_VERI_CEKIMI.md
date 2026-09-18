@@ -79,12 +79,24 @@ Normalize işine geçmeden önce:
 4. BDDK'dan ilk, orta ve son ay; EVDS'den en az iki gözlem kaynak ekranıyla elle karşılaştırılmalı.
 5. Aynı hash tekrar geldiyse yeni çekim manifest'i korunur, downstream snapshot gereksiz yere yeniden yayımlanmaz.
 
-## Sonraki mimari adım
+## Sonraki adım — gerçekleşen (2026-09-18 itibarıyla düzeltildi)
 
-Bu çekim raw katmanda biter. Sonraki PR'da her kaynak kendi parser'ıyla uzun gözlem şemasına dönüştürülür: `series_id`, `period`, `value`, `unit`, `frequency`, `dimensions`, `source_ref`, `quality_status`. Ardından Parquet snapshot ve DuckDB katalog görünümleri yayımlanır. Reel kredi formülü raw/normalized katmanında değil curated katmanda uygulanır:
+Bu belge yazıldığında (11 Eylül) planlanan sonraki adım bir Parquet/DuckDB katalog katmanıydı.
+Ekip bunu görev T18'de bilinçli olarak atladı
+(`Temporary Work Split Folder/STATUS_AND_WORK_SPLIT.md` §T18) — gerçekleşen mimari farklı:
 
-```text
-reel_kredi_t = nominal_kredi_t × TUFE_baz_ay / TUFE_t
-```
+- Ham çekimden sonra veri, ayrı bir "normalized"/"curated" Parquet katmanından geçmiyor. Katalog
+  doğrudan CSV dosyaları: `data/handoff/day1/series_registry.csv`,
+  `data/catalog/series_registry_full_v1.csv`, `series_bindings.csv`, `series_aliases.csv` —
+  `src/peanottsmor/catalog/loader.py` ve `src/peanottsmor/analytics/column_semantics.py` bunları
+  doğrudan okur.
+- Reel kredi gibi dönüşümler ayrı bir "curated" katmanında değil, ilgili recipe kodunun içinde
+  hesaplanır (`src/peanottsmor/analytics/recipes/`), her recipe kendi girdisini kataloğa bağlar ve
+  kendi çıktısını yayımlar.
+- `data/normalized/`, `data/curated/`, `data/quality/`, `data/quarantine/` klasörleri repoda
+  duruyor ama hiçbir kod onlara yazmıyor/onlardan okumuyor — iskelet olarak kaldı, kullanılmadı.
 
-Faiz serisi bu dönüşümden etkilenmez; KFE veri dilimine eklenirken 66 BDDK satırı left join ile korunur. Daha dar bir soru penceresi seçildiyse yalnız o pencerenin satırları korunur.
+Tam tarihsel karşılaştırma (11 Eylül planı vs. gerçekleşen): `Reports/2026-09-18_data-docs-reconciliation.md`.
+Güncel dosya/klasör sözleşmesi için: [`docs/VERI_DOSYA_YAPISI.md`](VERI_DOSYA_YAPISI.md).
+
+Faiz serisi reel dönüşümden etkilenmez; KFE veri dilimine eklenirken 66 BDDK satırı left join ile korunur. Daha dar bir soru penceresi seçildiyse yalnız o pencerenin satırları korunur.
