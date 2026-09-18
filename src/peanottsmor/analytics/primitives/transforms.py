@@ -28,10 +28,12 @@ def auto_transform_for(stock_or_flow: str) -> TransformKind:
     """Choose the transform the series semantics require.
 
     Rates, ratios and indices are compared in level; stocks and flows trend
-    with the economy and are compared as month-on-month growth.
+    with the economy and are compared as month-on-month growth. A `change`
+    (a delta or growth column a recipe already computed) is a change scale
+    itself and is compared in level too.
     """
 
-    if stock_or_flow in {"rate", "ratio", "index"}:
+    if stock_or_flow in {"rate", "ratio", "index", "change"}:
         return "none"
     if stock_or_flow in {"stock", "flow"}:
         return "pct_change"
@@ -48,6 +50,8 @@ def auto_transform_for_association(stock_or_flow: str) -> TransformKind:
 
     if stock_or_flow == "rate":
         return "diff"
+    if stock_or_flow == "change":
+        return "none"
     if stock_or_flow in {"stock", "flow", "index", "ratio"}:
         return "pct_change"
     raise ValueError(f"No automatic transform for semantics {stock_or_flow!r}")

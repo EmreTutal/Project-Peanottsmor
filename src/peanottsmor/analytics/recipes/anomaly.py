@@ -20,10 +20,10 @@ from statsmodels.tsa.seasonal import STL
 
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
 from ...scripts.spec import ExecutionContext, ScriptExecutionError
-from ..column_semantics import resolve
 from ..primitives import TransformKind, auto_transform_for, robust_zscore
 from ._common import (
     MONTH_PATTERN,
+    resolve_semantics,
     choose_transform,
     column_values,
     evidence_binding,
@@ -140,7 +140,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> RecipePayl
             f"at least {MIN_OBSERVATIONS} are required",
         )
 
-    semantics = resolve(column, repo_root=context.repo_root)
+    semantics = resolve_semantics(column, context.repo_root)
     transform, transform_origin = choose_transform(
         column, params.transform, semantics, auto_transform_for
     )

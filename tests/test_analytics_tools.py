@@ -75,11 +75,12 @@ def test_change_detection_returns_a_verified_tool_result_under_its_public_name()
         ({"column": RATE, "sql": "select 1"}, "arguments_invalid"),
         ({"column": "no_such_column"}, "arguments_invalid"),
         ({"column": RATE, "start_month": "2019-01"}, "data_out_of_range"),
-        ({"column": DERIVED}, "arguments_invalid"),
+        # A derived column with no known lineage or kind: `auto` is still refused.
+        ({"column": "unregistered_series"}, "arguments_invalid"),
     ],
 )
 def test_a_bad_argument_is_a_refusal_not_an_exception(arguments, error_code) -> None:
-    rows = tuple({**row, DERIVED: row[RATE]} for row in dataset_rows())
+    rows = tuple({**row, "unregistered_series": row[RATE]} for row in dataset_rows())
     call = run_change_detection(arguments, registry=REGISTRY, repo_root=ROOT, active=loaded(rows))
     assert call.result.status is ExecutionStatus.INVALID
     assert call.result.error_code == error_code

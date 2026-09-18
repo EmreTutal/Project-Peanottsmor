@@ -65,8 +65,12 @@ SPIKE_INDEX = 30
 SHIFT_INDEX = 40
 #: Two Q01-derived names: unregistered, so `auto` is refused, but with a
 #: lineage (rate and stock) so synthetic pairs still bind to evidence.
-CAUSE = "housing_rate_delta_percentage_point"
-EFFECT = "housing_credit_change_percent"
+#: Synthetic pairs are labelled as the registered rate and stock columns so the
+#: registry's own transforms (diff, pct_change) apply. Until 18 Sept they were
+#: labelled as Q01's delta columns, which only worked because a derived column
+#: borrowed its first source's semantics; a delta is now a change analysed in level.
+CAUSE = "housing_loan_rate_percent"
+EFFECT = "housing_loans_total_try_million"
 HYPOTHESIS = "Faiz düşüşü kredi stokunu artırır"
 
 

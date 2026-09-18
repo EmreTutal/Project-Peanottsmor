@@ -17,7 +17,6 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..analytics.recipes.banking_ratios import RATIO_COLUMN_TRANSFORM_HINTS
 from ..contracts import (
     AnswerResponse,
     ArtifactRef,
@@ -25,7 +24,6 @@ from ..contracts import (
     ExecutionStatus,
     QuestionRequest,
     RecipePayload,
-    ScriptRef,
     UnsupportedSelection,
 )
 from ..evidence import ArtifactStore, ArtifactStoreError, LoadedArtifact
@@ -34,35 +32,6 @@ from ..scripts.registry import RegistryError, ScriptRegistry
 from ..scripts.spec import ExecutionContext, ScriptExecutionError
 from ..validation import DatasetValidationError
 from .refusal import explain_refusal
-
-#: `change_point`'s own script id -- the only recipe `RATIO_COLUMN_TRANSFORM_HINTS`
-#: applies to.
-_CHANGE_POINT_SCRIPT_ID = "change_point"
-
-
-def _apply_known_transform_default(script_ref: ScriptRef, params):
-    """Fill in a known-correct `transform` a continuation question left unset.
-
-    `change_point` refuses its "auto" default on a column the series registry
-    cannot resolve, because guessing a stock/flow transform for an arbitrary
-    unknown column is not safe -- see `analytics/column_semantics.py`. Two
-    specific derived ratio columns are an exception the recipe layer already
-    knows the answer to (`RATIO_COLUMN_TRANSFORM_HINTS`); a natural-language
-    continuation question naming one of them has no way to state that itself,
-    so it is filled in here rather than left to the model to guess or refuse.
-
-    A no-op for every other script, column or an explicitly-stated transform:
-    this never changes behaviour outside the one case it targets.
-    """
-    if script_ref.script_id != _CHANGE_POINT_SCRIPT_ID:
-        return params
-    column = getattr(params, "column", None)
-    if getattr(params, "transform", None) != "auto":
-        return params
-    hint = RATIO_COLUMN_TRANSFORM_HINTS.get(column)
-    if hint is None:
-        return params
-    return params.model_copy(update={"transform": hint})
 
 
 class RunFailure(RuntimeError):
@@ -207,7 +176,6 @@ def execute_recipe(
                 "missing_context", "Selected recipe requires an active artifact"
             )
         params = registered.params_model.model_validate(selection.arguments)
-        params = _apply_known_transform_default(selection.script_ref, params)
         context = ExecutionContext(
             repo_root=repo_root.resolve(),
             active_artifact=request.active_artifact,

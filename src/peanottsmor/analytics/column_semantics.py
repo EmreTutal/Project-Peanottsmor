@@ -13,11 +13,14 @@ and `data/catalog/series_registry_full_v1.csv`), through two naming routes:
    and the explicit seven-column map below is kept as the documented fallback
    for the same columns.
 
-Derived columns — the Q02 real-credit column, a Q01 delta column, a `regime_`
-or `anomaly_` column written by an analytics tool — resolve to `None`: their
-semantics are not registered, so an `auto` transform on them is refused and the
-caller must state the transform. `lineage` still names the registered series
-such a column was computed from, so evidence can bind it to its sources.
+Derived columns — the Q02 real-credit column, a Q01 delta column, a ratio a
+recipe computed, a `regime_` or `anomaly_` column written by an analytics tool —
+resolve to `None`: no registered series *is* that column. `lineage` names the
+registered series such a column was computed from, so evidence binds it to its
+sources, and `derived_semantics` says what kind of quantity the derivation
+produced (a ratio, a change, a deflated stock), so an `auto` transform can be
+chosen for it the same way it is for a registered series. A derived column
+whose lineage or kind is unknown still gets `None`, and `auto` is still refused.
 """
 
 from __future__ import annotations
@@ -63,6 +66,11 @@ DERIVED_COLUMN_LINEAGE: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         re.compile(r"^housing_rate_delta_percentage_point$"),
         ("housing_loan_rate_percent",),
     ),
+    # Q21: mortgaged sales as a share of total sales, appended to the Q02 table.
+    (
+        re.compile(r"^mortgaged_housing_sales_share_percent$"),
+        ("housing_sales_mortgaged_count", "housing_sales_total_count"),
+    ),
     # Q04/Q09: banking ratios, each a stock divided by another stock.
     # `analytics/recipes/banking_ratios.py` computes the exact column names;
     # hardcoded here rather than imported, matching the other entries above --
@@ -79,10 +87,40 @@ DERIVED_COLUMN_LINEAGE: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ),
         ("bddk_nonperforming_loans_month_end", "bddk_total_credit_month_end"),
     ),
+    # Q09: the ratio change split into numerator and denominator contributions.
+    (
+        re.compile(r"^npl_ratio_(numerator|denominator)_contribution_percentage_point$"),
+        ("bddk_nonperforming_loans_month_end", "bddk_total_credit_month_end"),
+    ),
+)
+
+#: What kind of quantity a derived column is, by name. Read only by
+#: `derived_semantics`; the kinds are the vocabulary `transforms.auto_transform_for`
+#: already speaks (`ratio`, `stock`) plus `change`, a month-on-month difference or
+#: growth that is already on a change scale and is analysed in level. Order
+#: matters: a `_delta` of a ratio is a change, so change patterns come first.
+DERIVED_COLUMN_MEASURE: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(_delta$|_delta_[a-z_]+$|_change_percent$|_pct_change$|_contribution_percentage_point$)"), "change"),
+    (re.compile(r"(_share_of_|_share_percent$)"), "ratio"),
+    (re.compile(r"^housing_loans_real_\d{4}_(0[1-9]|1[0-2])_try_million$"), "stock"),
+)
+
+#: Units a derived kind carries when its name says so; otherwise the unit is
+#: left empty rather than guessed from a source.
+_DERIVED_UNITS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # A delta of a percentage is in percentage points; checked before the ratio rule.
+    (re.compile(r"(_share_of_.*|_share_percent)_delta$"), "percentage_point"),
+    (re.compile(r"(_share_of_|_share_percent$|_change_percent$|_pct_change$)"), "percent"),
+    (re.compile(r"_percentage_point$"), "percentage_point"),
+    (re.compile(r"_try_million$"), "TRY_million"),
 )
 
 #: Columns an analytics tool appends carry the lineage of the column analysed.
 ANALYTICS_COLUMN_PREFIXES: tuple[str, ...] = ("regime_", "anomaly_score_", "anomaly_")
+
+#: Columns an operator derives from one column carry that column's lineage:
+#: `<column>_delta` and `<column>_pct_change` are `operators.base.derived_name`.
+OPERATOR_COLUMN_SUFFIXES: tuple[str, ...] = ("_delta", "_pct_change")
 
 REGISTRY_RELATIVE_PATHS: tuple[Path, ...] = (
     Path("data") / "handoff" / "day1" / "series_registry.csv",
@@ -189,6 +227,41 @@ def resolve(column: str, *, repo_root: Path) -> ColumnSemantics | None:
     )
 
 
+def derived_semantics(column: str, *, repo_root: Path) -> ColumnSemantics | None:
+    """Semantics an `auto` transform may use: registered, or derived with a known kind.
+
+    For a registered column this is `resolve`. For a derived column it is a
+    record whose `stock_or_flow` is the kind the derivation produced, whose
+    `status` is `ready` only if every source series is, and whose `series_id`
+    and `source_url` point at the first source as a provenance anchor -- the
+    same anchor `lineage` returns first, never a claim that the column *is*
+    that series. Evidence still binds through `lineage`, not through this.
+    """
+
+    direct = resolve(column, repo_root=repo_root)
+    if direct is not None:
+        return direct
+    kind = next((name for pattern, name in DERIVED_COLUMN_MEASURE if pattern.search(column)), None)
+    if kind is None:
+        return None
+    sources = lineage(column, repo_root=repo_root)
+    if not sources:
+        return None
+    unit = next((name for pattern, name in _DERIVED_UNITS if pattern.search(column)), "")
+    status = "ready" if all(item.status == "ready" for item in sources) else next(
+        item.status for item in sources if item.status != "ready"
+    )
+    return ColumnSemantics(
+        column=column,
+        series_id=sources[0].series_id,
+        stock_or_flow=kind,
+        unit=unit,
+        status=status,
+        source_url=sources[0].source_url,
+        aggregation_rule="",
+    )
+
+
 def lineage(column: str, *, repo_root: Path) -> tuple[ColumnSemantics, ...]:
     """The registered series a column was computed from, in a stable order.
 
@@ -203,6 +276,9 @@ def lineage(column: str, *, repo_root: Path) -> tuple[ColumnSemantics, ...]:
     for prefix in ANALYTICS_COLUMN_PREFIXES:
         if column.startswith(prefix) and len(column) > len(prefix):
             return lineage(column[len(prefix):], repo_root=repo_root)
+    for suffix in OPERATOR_COLUMN_SUFFIXES:
+        if column.endswith(suffix) and len(column) > len(suffix):
+            return lineage(column[: -len(suffix)], repo_root=repo_root)
     for pattern, sources in DERIVED_COLUMN_LINEAGE:
         if pattern.match(column):
             return tuple(

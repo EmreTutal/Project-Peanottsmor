@@ -21,7 +21,7 @@ from pathlib import Path
 
 from ...scripts.spec import ScriptExecutionError
 from ...validation import load_housing_dataset
-from ..column_semantics import ColumnSemantics, lineage, resolve
+from ..column_semantics import ColumnSemantics, derived_semantics, lineage
 from ..primitives import TransformKind, apply_transform
 
 
@@ -146,13 +146,17 @@ def require_no_gaps(
 
 
 def resolve_semantics(column: str, repo_root: Path) -> ColumnSemantics | None:
-    """Registered semantics, or the first lineage source for a derived column."""
+    """Registered semantics, or derived semantics with the derivation's own kind.
 
-    direct = resolve(column, repo_root=repo_root)
-    if direct is not None:
-        return direct
-    sources = lineage(column, repo_root=repo_root)
-    return sources[0] if sources else None
+    Until 18 Sept this returned the first lineage source for a derived column,
+    so a ratio of two stocks was analysed as a stock (percent growth of a
+    percentage). `column_semantics.derived_semantics` now says what the column
+    is -- a ratio, a change, a deflated stock -- and the transform rules read
+    that. All three analytics tools go through here; none calls `resolve`
+    directly, so they cannot disagree about a column.
+    """
+
+    return derived_semantics(column, repo_root=repo_root)
 
 
 def choose_transform(

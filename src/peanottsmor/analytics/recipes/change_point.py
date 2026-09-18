@@ -26,8 +26,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
 from ...scripts.spec import ExecutionContext, ScriptExecutionError
 from ...validation import load_housing_dataset
-from ..column_semantics import lineage, resolve
+from ..column_semantics import lineage
 from ..primitives import TransformKind, apply_transform, auto_transform_for, zscore
+from ._common import resolve_semantics
 
 
 SCRIPT_REF = ScriptRef(script_id="change_point", version="1.0.0")
@@ -210,7 +211,7 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Recipe
             f"at least {MIN_OBSERVATIONS} are required",
         )
 
-    semantics = resolve(column, repo_root=context.repo_root)
+    semantics = resolve_semantics(column, context.repo_root)
     if params.transform == "auto":
         if semantics is None:
             raise ScriptExecutionError(
