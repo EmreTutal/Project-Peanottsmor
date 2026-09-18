@@ -1829,6 +1829,316 @@
           "2025-12"
         ]
       }
+    },
+    {
+      "id": "KFE01",
+      "family": "KFE",
+      "question_tr": "Aktif tabloya konut fiyat endeksini yeni sütun olarak ekle.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE02",
+      "family": "KFE",
+      "question_tr": "Bu tabloya KFE'yi ekle, mevcut sütunlara dokunma.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE03",
+      "family": "KFE",
+      "question_tr": "Elimizdeki reel konut kredisi tablosuna konut fiyat endeksi kolonu ekle.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE04",
+      "family": "KFE",
+      "question_tr": "Tabloyu bozmadan aylık Konut Fiyat Endeksi sütununu ekle.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE05",
+      "family": "KFE",
+      "question_tr": "Mevcut tabloya TCMB konut fiyat endeksini ekle.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE06",
+      "family": "KFE",
+      "question_tr": "Aktif tabloya konut fiyatları serisini sütun olarak ilave et.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE07",
+      "family": "KFE",
+      "question_tr": "Bu tabloya konut fiyat endeksini ekle; ilişki testi yapma, sadece sütunu ekle.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE08",
+      "family": "KFE",
+      "question_tr": "Konut fiyat endeksi verisini şu anki tabloya ek sütun olarak koy.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE09",
+      "family": "KFE",
+      "question_tr": "Aktif Q02 tablosunu KFE sütunuyla genişlet.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "KFE10",
+      "family": "KFE",
+      "question_tr": "Tabloya konut fiyat endeksini ekle ki bir sonraki adımda ilişkiye bakabilelim.",
+      "active": true,
+      "expected_script_id": "append_housing_price_index",
+      "expected_arguments": {},
+      "active_producer": "deflate_housing_credit"
+    },
+    {
+      "id": "CDR01",
+      "family": "CDR",
+      "question_tr": "2021 Ocak ile 2026 Haziran arasında toplam kredi/mevduat oranını aylık göster.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR02",
+      "family": "CDR",
+      "question_tr": "2021-01'den 2026-06'ya kredi mevduat oranını ve aylık değişimini hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR03",
+      "family": "CDR",
+      "question_tr": "Bankacılık sektörünün kredi/mevduat oranını 2021 Ocak - 2026 Haziran için ver.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR04",
+      "family": "CDR",
+      "question_tr": "2022 Ocak ile 2025 Aralık arasında toplam kredilerin toplam mevduata oranını çıkar.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2022-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "CDR05",
+      "family": "CDR",
+      "question_tr": "Kredi/mevduat oranı 2021 Ocak'tan 2026 Haziran'a en hızlı hangi ayda yükseldi?",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR06",
+      "family": "CDR",
+      "question_tr": "2023 Ocak - 2026 Haziran döneminde kredi mevduat dengesini aylık oran olarak göster.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2023-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR07",
+      "family": "CDR",
+      "question_tr": "Toplam kredi ve toplam mevduatı 2021-01 ile 2026-06 arasında oranıyla birlikte tablola.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR08",
+      "family": "CDR",
+      "question_tr": "2022-01/2025-12 için sektör geneli kredi/mevduat oranındaki aylık yüzde-puan farkını ver.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2022-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "CDR09",
+      "family": "CDR",
+      "question_tr": "Kredilerin mevduata oranı 2021 Ocak - 2026 Haziran arasında hangi ay en çok düştü?",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "CDR10",
+      "family": "CDR",
+      "question_tr": "BDDK aylık verisiyle 2021 Ocak'tan 2026 Haziran'a kredi/mevduat oranını hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_credit_deposit_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL01",
+      "family": "NPL",
+      "question_tr": "2021 Ocak ile 2026 Haziran arasında takipteki alacakların toplam kredilere oranını aylık göster.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL02",
+      "family": "NPL",
+      "question_tr": "2021-01'den 2026-06'ya takipteki alacak oranını hesapla.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL03",
+      "family": "NPL",
+      "question_tr": "Sorunlu kredi oranını 2021 Ocak - 2026 Haziran için aylık ver.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL04",
+      "family": "NPL",
+      "question_tr": "2022 Ocak ile 2025 Aralık arasında NPL oranını ve aylık değişimini çıkar.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2022-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "NPL05",
+      "family": "NPL",
+      "question_tr": "Takipteki alacaklar / toplam kredi oranı 2021 Ocak'tan 2026 Haziran'a nasıl seyretti?",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL06",
+      "family": "NPL",
+      "question_tr": "2023 Ocak - 2026 Haziran döneminde takipteki alacak oranındaki aylık değişimi pay ve payda katkısına ayır.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2023-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL07",
+      "family": "NPL",
+      "question_tr": "Takipteki krediler oranını 2021-01 ile 2026-06 arasında tablola.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL08",
+      "family": "NPL",
+      "question_tr": "2022-01/2025-12 için takipteki alacakların kredilere oranındaki artışın ne kadarı paydan ne kadarı paydadan geliyor?",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2022-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "NPL09",
+      "family": "NPL",
+      "question_tr": "Bankacılık sektörü takipteki alacak oranı 2021 Ocak - 2026 Haziran aylık seri.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "NPL10",
+      "family": "NPL",
+      "question_tr": "BDDK aylık verisiyle 2021 Ocak'tan 2026 Haziran'a takipteki alacak oranını çıkar.",
+      "active": false,
+      "expected_script_id": "analyze_nonperforming_loan_ratio",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
     }
   ]
 }

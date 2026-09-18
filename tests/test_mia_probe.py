@@ -24,20 +24,7 @@ M00_FAMILIES = {"Q01": 25, "Q02": 25}
 #: rather than a silent hole -- the same shape `verification.registry` uses for
 #: `PENDING_VERIFIERS`. A recipe added without either variants or an entry here
 #: still fails the coverage test, which is the point.
-UNMEASURED_RECIPES: dict[str, str] = {
-    "append_housing_price_index": (
-        "T06 recipe'si 17 Eylul'de kaydedildi. EMIR'in canli yonlendirme "
-        "varyantlari ve olcumu henuz tamamlanmadi."
-    ),
-    "analyze_credit_deposit_ratio": (
-        "T01 recipe'si 17 Eylül'de kaydedildi. EMIR'in canlı yönlendirme "
-        "varyantları ve ölçümü henüz tamamlanmadı."
-    ),
-    "analyze_nonperforming_loan_ratio": (
-        "T01 recipe'si 17 Eylül'de kaydedildi. EMIR'in canlı yönlendirme "
-        "varyantları ve ölçümü henüz tamamlanmadı."
-    ),
-}
+UNMEASURED_RECIPES: dict[str, str] = {}
 
 
 @pytest.fixture(scope="module")
@@ -104,6 +91,8 @@ CONTINUATION_FAMILIES: dict[str, str | None] = {
     "CP": None,
     "ANOM": None,
     "LAG": None,
+    # T06 extends the Q02 table only; the recipe refuses any other producer.
+    "KFE": "deflate_housing_credit",
 }
 
 
