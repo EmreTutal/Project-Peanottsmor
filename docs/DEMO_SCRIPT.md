@@ -1,8 +1,7 @@
 # Demo Script (T15)
 
-**Owner:** Can Yüzbey · **Status:** draft — Tur 1-5 tam canlı doğrulandı (bkz. altlarındaki
-"Yerel prova" notları); yalnızca Tur 6/7'nin daha önceki kayıtlı sonuçlarının hâlâ geçerli olduğu
-teyit edilecek ·
+**Owner:** Can Yüzbey · **Status:** tüm 7 tur 2026-09-18'de canlı doğrulandı (bkz. altlarındaki
+"Yerel prova"/"Yeniden teyit" notları); kalan iş yalnızca 19 Eylül'deki ikinci prova ·
 **Depends on:** ~~T13 (deployed URL)~~ **artık gerekmiyor** — ekip 2026-09-18'de demoyu canlıya
 almama kararı aldı, bu yüzden yerel `streamlit run` provası artık geçerli prova sayılıyor (bkz.
 "Açık bağımlılıklar"); KADIR'in Q03/Q09 recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu);
@@ -174,6 +173,8 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   fiyat-artıyor yön-tutarlılığı satırı
 - **Yedek:** PDF kaynağı o an erişilemezse, Tur 6'yı Tur 7 ile birleştir tek "web_url_agent" turu
   olarak sun.
+- **Yeniden teyit (2026-09-18, `peanottsmor.cli ask` ile canlı):** sayılar birebir aynı çıktı
+  (26.166 kg → 18.696 kg, 6.160 → 7.150 TL/gr) — kaynak veri değişmemiş, kayıtlı sonuç hâlâ geçerli.
 
 ### Tur 7 — Q19: URL'deki görseli OCR ile doğrulama
 
@@ -190,6 +191,8 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   değerinin eşleştiği satır
 - **Yedek:** OCR servis gecikirse, kanıt kartındaki önceden kaydedilmiş `run_q19_live_ocr_2026-09-17`
   sonucunu ekranda göster ve "bu sabah doğrulandı" diyerek geç.
+- **Yeniden teyit (2026-09-18, `peanottsmor.cli ask` ile canlı):** sayılar birebir aynı çıktı
+  (23.122.195 → 26.783.572 milyon TL, %15,83 değişim, lakehouse ile eşleşme korunuyor).
 
 ### Tur 8 (yedek/bonus) — Q20: Soru ile URL arasındaki endeks çelişkisi (guardrail)
 
@@ -205,11 +208,10 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 
 ## Prova planı
 
-1. **Tamamlandı (2026-09-18, yerel):** Tur 1, Tur 2, Tur 3 (Q21), Tur 4 (Q03, iki soruya bölünerek)
-   ve Tur 5 (Q09, oran + kırılma-noktası ikisi de) tam canlı doğrulandı.
-2. Tur 6, 7 zaten canlı doğrulanmış; prova bunları **tekrar çalıştırıp** sayıların hâlâ aynı
-   çıktığını (veri değişmediyse) teyit etmek için yapılır, keşif için değil.
-3. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
+1. **Tamamlandı (2026-09-18, yerel):** Tüm 7 tur canlı doğrulandı — Tur 1, 2, 3 (Q21), 4 (Q03, iki
+   soruya bölünerek), 5 (Q09, oran + kırılma-noktası ikisi de), ve Tur 6/7 (Q18, Q19) daha önceki
+   kayıtlı sonuçlarla birebir eşleştiği teyit edildi.
+2. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
    notları o zaman kaldırılır.
 
 ## Açık bağımlılıklar
