@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import struct
 import subprocess
 import sys
@@ -9,7 +10,12 @@ import zlib
 
 from peanottsmor.web.isolation import parse_isolated, render_pdf_pages_isolated, worker_environment
 from peanottsmor.web.errors import WebError
-from peanottsmor.web.ocr import hash_normalized_ocr_text, hash_ocr_payload, regions_from_ocr_layout
+from peanottsmor.web.ocr import (
+    hash_normalized_ocr_text,
+    hash_ocr_payload,
+    regions_from_ocr_layout,
+    strip_ocr_layout_tokens,
+)
 from peanottsmor.web.parsers import (
     MAX_IMAGE_PIXELS,
     ParserRegistry,
@@ -127,6 +133,45 @@ def _xlsx_parts(
         for name, payload in (extra or {}).items():
             archive.writestr(name, payload)
     return buffer.getvalue()
+
+
+def test_xlsx_reads_package_root_sheet_target_and_utf8_bom() -> None:
+    buffer = io.BytesIO()
+    bom = b"\xef\xbb\xbf"
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "xl/workbook.xml",
+            bom
+            + (
+                b'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                b'<sheets><sheet name="Rapor" sheetId="1" r:id="rId1"/></sheets></workbook>'
+            ),
+        )
+        archive.writestr(
+            "xl/_rels/workbook.xml.rels",
+            bom
+            + (
+                b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                b'<Relationship Id="rId1" Target="/xl/worksheets/sheet.xml" '
+                b'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/>'
+                b"</Relationships>"
+            ),
+        )
+        archive.writestr(
+            "xl/worksheets/sheet.xml",
+            bom
+            + (
+                b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                b'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Konut</t></is></c>'
+                b'<c r="B1"><v>12</v></c></row></sheetData></worksheet>'
+            ),
+        )
+    document = parse_xlsx(buffer.getvalue())
+    cells = [cell for row in document.tables[0].rows for cell in row]
+    assert document.tables[0].name == "Rapor"
+    assert any(cell.locator == "Rapor!A1" and cell.value == "Konut" for cell in cells)
+    assert any(cell.locator == "Rapor!B1" and cell.value == 12 for cell in cells)
 
 
 def test_html_visible_text_has_stable_ordinal_locators() -> None:
@@ -272,6 +317,11 @@ def test_pdf_text_blocks_have_page_ordinal_anchors() -> None:
     assert blocks
     assert blocks[0]["locator"].startswith("page[1]/text[")
     assert parsed.metadata["positional_fallback"] is False
+    words = parsed.metadata["words"]
+    assert words
+    assert words[0]["page"] == 1
+    assert "x0" in words[0]
+    assert "Altin" in words[0]["text"] or any("Altin" in str(word["text"]) for word in words)
 
 
 def test_image_bomb_is_refused_before_and_after_decode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -349,6 +399,13 @@ def test_ocr_layout_maps_regions_without_inventing_confidence() -> None:
     assert len(raw_hash) == 64
 
 
+def test_strip_ocr_layout_tokens_keeps_labels() -> None:
+    visible = strip_ocr_layout_tokens(
+        "<|ref|>Toplam kredi<|det|>[[1,2],[3,4]]<|/det|> milyon TL"
+    )
+    assert visible == "Toplam kredi milyon TL"
+
+
 def test_worker_environment_strips_api_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIA_API_KEY", "super-secret")
     monkeypatch.setenv("OPENAI_API_KEY", "also-secret")
@@ -364,11 +421,36 @@ def test_worker_environment_strips_api_keys(monkeypatch: pytest.MonkeyPatch) -> 
     # docstring and docs/deployment_decisions.md T13-D004). No other key -
     # and specifically nothing that looks like a credential - may appear.
     windows_only_allowlist = {
-        "SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERPROFILE",
+        "SYSTEMDRIVE",
+        "SYSTEMROOT",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
     }
     always_present = {"PATH", "LANG", "PYTHONIOENCODING"}
     assert always_present <= env.keys()
     assert env.keys() - always_present <= windows_only_allowlist
+
+
+def test_worker_environment_forwards_windows_system_drive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setenv("SYSTEMDRIVE", "C:")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\test\AppData\Local")
+    monkeypatch.setenv("APPDATA", r"C:\Users\test\AppData\Roaming")
+    monkeypatch.setenv("TEMP", r"%SystemDrive%\Users\test\AppData\Local\Temp")
+    monkeypatch.setenv("TMP", r"%SystemDrive%\Users\test\AppData\Local\Temp")
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\test")
+    monkeypatch.setenv("MIA_API_KEY", "must-not-leak")
+    env = worker_environment()
+    assert env["SYSTEMDRIVE"] == "C:"
+    assert env["SYSTEMROOT"] == r"C:\Windows"
+    assert "MIA_API_KEY" not in env
+    assert "must-not-leak" not in env.values()
 
 
 def test_isolated_parse_timeout_and_keyless_env(monkeypatch: pytest.MonkeyPatch) -> None:

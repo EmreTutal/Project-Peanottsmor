@@ -230,6 +230,52 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    "append_housing_price_index": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="append_housing_price_index", version="1.0.0"
+        ),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_housing_price_index_column",),
+        verifier_ids=(
+            "housing_price_index.columns_preserved",
+            "housing_price_index.row_keys_preserved",
+            "housing_price_index.source_values",
+            "housing_price_index.summary",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "analyze_credit_deposit_ratio": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="analyze_credit_deposit_ratio", version="1.0.0"
+        ),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_credit_deposit_ratio_table",),
+        verifier_ids=(
+            "operator.lineage_intact",
+            "operator.ratio_recomputed",
+            "operator.delta_recomputed",
+            "banking_ratio.summary",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    "analyze_nonperforming_loan_ratio": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="analyze_nonperforming_loan_ratio", version="1.0.0"
+        ),
+        requires_active_artifact=False,
+        satisfies_requirement_ids=("R_nonperforming_loan_ratio_table",),
+        verifier_ids=(
+            "operator.lineage_intact",
+            "operator.ratio_recomputed",
+            "operator.delta_recomputed",
+            "banking_ratio.summary",
+            "banking_ratio.npl_decomposition",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
     "real_housing_credit_index": PlanTemplate(
         script_ref=ScriptRef(script_id="real_housing_credit_index", version="1.0.0"),
         requires_active_artifact=False,
@@ -298,6 +344,7 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "web_bist.fields_and_units",
             "web_bist.evds_alignment",
             "web_bist.direction_recomputed",
+            "web_bist.extraction_recomputed",
             "common.evidence_binding",
             "common.series_binding",
         ),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 from contextlib import contextmanager
@@ -36,6 +37,7 @@ PLAN_VERIFIER_IDS = (
     "web_bist.fields_and_units",
     "web_bist.evds_alignment",
     "web_bist.direction_recomputed",
+    "web_bist.extraction_recomputed",
     "common.evidence_binding",
     "common.series_binding",
 )
@@ -168,6 +170,12 @@ def _analyze(params: AnalyzeBistGoldWebParams, context: ExecutionContext) -> Rec
         for value in dataset.values
         if value.source.locator
     }
+    for row in rows:
+        period = str(row["period"])
+        row["quantity_locator"] = locators.get(f"{period}:quantity")
+        row["volume_tl_locator"] = locators.get(f"{period}:volume_tl")
+        row["volume_usd_locator"] = locators.get(f"{period}:volume_usd")
+        row["volume_eur_locator"] = locators.get(f"{period}:volume_eur")
     evidence_id = "q18-bist-gold-web-v1"
     sources = tuple(
         dict.fromkeys(
@@ -209,6 +217,12 @@ def _analyze(params: AnalyzeBistGoldWebParams, context: ExecutionContext) -> Rec
             "evidence_id": evidence_id,
             "dataset_sha256": dataset_sha256,
             "document_sha256": chosen_fetch.sha256,
+            "document_base64": base64.standard_b64encode(chosen_fetch.content).decode("ascii"),
+            "parser_ref": {"script_id": "pdf_text", "version": "1.0.0"},
+            "extractor_ref": {
+                "script_id": BistGoldTransactionsExtractor.spec.script_ref.script_id,
+                "version": BistGoldTransactionsExtractor.spec.script_ref.version,
+            },
             "series_ids": [EVDS_SERIES_ID],
             "landing_url": redact_url_for_storage(landing.final_url),
             "pdf_url": redact_url_for_storage(chosen_fetch.final_url),
@@ -349,7 +363,13 @@ def _monthly_measures(dataset: WebDataset) -> dict[str, dict[str, Decimal]]:
             continue
         if not isinstance(value.normalized_value, Decimal):
             continue
-        grouped.setdefault(value.period, {})[value.field_id] = value.normalized_value
+        fields = grouped.setdefault(value.period, {})
+        if value.field_id in fields:
+            raise WebError(
+                "extraction_schema_mismatch",
+                f"Yinelenen aylık alan: {value.period}/{value.field_id}",
+            )
+        fields[value.field_id] = value.normalized_value
     ordered: dict[str, dict[str, Decimal]] = {}
     for period in sorted(grouped):
         fields = grouped[period]

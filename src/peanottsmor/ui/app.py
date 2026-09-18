@@ -60,7 +60,7 @@ class CanonicalQuestionsUnavailable(Exception):
 #: them into the process environment; Settings.from_env() only reads
 #: os.environ, so bridge the ones it needs before constructing Settings.
 #: docs/deployment_decisions.md T13-D004, analysis/tickets/TICKET-T13-deployment.md.
-_SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY")
+_SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
 
 
 def _bridge_streamlit_secrets_into_env(st) -> None:
@@ -246,6 +246,59 @@ def _render_question_button(side, question: dict[str, object]) -> None:
     side.caption(" · ".join(needs))
 
 
+def _published_versions(repo_root: Path, artifact_id: str) -> tuple[int, ...]:
+    """Every version published under one table id, oldest first.
+
+    Read off the store rather than remembered in the session: a version exists
+    because it was written, and a list kept in session state would disagree
+    with the disk the moment a run failed after publishing.
+    """
+
+    directory = ArtifactStore(repo_root).root / artifact_id
+    try:
+        children = list(directory.glob("v[0-9][0-9][0-9][0-9]"))
+    except OSError:
+        return ()
+    return tuple(
+        sorted(
+            int(child.name[1:])
+            for child in children
+            if child.is_dir() and child.name[1:].isdigit()
+        )
+    )
+
+
+def _render_version_picker(st, settings, active_data: dict) -> None:
+    """Let the reader point the next question at an earlier version.
+
+    Without this the active table only ever moves forward, so a published
+    version could be cited but never returned to -- and the store's ability to
+    branch from one would have no way of being asked for. DQ17 and DQ18 in
+    `docs/TEST_SORULARI.md` are exactly that request.
+    """
+
+    versions = _published_versions(settings.repo_root, active_data["artifact_id"])
+    if len(versions) < 2:
+        return
+    current = int(active_data["version"])
+    chosen = st.selectbox(
+        "Devam soruları hangi sürümü kullansın?",
+        versions,
+        index=versions.index(current) if current in versions else len(versions) - 1,
+        format_func=lambda value: f"v{value}",
+    )
+    st.caption(
+        "Eski bir sürümü seçmek onu değiştirmez; sonraki soru o sürümden "
+        "dallanır ve sonucunu yeni bir sürüm olarak yayımlar."
+    )
+    if int(chosen) != current:
+        st.session_state["active_artifact"] = {
+            "artifact_id": active_data["artifact_id"],
+            "version": int(chosen),
+        }
+        st.rerun()
+
+
 def _render_debug_panel(settings) -> None:
     """Show what this build can actually answer, marked plainly as debug.
 
@@ -413,6 +466,7 @@ def main() -> None:
             f"Aktif tablo: {active_data['artifact_id']} v{active_data['version']} "
             "— devam soruları bu tabloyu kullanır."
         )
+        _render_version_picker(st, settings, active_data)
         # Q02 continues the active table, so a fresh first question needs it cleared.
         if st.button("Yeni tablo başlat"):
             st.session_state.pop("active_artifact", None)
@@ -453,6 +507,12 @@ def main() -> None:
             "artifact_id": produced.artifact_id,
             "version": produced.version,
         }
+        # The active-table banner and the version picker were drawn near the top
+        # of this run, before the new version existed, so they describe the
+        # table as it was a moment ago. Rerunning redraws them against what was
+        # just published; the answer itself is not lost, because the stored-
+        # answer path below draws it from `last_answer`.
+        st.rerun()
 
     _render_answer(settings, answer)
 
@@ -511,7 +571,8 @@ def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
         )
     elif script == "analyze_bist_gold_web":
         st.caption(
-            "Birimler tablodadır (kg, TL/USD/EUR, TL/gr). Nedensellik iddiası yoktur."
+            "Birimler tablodadır (kg, TL/USD/EUR, TL/gr). Hücreler belge hash'i ve "
+            "sayfa konumlarıyla kayıtlıdır. Nedensellik iddiası yoktur."
         )
     elif script == "reconcile_ocr_credit_web":
         if answer.error_code == "source_reconciliation_failed":

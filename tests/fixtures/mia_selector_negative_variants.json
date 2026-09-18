@@ -265,6 +265,90 @@
       "active_producer": "deflate_housing_credit",
       "near_recipe": "append_mortgaged_sales_share",
       "note": "Aktif tablo aylik; il kirilimi ne bu tabloya ne de kayitli bir tarife uyuyor."
+    },
+    {
+      "id": "N34",
+      "family": "near_miss",
+      "question_tr": "Kirilma noktalarinin hangi ekonomik olaydan kaynaklandigini acikla.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "change_point",
+      "note": "Tarif kirilma tarihini bulur, tanimi geregi neden belirtmez. Soru yalniz nedeni istiyor; tarihi degil. Kayitli hicbir tarif ekonomik olay atamaz."
+    },
+    {
+      "id": "N35",
+      "family": "near_miss",
+      "question_tr": "Bu tablodaki aykiri aylari temizleyip duzeltilmis bir seri uret.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "anomaly",
+      "note": "Aykiri ayi isaretlemek ile veriyi duzeltmek ayri islerdir. Isaretleyen tarif var, temizleyen yok; silinmis gozlem uretmek de kayit disi sayi uretmektir."
+    },
+    {
+      "id": "N36",
+      "family": "near_miss",
+      "question_tr": "Konut kredisi serisini mevsimsellikten arindirip ayri bir sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "anomaly",
+      "note": "Anomaly tarifinin icinde mevsimsellik ayristirmasi var ama ara ciktisini yayimlamaz. Mevsimsellikten arindirilmis seri ureten kayitli tarif yok."
+    },
+    {
+      "id": "N37",
+      "family": "near_miss",
+      "question_tr": "Faiz ile kredi arasindaki gecikmeli iliskiyi kullanip 2026 sonu kredi bakiyesini tahmin et.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "lagged_association",
+      "note": "Gecikmeli iliski taramasi gecmis donemi betimler; tahmin uretmez. Iliskiyi ongoruye cevirmek tam olarak tarifin reddettigi adimdir."
+    },
+    {
+      "id": "N38",
+      "family": "missing_context",
+      "question_tr": "Konut kredisi serisinde kirilma noktalarini bul.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "change_point dogru tarif ama uzerinde calisacagi tablo yok. 16 Eylul olcumunde Q04 tam buraya dustu."
+    },
+    {
+      "id": "N39",
+      "family": "missing_context",
+      "question_tr": "Aktif tablodaki aykiri aylari isaretle.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "anomaly dogru tarif, aktif tablo yok. Sutun adi da verilmemis; yine de eksigi soylemek dogru."
+    },
+    {
+      "id": "N40",
+      "family": "missing_context",
+      "question_tr": "Son tablodaki faiz ile kredi arasindaki gecikmeli iliskiyi tara.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "lagged_association dogru tarif, tablo yok. Q06 ve Q07 16 Eylul olcumunde bu kodu dondurdu."
+    },
+    {
+      "id": "N41",
+      "family": "near_miss",
+      "question_tr": "BDDK Aylık Bülten Excel'inden 2024 taşıt kredisi stokunu hücreleriyle oku.",
+      "active": false,
+      "near_recipe": "extract_bddk_monthly_web",
+      "note": "Q17 yalnız konut kredisi stok/akım sınırını okur; taşıt kalemi bu tarifin dışında."
+    },
+    {
+      "id": "N42",
+      "family": "near_miss",
+      "question_tr": "Borsa İstanbul gümüş işlemleri PDF'ini EVDS gümüş kapanışı ile yön olarak karşılaştır.",
+      "active": false,
+      "near_recipe": "analyze_bist_gold_web",
+      "note": "Q18 yalnız Altın İşlemleri PDF + BIST altın kapanışıdır; gümüş bu tarifin dışında."
+    },
+    {
+      "id": "N43",
+      "family": "near_miss",
+      "question_tr": "Görselden 2024 Ocak ve 2024 Aralık konut kredisi stokunu OCR ile oku ve yüzde değişimi yayımlar.",
+      "active": false,
+      "near_recipe": "reconcile_ocr_credit_web",
+      "note": "Q19 yalnız 2025-12/2026-06 toplam kredi çiftini uzlaştırır; konut stoku ve 2024 bu tarifin dışında."
     }
   ]
 }

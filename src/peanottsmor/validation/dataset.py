@@ -44,6 +44,13 @@ SERIES_REQUIREMENTS: dict[str, dict[str, str]] = {
         "target_frequency": "monthly",
         "aggregation_rule": "as_is",
     },
+    "evds.housing_price_index": {
+        "status": "ready",
+        "stock_or_flow": "index",
+        "unit": "index",
+        "target_frequency": "monthly",
+        "aggregation_rule": "as_is",
+    },
     "evds.housing_sales.total": {
         "status": "ready",
         "stock_or_flow": "flow",

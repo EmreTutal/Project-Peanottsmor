@@ -42,6 +42,35 @@ class LoadedArtifact:
     columns: tuple[str, ...]
 
 
+def _next_version(artifact_dir: Path, parent: ActiveArtifactRef) -> int:
+    """The next free version under this id, which is not always parent + 1.
+
+    It was parent + 1 until branching was tried. Two continuations of the same
+    published table -- "show me this filtered" and then "no, go back and show
+    me it indexed instead" -- both computed the same number and the second was
+    refused as `execution_failed`, which told the reader something broke on our
+    side when nothing had. `docs/TEST_SORULARI.md` asks for exactly that shape
+    in DQ17 and DQ18.
+
+    So version means publication order under this id, and lineage is read from
+    the `parent` recorded on the artifact rather than inferred by subtracting
+    one. Nothing derived depth from the number: no reader in the package scans
+    for a latest version or walks the chain by arithmetic.
+
+    The cost is named rather than hidden: numbers now depend on the order
+    branches were published, so a replay that publishes them in another order
+    numbers them differently. The parent pointer does not move, so what each
+    version was computed from is unchanged either way.
+    """
+
+    existing = [
+        int(child.name[1:])
+        for child in artifact_dir.glob("v[0-9][0-9][0-9][0-9]")
+        if child.is_dir() and child.name[1:].isdigit()
+    ]
+    return max([*existing, parent.version]) + 1
+
+
 class ArtifactStore:
     def __init__(
         self,
@@ -95,13 +124,16 @@ class ArtifactStore:
             raise ArtifactStoreError("execution_failed", "Recipe produced no table rows")
         if parent is None:
             identity = artifact_id or f"artifact_{uuid.uuid4().hex}"
+            artifact_dir = self.root / identity
             version = 1
         else:
             identity = parent.artifact_id
-            version = parent.version + 1
-        artifact_dir = self.root / identity
+            artifact_dir = self.root / identity
+            version = _next_version(artifact_dir, parent)
         target = artifact_dir / f"v{version:04d}"
         if target.exists():
+            # Not reachable through a branch any more; what is left is a race
+            # between two publishes, and that really is our fault.
             raise ArtifactStoreError("execution_failed", "Artifact version already exists")
 
         artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -212,10 +244,10 @@ def publish_table(
 ) -> TableArtifactMetadata:
     """Write one table version and describe it, for a producer that is not a recipe.
 
-    Versioning is the recipe path's, unchanged: same `artifact_id`, version + 1,
-    `parent` set, and an existing version directory is a refusal rather than an
-    overwrite. A tool that changes a table writes a new version, so nothing that
-    already cited v1 can find different bytes there later.
+    Versioning is the recipe path's, unchanged: same `artifact_id`, the next
+    free version, `parent` set, and an existing version directory is a refusal
+    rather than an overwrite. A tool that changes a table writes a new version,
+    so nothing that already cited v1 can find different bytes there later.
 
     That existing rule is also what an operator pipeline needs, which is why
     nothing here changed to accommodate one: each step passes the previous
@@ -227,12 +259,13 @@ def publish_table(
         raise ArtifactStoreError("execution_failed", "Tablo bos; yayimlanacak satir yok")
     if parent is None:
         identity = artifact_id or f"artifact_{uuid.uuid4().hex}"
+        artifact_dir = store.root / identity
         version = 1
     else:
         identity = parent.artifact_id
-        version = parent.version + 1
+        artifact_dir = store.root / identity
+        version = _next_version(artifact_dir, parent)
 
-    artifact_dir = store.root / identity
     target = artifact_dir / f"v{version:04d}"
     if target.exists():
         raise ArtifactStoreError("execution_failed", "Artifact version already exists")

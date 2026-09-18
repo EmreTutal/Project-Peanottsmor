@@ -1,12 +1,12 @@
-# Status and work split — 16 September 2026
+# Status and work split — 16 September 2026 (updated 17 September 2026)
 
-Written against `main` at `b3bb922`. Freeze 19 Sept, submission 20 Sept 20:00, demo needs a live deployed app. Every "works" claim below is backed by a test file or a measured acceptance record; where a document says more than the code shows, the document is called stale.
+Original snapshot written against `main` at `b3bb922`. Updated 17 Sept against `main@bd42930`. Freeze 19 Sept, submission 20 Sept 20:00, demo needs a live deployed app. Every "works" claim below is backed by a test file or a measured acceptance record; where a document says more than the code shows, the document is called stale.
 
 ## 1. Where we are
 
-The pipeline from a Turkish question to a verified table exists and is tested end to end: the model only picks a registered script and fills typed arguments, Python builds the table from the catalog, independent verifiers recompute every published number, and the answer sentence is composed from verified values only. Eight of the 21 acceptance questions run through the orchestrator today (Q01, Q02, Q05, Q13, Q14, Q15, Q21, plus Q20 as a deliberate refusal). The six required tools all exist as code, but only Lakehouse has a question behind it; the three analytics tools (change detection, anomaly, causality) are registered, verified and reachable under their public names, yet no question uses them because the one step they need, a ratio computed on a previous table (operator continuation: running a second registered computation on the previous table), has no execution path. Web URL fetches safely but no question is activated on it, and web search has only a fixture backend. There is no deployment of any kind: the app runs as `streamlit run` on a laptop. Live routing through MIA is measured at 110/110 for the eight active recipes and 0 false accepts on 33 refusal cases, but never for the three analytics tools. Full suite at `b3bb922`: 1038 passed, 3 failed (the three web-parser tests when the `web` extra is not installed), 1 skipped.
+The pipeline from a Turkish question to a verified table exists and is tested end to end: the model only picks a registered script and fills typed arguments, Python builds the table from the catalog, independent verifiers recompute every published number, and the answer sentence is composed from verified values only. Nine of the 21 acceptance questions are supported through the orchestrator today (Q01, Q02, Q05, Q13, Q14, Q15, Q18, Q19, Q21); Q17 and Q20 are verified guardrails (matrix: 9 supported, 2 guardrail, 10 blocked). The six required tools all exist as code, but only Lakehouse and the web URL recipes have questions behind them; the three analytics tools (change detection, anomaly, causality) are registered, verified and reachable under their public names, yet no question uses them because the one step they need, a ratio computed on a previous table (operator continuation: running a second registered computation on the previous table), has no execution path. KADIR's P1 recipes for Q03/Q04/Q09/Q08 have not landed; TICKET-D2-013 is still Blocked. Web URL questions are activated: Q18 is supported (live BIST gold PDF with PDF-reparse verifier), Q17 is a stock/flow guardrail (live BDDK Excel with reviewed GlobalSign CA in `WEB_CA_BUNDLE`; the TLS path works), Q19 is supported (live OCR plus dated public HTTPS PNG). Web search has only a fixture backend (T21 remains cut). Streamlit Community Cloud deployment (T13) is in progress; no public app URL has been sent to the team. Live routing through MIA is measured at 110/110 for the eight older recipes and 0 false accepts on 33 refusal cases, but never for the three analytics tools. T17 mentor answers are still formally open in `docs/YOL_HARITASI.md`.
 
-**If we froze now the demo could show:** Q01 and Q02 as a two-turn continuation, Q05, Q13, Q14, Q15 as single verified tables with sources, Q21 as a third turn on Q02, Q20 as a clarification then an honest refusal, and any refusal explained in plain Turkish. It could show change detection or anomaly on a column of an existing table through the tool handlers, but not as a question a user types. It could not show causality on a real question, any web-sourced number, or a public URL.
+**If we froze now the demo could show:** Q01 and Q02 as a two-turn continuation, Q05, Q13, Q14, Q15 as single verified tables with sources, Q18 as a verified BIST gold table, Q19 as a public-HTTPS OCR table, Q21 as a third turn on Q02, Q17 as the stock/flow Excel guardrail, Q20 as a clarification then an honest refusal, and any refusal explained in plain Turkish. It could show change detection or anomaly on a column of an existing table through the tool handlers, but not as a question a user types. It could not show causality on a real question or a team-circulated deployed app URL.
 
 ## 2. Done
 
@@ -22,13 +22,13 @@ The pipeline from a Turkish question to a verified table exists and is tested en
 | MIA selector | One JSON-prompt call at temperature 0; thinking disabled. | `docs/analysis/MIA_ROUTING_PROBE_V2.md` v6: 110/110 over 330 calls; `MIA_REFUSAL_PROBE.md`: 33/33 refused | Analytics tools never measured live; quota and concurrency limits unknown (D03 waiting). |
 | Lakehouse tool | Builds a wide monthly or panel table from series ids and a window; refusals returned as tool results. | `tests/test_lakehouse_tool.py`, `test_lakehouse_binding.py`, `docs/analysis/W3_Q09_ACTIVATION.md` | No DuckDB layer exists despite the roadmap; tables are CSV. |
 | Operators | ratio, delta, pct_change, rebase_index, deflate, filter_months, panel_hhi, each with a recompute verifier. | `tests/test_operators.py`, `test_operator_verification.py`, `test_pipeline_recipes.py` | Run only inside fixed pipeline recipes; cannot be applied to a previous table. |
-| Web URL | Public HTTPS fetch with pinned IP, size and time caps, sandboxed parsing, OCR through MIA. | `tests/test_safe_fetch.py`, `test_web_tools.py`, `Reports/2026-09-16_safe-web-document-boundary.md` | No question activated; BDDK Excel host fails TLS validation. |
+| Web URL | Public HTTPS fetch with pinned IP, size and time caps, sandboxed parsing, OCR through MIA. | `tests/test_safe_fetch.py`, `test_web_tools.py`, `Reports/2026-09-16_safe-web-document-boundary.md`, `docs/analysis/W4_Q17_ACTIVATION.md`, `W4_Q18_ACTIVATION.md`, `W4_Q19_ACTIVATION.md` | Q18/Q19 supported; Q17 live Excel is a stock/flow guardrail with reviewed CA (`WEB_CA_BUNDLE`). |
 | Web Search | Typed candidate list for series grounding, no evidence written. | `tests/test_web_*.py` | Fixture backend only; unconfigured search returns `inconclusive`. |
 | change_detection | PELT mean shift with a stability band, regime column added. | `tests/test_change_point*.py`, `test_analytics_tools.py`, `Reports/2026-09-16_analytics-tools.md` | Monthly only; no question bound. |
 | anomaly | Robust MAD score, seasonal cleaning for flows, regime-aware. | `tests/test_anomaly*.py`, `test_analytics_tools.py` | Level shifts flag many months unless change_detection ran first. |
 | causality | Guards, cross-correlation, Granger, robustness reruns, five evidence grades, causal wording blocked. | `tests/test_lagged_association*.py`, `test_analytics_tools.py` | Needs 36 overlapping months; on 66 months the grade is usually capped at weak association. |
 | UI | Streamlit page: question, clarification, trace, table, sources, warnings; `inconclusive` shown as information. | Manual check in `MVP_LIVE_SMOKE.md`; `tests/test_ui_state.py` covers helpers only | Charts hardcoded to housing credit and rate columns; nothing else is charted. |
-| Deployment | Local `streamlit run` with `.env.example`. | README | No Dockerfile, no server config, no public URL. |
+| Deployment | Local `streamlit run` with `.env.example`. | README, `analysis/tickets/TICKET-T13-deployment.md` | Streamlit Community Cloud in progress; public URL not sent to the team. |
 
 ## 3. Question by question
 
@@ -36,7 +36,7 @@ The pipeline from a Turkish question to a verified table exists and is tested en
 |---|---|---|
 | Q01 | works | — |
 | Q02 | works | — |
-| Q03 | blocked | A recipe that adds the house price index to the Q02 table, then causality on it; the Q03 plan (D2-002) is unwritten (`analytics/recipes`, `orchestration/engine.py`). |
+| Q03 | implementation works; live routing pending | `append_housing_price_index@1.0.0` publishes Q02 as v3 with KFE and preserved parent cells; `lagged_association@1.0.0` accepts v3 under D2-D059. EMIR still owns live routing and deployed verification. |
 | Q04 | blocked | Ratio step on a Lakehouse table (`analytics/recipes` pipeline or `orchestration/execution.py`). Data present. |
 | Q05 | works | — |
 | Q06 | blocked | FX-share ratio pipeline, then causality (`analytics/recipes`). Data present. |
@@ -50,9 +50,9 @@ The pipeline from a Turkish question to a verified table exists and is tested en
 | Q14 | works | — |
 | Q15 | works | — |
 | Q16 | blocked | Panel deflate by gold price, then anomaly; no panel deflate operator (`analytics/operators`). |
-| Q17 | blocked | BDDK Excel host fails TLS; keep as a guardrail refusal (`web/`). |
-| Q18 | partial | Page and PDF fetch and parse work; no registered table extractor or verifier (`web/parsers`, `analytics/recipes`). |
-| Q19 | partial | OCR path and reconciliation verifier exist; no registered flow and no live smoke (`web/ocr.py`, `analytics/recipes`). |
+| Q17 | guardrail | Live Excel works with reviewed GlobalSign CA (`WEB_CA_BUNDLE`); the product claim is stock vs flow, not a TLS cut. Record: `docs/analysis/W4_Q17_ACTIVATION.md`. |
+| Q18 | supported | Registered `analyze_bist_gold_web@1.0.0`; live table + EVDS overlap; PDF reparse verifier. Record: `docs/analysis/W4_Q18_ACTIVATION.md`. |
+| Q19 | supported | Recipe `reconcile_ocr_credit_web@1.0.0`; live Unlimited-OCR match; dated public HTTPS PNG. Record: `docs/analysis/W4_Q19_ACTIVATION.md`. |
 | Q20 | works (guardrail) | — |
 | Q21 | works | — |
 
@@ -62,34 +62,34 @@ Difficulty: Easy under 2 hours for someone who knows the module, Medium half a d
 
 | ID | Task | Why it matters | Module / files | Diff. | Risk | Depends | Owner |
 |---|---|---|---|---|---|---|---|
-| T01 | Two pipeline recipes that build a Lakehouse table and add a ratio column: NPL over total credit, total credit over deposits. | Unblocks Q09 and Q04 as two-turn questions (ratio table, then change_detection). | `analytics/recipes/` new files modelled on `housing_credit_share.py`; `scripts/registry.py`; `engine.py` templates | Medium | Low | — | lakehouse-operators |
+| T01 | **Implementation done 17 Sept; live routing handoff pending.** Fixed Q09 (`NPL / total credit`) and Q04 (`total credit / total deposits`) pipelines publish verified ratio/change tables; Q09 also reconciles pay/payda contributions. A second-turn `change_point(transform=none)` accepts each ratio. | Two honest multi-turn questions without T02/T04; EMIR owns live selector variants and measurement. | `analytics/recipes/`, verification, registry, `engine.py` | Medium | Low | — | lakehouse-operators |
 | T02 | Generic operator continuation: run a registered operator on the active table as a plan step and publish the next version. | Replaces per-question recipes for Q04, Q06, Q09, Q10; the roadmap's intended design. | `orchestration/execution.py`, `scripts/registry.py`, `engine.py` | Hard | Med | T03 | orchestration-runtime |
 | T03 | `ArtifactStore.load` accepts tool-published tables (`metadata.json`) as the active artifact. | Lets the graph continue from a Lakehouse table; needed by T02 and any Lakehouse-first demo. | `evidence/artifacts.py`, `orchestration/execution.py` | Medium | Low | — | orchestration-runtime |
 | T04 | Multi-step plans in the adapter: run every compiled step, not only `steps[0]`, passing each published version to the next. | Q03 as one question instead of two turns; every W3 chain. | `orchestration/langgraph_adapter.py`, `engine.py` | Hard | High | T03 | orchestration-runtime |
-| T05 | Q03 decision: lock the demo slice as "add house price index, then causality with claim level causal, grade capped at weak association", written as a design decision. | Without a locked slice Q03 stays blocked on the full D2-002 feature mart nobody has started. | `docs/analysis/DAY2_DESIGN_DECISIONS.md`, `TICKET-D2-013` | Easy | Low | — | analytics |
-| T06 | Recipe that appends `evds.housing_price_index` to the active Q02 table (Q21 pattern). | Turn 3 of the demo; the table causality needs for Q03. | `analytics/recipes/`, `verification/`, `engine.py` | Medium | Low | T05 | lakehouse-operators |
+| T05 | **Done 17 Sept.** D2-D059 locks the demo slice as "add house price index, then lagged association with `claim_level=causal`". Robust evidence maps to `causal_claim_not_identified`; weaker outcomes retain their verified lower grade. | Q03 scope is resolved without claiming a causal effect or the full D2-002 design. | `docs/analysis/DAY2_DESIGN_DECISIONS.md`, `TICKET-D2-013` | Easy | Low | — | analytics |
+| T06 | **Implementation done 17 Sept; live routing/demo handoff pending.** `append_housing_price_index@1.0.0` preserves Q02 byte-for-byte, adds reviewed KFE, publishes v3, and passes that table to the causal-level lagged-association turn. | Turn 3 of the demo now works offline; EMIR measures routing and CAN records/rehearses it. | `analytics/recipes/`, verification, registry, `engine.py` | Medium | Low | T05 | lakehouse-operators |
 | T07 | Measure live MIA routing for change_point, anomaly, lagged_association on 10 to 15 phrasings each; adjust descriptors only if a collision appears. | Analytics answers reach the user only if the model picks them; today unmeasured. | `scripts/probe_mia_*`, `docs/analysis/MIA_ROUTING_PROBE_V2.md` | Medium | Med | MIA key | orchestration-runtime |
 | T08 | Deflate-then-anomaly pipeline for credit-card balances. | Unblocks Q08, the one anomaly question on monthly data. | `analytics/recipes/` (model on `real_housing_credit_index.py`) | Medium | Low | T01 | lakehouse-operators |
 | T09 | Q10 pipeline: securities over total assets, then change_detection and causality against the policy rate. | A second multi-step analytics question if time allows. | `analytics/recipes/` | Medium | Med | T01 | lakehouse-operators |
-| T10 | Q18 registered PDF table extractor and unit/period verifier. | The only web URL question with a working fetch and parse. | `web/parsers`, `analytics/recipes/`, `verification/` | Medium | Med | — | web |
-| T11 | Q19 OCR reconciliation flow registered and smoked once against live MIA OCR. | Shows image input; reconciliation verifier already exists. | `web/ocr.py`, `analytics/recipes/`, `verification/` | Medium | High | MIA key | web |
+| T10 | Q18 registered PDF table extractor and unit/period verifier. **Done 17 Sept evening (PDF reparse).** | The only web URL question with a working fetch and parse. | `web/parsers`, `analytics/recipes/`, `verification/` | Medium | Med | — | web |
+| T11 | Q19 OCR reconciliation flow registered and smoked once against live MIA OCR. **Done 17 Sept evening** (dated public HTTPS PNG). | Shows image input; reconciliation verifier already exists. | `web/ocr.py`, `analytics/recipes/`, `verification/` | Medium | High | MIA key | web |
 | T12 | UI: chart any numeric column of the active table by its month key, with regime and anomaly columns as overlays. | Analytics results are currently a table only; the demo needs the picture. | `ui/app.py` | Medium | Low | — | UI-deploy |
 | T13 | Deploy on Kloudeks or a VM: Dockerfile, Streamlit config, secrets from environment, public URL, outbound HTTPS check to MIA, BDDK and EVDS. | The demo requirement; nothing exists today. | new `Dockerfile`, `.streamlit/config.toml`, README | Medium | High | — | UI-deploy |
 | T14 | Clean-clone install on a fresh machine with `[ui,orchestration,web]`, statsmodels 0.15, full suite green. | Submission is "package opens and runs". | README, `pyproject.toml` | Easy | Low | — | UI-deploy |
 | T15 | Demo script: seven turns, expected sentences, what to point at; two rehearsals on the deployed URL. | Live demo without a script is the top failure risk. | `docs/DEMO_SCRIPT.md` | Medium | Low | T13 | docs-demo |
 | T16 | Architecture diagram and submission package: README, data definitions (catalog CSVs and schema), evidence walkthrough, capability matrix. | Required deliverables; docs currently drift from code. | `docs/`, README | Medium | Low | — | docs-demo |
-| T17 | Mentor answers for the five open questions (EVDS scope, causality expectation, demo internet, `inconclusive` as success, XTUMY). | Two of them decide scope for Q03 and the web tools. | `docs/YOL_HARITASI.md` | Easy | Med | — | docs-demo |
+| T17 | Mentor answers for the five open questions (EVDS scope, causality expectation, demo internet, `inconclusive` as success, XTUMY). **Still open** in `docs/YOL_HARITASI.md` as of 17 Sept (overdue vs 16 Sept send). Venue-internet working assumption is only in `Reports/2026-09-17_w4-live-activation.md` (outbound HTTPS; recorded W4 runs as fallback), not in the roadmap. | Two of them decide scope for Q03 and the web tools. | `docs/YOL_HARITASI.md` | Easy | Med | — | docs-demo |
 | T18 | Decide DuckDB: skip for this submission and correct the roadmap, file layout and gate G2 text. | Removes a false claim from the package; no code needs it. | `docs/YOL_HARITASI.md`, `docs/VERI_DOSYA_YAPISI.md` | Easy | Low | — | docs-demo |
-| T19 | Re-align capability matrix, status doc and ticket index to the final commit. | The matrix is dated at `af5aa5a`, five commits behind. | `docs/analysis/CAPABILITY_MATRIX.json`, `DAY2_CURRENT_STATUS.md` | Easy | Low | all | docs-demo |
+| T19 | Re-align capability matrix, status doc and ticket index to the final commit. **As of 17 Sept** the matrix `as_of` is `2026-09-17T18:00:00+03:00` with Q18 supported; freeze alignment to the tagged commit still belongs on 19 Sept. | Was dated at `af5aa5a` on the 16 Sept sheet. | `docs/analysis/CAPABILITY_MATRIX.json`, `DAY2_CURRENT_STATUS.md` | Easy | Low | all | docs-demo |
 | T20 | Weekly support for Q11 and Q12. Recommendation: out. | Would need weekly alignment operators and a weekly mode in all three tools. | `analytics/` | Hard | High | — | analytics |
 | T21 | Live web search backend. Recommendation: out. | No backend chosen; network rules at the venue unknown. | `web/search.py` | Hard | High | T17 | web |
-| T22 | Live Q17 through the BDDK Excel endpoint. Recommendation: out; present as the TLS guardrail. | Certificate chain fails and disabling verification is a rule we set ourselves. | `web/` | Medium | High | — | web |
+| T22 | Live Q17 through the BDDK Excel endpoint. **No longer out as TLS failure:** live fetch works with reviewed GlobalSign CA (`WEB_CA_BUNDLE`). Product claim is the stock/flow guardrail, not a flow number. | Certificate chain is no longer the live story; `docs/analysis/W4_Q17_ACTIVATION.md`. | `web/` | Medium | High | — | web |
 
 ## 5. Cut list
 
 - T20 weekly support: two tools and an alignment operator for two questions in two days is not affordable.
-- T21 live web search: no backend chosen, no venue network answer; the fixture path already refuses honestly.
-- T22 Q17 live Excel: the host's certificate chain fails; the refusal is the demonstration.
+- T21 live web search: no backend chosen, no venue network answer (T17 still open); the fixture path already refuses honestly. Keep cut.
+- T22 Q17 live Excel: no longer out as TLS failure. Live fetch works with reviewed GlobalSign CA (`WEB_CA_BUNDLE`); the demonstration is the stock/flow guardrail.
 - T04 generic multi-step plans: high risk on the adapter two days before freeze; the two-turn form covers the demo. Keep as post-submission work.
 - T02 generic operator continuation: same reasoning; T01 covers the demo questions.
 - Q06, Q07, Q16: each is one more pipeline recipe with little demo value over Q09, Q08 and Q10.
@@ -127,11 +127,15 @@ Hand-offs between payloads: P1 tells P2 as soon as T01 and T06 are on `main`, be
 
 ## 7. Day plan
 
-**16 Sept, end of day.** T05 decision written. T01 branch started with the NPL ratio recipe running in a test. Deployment target chosen and a VM or Kloudeks slot requested. Mentor questions sent (T17). DuckDB skip decided.
+**16 Sept, end of day (plan).** T05 decision written. T01 branch started with the NPL ratio recipe running in a test. Deployment target chosen and a VM or Kloudeks slot requested. Mentor questions sent (T17). DuckDB skip decided.
 
-**17 Sept, end of day.** Q09 and Q04 answer as two turns on a laptop with all verifiers green. Q02 table accepts the house price index column (T06). Tool tables load as active artifacts (T03). App reachable on a public URL with MIA and data sources reachable from it (T13). Charts show any numeric column (T12).
+**Actual 16 Sept.** T17 was not closed: the five mentor questions remain listed as open in `docs/YOL_HARITASI.md`. Do not treat the W4 venue-internet assumption as a mentor answer.
 
-**18 Sept, end of day.** Q03 runs end to end as Q01 → Q02 → house price index → causality, graded, on the deployed URL. Live routing for the three tools measured and recorded (T07). Q08 answers (T08). Q18 extractor merged (T10) and Q19 smoked once (T11) or both declared partial. Clean install passes (T14). First full rehearsal done. Feature work stops at 18:00.
+**17 Sept, end of day (plan).** Q09 and Q04 answer as two turns on a laptop with all verifiers green. Q02 table accepts the house price index column (T06). Tool tables load as active artifacts (T03). App reachable on a public URL with MIA and data sources reachable from it (T13). Charts show any numeric column (T12).
+
+**Actual 17 Sept (evening close).** TICKET-D2-013 is still Blocked; T13 Streamlit Community Cloud is in progress and no public *app* URL has been sent. What did land: T10 Q18 closed with PDF reparse; T11 Q19 closed with dated public HTTPS PNG; Q17 live Excel as a stock/flow guardrail. Matrix: 9 supported, 2 guardrail, 10 blocked.
+
+**18 Sept, end of day (plan).** Q03 runs end to end as Q01 → Q02 → house price index → causality, graded, on the deployed URL. Live routing for the three tools measured and recorded (T07). Q08 answers (T08). Q18 extractor merged (T10) and Q19 smoked once (T11) or both declared partial. Clean install passes (T14). First full rehearsal done. Feature work stops at 18:00. T10/T11's 18:00 criterion already landed early on 17 Sept; do not read the rest of this line as done.
 
 **19 Sept, freeze.** Only fixes from the rehearsal. Capability matrix, status doc, README and diagram match the frozen commit (T16, T19). Second rehearsal on the deployed URL with the demo script (T15). Tag the release candidate.
 

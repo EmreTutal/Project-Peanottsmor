@@ -76,6 +76,43 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "BDDK aylık toplam kredi ve toplam mevduat stoklarını, kredi/mevduat oranını ve oranın aylık yüzde-puan farkını gösterir; en hızlı artış ve düşüş aylarını belirler.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Toplam kredi/mevduat oranı",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "start_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_month",
+          "end_month"
+        ],
+        "title": "CreditDepositRatioParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_credit_deposit_ratio",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aylık konut kredisi stokunu (bakiye, TL) ve konut kredisi faiz oranını (%) gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
       "kind": "recipe",
       "lifecycle": "stable",
@@ -105,6 +142,43 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "analyze_housing_credit_rate",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "BDDK aylık takipteki alacak ve toplam kredi stoklarından takipteki alacak oranını hesaplar; aylık oran değişimini pay ve payda katkılarına tam uzlaştırarak ayırır.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Takipteki alacakların toplam kredilere oranı",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "start_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_month",
+          "end_month"
+        ],
+        "title": "NonperformingLoanRatioParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "analyze_nonperforming_loan_ratio",
         "version": "1.0.0"
       }
     },
@@ -203,7 +277,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "İki FinTürk çeyreği arasında turizm ve tarım kredi stoklarının 81 il içindeki paylarını, uç-dönem sıralamalarını, CR10 ve HHI yoğunlaşma ölçülerini karşılaştırır.",
+      "description_tr": "İki FinTürk çeyreği arasında yalnızca turizm ve tarım kredi stoklarının 81 il içindeki paylarını, uç-dönem sıralamalarını, CR10 ve HHI yoğunlaşma ölçülerini karşılaştırır. İnşaat dahil başka bir sektörün ağırlığını veya yoğunlaşmasını hesaplamaz.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İllerde turizm ve tarım kredisi yoğunlaşması",
@@ -343,7 +417,30 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki yönü betimsel olarak sayar.",
+      "description_tr": "Yalnizca aktif Q02 reel konut kredisi tablosuna aylik Konut Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Konut Fiyat Endeksini aktif tabloya ekleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "The continuation inherits its period from the active Q02 table.",
+        "properties": {},
+        "title": "HousingPriceIndexParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "append_housing_price_index",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Yalnızca aktif Q02 tablosuna ipotekli satışların toplam konut satışlarındaki payını, oranını veya yüzdesini yeni sütun olarak ekler; faiz düşüş aylarındaki yönü betimsel sayar. Kullanıcı aktif tabloya ipotekli satış payı/oranı/yüzdesi eklemeyi istediğinde bu tarif doğrudan ve tam eşleşmedir.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İpotekli konut satış payını ekleme",

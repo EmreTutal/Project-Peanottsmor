@@ -26,6 +26,7 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
 - Problem: the demo is seven turns across four tools with a live model; each turn has an exact expected sentence, a table version and an evidence file to point at, and two of the turns (Q03 and Q09) do not exist yet. Without a written script and two rehearsals on the deployed URL, the live demo is the single largest risk in the plan.
 - Solved when: `docs/DEMO_SCRIPT.md` lists every turn with the exact question text, the expected answer sentence, the artifact version and the screen element to point at, plus a fallback for each turn if the model or the network fails; the script has been run twice on the deployed URL, once on 18 Sept and once on 19 Sept, and every deviation found was either fixed or written into the script as the fallback.
 - Depends on: item 1; KADIR's recipes for the Q03 and Q09 turns; EMRE's answer on venue internet.
+- **Status as of 2026-09-17:** T17 is still formally open in `docs/YOL_HARITASI.md`. Working assumption in `Reports/2026-09-17_w4-live-activation.md` is outbound HTTPS at the venue, with recorded `W4_*` runs as fallback. That is not a mentor answer.
 
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.

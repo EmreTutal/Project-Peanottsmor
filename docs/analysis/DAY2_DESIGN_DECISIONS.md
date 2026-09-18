@@ -1,7 +1,7 @@
 # Day 2 Analysis Design Decisions
 
 ```text
-design_version: 1.7
+design_version: 1.8
 lock_status: locked
 locked_at: 2026-09-16T16:35:39.2638189+03:00
 lock_authorization: User message: "1" (D2-D063)
@@ -17,8 +17,9 @@ through D2-D037. Version 1.4 locks the integration-first sequencing decision in 
 adopts the merged operator-backed Q05/Q13/Q21 baseline without changing their estimands.
 Version 1.5 keeps Q01 on its weekly-bulletin last-observation series and requires a separate
 acceptance record in D2-D039. Version 1.6 locks the Q14 design in D2-D040 through D2-D049.
-Version 1.7 locks the Q15 sector-concentration design in D2-D050 through D2-D063; any further
-substantive change requires a preserved amendment and a user-approved new version.
+Version 1.7 locks the Q15 sector-concentration design in D2-D050 through D2-D063.
+Version 1.8 locks the bounded Q03 demo claim contract in D2-D064. Any further substantive
+change requires a preserved amendment and a user-approved new version.
 
 ## D2-D001 — Primary goal and evidence level
 
@@ -2152,3 +2153,45 @@ dependencies, not silent design choices and not reasons to alter the scientific 
 - **Supersedes / superseded by:** extends locked version 1.6; superseded by none
 - **Approval timestamp:** 2026-09-16T16:35:39.2638189+03:00
 - **Approval evidence:** User message: "1"
+## D2-D064 — Q03 uses a causal-question contract without making a causal claim
+
+- **Status:** approved; included in locked version 1.8
+- **Question:** When the bounded Q03 demo finds a strong lagged relationship between house-price
+  growth and subsequent real housing-credit growth, should it force the result down to
+  `weak_association` or report that the causal claim is not identified?
+- **Options considered:**
+  1. Cap every computable Q03 result at `weak_association`, including a relationship that passes
+     the pre-specified significance and robustness checks.
+  2. Run the registered association tool with `claim_level="causal"`: return
+     `causal_claim_not_identified` when a notable, significant, robust relationship is found;
+     otherwise retain `weak_association`, `inconclusive`, or `not_testable` according to the
+     verified result.
+- **Agent recommendation and tradeoffs:** Option 2. It distinguishes a strong observed
+  relationship from causal identification and reuses the registered executor, independent
+  verifier, renderer, and mandatory confounder warning. Option 1 would make the current fixed
+  `weak_association` sentence claim that significance or robustness conditions were not fully
+  met even when they were, unless Q03 introduced a second grade vocabulary and renderer.
+- **User decision:** Option 2. The user selected `CAUSAL_CLAIM_NOT_IDENTIFIED` while exercising
+  the Q03 decision authority delegated by Can.
+- **User rationale:** No more scientifically accurate supported alternative was identified; the
+  selected result states both facts that the demo may establish: an observed relationship was
+  found, but the observational analysis does not identify a causal effect.
+- **Scientific implication:** The Q03 demo preserves the active Q02 table, appends the monthly
+  EVDS house-price index, and examines pre-specified lagged relationships between house-price
+  growth and subsequent real housing-credit growth. It invokes `lagged_association@1.0.0` with
+  `claim_level="causal"`. The complete allowed grade mapping is: failed eligibility guard to
+  `not_testable`; no consistent signal to `inconclusive`; a non-robust or weak signal to
+  `weak_association`; and a notable, significant, robust relationship to
+  `causal_claim_not_identified`. Q03 must never emit `hypothesis_supported`, a positive causal
+  grade, a causal effect size, or a claim that house-price growth explains why credit did not
+  respond to lower rates. It does not identify mediation, control for all confounders, or
+  complete the full D2-D002 causal research design.
+- **Artifacts affected:** Q03 continuation recipe and plan template, selector parameters,
+  lagged-association evidence and trace fixtures, capability metadata, demo wording, and
+  TICKET-D2-013.
+- **Timestamp:** 2026-09-17T16:17:38+03:00
+- **Supersedes / superseded by:** supersedes the `weak_association`-only ceiling in section 9,
+  item 8 of `docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md`; superseded by none
+- **Approval timestamp:** 2026-09-17T16:17:38+03:00
+- **Approval evidence:** User message: "can bana yetki verdi bu konuda ikisinden ziyade daha
+  doğru bir seçenek yoksa `CAUSAL_CLAIM_NOT_IDENTIFIED` uygulayalım"

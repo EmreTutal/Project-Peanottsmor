@@ -45,6 +45,14 @@ from ..analytics.recipes.anomaly import (
     SCRIPT_REF as ANOMALY_SCRIPT_REF,
     detect_anomalies,
 )
+from ..analytics.recipes.banking_ratios import (
+    CreditDepositRatioParams,
+    CREDIT_DEPOSIT_SCRIPT_REF,
+    NonperformingLoanRatioParams,
+    NPL_RATIO_SCRIPT_REF,
+    analyze_credit_deposit_ratio,
+    analyze_nonperforming_loan_ratio,
+)
 from ..analytics.recipes.change_point import (
     ChangePointParams,
     SCRIPT_REF as CHANGE_POINT_SCRIPT_REF,
@@ -64,6 +72,11 @@ from ..analytics.recipes.housing_credit_rate import (
     HousingCreditRateParams,
     SCRIPT_REF as Q01_SCRIPT_REF,
     analyze_housing_credit_rate,
+)
+from ..analytics.recipes.housing_price_index import (
+    HousingPriceIndexParams,
+    SCRIPT_REF as Q03_KFE_SCRIPT_REF,
+    append_housing_price_index,
 )
 from ..analytics.recipes.consumer_loan_composition import (
     ConsumerLoanCompositionParams,
@@ -187,6 +200,7 @@ class ScriptRegistry:
         for ref in (
             Q01_SCRIPT_REF,
             Q02_SCRIPT_REF,
+            Q03_KFE_SCRIPT_REF,
             Q05_SCRIPT_REF,
             Q13_SCRIPT_REF,
             Q14_SCRIPT_REF,
@@ -264,9 +278,11 @@ def build_registry() -> ScriptRegistry:
                     script_ref=Q15_SCRIPT_REF,
                     name_tr="İllerde turizm ve tarım kredisi yoğunlaşması",
                     description_tr=(
-                        "İki FinTürk çeyreği arasında turizm ve tarım kredi stoklarının "
+                        "İki FinTürk çeyreği arasında yalnızca turizm ve tarım kredi "
+                        "stoklarının "
                         "81 il içindeki paylarını, uç-dönem sıralamalarını, CR10 ve HHI "
-                        "yoğunlaşma ölçülerini karşılaştırır."
+                        "yoğunlaşma ölçülerini karşılaştırır. İnşaat dahil başka bir "
+                        "sektörün ağırlığını veya yoğunlaşmasını hesaplamaz."
                     ),
                     params_model=ProvinceSectorConcentrationParams,
                 ),
@@ -378,6 +394,34 @@ def build_registry() -> ScriptRegistry:
             ),
             RegisteredScript(
                 spec=_spec(
+                    script_ref=CREDIT_DEPOSIT_SCRIPT_REF,
+                    name_tr="Toplam kredi/mevduat oranı",
+                    description_tr=(
+                        "BDDK aylık toplam kredi ve toplam mevduat stoklarını, "
+                        "kredi/mevduat oranını ve oranın aylık yüzde-puan farkını "
+                        "gösterir; en hızlı artış ve düşüş aylarını belirler."
+                    ),
+                    params_model=CreditDepositRatioParams,
+                ),
+                params_model=CreditDepositRatioParams,
+                handler=analyze_credit_deposit_ratio,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=NPL_RATIO_SCRIPT_REF,
+                    name_tr="Takipteki alacakların toplam kredilere oranı",
+                    description_tr=(
+                        "BDDK aylık takipteki alacak ve toplam kredi stoklarından "
+                        "takipteki alacak oranını hesaplar; aylık oran değişimini "
+                        "pay ve payda katkılarına tam uzlaştırarak ayırır."
+                    ),
+                    params_model=NonperformingLoanRatioParams,
+                ),
+                params_model=NonperformingLoanRatioParams,
+                handler=analyze_nonperforming_loan_ratio,
+            ),
+            RegisteredScript(
+                spec=_spec(
                     script_ref=REAL_INDEX_SCRIPT_REF,
                     name_tr="Reel konut kredisi endeksi",
                     description_tr=(
@@ -471,12 +515,31 @@ def build_registry() -> ScriptRegistry:
             ),
             RegisteredScript(
                 spec=_spec(
+                    script_ref=Q03_KFE_SCRIPT_REF,
+                    name_tr="Konut Fiyat Endeksini aktif tabloya ekleme",
+                    description_tr=(
+                        "Yalnizca aktif Q02 reel konut kredisi tablosuna aylik Konut "
+                        "Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun "
+                        "hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat "
+                        "endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif "
+                        "dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz."
+                    ),
+                    params_model=HousingPriceIndexParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=HousingPriceIndexParams,
+                handler=append_housing_price_index,
+            ),
+            RegisteredScript(
+                spec=_spec(
                     script_ref=Q21_SCRIPT_REF,
                     name_tr="İpotekli konut satış payını ekleme",
                     description_tr=(
-                        "Aktif Q02 tablosunu değiştirmeden ipotekli satışların toplam "
-                        "konut satışlarındaki yüzde payını ekler ve faiz düşüş aylarındaki "
-                        "yönü betimsel olarak sayar."
+                        "Yalnızca aktif Q02 tablosuna ipotekli satışların toplam konut "
+                        "satışlarındaki payını, oranını veya yüzdesini yeni sütun olarak "
+                        "ekler; faiz düşüş aylarındaki yönü betimsel sayar. Kullanıcı aktif "
+                        "tabloya ipotekli satış payı/oranı/yüzdesi eklemeyi istediğinde bu "
+                        "tarif doğrudan ve tam eşleşmedir."
                     ),
                     params_model=MortgagedSalesShareParams,
                     requires_active_artifact=True,

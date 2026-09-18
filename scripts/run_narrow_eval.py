@@ -26,6 +26,7 @@ import json
 import sys
 import tempfile
 import time
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,11 +88,79 @@ FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
             "end_quarter": 2,
         },
     ),
+    "Q17": (
+        "extract_bddk_monthly_web",
+        {
+            "url": (
+                "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar"
+                "?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12"
+                "&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534"
+            ),
+            "required_year": 2024,
+            "expected_content_hint": "excel",
+        },
+    ),
+    "Q18": ("analyze_bist_gold_web", {}),
     "Q21": ("append_mortgaged_sales_share", {}),
 }
 
 #: Cases whose answer continues the table an earlier case produced.
 CONTINUES: dict[str, str] = {"Q02": "Q01", "Q21": "Q02"}
+
+
+class _MapTransport:
+    def __init__(self, responses: dict[str, tuple[str, bytes]]) -> None:
+        self._responses = responses
+
+    def get(self, url: str, **kwargs: object) -> object:
+        del kwargs
+        from peanottsmor.web.fetch import TransportResponse
+
+        media_type, body = self._responses[url]
+        return TransportResponse(
+            status=200,
+            headers={"Content-Type": media_type},
+            body=body,
+        )
+
+
+@contextmanager
+def _fixture_web_sources():
+    """Serve committed Q17/Q18 documents so fixture eval does not hit the network."""
+
+    from peanottsmor.analytics.recipes.analyze_bist_gold_web import (
+        DEFAULT_LANDING_URL,
+        using_fetcher as q18_using_fetcher,
+    )
+    from peanottsmor.analytics.recipes.extract_bddk_monthly_web import (
+        OFFICIAL_BDDK_MONTHLY_EXCEL_URL,
+        using_fetcher as q17_using_fetcher,
+    )
+    from peanottsmor.web.fetch import SafeFetcher
+
+    fixtures = ROOT / "tests" / "fixtures" / "web"
+    q17 = {
+        OFFICIAL_BDDK_MONTHLY_EXCEL_URL: (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            (fixtures / "q17_bddk_monthly_stock.xlsx").read_bytes(),
+        )
+    }
+    landing = DEFAULT_LANDING_URL
+    pdf_url = "https://www.borsaistanbul.com/dosyalar/kmtp/veriler/kmp_au.pdf"
+    q18 = {
+        landing: ("text/html", (fixtures / "q18_kmp_landing.html").read_bytes()),
+        pdf_url: ("application/pdf", (fixtures / "q18_kmp_au_official.pdf").read_bytes()),
+    }
+    q17_fetcher = SafeFetcher(
+        transport=_MapTransport(q17),
+        test_allowed_urls=frozenset(q17),
+    )
+    q18_fetcher = SafeFetcher(
+        transport=_MapTransport(q18),
+        test_allowed_urls=frozenset(q18),
+    )
+    with q17_using_fetcher(q17_fetcher), q18_using_fetcher(q18_fetcher):
+        yield
 
 
 class _FixtureSelector:
@@ -175,7 +244,7 @@ def _observed_disposition(answer) -> str:
         return "answer"
     if answer.error_code == "clarification_required":
         return "clarify"
-    if answer.error_code == "data_limitation":
+    if answer.error_code in {"data_limitation", "data_limitation_stock_flow"}:
         return "data_limitation"
     return f"error:{answer.error_code}"
 
@@ -365,17 +434,21 @@ def run_eval(
 
     produced: dict[str, ActiveArtifactRef] = {}
     cases = evaluation_cases(case_ids)
-    outcomes = [
-        run_case(
-            case,
-            selector_factory=selector_factory,
-            store=store,
-            database=database,
-            live=live,
-            produced=produced,
-        )
-        for case in cases
-    ]
+    stack = ExitStack()
+    if not live:
+        stack.enter_context(_fixture_web_sources())
+    with stack:
+        outcomes = [
+            run_case(
+                case,
+                selector_factory=selector_factory,
+                store=store,
+                database=database,
+                live=live,
+                produced=produced,
+            )
+            for case in cases
+        ]
 
     by_id = {case["id"]: case for case in cases}
     return {

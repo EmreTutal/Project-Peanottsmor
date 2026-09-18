@@ -20,6 +20,12 @@ from .anomaly import (
     verify_recompute as verify_anomaly_recompute,
 )
 from .base import VerificationInput, Verifier
+from .banking_ratios import (
+    DECOMPOSITION_ID as BANKING_RATIO_DECOMPOSITION_ID,
+    SUMMARY_ID as BANKING_RATIO_SUMMARY_ID,
+    verify_npl_decomposition,
+    verify_summary as verify_banking_ratio_summary,
+)
 from .change_point import (
     PARENT_COLUMNS_ID as CHANGE_POINT_PARENT_ID,
     RECOMPUTE_ID as CHANGE_POINT_RECOMPUTE_ID,
@@ -96,6 +102,16 @@ from .housing import (
     verify_rate_counters,
     verify_row_count,
 )
+from .housing_price_index import (
+    COLUMNS_ID as HOUSING_PRICE_INDEX_COLUMNS_ID,
+    ROWS_ID as HOUSING_PRICE_INDEX_ROWS_ID,
+    SUMMARY_ID as HOUSING_PRICE_INDEX_SUMMARY_ID,
+    VALUES_ID as HOUSING_PRICE_INDEX_VALUES_ID,
+    verify_columns_preserved as verify_housing_price_index_columns_preserved,
+    verify_row_keys_preserved as verify_housing_price_index_row_keys_preserved,
+    verify_source_values as verify_housing_price_index_source_values,
+    verify_summary as verify_housing_price_index_summary,
+)
 from .mortgaged_share import (
     ARITHMETIC_ID as MORTGAGE_SHARE_ARITHMETIC_ID,
     COLUMNS_ID as MORTGAGE_SHARE_COLUMNS_ID,
@@ -148,10 +164,12 @@ from .web_bist import (
     DIRECTION_RECOMPUTED_ID as WEB_BIST_DIRECTION_ID,
     DOCUMENT_PERIOD_ID as WEB_BIST_PERIOD_ID,
     EVDS_ALIGNMENT_ID as WEB_BIST_EVDS_ID,
+    EXTRACTION_RECOMPUTED_ID as WEB_BIST_EXTRACTION_ID,
     FIELDS_AND_UNITS_ID as WEB_BIST_UNITS_ID,
     verify_direction_recomputed as verify_web_bist_direction,
     verify_document_period as verify_web_bist_period,
     verify_evds_alignment as verify_web_bist_evds,
+    verify_extraction_recomputed as verify_web_bist_extraction,
     verify_fields_and_units as verify_web_bist_units,
 )
 from .web_ocr import (
@@ -188,6 +206,8 @@ VERIFIERS: dict[str, Verifier] = {
     CONSUMER_LOAN_ARITHMETIC_ID: verify_consumer_loan_arithmetic,
     CONSUMER_LOAN_RANKING_ID: verify_consumer_loan_ranking,
     CONSUMER_LOAN_SEMANTICS_ID: verify_consumer_loan_semantics,
+    BANKING_RATIO_SUMMARY_ID: verify_banking_ratio_summary,
+    BANKING_RATIO_DECOMPOSITION_ID: verify_npl_decomposition,
     EVIDENCE_ID: verify_evidence_binding,
     SERIES_ID: verify_series_binding,
     FREQUENCY_RULE_ID: verify_frequency_rule_applied,
@@ -222,6 +242,10 @@ VERIFIERS: dict[str, Verifier] = {
     MORTGAGE_SHARE_ROWS_ID: verify_mortgage_share_row_keys_preserved,
     MORTGAGE_SHARE_ARITHMETIC_ID: verify_share_arithmetic,
     MORTGAGE_SHARE_RELATION_ID: verify_rate_down_relation,
+    HOUSING_PRICE_INDEX_COLUMNS_ID: verify_housing_price_index_columns_preserved,
+    HOUSING_PRICE_INDEX_ROWS_ID: verify_housing_price_index_row_keys_preserved,
+    HOUSING_PRICE_INDEX_VALUES_ID: verify_housing_price_index_source_values,
+    HOUSING_PRICE_INDEX_SUMMARY_ID: verify_housing_price_index_summary,
     WEB_BDDK_DOCUMENT_ID: verify_web_bddk_document,
     WEB_BDDK_PERIOD_ID: verify_web_bddk_period,
     WEB_BDDK_MEASURE_ID: verify_web_bddk_measure,
@@ -229,6 +253,7 @@ VERIFIERS: dict[str, Verifier] = {
     WEB_BIST_UNITS_ID: verify_web_bist_units,
     WEB_BIST_EVDS_ID: verify_web_bist_evds,
     WEB_BIST_DIRECTION_ID: verify_web_bist_direction,
+    WEB_BIST_EXTRACTION_ID: verify_web_bist_extraction,
     WEB_OCR_DOCUMENT_ID: verify_web_ocr_document,
     WEB_OCR_LABELS_ID: verify_web_ocr_labels,
     WEB_OCR_LAKEHOUSE_ID: verify_web_ocr_lakehouse,
@@ -423,6 +448,54 @@ def verify_recipe_payload(
                 "map_status",
             ):
                 verified[name] = str(data.summary[name])
+    elif (
+        script_ref.script_id
+        in {"analyze_credit_deposit_ratio", "analyze_nonperforming_loan_ratio"}
+        and BANKING_RATIO_SUMMARY_ID in passed_ids
+    ):
+        for name in (
+            "month_count",
+            "start_month",
+            "end_month",
+            "ratio_column",
+            "ratio_delta_column",
+            "opening_ratio_percent",
+            "closing_ratio_percent",
+            "fastest_increase_periods",
+            "fastest_increase_percentage_point",
+            "fastest_decrease_periods",
+            "fastest_decrease_percentage_point",
+        ):
+            value = data.summary[name]
+            if name == "month_count":
+                verified[name] = int(value)
+                units[name] = "count"
+            elif name.endswith("_percent"):
+                verified[name] = float(value)
+                units[name] = "percent"
+            elif name.endswith("_percentage_point"):
+                verified[name] = float(value)
+                units[name] = "percentage_point"
+            else:
+                verified[name] = str(value)
+                units[name] = "column_id" if name.endswith("_column") else "YYYY-MM"
+        if (
+            script_ref.script_id == "analyze_nonperforming_loan_ratio"
+            and BANKING_RATIO_DECOMPOSITION_ID in passed_ids
+        ):
+            for name in (
+                "decomposition_period",
+                "decomposition_ratio_change_percentage_point",
+                "decomposition_numerator_contribution_percentage_point",
+                "decomposition_denominator_contribution_percentage_point",
+            ):
+                value = data.summary[name]
+                if name == "decomposition_period":
+                    verified[name] = str(value)
+                    units[name] = "YYYY-MM"
+                else:
+                    verified[name] = float(value)
+                    units[name] = "percentage_point"
     elif script_ref.script_id == "deflate_housing_credit":
         if ROW_KEYS_ID in passed_ids:
             verified["month_count"] = len(data.table_rows)
@@ -444,6 +517,20 @@ def verify_recipe_payload(
                 "share_unchanged_month_count",
             ):
                 verified[name] = int(data.summary[name])
+    elif script_ref.script_id == "append_housing_price_index":
+        if HOUSING_PRICE_INDEX_ROWS_ID in passed_ids:
+            verified["month_count"] = len(data.table_rows)
+            units["month_count"] = "count"
+        if HOUSING_PRICE_INDEX_COLUMNS_ID in passed_ids:
+            verified["index_column"] = str(data.summary["index_column"])
+            units["index_column"] = "column_id"
+        if HOUSING_PRICE_INDEX_SUMMARY_ID in passed_ids:
+            for name in ("start_month", "end_month"):
+                verified[name] = str(data.summary[name])
+                units[name] = "YYYY-MM"
+            for name in ("opening_index", "closing_index"):
+                verified[name] = float(data.summary[name])
+                units[name] = "index"
     elif script_ref.script_id == "change_point" and {
         CHANGE_POINT_RECOMPUTE_ID, CHANGE_POINT_PARENT_ID, CHANGE_POINT_REGIME_ID
     } <= passed_ids:
@@ -501,6 +588,7 @@ def verify_recipe_payload(
         WEB_BIST_UNITS_ID,
         WEB_BIST_EVDS_ID,
         WEB_BIST_DIRECTION_ID,
+        WEB_BIST_EXTRACTION_ID,
         EVIDENCE_ID,
         SERIES_ID,
     } <= passed_ids:

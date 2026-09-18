@@ -15,11 +15,11 @@ Bu `.[web,orchestration,ui]` kurulumu arayüz, CLI ve web araçları için zorun
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
-**Uyarı — şu an çalışan arayüzde yedi hesaplı soru ve bir guardrail akışı
-desteklenir.** Q01, Q02, Q05, Q13, Q14, Q15 ve Q21 için kayıtlı recipe; Q20 için önce netleştirip sonra
-veri kısıtında duran kontrollü akış vardır. Q17–Q19'un kayıtlı recipe'leri vardır
-ama capability matrix'te `blocked` kalır; canlı kapılar geçmeden destekleniyor
-denmez. Kilitli tasarım sürümü 1.7'nin kabul hedefi 21 sorudur,
+**Uyarı — şu an çalışan arayüzde dokuz hesaplı soru ve iki guardrail akışı
+desteklenir.** Q01, Q02, Q05, Q13, Q14, Q15, Q18, Q19 ve Q21 için kayıtlı recipe;
+Q17 ve Q20 için hesap değil, doğrulanmış veri sınırı veya netleştirme döner.
+Q19 public HTTPS görsel hostu tarihli olduğu için capability matrix'te `supported`
+olur; canlı kapılar geçmeden destekleniyor denmez. Kilitli tasarım sürümü 1.7'nin kabul hedefi 21 sorudur,
 fakat sorular yalnızca kendi yürütme ve doğrulama kapılarını geçtikçe kademeli
 olarak açılır. Güncel tek soru-durum kaydı
 [`docs/analysis/CAPABILITY_MATRIX.json`](docs/analysis/CAPABILITY_MATRIX.json)
@@ -29,13 +29,16 @@ geçmektedir. Q05, Q13, Q14, Q15 ve Q21'in canlı MIA yönlendirme başarımı h
 Q01/Q02 için soruların birebir aynısını yazmak zorunda değilsiniz; 50 farklı
 ifadeyle ölçümde 48 doğru yönlendirme alınmıştır.
 
-Q17, Q18 ve Q19 için çevrimdışı fixture iş akışları (Excel stok/akım sınırlaması,
-BIST altın PDF tablosu, OCR–lakehouse uzlaştırma) kodda vardır. Ürün çalışırken URL ve
-arama erişimi sırasıyla `WEB_URL_ENABLED` ve `WEB_SEARCH_ENABLED` ile fail-closed
-kapatılabilir. `PEANOTTSMOR_LIVE_Q17`, `PEANOTTSMOR_LIVE_Q18`,
-`PEANOTTSMOR_LIVE_SEARCH` ve `PEANOTTSMOR_LIVE_OCR` yalnız canlı pytest smoke
-testlerini opt-in yapar; çalışma zamanı yetkilendirmesi değildir. Bu üç soru capability
-matrix'te `supported` olarak işaretlenmez ve arayüzde ⛔ olarak gösterilir.
+Q17 canlı BDDK Excel stok tablosunu okur ve yeni kullandırım uydurmaz (`guardrail`).
+Q18 canlı Borsa İstanbul Altın İşlemleri PDF'ini EVDS ile hizalar (`supported`).
+Q19 golden soru public HTTPS PNG'dir
+(`https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png`,
+sha `94e7fdb3…`); OCR eşleşmesi ve tarihli public fetch birlikte `supported` yapar.
+Ürün çalışırken URL ve arama erişimi sırasıyla `WEB_URL_ENABLED` ve
+`WEB_SEARCH_ENABLED` ile fail-closed kapatılabilir. `PEANOTTSMOR_LIVE_Q17`,
+`PEANOTTSMOR_LIVE_Q18`, `PEANOTTSMOR_LIVE_SEARCH`, `PEANOTTSMOR_LIVE_OCR`,
+`PEANOTTSMOR_LIVE_Q19_PUBLIC` ve `PEANOTTSMOR_LIVE_Q19_PUBLIC_URL` yalnız canlı pytest smoke testlerini opt-in
+açar; ürünün kapanma anahtarları değildir.
 
 1. `2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut kredisi
    bakiyesini ve konut kredisi faiz oranını aylık göster.`
@@ -50,6 +53,7 @@ matrix'te `supported` olarak işaretlenmez ve arayüzde ⛔ olarak gösterilir.
    ve mevduat değişimini karşılaştır.`
 7. `2021 ilk çeyrek ile 2026 ikinci çeyrek arasında turizm ve tarım kredilerinin
    il paylarını ve yoğunlaşmasını karşılaştır.`
+8. `https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri altındaki Altın İşlemleri PDF'ini oku ve EVDS gram altın serisiyle karşılaştır.`
 
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
 sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
@@ -72,6 +76,7 @@ Starter (`$7/ay`) yedek planı için repoda tutuluyor. Soğuk kurulumdan çalı�
 # 3. "Advanced settings" -> Secrets kutusuna TOML formatında yapıştır:
 #    MIA_API_KEY = "..."
 #    EVDS_API_KEY = "..."
+#    WEB_CA_BUNDLE = "config/web/globalsign-rsa-ov-ssl-ca-2018.pem"
 #    (gerçek değerleri asla repoya yazma)
 # 4. Deploy'a bas; build birkaç dakika sürer, canlı log akışı gösterilir.
 # 5. Bitince URL (https://<uygulama-adi>.streamlit.app) tarayıcıda açılır;
@@ -86,8 +91,8 @@ T13-D004'te bilinçli kabul edilmiştir. Sorun çıkarsa yedek plan Render Start
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
 seri–sütun bağları, lakehouse erişimi, sürümlü recipe/operator registry'si, bağımsız
-doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q15/Q21 ürün
-akışları bulunur. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
+doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q15/Q18/Q21 ürün
+akışları bulunur. Q17 doğrulanmış stok/akım sınırıdır. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
 aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
 [`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
 
@@ -97,9 +102,9 @@ Day 2 bilimsel hattı (D2-001–D2-003) ile `main@8082a7d` üzerindeki W3/W4/Q15
 hattı birleştirilmiştir; Phase-0 bazı `1.7 (locked)` ve 1.048/1.048 testtir.
 Güncel kritik yol ve soru durumları
 [Day 2 current status](docs/analysis/DAY2_CURRENT_STATUS.md) belgesinden ve onun
-bağladığı capability matrix'ten okunur: 7 `supported`, 1 `guardrail`, 13 `blocked`,
-0 `unsupported`. Q17–Q19'un çevrimdışı kapıları geçmiştir, ancak canlı
-kapılar geçmeden `supported` sayılmaz.
+bağladığı capability matrix'ten okunur: 9 `supported`, 2 `guardrail`, 10 `blocked`,
+0 `unsupported`. Q17 canlı stok/akım sınırı (`guardrail`), Q18 canlı BIST PDF
+(`supported`); Q19 OCR ve tarihli public HTTPS görsel hostu birlikte `supported`.
 
 - [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
 - [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)

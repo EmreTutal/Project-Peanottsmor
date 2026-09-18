@@ -7,17 +7,34 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 ## Problems to solve
 
 ### 1. Q03 has no agreed scope (task T05, Easy) — do this first, today
+- Status: **done on 17 Sept 2026.** D2-D059 locks `claim_level="causal"` and the verified
+  `not_testable` / `inconclusive` / `weak_association` / `causal_claim_not_identified` mapping.
+  The user approved it under decision authority delegated by Can. Item 3 is unblocked.
 - Problem: Q03 ("add the house price index, test whether price growth explains why credit did not respond to lower rates, say if untestable") is blocked on the full Day 2 scientific plan (D2-002), which nobody has started and which will not exist before the freeze. There is no written decision on what the demo version of Q03 is allowed to claim.
 - Solved when: a design decision is written in `docs/analysis/DAY2_DESIGN_DECISIONS.md` and referenced from `analysis/tickets/TICKET-D2-013-analytical-operator-wave.md`, stating what Q03 computes for the demo, what grade ceiling it may report, and what it explicitly does not claim. Can must sign off, since the design lock is theirs.
 - Hands off to: item 3 below cannot start until this is written.
+- **Status as of 2026-09-17:** T17 mentor questions 2 (causality expectation) and 4 (whether a calibrated `inconclusive` counts as success) are still formally open in `docs/YOL_HARITASI.md`. The product already caps causality at association/Granger and does not claim a causal effect.
 
 ### 2. Q09 and Q04 cannot be answered because no step can build their ratio (task T01, Medium)
+- Status: **implementation done on 17 Sept 2026; live routing handoff pending.** Registered
+  `analyze_nonperforming_loan_ratio@1.0.0` and `analyze_credit_deposit_ratio@1.0.0` publish
+  verified 66-month tables. Q04 includes the ratio change and fastest rise/fall; Q09 includes an
+  exact displayed pay/payda contribution reconciliation. Both ratio columns accept a second-turn
+  `change_point` call with `transform="none"`. The full offline suite passes; EMIR still owns the
+  live MIA variants and measurement for the two new script ids.
 - Problem: Q09 needs non-performing loans divided by total credit, Q04 needs total credit divided by total deposits, both from the catalog series that already exist. The Lakehouse tool builds the two-column table, but nothing in the runtime can compute the ratio column on it: operators only run inside fixed pipeline recipes and no pipeline exists for these series. Change detection then has no column to run on. Details and hashes of the failed attempt are in `docs/analysis/W3_Q09_ACTIVATION.md`.
 - Solved when: a user can type the Q09 question and the Q04 question and get a verified ratio table published as a versioned artifact with sources, so that a second turn asking where the level changed runs change detection on the ratio column and returns a verified answer. Both must pass the full test suite and the registry test that pins script ids.
 - Where it lives: `src/peanottsmor/analytics/recipes/`, `src/peanottsmor/verification/`, `src/peanottsmor/scripts/registry.py`, `src/peanottsmor/orchestration/engine.py`, `config/scripts/registry.v1.json`.
 - Hands off to: EMIR (P2) needs the new script ids registered on `main` before measuring live routing. Tell EMIR the moment they land.
 
 ### 3. Q03 cannot be answered because the Q02 table has no house price index column (task T06, Medium)
+- Status: **implementation done on 17 Sept 2026; live routing/demo handoff pending.**
+  `append_housing_price_index@1.0.0` extends only an active Q02 table, preserves every
+  parent cell, appends the reviewed `evds.housing_price_index` values, and publishes the same
+  artifact as version 3. The registered `lagged_association@1.0.0` accepts that version with
+  KFE as cause, real housing credit as effect and `claim_level="causal"`; the real-data run is
+  graded `weak_association`. The full offline suite passes. EMIR still owns live selector
+  measurement and CAN owns the demo script/rehearsal.
 - Problem: the Q03 demo turn needs the Q02 table (nominal and real housing credit) extended with the EVDS house price index, preserving every existing cell, so that the causality tool can run on it as the next turn. The series is registered and bound; no continuation recipe adds it.
 - Solved when: a third turn after Q01 and Q02 publishes version 3 of the same artifact with the index column appended, every previous column byte-identical, verifiers green, and the causality tool accepts that table as its active input.
 - Where it lives: same folders as item 2; the Q21 continuation recipe is the closest existing pattern.

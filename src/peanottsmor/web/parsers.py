@@ -27,6 +27,7 @@ MAX_EXTRACTED_TEXT = 2_000_000
 MAX_CSV_ROWS = 10_000
 MAX_CSV_COLUMNS = 256
 MAX_TEXT_BLOCKS = 2_000
+MAX_PDF_WORDS = 10_000
 _CSV_DELIMITERS = ",;\t"
 _HTML_BLOCK_TAGS = frozenset(
     {
@@ -335,11 +336,37 @@ def _safe_zip(content: bytes) -> zipfile.ZipFile:
     return archive
 
 
+def _archive_member(archive: zipfile.ZipFile, name: str) -> str:
+    wanted = name.lstrip("/")
+    names = archive.namelist()
+    if name in names:
+        return name
+    if wanted in names:
+        return wanted
+    for item in names:
+        if item.lstrip("/") == wanted:
+            return item
+    raise KeyError(name)
+
+
 def _xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
     try:
-        return ElementTree.fromstring(archive.read(name))
-    except (KeyError, ElementTree.ParseError) as exc:
+        raw = archive.read(_archive_member(archive, name))
+    except KeyError as exc:
         raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    try:
+        return ElementTree.fromstring(raw)
+    except ElementTree.ParseError as exc:
+        raise WebError("malformed_document", f"Excel XML parçası okunamadı: {name}") from exc
+
+
+def _opc_part_path(target: str, *, relative_to: str = "xl") -> str:
+    posix = target.replace("\\", "/")
+    if posix.startswith("/"):
+        return posix.lstrip("/")
+    return str(PurePosixPath(relative_to) / posix).replace(f"{relative_to}/../", "")
 
 
 def _xlsx_value(cell: ElementTree.Element, shared: list[str], ns: dict[str, str]) -> object:
@@ -462,7 +489,7 @@ def parse_xlsx(content: bytes) -> ParsedDocument:
             if relation_id not in rel_targets:
                 continue
             target = rel_targets[relation_id]
-            sheet_path = str(PurePosixPath("xl") / target).replace("xl/../", "")
+            sheet_path = _opc_part_path(target)
             sheet_root = _xml(archive, sheet_path)
             for merge in sheet_root.findall(".//main:mergeCell", ns):
                 ref = merge.attrib.get("ref")
@@ -581,6 +608,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
         page_text: list[str] = []
         tables: list[ExtractedTable] = []
         text_blocks: list[dict[str, object]] = []
+        words: list[dict[str, object]] = []
         for page_number, page in enumerate(document, start=1):
             extracted = page.get_text("text") or ""
             page_text.append(f"[page:{page_number}]\n{extracted}")
@@ -588,6 +616,26 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                 raw_dict = page.get_text("dict") or {}
             except Exception:
                 raw_dict = {}
+            try:
+                for word in page.get_text("words") or []:
+                    if len(word) < 5:
+                        continue
+                    x0, y0, x1, y1, text = word[:5]
+                    cleaned = str(text).strip()
+                    if not cleaned:
+                        continue
+                    words.append(
+                        {
+                            "page": page_number,
+                            "text": cleaned,
+                            "x0": float(x0),
+                            "y0": float(y0),
+                            "x1": float(x1),
+                            "y1": float(y1),
+                        }
+                    )
+            except Exception:
+                pass
             ordinal = 0
             for block in raw_dict.get("blocks", []):
                 if block.get("type") not in {0, None}:
@@ -650,6 +698,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                 ],
                 "table_extraction": "pymupdf",
                 "text_blocks": _bounded_text_blocks(text_blocks),
+                "words": words[:MAX_PDF_WORDS],
                 "positional_fallback": False,
             },
         )

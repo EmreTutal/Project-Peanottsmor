@@ -8,7 +8,12 @@ import pytest
 
 from peanottsmor.config import Settings
 from peanottsmor.contracts import ExecuteSelection, QuestionRequest
-from peanottsmor.llm import MiaSelector, SelectorError, parse_selection
+from peanottsmor.llm import (
+    MiaSelector,
+    SelectorError,
+    parse_selection,
+    selection_output_schema,
+)
 from peanottsmor.scripts.registry import build_registry
 
 
@@ -49,6 +54,37 @@ def test_parse_selection_requires_exact_object_envelope() -> None:
     with pytest.raises(SelectorError) as invalid_schema:
         parse_selection('{"selection":{"decision":"execute"}}')
     assert invalid_schema.value.repairable_format is False
+
+
+def test_active_context_removes_the_impossible_missing_context_reason() -> None:
+    default = selection_output_schema()
+    active = selection_output_schema(has_active_context=True)
+
+    def reasons(schema):
+        return schema["properties"]["selection"]["$defs"][
+            "UnsupportedSelection"
+        ]["properties"]["reason_code"]["enum"]
+
+    assert "missing_context" in reasons(default)
+    assert "missing_context" not in reasons(active)
+
+
+def test_provider_cannot_report_missing_context_when_metadata_was_supplied() -> None:
+    decision = parse_selection(
+        '{"selection":{"decision":"unsupported","reason_code":"missing_context"}}'
+    )
+    with pytest.raises(SelectorError) as caught:
+        MiaSelector._validate_context_decision(decision, True)
+    assert caught.value.error_code == "selection_invalid"
+
+
+def test_descriptors_state_q15s_closed_scope_and_q21s_exact_intent() -> None:
+    by_id = {item.script_ref.script_id: item for item in build_registry().descriptors()}
+    q15 = by_id["analyze_province_sector_concentration"].description_tr.casefold()
+    q21 = by_id["append_mortgaged_sales_share"].description_tr.casefold()
+    assert "yalnızca turizm" in q15
+    assert "dahil başka bir sektör" in q15
+    assert "doğrudan ve tam eşleşmedir" in q21
 
 
 def test_guided_json_mode_sends_vllm_schema_in_extra_body() -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+import hashlib
 import inspect
 import io
 import os
@@ -19,6 +20,7 @@ from peanottsmor.analytics.recipes.extract_bddk_monthly_web import (
     OFFICIAL_BDDK_MONTHLY_EXCEL_URL,
     PLAN_VERIFIER_IDS,
     REQUIREMENT_ID,
+    REVIEWED_FETCH_LIMITS,
     SCRIPT_REF,
     ExtractBddkMonthlyWebParams,
     extract_bddk_monthly_web,
@@ -57,6 +59,8 @@ from peanottsmor.web.tls import TlsTrustPolicy
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_XLSX = ROOT / "tests" / "fixtures" / "web" / "q17_bddk_monthly_stock.xlsx"
+REVIEWED_CA = ROOT / "config" / "web" / "globalsign-rsa-ov-ssl-ca-2018.pem"
+REVIEWED_CA_SHA256 = "20ab099881f1a46dd93b360ba3fd28fba95d37e36067e85e79db0ede29a5e963"
 FIXTURE_URL = "https://fixture.test/bddk-monthly.xlsx"
 STOCK_VALUES = tuple(1010 + 10 * (month - 1) for month in range(1, 13))
 PERIODS = tuple(f"2024-{month:02d}" for month in range(1, 13))
@@ -151,6 +155,62 @@ def build_stock_xlsx(
             ),
         )
         archive.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return buffer.getvalue()
+
+
+def build_official_export_xlsx(*, required_year: int = 2024) -> bytes:
+    """BDDK GelismisExceleAktar shape: year+month columns, Konut Toplam header."""
+
+    header = (
+        '<row r="1">'
+        '<c r="A1" t="inlineStr"><is><t></t></is></c>'
+        '<c r="B1" t="inlineStr"><is><t></t></is></c>'
+        '<c r="C1" t="inlineStr"><is><t></t></is></c>'
+        '<c r="D1" t="inlineStr"><is><t>Tüketici Kredileri - Konut (milyon TL)-TP</t></is></c>'
+        '<c r="E1" t="inlineStr"><is><t>Tüketici Kredileri - Konut (milyon TL)-YP</t></is></c>'
+        '<c r="F1" t="inlineStr"><is><t>Tüketici Kredileri - Konut (milyon TL)-Toplam</t></is></c>'
+        "</row>"
+    )
+    body = [header]
+    for index, month in enumerate(range(12, 0, -1), start=2):
+        total = 1000 + month
+        body.append(
+            f'<row r="{index}">'
+            f'<c r="A{index}" t="inlineStr"><is><t>Sektör</t></is></c>'
+            f'<c r="B{index}"><v>{required_year}</v></c>'
+            f'<c r="C{index}"><v>{month}</v></c>'
+            f'<c r="D{index}"><v>{total - 1}</v></c>'
+            f'<c r="E{index}"><v>1</v></c>'
+            f'<c r="F{index}"><v>{total}</v></c>'
+            "</row>"
+        )
+    sheet_xml = (
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData>{"".join(body)}</sheetData></worksheet>'
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "xl/workbook.xml",
+            (
+                '<?xml version="1.0" encoding="utf-8"?>'
+                '<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<x:sheets><x:sheet name="Rapor" sheetId="1" r:id="rId1" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>'
+                "</x:sheets></x:workbook>"
+            ),
+        )
+        archive.writestr(
+            "xl/_rels/workbook.xml.rels",
+            (
+                '<?xml version="1.0" encoding="utf-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+                'Target="/xl/worksheets/sheet.xml" Id="rId1"/>'
+                "</Relationships>"
+            ),
+        )
+        archive.writestr("xl/worksheets/sheet.xml", sheet_xml)
     return buffer.getvalue()
 
 
@@ -286,6 +346,16 @@ def test_extractor_tall_layout_uses_konut_column_header() -> None:
     dataset = _extract(build_stock_xlsx(layout="tall", junk_leading=False))
     assert len(dataset.values) == 12
     assert all(item.source.cell.startswith("B") for item in dataset.values)
+
+
+def test_official_export_layout_reads_konut_total_by_year_and_month() -> None:
+    dataset = _extract(build_official_export_xlsx())
+    assert len(dataset.values) == 12
+    by_period = {item.period: item for item in dataset.values}
+    assert by_period["2024-12"].normalized_value == 1012
+    assert by_period["2024-01"].normalized_value == 1001
+    assert all(item.measure_type is MeasureType.STOCK for item in dataset.values)
+    assert all(item.source.cell.startswith("F") for item in dataset.values)
 
 
 def test_missing_konut_or_stock_label_is_schema_mismatch() -> None:
@@ -597,26 +667,39 @@ def test_q17_tls_policy_never_disables_verification() -> None:
     assert "verify" not in inspect.signature(SafeFetcher.fetch).parameters
 
 
+def test_reviewed_globalsign_intermediate_is_pinned() -> None:
+    data = REVIEWED_CA.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == REVIEWED_CA_SHA256
+    assert b"BEGIN CERTIFICATE" in data
+    assert REVIEWED_FETCH_LIMITS.timeout_seconds == 30.0
+
+
 @pytest.mark.skipif(
     os.environ.get("PEANOTTSMOR_LIVE_Q17") != "1",
     reason="Live Q17 TLS smoke is opt-in via PEANOTTSMOR_LIVE_Q17=1",
 )
-def test_live_q17_fetch_never_disables_tls() -> None:
-    context = TlsTrustPolicy().ssl_context()
+def test_live_q17_recipe_publishes_stock_flow_limitation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WEB_CA_BUNDLE", str(REVIEWED_CA))
+    context = TlsTrustPolicy.from_env().ssl_context()
     assert context.verify_mode == ssl.CERT_REQUIRED
-    fetcher = SafeFetcher()
-    try:
-        fetched = fetcher.fetch(
-            OFFICIAL_BDDK_MONTHLY_EXCEL_URL, expected_content_hint="excel"
-        )
-    except WebError as exc:
-        assert exc.error_code in {
-            "tls_unverified",
-            "resource_unavailable",
-            "fetch_timeout",
-            "mime_mismatch",
-            "content_too_large",
-        }
-        return
-    assert fetched.tls is not None
-    assert fetched.tls.hostname_verified is True
+    assert context.check_hostname is True
+    payload = extract_bddk_monthly_web(
+        ExtractBddkMonthlyWebParams(url=OFFICIAL_BDDK_MONTHLY_EXCEL_URL),
+        ExecutionContext(repo_root=ROOT),
+    )
+    assert payload.result.status is ExecutionStatus.INCONCLUSIVE
+    assert payload.answer_tr == ANSWER_TR
+    assert "kullandırım" in payload.answer_tr
+    assert payload.table_rows
+    assert all(row["measure_type"] == "stock" for row in payload.table_rows)
+    assert all(str(source).startswith("https://") for source in payload.result.sources)
+    report = _report(_input_from_payload(payload))
+    by_id = {check.verifier_id: check for check in report.checks}
+    assert by_id[DOCUMENT_INTEGRITY_ID].status is AssertionStatus.PASSED
+    assert by_id[PERIOD_CELLS_ID].status is AssertionStatus.PASSED
+    assert by_id[MEASURE_SEMANTICS_ID].failure_code == "data_limitation_stock_flow"
+    assert "kullandırım" not in " ".join(
+        f"{key} {value}" for row in payload.table_rows for key, value in row.items()
+    ).lower()

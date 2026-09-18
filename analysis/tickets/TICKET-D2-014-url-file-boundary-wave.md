@@ -2,7 +2,9 @@
 
 ## Status
 
-In progress — boundary foundation landed; activation gates remain blocked
+Partial — Q17 live Excel is a verified stock/flow guardrail; Q18 live BIST PDF and
+Q19 live OCR against a dated public HTTPS PNG are supported. Q20 remains the W1
+clarification guardrail. Live Search is still not a release backend.
 
 ## Objective
 
@@ -27,8 +29,8 @@ a configured live Search backend, and Q17-Q19 registered recipe/evidence integra
 - URL scheme, host, redirects, size, media type, and timeout are policy-checked before parsing.
 - Q17 distinguishes stock from flow and returns `data_limitation` rather than a false answer.
 - Q18 keeps quantity and TL/USD/EUR volumes distinct and cites the parsed PDF period.
-- Q19 OCR values reconcile with the lakehouse rows or fail visibly; the local fixture is usable
-  without private GitHub authentication.
+- Q19 OCR values reconcile with the lakehouse rows or fail visibly; the same PNG is
+  fetchable over public HTTPS without private GitHub authentication.
 - Q20 detects the BIST 100/XTUMY conflict without a fetch and asks for clarification.
 
 ## Scientific validation
@@ -47,12 +49,36 @@ Plan 1.1; D2-D006, D2-D007, D2-D009, D2-D028; workplan W4.
 
 ## Blockers / open questions
 
-- Q15 must close before W4 is claimed as supported.
 - A live Search backend must be selected, configured and smoke-tested; the fixture backend is
   not a release backend.
-- Q17-Q19 need registered execution/evidence bindings and dated live BDDK/Borsa/OCR smoke records.
-- PDF and legacy XLS runtime dependencies must be installed from the `web` optional group in the
-  release environment and exercised by the live smoke suite.
+
+## Dated live smoke — 2026-09-17 (evening close)
+
+- Q18: official columns bound by header-label x positions; `web_bist.extraction_recomputed`
+  re-parses stored PDF bytes. See `docs/analysis/W4_Q18_ACTIVATION.md`.
+- Q19: public HTTPS fetch of
+  `https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png`
+  (`image/png`, sha `94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6`) passed
+  `SafeFetcher` with TLS on. Golden question uses that URL. Matrix: supported.
+  See `docs/analysis/W4_Q19_ACTIVATION.md`.
+
+## Dated live smoke — 2026-09-17
+
+Activation record, not a full W4 close.
+
+- Q17: reviewed GlobalSign RSA OV SSL CA 2018 bundle (`WEB_CA_BUNDLE`), `application/ms-excel`
+  MIME group, 30s fetch ceiling on the recipe path. Live `GelismisExceleAktar` workbook
+  (sha `cfcc00f83e8b134d…`, 12 monthly housing-loan stocks) published
+  `data_limitation_stock_flow`. TLS verification stayed on. See
+  `docs/analysis/W4_Q17_ACTIVATION.md`.
+- Q18: official `kmp_au.pdf` fixture (sha `b1b5dbce8665…`) plus live landing/PDF/EVDS overlap.
+  Quantity 26166→18696 kg, EVDS 6160→7150 TL/gr, verifiers green. See
+  `docs/analysis/W4_Q18_ACTIVATION.md`. Afternoon record: table/EVDS recompute. Evening
+  close added PDF-byte reparse.
+- Q19: live Unlimited-OCR with injected transport matched 23.122.195 / 26.783.572 and the
+  lakehouse percent. Public HTTPS of the same PNG was dated the same evening (see evening
+  close above). See `docs/analysis/W4_Q19_ACTIVATION.md`.
+- No live Search backend is configured; no Search smoke is claimed.
 
 ## Dated live smoke — 2026-09-16
 

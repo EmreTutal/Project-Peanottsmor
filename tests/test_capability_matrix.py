@@ -32,17 +32,17 @@ def test_matrix_summary_is_derived_from_question_statuses() -> None:
 
     assert set(counts) <= set(matrix["status_definitions"])
     assert counts == {
-        "supported": 7,
-        "guardrail": 1,
-        "blocked": 13,
+        "supported": 9,
+        "guardrail": 2,
+        "blocked": 10,
     }
     assert matrix["summary"] == {
         "question_count": 21,
-        "supported": 7,
-        "guardrail": 1,
-        "blocked": 13,
+        "supported": 9,
+        "guardrail": 2,
+        "blocked": 10,
         "unsupported": 0,
-        "active_behavior_count": 8,
+        "active_behavior_count": 11,
         "full_q01_q21_release": False,
     }
 
@@ -67,10 +67,13 @@ def test_only_verified_product_behaviors_are_active() -> None:
         "Q13",
         "Q14",
         "Q15",
+        "Q18",
+        "Q19",
         "Q21",
     ]
-    assert by_status["guardrail"] == ["Q20"]
+    assert by_status["guardrail"] == ["Q17", "Q20"]
     assert "Q15" not in by_status["blocked"]
+    assert "Q19" not in by_status["blocked"]
 
 
 def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
@@ -86,7 +89,7 @@ def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
             "main@8082a7d",
             "1.7 (locked)",
             "1.048/1.048",
-            "13 `blocked`",
+            "10 `blocked`",
         ),
         "docs/analysis/DAY2_CURRENT_STATUS.md": (
             "baseline_commit: 8082a7d",
@@ -94,20 +97,20 @@ def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
             "design_version: 1.7",
             "phase_0_status: pass",
             "1,048/1,048",
-            "13 blocked",
+            "10 blocked",
         ),
         "docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md": (
             "plan_version: 1.7",
             "repository_baseline: main@8082a7d",
             "phase_0_status: pass",
             "1,048/1,048",
-            "13 blocked",
+            "10 blocked",
         ),
         "analysis/tickets/README.md": (
             "main@8082a7d",
             "1.7 (locked)",
-            "1,048/1,048",
-            "13 blocked",
+            "1,269/1,269",
+            "10 blocked",
         ),
     }
     for relative_path, needles in aligned_docs.items():

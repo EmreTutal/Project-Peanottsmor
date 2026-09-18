@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-09-17T03:05:00+03:00",
+  "as_of": "2026-09-17T18:00:00+03:00",
   "baseline": {
     "branch": "main",
     "commit": "8082a7d",
@@ -15,11 +15,11 @@
   },
   "summary": {
     "question_count": 21,
-    "supported": 7,
-    "guardrail": 1,
-    "blocked": 13,
+    "supported": 9,
+    "guardrail": 2,
+    "blocked": 10,
     "unsupported": 0,
-    "active_behavior_count": 8,
+    "active_behavior_count": 11,
     "full_q01_q21_release": false
   },
   "questions": [
@@ -127,33 +127,35 @@
     },
     {
       "id": "Q17",
-      "status": "blocked",
+      "status": "guardrail",
       "wave": "W4",
-      "blockers": [
-        "offline recipe, evidence binding, and independent verifier passed the data_limitation_stock_flow guardrail on 2026-09-17",
-        "official BDDK endpoint TLS chain is still unverifiable in the approved trust configuration; PEANOTTSMOR_LIVE_Q17 was not 1 so live TLS smoke was skipped, not passed"
-      ],
-      "evidence_refs": ["Reports/2026-09-17_web-url-tools.md", "tests/test_q17_web_excel.py"]
+      "evidence_refs": [
+        "docs/analysis/W4_Q17_ACTIVATION.md",
+        "Reports/2026-09-17_web-url-tools.md",
+        "tests/test_q17_web_excel.py"
+      ]
     },
     {
       "id": "Q18",
-      "status": "blocked",
+      "status": "supported",
       "wave": "W4",
-      "blockers": [
-        "offline PDF extractor, EVDS alignment, independent direction verifier, and claim renderer passed on 2026-09-17",
-        "live BIST smoke (PEANOTTSMOR_LIVE_Q18) was not dated as passed on 2026-09-17"
-      ],
-      "evidence_refs": ["Reports/2026-09-17_web-url-tools.md", "tests/test_q18_web_pdf.py"]
+      "evidence_refs": [
+        "docs/analysis/W4_Q18_ACTIVATION.md",
+        "Reports/2026-09-17_web-url-tools.md",
+        "Reports/2026-09-17_q18-q19-close.md",
+        "tests/test_q18_web_pdf.py"
+      ]
     },
     {
       "id": "Q19",
-      "status": "blocked",
+      "status": "supported",
       "wave": "W4",
-      "blockers": [
-        "offline OCR-lakehouse match and mismatch gates passed on 2026-09-17",
-        "live MIA OCR smoke (PEANOTTSMOR_LIVE_OCR) was not dated as passed on 2026-09-17"
-      ],
-      "evidence_refs": ["Reports/2026-09-17_web-url-tools.md", "tests/test_q19_web_ocr.py"]
+      "evidence_refs": [
+        "docs/analysis/W4_Q19_ACTIVATION.md",
+        "Reports/2026-09-17_web-url-tools.md",
+        "Reports/2026-09-17_q18-q19-close.md",
+        "tests/test_q19_web_ocr.py"
+      ]
     },
     {
       "id": "Q20",

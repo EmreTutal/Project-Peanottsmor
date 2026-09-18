@@ -89,6 +89,9 @@ def test_official_is_a_registry_host_fact_not_a_title() -> None:
 
 def test_localhost_fixture_url_is_not_reviewed_official() -> None:
     assert not is_reviewed_official("http://127.0.0.1:8765/q19_total_credit.png")
+    assert not is_reviewed_official(
+        "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png"
+    )
 
 
 def test_configured_source_policy_path_is_the_policy_actually_loaded(

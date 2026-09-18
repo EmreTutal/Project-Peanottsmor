@@ -8,6 +8,8 @@ into ``data_limitation_stock_flow``.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
@@ -24,7 +26,7 @@ from ...contracts import (
 from ...scripts.spec import ExecutionContext, ScriptExecutionError
 from ...web.errors import WebError
 from ...web.extractors.bddk_monthly import BddkMonthlyExtractor
-from ...web.fetch import SafeFetcher, redact_url_for_storage
+from ...web.fetch import FetchLimits, SafeFetcher, redact_url_for_storage
 from ...web.isolation import parse_isolated
 from ...web.source_policy import classify_url
 from ...web.verification import require_measure_compatibility
@@ -44,6 +46,7 @@ OFFICIAL_BDDK_MONTHLY_EXCEL_URL = (
     "?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12"
     "&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534"
 )
+REVIEWED_FETCH_LIMITS = FetchLimits(timeout_seconds=30.0)
 ANSWER_TR = (
     "2024 yılı BDDK Aylık Bülten Excel dosyasındaki konut kredisi serisi "
     "ay sonu stok bakiyesidir; dönem içi yeni kullandırım (akım) değildir. "
@@ -57,6 +60,18 @@ STOCK_FLOW_WARNING_TR = (
     "Ay sonu kredi bakiyesi yeni kullandırım değildir; geri ödeme ve diğer "
     "akışlar ayrıştırılamaz."
 )
+_injected_fetcher: ContextVar[SafeFetcher | None] = ContextVar(
+    "extract_bddk_monthly_web_fetcher", default=None
+)
+
+
+@contextmanager
+def using_fetcher(fetcher: SafeFetcher):
+    token = _injected_fetcher.set(fetcher)
+    try:
+        yield
+    finally:
+        _injected_fetcher.reset(token)
 
 
 class ExtractBddkMonthlyWebParams(BaseModel):
@@ -78,18 +93,19 @@ def extract_bddk_monthly_web(
     if not isinstance(params, ExtractBddkMonthlyWebParams):
         raise TypeError("ExtractBddkMonthlyWebParams is required")
     del context
-    if fetcher is None and classify_url(str(params.url)) != "reviewed_official":
+    provided = fetcher if fetcher is not None else _injected_fetcher.get()
+    if provided is None and classify_url(str(params.url)) != "reviewed_official":
         raise ScriptExecutionError(
             "source_policy_unresolved",
             "Q17 yalnız kayıtlı resmî BDDK kaynağını okuyabilir",
         )
-    active_fetcher = fetcher or SafeFetcher()
+    active_fetcher = provided or SafeFetcher(limits=REVIEWED_FETCH_LIMITS)
     try:
         fetched = active_fetcher.fetch(
             str(params.url),
             expected_content_hint=params.expected_content_hint,
         )
-        if fetcher is None and classify_url(fetched.final_url) != "reviewed_official":
+        if provided is None and classify_url(fetched.final_url) != "reviewed_official":
             raise WebError(
                 "source_policy_unresolved",
                 "BDDK indirmesi kayıtlı resmî alan adı dışında sonlandı",

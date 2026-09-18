@@ -17,6 +17,7 @@ from peanottsmor.ui.app import (
     _canonical_questions,
     _clarification_command_id,
     _command_id,
+    _published_versions,
     _question_button_label,
     _session_id,
     display_table_ref,
@@ -115,9 +116,9 @@ def test_canonical_questions_pair_every_case_with_its_recorded_status() -> None:
     assert all(question["status"] in STATUS_MARKS for question in questions)
     assert questions[1]["depends_on"] == "Q01"
     by_id = {question["id"]: question["status"] for question in questions}
-    assert by_id["Q17"] == "blocked"
-    assert by_id["Q18"] == "blocked"
-    assert by_id["Q19"] == "blocked"
+    assert by_id["Q17"] == "guardrail"
+    assert by_id["Q18"] == "supported"
+    assert by_id["Q19"] == "supported"
     assert by_id["Q20"] == "guardrail"
     assert "destekleniyor denmez" in STATUS_MARKS["blocked"][1]
 
@@ -143,3 +144,18 @@ def test_canonical_questions_names_the_file_it_could_not_read(tmp_path) -> None:
         _canonical_questions(tmp_path)
 
     assert CANONICAL_QUESTIONS_PATH.name in str(failure.value)
+
+
+def test_published_versions_are_read_off_the_store(tmp_path) -> None:
+    artifacts = tmp_path / "data" / "artifacts" / "artifact_x"
+    for name in ("v0001", "v0003", "v0002"):
+        (artifacts / name).mkdir(parents=True)
+    # Not a version directory, and not a directory at all.
+    (artifacts / "notes").mkdir()
+    (artifacts / "v0004").write_text("", encoding="utf-8")
+
+    assert _published_versions(tmp_path, "artifact_x") == (1, 2, 3)
+
+
+def test_published_versions_of_an_unknown_table_are_empty(tmp_path) -> None:
+    assert _published_versions(tmp_path, "artifact_missing") == ()

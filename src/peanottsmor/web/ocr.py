@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 
 from openai import OpenAI
@@ -28,6 +29,20 @@ def hash_ocr_payload(payload: str | bytes | Mapping[str, object]) -> str:
 
 def hash_normalized_ocr_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+_LAYOUT_TOKEN_RE = re.compile(r"<\|/?[a-z0-9_]+[^|>]*\|>", re.IGNORECASE)
+_LAYOUT_COORD_RE = re.compile(
+    r"\[\[\s*\d+(?:\s*,\s*\d+)*\s*\](?:\s*,\s*\[\s*\d+(?:\s*,\s*\d+)*\s*\])*\s*\]"
+)
+
+
+def strip_ocr_layout_tokens(text: str) -> str:
+    """Drop Unlimited-OCR ``<|ref|>`` / ``<|det|>`` markup; keep readable labels."""
+
+    without_tags = _LAYOUT_TOKEN_RE.sub(" ", text)
+    without_coords = _LAYOUT_COORD_RE.sub(" ", without_tags)
+    return " ".join(without_coords.split())
 
 
 def regions_from_ocr_layout(payload: Mapping[str, object]) -> tuple[dict[str, str], ...]:

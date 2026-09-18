@@ -48,9 +48,9 @@ formül/makro/external link çalıştırmaz. Parser alt süreci anahtar taşıma
 açamaz. PDF ve eski `.xls` okuyucuları `pip install -e '.[web]'` grubundadır; bunlar
 kurulu değilse araç sessizce eksik sonuç vermek yerine `parser_unavailable` döndürür.
 
-Bu kodun varlığı W4 desteği anlamına gelmez. Çevrimdışı recipe/evidence kapıları
-geçmiş olsa da canlı Search, BDDK TLS ve MIA OCR smoke'ları geçmeden Q17–Q19
-"supported" olarak ilan edilmez.
+Bu kodun varlığı W4 desteği anlamına gelmez. Q18 ve Q19 `supported` ancak kendi tarihli
+canlı kapılarından sonra; Q17 `guardrail` (stok/akım). Canlı Search bir sürüm backend'i
+değildir.
 
 Bunlar ayrı servis değildir; tek modüler Python uygulamasının mantıksal
 sınırlarıdır. UI hesap yapmaz, `tools/` doğrudan dosya yolu almaz.
