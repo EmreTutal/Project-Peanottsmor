@@ -255,6 +255,23 @@ def test_ui_does_not_enable_html_for_fetched_content() -> None:
     assert "unsafe_allow_html" not in render
 
 
+def test_trace_panel_is_a_single_structured_renderer_used_everywhere() -> None:
+    """T12-D004: one badge-based trace renderer, not two flat caption loops."""
+
+    assert hasattr(ui_app, "_render_trace_panel")
+    panel_source = inspect.getsource(ui_app._render_trace_panel)
+    assert ".badge(" in panel_source
+    assert "unsafe_allow_html" not in panel_source
+
+    trace_source = inspect.getsource(ui_app._render_trace)
+    answer_source = inspect.getsource(ui_app._render_answer)
+    for caller_source in (trace_source, answer_source):
+        assert "_render_trace_panel(" in caller_source
+        # The old flat loop must be gone from both call sites, not duplicated
+        # alongside the new panel.
+        assert "for line in trace_lines(trace)" not in caller_source
+
+
 def test_live_web_smokes_remain_opt_in() -> None:
     marked = Path(__file__).resolve().parents[1] / "tests"
     search = (marked / "test_web_search_backend.py").read_text(encoding="utf-8")

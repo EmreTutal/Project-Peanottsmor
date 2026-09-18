@@ -30,7 +30,7 @@ from peanottsmor.orchestration.trace import (
     redact_recorded_url,
 )
 from peanottsmor.scripts.registry import build_registry
-from peanottsmor.ui.trace_view import trace_lines
+from peanottsmor.ui.trace_view import ABSENT_TR
 
 
 #: The canonical Q01-Q21 set and the committed record of what each one does.
@@ -176,8 +176,89 @@ def _clarification_command_id(
     return f"cmd_{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]}"
 
 
-def _render_trace(repo_root, table_ref) -> None:
+#: Verification/grade words mapped to `st.badge`'s fixed color set (T12-D004).
+#: Anything not listed here (an unrecognised or future grade/status word)
+#: falls back to "gray" rather than guessing -- an unstyled-but-visible badge
+#: beats a silently dropped one.
+_GRADE_BADGE_COLOR = {
+    "descriptive": "blue",
+    "weak_association": "orange",
+    "causal_claim_not_identified": "orange",
+    "inconclusive": "orange",
+    "not_testable": "gray",
+}
+_CHECK_STATUS_BADGE = {
+    "passed": ("green", "✓"),
+    "failed": ("red", "✗"),
+}
+
+
+def _render_trace_panel(st, trace) -> None:
     """Show how the answer was produced, straight from the run's own record.
+
+    Structured badges/groups (T12-D004) instead of a flat caption list, but
+    the same rule as before still holds: every value quotes the record
+    directly, nothing here is computed, rounded or rephrased.
+    """
+
+    with st.expander("Bu cevap nasıl üretildi"):
+        header = st.columns([3, 2, 2])
+        header[0].caption(f"Koşu: `{trace.run_id}`")
+        if trace.checks:
+            total = len(trace.checks)
+            passed = trace.passed_check_count
+            header[1].badge(
+                f"{passed}/{total} doğrulama",
+                color="green" if passed == total else "orange",
+            )
+        else:
+            header[1].badge("Doğrulama yok", color="gray")
+        if trace.grade:
+            header[2].badge(trace.grade, color=_GRADE_BADGE_COLOR.get(trace.grade, "gray"))
+
+        if trace.phases:
+            st.caption(" → ".join(f"`{phase}`" for phase in trace.phases))
+
+        identity = [f"Tablo: `{trace.artifact_id}` v{trace.artifact_version}"]
+        if trace.parent_version is not None:
+            identity[-1] += f" (v{trace.parent_version} sürümünden türetildi)"
+        if trace.script_id and trace.script_version:
+            identity.append(f"Script: `{trace.script_id}@{trace.script_version}`")
+        if trace.step_id:
+            identity.append(f"Adım: `{trace.step_id}`")
+        if trace.context_package_id:
+            identity.append(f"Context paketi: `{trace.context_package_id}`")
+        identity.append(f"Veri seti sha256: `{trace.dataset_sha256 or ABSENT_TR}`")
+        st.caption("  \n".join(identity))
+
+        web_fields = [
+            ("Fetch zamanı", trace.fetched_at),
+            ("Yöntem", trace.extraction_method),
+            ("OCR modeli", trace.ocr_model),
+            ("Belge sha256", trace.document_sha256),
+            ("Parser", trace.parser_version),
+            ("Extractor", trace.extractor_version),
+            ("Araç", trace.last_tool_name),
+            ("Arama backend", trace.search_backend_id),
+        ]
+        web_lines = [f"{label}: `{value}`" for label, value in web_fields if value]
+        if trace.elapsed_ms is not None:
+            web_lines.append(f"Süre: `{trace.elapsed_ms} ms`")
+        if web_lines:
+            st.caption("  \n".join(web_lines))
+
+        for check in trace.checks:
+            color, icon = _CHECK_STATUS_BADGE.get(check.status, ("gray", "·"))
+            st.caption(f"{icon} `{check.verifier_id}`: {check.status}")
+
+        if trace.renderer_version:
+            st.caption(f"Renderer: `{trace.renderer_version}`")
+        for source in trace.sources:
+            st.caption(f"Kaynak: {source}")
+
+
+def _render_trace(repo_root, table_ref) -> None:
+    """Load a run's trace and hand it to `_render_trace_panel`.
 
     Read failures are reported rather than hidden: a missing trace says
     something about the run, and silently showing nothing would suggest the
@@ -198,9 +279,7 @@ def _render_trace(repo_root, table_ref) -> None:
         # The exception already names what could not be read.
         st.caption(str(exc))
         return
-    with st.expander("Bu cevap nasıl üretildi"):
-        for line in trace_lines(trace):
-            st.caption(line)
+    _render_trace_panel(st, trace)
 
 
 def _question_button_label(question: dict[str, object]) -> str:
@@ -630,17 +709,25 @@ def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
         st.caption("Netleştirme fetch'ten önce yapıldı; endeks serisi indirilmedi.")
 
     if trace is not None:
+        if trace.checks or trace.grade:
+            badges = st.columns([1, 1, 4])
+            if trace.checks:
+                total = len(trace.checks)
+                passed = trace.passed_check_count
+                badges[0].badge(
+                    f"{passed}/{total} doğrulama",
+                    color="green" if passed == total else "orange",
+                )
+            if trace.grade:
+                badges[1].badge(
+                    trace.grade, color=_GRADE_BADGE_COLOR.get(trace.grade, "gray")
+                )
         if trace.fetched_at:
             st.caption(f"Fetch zamanı: {trace.fetched_at}")
         if trace.extraction_method:
             st.caption(f"Yöntem: {trace.extraction_method}")
         if trace.ocr_model:
             st.caption(f"OCR: {trace.ocr_model}")
-        if trace.checks:
-            st.caption(
-                f"Doğrulama: {trace.passed_check_count}/{len(trace.checks)} kontrol geçti"
-                + (f" · kanıt derecesi: {trace.grade}" if trace.grade else "")
-            )
         kinds = ", ".join(item.kind for item in answer.artifacts) or "yok"
         st.caption(f"Artifact türleri: {kinds}")
     else:
@@ -885,9 +972,7 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
             st.caption(str(loaded))
         else:
             trace = loaded
-            with st.expander("Bu cevap nasıl üretildi"):
-                for line in trace_lines(trace):
-                    st.caption(line)
+            _render_trace_panel(st, trace)
 
     _render_evidence_card(st, answer, trace)
 

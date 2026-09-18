@@ -201,19 +201,26 @@ because these are operational/product decisions, not Day 2 scientific-analysis d
 
 ## T12-D004 — Evidence/trace panel redesign
 
-- **Status:** deferred by user
+- **Status:** implemented
 - **Question:** Should the evidence card (`_render_evidence_card`) and debug/trace panel be
   redesigned as part of T12?
-- **Options considered (researched, not yet decided):**
+- **Options considered:**
   1. Perplexity-style inline citation chips tied to each claim.
   2. LangSmith-style dedicated trace/observability panel.
   3. Keep the current caption-list structure, polish visually only.
-- **User decision:** None yet — explicitly deferred until the base visual theme (T12-D001-D003)
-  is implemented and visible: "bunu son dizayna göre tekrar sıralayalım" (let's re-rank this
-  according to the final design).
-- **Scientific/operational implication:** Out of scope for `TICKET-T12-ui-redesign`; to be
-  re-opened as a follow-up ticket (e.g. `TICKET-T12b-evidence-panel.md`) once Can reviews the
-  shipped theme.
-- **Artifacts affected:** none yet.
+- **User decision:** Option 2, re-ranked against the shipped theme via
+  superpowers:brainstorming (bounded path) on 2026-09-18. Option 1 needs per-claim
+  evidence-binding data the current `AnswerResponse`/`RunTrace` shape doesn't carry — backend
+  work outside P4/UI-deploy scope on freeze day. Option 2 needed no new data (everything already
+  lived on `RunTrace`) and gave the biggest visual improvement for the risk.
+- **Scientific/operational implication:** `_render_trace_panel` (new, `src/peanottsmor/ui/app.py`)
+  replaces two duplicated flat-caption-loop call sites with one `st.badge`-based renderer
+  (verification count, evidence grade, phase chain, grouped identity fields, per-check ✓/✗ rows);
+  `_render_evidence_card` restyled to match. `peanottsmor/ui/trace_view.py::trace_lines` — the
+  plain-text renderer other tests/consumers read — is untouched on purpose. No new dependency, no
+  new `unsafe_allow_html` site (pins `tests/test_w4_cli_ui_trace.py`'s existing single-site rule);
+  a new test (`test_trace_panel_is_a_single_structured_renderer_used_everywhere`) pins the badge
+  usage and the removal of the old duplicated loop.
+- **Artifacts affected:** `src/peanottsmor/ui/app.py`, `tests/test_w4_cli_ui_trace.py`.
 - **Timestamp:** 2026-09-18
 - **Supersedes / superseded by:** none
