@@ -90,13 +90,36 @@ def failure_response(
     )
 
 
+#: The column that carries the month, by producer: recipes write `month_start`
+#: as a date, tools and operators write `period` as `YYYY-MM`. Read in this
+#: order so a table that somehow has both is described by the recipe's key.
+MONTH_COLUMNS = ("month_start", "period")
+
+
+def active_months(active: LoadedArtifact) -> list[str]:
+    """The `YYYY-MM` of every row, whichever month column the table carries."""
+    column = next((name for name in MONTH_COLUMNS if name in active.columns), None)
+    if column is None:
+        return []
+    return [str(row.get(column, ""))[:7] for row in active.rows]
+
+
 def active_metadata(active: LoadedArtifact | None) -> dict[str, object] | None:
-    """Describe the active table for the model: shape and range, not rows."""
+    """Describe the active table for the model: shape and range, not rows.
+
+    A recipe-made table names its producer as `{script_id, version}`, exactly
+    as before. A table a tool published has no script and is described as
+    `{tool}` instead, so the model cannot mistake it for a recipe's output.
+    """
     if active is None:
         return None
-    months = [row.get("month_start", "")[:7] for row in active.rows]
+    months = active_months(active)
     return {
-        "producer": active.producer.model_dump(mode="json"),
+        "producer": (
+            active.producer.model_dump(mode="json")
+            if active.producer is not None
+            else {"tool": active.tool}
+        ),
         "version": active.ref.version,
         "columns": list(active.columns),
         "start_month": months[0] if months else None,

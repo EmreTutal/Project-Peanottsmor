@@ -71,6 +71,7 @@ from .refusal import explain_refusal
 from .execution import (
     RunFailure,
     active_metadata,
+    active_months,
     execute_recipe,
     failure_response,
     load_active_artifact,
@@ -216,7 +217,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 extraction.month is not None
                 and carrier.active is not None
                 and extraction.month
-                not in {row.get("month_start", "")[:7] for row in carrier.active.rows}
+                not in set(active_months(carrier.active))
             ):
                 failure = RunFailure(
                     status=ExecutionStatus.INVALID,
