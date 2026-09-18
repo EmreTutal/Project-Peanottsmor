@@ -2139,6 +2139,25 @@
         "start_month": "2021-01",
         "end_month": "2026-06"
       }
+    },
+    {
+      "id": "CP11",
+      "family": "CP",
+      "question_tr": "Bu tabloda konut kredisi faizinin seviyesi ne zaman değişti?",
+      "active": true,
+      "expected_script_id": "change_point",
+      "expected_arguments": {
+        "column": "housing_loan_rate_percent"
+      },
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2025-12"
+        ]
+      },
+      "note": "18 Eylül canlı smoke: bu ifade aktif tablo varken iki denemede de analyze_housing_credit_rate'e gitti (ANALYTICS_LIVE_SMOKE.md 1a). Descriptor önerisi MIA_ANALYTICS_ROUTING_PROBE.md'de."
     }
   ]
 }
