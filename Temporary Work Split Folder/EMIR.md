@@ -10,6 +10,13 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
 - Problem: a table published by a tool is written with `metadata.json`, while the orchestrator's active-artifact loader expects `result.json` with a selected script. Loading a Lakehouse-published version as the active table fails with `missing_context`, so no follow-up question can run on it. Recorded in `docs/analysis/W3_Q09_ACTIVATION.md`, section 2.
 - Solved when: a version published by the Lakehouse tool loads as the active artifact, a recipe or analytics tool can run on it as the next turn, its parent link and hashes are intact, and existing loading tests still pass.
 - Where it lives: `src/peanottsmor/evidence/artifacts.py`, `src/peanottsmor/orchestration/execution.py`.
+- **Note 2026-09-18 (Can, unrelated to this item but same file):** `orchestration/execution.py`
+  got a small, separate change today — `execute_recipe` now calls a new
+  `_apply_known_transform_default` right after `params_model.model_validate(...)`, filling in
+  `transform="none"` for two known ratio columns on `change_point` when left at the default. Fixed
+  a live `arguments_invalid` bug in Q09's continuation; full writeup and Kadir's copy of this note
+  in `KADIR.md` item 2. Flagging here since this is your file — please review alongside whatever
+  T03 work you do here, commit `0390859`.
 
 ### 2. Nobody knows whether the model routes to the three analytics tools (task T07, Medium)
 - Problem: change detection, anomaly and causality are registered scripts, but every test uses the fixture selector. Live MIA routing has been measured for the eight older recipes (110/110) and for refusals (33/33), never for these three. If the model does not pick them, the demo questions built by KADIR never reach them.
@@ -37,8 +44,24 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
 - Solved when: every question's status, the test count and the commit hash in those files match the frozen commit, and `tests/test_capability_matrix.py` passes.
 - Depends on: everyone's work being merged; do this after the 19 Sept rehearsal.
 
+### 7. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way" (Blocked, needs your decision with KADIR)
+- Status: **blocked on a decision only you (with KADIR) can make.** Full ticket, investigation and
+  a recommendation are in `analysis/tickets/TICKET-T23-new-source-flexibility.md`. Not started.
+- Problem: live mentor feedback (relayed by Can) says the Lakehouse must be flexible enough to
+  process a source other than BDDK/EVDS "the same way" as today; source not named yet, scope for
+  now is processing, not ingestion. This sits directly on top of your own "Not yours" line below —
+  a full generic-capability reading of "the same way" IS the T02/T04 work already cut this week as
+  too risky this close to freeze. A narrower reading (KADIR registers the new series and writes
+  one new recipe once it's named; your generic analytics tools and CAN's generic UI chart already
+  work on any column) does not reopen that cut.
+- Solved when: you and KADIR record a choice in the ticket's "Blockers" section, and, once the
+  source is named, the resulting scoped implementation lands.
+- Where it lives: depends on the choice; likely nothing in your `orchestration/` code if (b) is
+  chosen, since the generic analytics tools already work on any column today.
+- Depends on: mentors naming the source; your + KADIR's decision.
+
 ## Not yours
-- Generic operator continuation and multi-step plans in the LangGraph adapter are cut before the freeze; do not start them.
+- Generic operator continuation and multi-step plans in the LangGraph adapter are cut before the freeze; do not start them. (Task T23 above sits right on top of this — read its ticket before assuming it reopens this line.)
 
 ## Deadlines
 - 17 Sept: item 1 merged; item 2 started as soon as KADIR's recipes are registered.

@@ -34,9 +34,32 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
 - **T15 draft status as of 2026-09-18:** `docs/DEMO_SCRIPT.md` written — the seven-turn/four-tool composition Q01→Q02→Q21, Q03, Q09, Q18, Q19, with Q20 kept as a pre-verified guardrail fallback. Q01/Q02/Q18/Q19/Q20 cite real recorded runs already in the repo (`MVP_LIVE_SMOKE.md`, `W4_Q18_ACTIVATION.md`, `W4_Q19_ACTIVATION.md`, `MVP_NARROW_ACCEPTANCE.md`). Q03, Q09 and Q21's recipes are confirmed live in the registry (checked directly via `build_registry()`, 18 stable descriptors — this contradicts `CAPABILITY_MATRIX.json`'s frozen 17 Sept `blocked` status for Q03/Q09 and the fixture's stale `out_of_scope_v1`, both already known-stale per T19) but have **no recorded live run yet**; explicitly marked "prova ile doğrulanacak" rather than invented. Zero rehearsals done — blocked on item 1's URL. First rehearsal priority: Q03 and Q09 (the two turns with no prior evidence at all).
 - **Update 2026-09-18 (later, after the team decided a public deployed URL is no longer required for the demo):** item 1's URL is no longer a rehearsal blocker — local `streamlit run` with real `.env` keys now counts as a valid rehearsal. First live local rehearsal done same day (Can + Claude): Tur 1 (Q01) and Tur 2 (Q02) confirmed exactly as scripted. Tur 4 (Q03) confirmed live but needed splitting into two turns (append column, then a separate "test the relationship" question) — the single combined question as originally scripted only ran the append step; `docs/DEMO_SCRIPT.md` Tur 4 rewritten accordingly, live result is evidence grade `inconclusive` (cross-correlation 0.244 at 2-month lag, Granger p=0.32). Tur 5 (Q09) partially confirmed: the ratio+decomposition half works live (7/7 verified), but the level-break (`change_point`) continuation step fails with `arguments_invalid` on two different phrasings — flagged to Kadir in `KADIR.md` item 2, needs investigation before it can go on stage. Tur 3 (Q21) also confirmed live same session: `append_mortgaged_sales_share@1.0.0`, 6/6 verified, Q02's columns preserved. Every scripted turn is now rehearsed live except Tur 5's broken break-point step.
 
+### 5. NEW 2026-09-18 ~16:50, task T23 — mentor wants a new data source demonstrated live (your P4 slice)
+- Context: live mentor feedback says the Lakehouse must be flexible enough to use a new,
+  not-yet-named data source "the same way" as BDDK/EVDS. Full investigation, options and a
+  recommendation are in `analysis/tickets/TICKET-T23-new-source-flexibility.md` — the actual
+  design decision is **KADIR's and EMIR's**, not yours; your slice is the demo/UI side.
+- Your tasks:
+  1. **Spike-verify the UI is already generic** — **done 2026-09-18, confirmed.** Fed
+     `_month_key` a synthetic table with fully unfamiliar column names
+     (`xyz_unknown_metric_million`, `regime_xyz_unknown_metric_million`) and a `period` key (the
+     Lakehouse shape, not the MVP `month_start` shape); it correctly detected `period` with no
+     code change needed. The month-key/base-chart detection in `_render_generic_chart` does not
+     depend on recognising any specific column name — confirms the UI half of "the same way"
+     already holds for an unnamed future source, independent of whatever KADIR/EMIR decide on T23.
+  2. **Prepare a spoken fallback for T15** in case mentors reveal the source live, with no advance
+     recipe ready: an honest line ("we can bring this online within about an hour of seeing the
+     exact data — here's why") rather than promising an on-the-spot build. Add it to
+     `docs/DEMO_SCRIPT.md` as a contingency note once T23's decision lands.
+  3. Track T23's status — once KADIR/EMIR decide and (if the source is named in time) implement,
+     fold whatever they build into a rehearsal pass, same as Tur 1-7 today.
+- Depends on: KADIR + EMIR's T23 decision; mentors naming the source.
+
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.
 - Multi-step plans in the orchestrator are cut; the demo uses two- and three-turn conversations instead.
+- The T23 architecture decision itself (KADIR + EMIR's call, see item 5 above) — your job is the
+  demo-facing consequence, not the implementation.
 
 ## Deadlines
 - 16 Sept: item 1 started, hosting slot requested.

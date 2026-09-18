@@ -122,8 +122,25 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - Where it lives: same folders as item 2; the real housing credit index pipeline is the closest existing pattern.
 - Depends on: item 2 done first.
 
+### 5. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way" (Blocked, needs your decision)
+- Status: **blocked on a decision only you (with EMIR) can make** — full ticket, investigation and
+  a recommendation are in `analysis/tickets/TICKET-T23-new-source-flexibility.md`. Not implemented,
+  not started, deliberately left for you rather than assumed.
+- Problem: live mentor feedback (relayed by Can) says the submission must show the Lakehouse can
+  process data from a source other than BDDK/EVDS, "the same way" as today. Source unnamed yet.
+  This sits exactly on top of the "Not yours" cut line below — reopening it fully (a true generic
+  capability, no new recipe needed for a new series) is the same T02/T04 work the team already cut
+  this week as too risky this close to freeze; a narrower reading (register the new series, write
+  one new recipe once it's named, reuse the already-generic analytics tools + UI chart) does not
+  reopen that cut.
+- Solved when: you and EMIR record a choice in the ticket's "Blockers" section (or a linked
+  decision entry), and — once the source is named — the resulting scoped implementation lands.
+- Where it lives: `analytics/column_semantics.py`, `data/catalog/series_registry_full_v1.csv`,
+  whatever pattern the chosen option implies.
+- Depends on: mentors naming the source; your + EMIR's decision.
+
 ## Not yours, but you will be asked
-- Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them.
+- Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them. (T23 above sits right on top of this — read its ticket before assuming it reopens this line.)
 - Q06, Q07, Q16 recipes are cut. Q10 belongs to EMIR only if time allows.
 
 ## Deadlines

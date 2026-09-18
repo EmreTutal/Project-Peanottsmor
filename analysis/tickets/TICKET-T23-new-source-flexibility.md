@@ -1,0 +1,122 @@
+# TICKET-T23: Lakehouse/recipe flexibility for a mentor-supplied new data source
+
+## Status
+Blocked — open design decision, see "Blockers / open questions"
+
+## Context
+Live mentor feedback in the 2026-09-18 review meeting (relayed by Can, ~16:50): the submission
+must show the Lakehouse/processing path is flexible enough that, during the demo, mentors can ask
+the team to pull data from a **different source** and have the app use it "the same way" as the
+existing BDDK/EVDS series. The exact new source is not yet known — mentors said it will be
+clarified later. Can's own scoping instruction: focus this ticket on the **processing** side
+(can the system use a new source's data once it's in the catalog); the **fetching/ingestion**
+side is explicitly deferred until the source is named.
+
+This is a genuinely new delivery requirement, not something in `STATUS_AND_WORK_SPLIT.md`'s
+original 22-task list, discovered after today's planned feature-freeze (18:00). It sits at the
+exact spot the team already made a call on once: `EMIR.md`'s "Not yours" line says *"Generic
+operator continuation and multi-step plans in the LangGraph adapter are cut before the freeze; do
+not start them"* — Option (a) below is precisely that cut work. This ticket exists to put that
+tension in front of the people who own it rather than silently reopening or silently ignoring it.
+
+## Objective
+A design decision, made by KADIR (recipes/catalog) and EMIR (orchestration/lakehouse runtime)
+jointly, on what "the same way" must mean for the submission — then, once the source is named, the
+narrowest implementation that satisfies it.
+
+## Non-goals
+- Building or deciding on an ingestion/fetch mechanism for the unnamed new source — out of scope
+  until the source is clarified (Can's explicit instruction).
+- Making this decision on the team's behalf. Claude/Can investigated the current registry (see
+  below) and has a recommendation, but this is Kadir's and Emir's call, not a default to quietly
+  implement.
+
+## Investigation so far (facts, not the decision)
+Checked `build_registry()` directly against `main@a0280a7`: all 18 registered scripts are fixed,
+per-question recipes (`analyze_housing_credit_rate`, `analyze_nonperforming_loan_ratio`, etc.) —
+there is no generic "build a table from any catalog-registered series" tool exposed to MIA today.
+
+What already **is** generic, and would need no change for a new source once its series are
+registered in the catalog:
+- `change_point`, `anomaly`, `lagged_association` (`src/peanottsmor/analytics/recipes/`) all take
+  an arbitrary `column` parameter and work on any column of the active table.
+- The UI's generic chart (T12, `ui/app.py::_render_generic_chart`) charts any numeric column
+  against whichever month key it carries — not tied to specific series names.
+- The Lakehouse table builder (`lakehouse/`) already builds tables from any registered series id
+  the catalog resolves, per `V02`/`V06`/`V07` in `docs/YOL_HARITASI.md`.
+
+What is **not** generic: getting from "a new source's series are in the catalog" to "a user can
+ask a natural-language question about them and get an answer" currently requires a hand-written
+recipe per question (the same pattern all 21 existing questions use) — there is no path for MIA to
+assemble an answer from raw catalog series without one.
+
+## Blockers / open questions
+
+**Decision needed from KADIR + EMIR — this is the actual grill-me item, not resolved here:**
+
+❓ **What does "aynı şekilde kullanabilmeli" (must be usable the same way) require?**
+
+- **Option (a) — full generic capability.** MIA can answer a question about a brand-new,
+  never-before-seen catalog series with **no new recipe code**, by composing existing generic
+  operators/tools at request time. This is exactly the work `STATUS_AND_WORK_SPLIT.md` §5 and
+  `EMIR.md`'s "Not yours" line already cut as T02 (generic operator continuation) and T04 (generic
+  multi-step plans) — "high risk on the adapter two days before freeze." Reopening it now, after
+  today's freeze time, repeats that risk under worse time pressure.
+- **Option (b) — fast-onboarding, still per-question.** Once the new source's series are
+  registered in the catalog (a CSV-registry addition, the same shape as any existing series), a
+  **single new hand-written recipe** answers whatever specific question mentors ask about it —
+  same pattern as Q01–Q21, reusing the already-generic analytics tools and UI chart for anything
+  beyond the recipe's own published columns. Bounded, reviewable, matches how every other question
+  in this codebase already works.
+
+**Claude's recommendation: (b).** It does not contradict a decision the team already made this
+week under the same time pressure, it is independently testable per question the way every
+existing recipe is, and most of what "the same way" implies (generic charting, generic
+change-point/anomaly/causality on any column) is already true today without further work. (a)
+would be the architecturally more complete answer but was already judged too risky this close to
+a deadline once; nothing about tonight's time budget makes that judgment less true.
+
+This is not this ticket's decision to make. KADIR and EMIR: please record your choice here (or in
+a linked design-decision entry) before implementation work starts.
+
+## Inputs and dependencies
+- Which source, in what shape (file format, series count, frequency) — **not yet known**, mentors
+  to clarify.
+- `data/catalog/series_registry_full_v1.csv` / `data/handoff/day1/series_registry.csv` — where a
+  new series would be registered (Kadir's existing pattern).
+- `src/peanottsmor/analytics/column_semantics.py`, `src/peanottsmor/lakehouse/` — where a new
+  series becomes usable by the generic tools once registered.
+
+## Implementation contract
+Not written yet — depends on the Blockers decision above and the source being named.
+
+## Deliverables
+TBD pending decision.
+
+## Acceptance criteria
+TBD pending decision.
+
+## Scientific validation
+Not applicable yet — no analytical claims produced by this ticket itself.
+
+## Risks and edge cases
+- If mentors reveal the source mid-demo with no advance notice, even option (b)'s "one new
+  recipe" may not be writable in real time. Can (P4/T15) should have a spoken fallback ready
+  ("we can bring this online in under an hour after seeing the exact data" is an honest, credible
+  answer) rather than promising a live on-the-spot build.
+- Whichever option is chosen, do not silently expand `EMIR.md`'s "Not yours" cut list without
+  updating that file and `STATUS_AND_WORK_SPLIT.md` §5 to say so explicitly — the cut list is
+  relied on elsewhere as ground truth for what's out of scope.
+
+## Review instructions
+Once decided: re-read this ticket's "Blockers" section for the recorded choice, then review the
+resulting implementation ticket against that choice.
+
+## Traceability
+Relayed by Can from a live mentor meeting, 2026-09-18 ~16:50. Tension with `EMIR.md`'s cut-list
+line and `STATUS_AND_WORK_SPLIT.md` §5 (T02/T04). Not yet in `STATUS_AND_WORK_SPLIT.md`'s main
+task table — add as T23 once scoped.
+
+## Blockers / open questions (restated for the Ready-status gate)
+Must be empty before this ticket can move to Ready: the (a)/(b) decision above, and the source's
+shape once mentors name it.
