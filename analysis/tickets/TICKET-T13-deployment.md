@@ -1,7 +1,11 @@
 # TICKET-T13: Deploy the app to a public URL
 
 ## Status
-Blocked — waiting on Emre for GitHub Admin access (see Blockers below)
+**Superseded 2026-09-18 — no longer required.** The team decided a public deployed URL is not
+needed for the demo; local `streamlit run` (or `peanottsmor.cli ask`) with real `.env` keys now
+counts as a valid rehearsal, and `docs/DEMO_SCRIPT.md`'s two required rehearsal passes were both
+done this way. The Blockers section below (GitHub Admin access) is now moot — left in place as a
+historical record, not something to chase further. See `docs/deployment_decisions.md` T13-D005.
 
 ## Context
 `Temporary Work Split Folder/CAN.md` item 1 (task T13, payload P4): "the app runs only as

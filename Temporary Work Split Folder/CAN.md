@@ -55,10 +55,9 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
      code change needed. The month-key/base-chart detection in `_render_generic_chart` does not
      depend on recognising any specific column name — confirms the UI half of "the same way"
      already holds for an unnamed future source, independent of whatever KADIR/EMIR decide on T23.
-  2. **Prepare a spoken fallback for T15** in case mentors reveal the source live, with no advance
-     recipe ready: an honest line ("we can bring this online within about an hour of seeing the
-     exact data — here's why") rather than promising an on-the-spot build. Add it to
-     `docs/DEMO_SCRIPT.md` as a contingency note once T23's decision lands.
+  2. **Skipped 2026-09-18 (Can's call):** a spoken stage-fallback line isn't what Can wants to
+     spend time on right now — priority is continuing to develop the demo/app itself, not
+     stage-prep. Revisit later if there's time before the actual presentation.
   3. Track T23's status — once KADIR/EMIR decide and (if the source is named in time) implement,
      fold whatever they build into a rehearsal pass, same as Tur 1-7 today.
 - Depends on: KADIR + EMIR's T23 decision; mentors naming the source.

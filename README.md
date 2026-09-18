@@ -61,14 +61,21 @@ soruları `missing_context` döner. Q05, Q13, Q14 ve Q15 bağımsız çalışır
 ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
 [Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
 
-## Genel erişilebilir dağıtım (T13)
+## Genel erişilebilir dağıtım (T13) — opsiyonel, submission için gerekmiyor
 
-Uygulama Streamlit Community Cloud'da çalışır (karar kaydı:
-[`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D004, tiket:
-[`analysis/tickets/TICKET-T13-deployment.md`](analysis/tickets/TICKET-T13-deployment.md)).
-Hugging Face Spaces (T13-D003) denenmişti ama Temmuz 2026'da ücretsiz Docker/Gradio
-Space'leri kaldırdıkları için vazgeçildi; `Dockerfile`/`.dockerignore` yine de Render
-Starter (`$7/ay`) yedek planı için repoda tutuluyor. Soğuk kurulumdan çalışan sayfaya:
+**2026-09-18'de ekip kararı: canlı bir public URL demo için zorunlu değil** (karar kaydı:
+[`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D005). Yerel `streamlit run`
+veya `python -m peanottsmor.cli ask` demo provası için geçerli ve yeterli — bkz.
+[`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md). Aşağıdaki talimatlar, biri yine de bir public URL
+istisna olarak kurmak isterse repoda tutuluyor; hiçbir teslim kriteri buna bağlı değil.
+
+Uygulama Streamlit Community Cloud'da çalışacak şekilde hazırlandı ama **hiç deploy edilmedi**
+(karar kaydı: [`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D004, tiket:
+[`analysis/tickets/TICKET-T13-deployment.md`](analysis/tickets/TICKET-T13-deployment.md) —
+GitHub Admin erişimi bekleniyordu, artık aranmıyor). Hugging Face Spaces (T13-D003) denenmişti
+ama Temmuz 2026'da ücretsiz Docker/Gradio Space'leri kaldırdıkları için vazgeçildi;
+`Dockerfile`/`.dockerignore` yine de Render Starter (`$7/ay`) yedek planı için repoda tutuluyor.
+Soğuk kurulumdan çalışan sayfaya:
 
 ```bash
 # 1. share.streamlit.io -> GitHub hesabını bağla -> "New app"
@@ -79,14 +86,15 @@ Starter (`$7/ay`) yedek planı için repoda tutuluyor. Soğuk kurulumdan çalı�
 #    WEB_CA_BUNDLE = "config/web/globalsign-rsa-ov-ssl-ca-2018.pem"
 #    (gerçek değerleri asla repoya yazma)
 # 4. Deploy'a bas; build birkaç dakika sürer, canlı log akışı gösterilir.
-# 5. Bitince URL (https://<uygulama-adi>.streamlit.app) tarayıcıda açılır;
-#    ilk kurulumda outbound erişim doğrulama kaydı için
-#    docs/analysis/T13_DEPLOYMENT_SMOKE.md dosyasına bakın.
+# 5. Bitince URL (https://<uygulama-adi>.streamlit.app) tarayıcıda açılır. Bu proje için
+#    hiç yapılmadığından outbound erişim kaydı da yok; yaparsanız
+#    `W3_Q09_ACTIVATION.md` formatında kendi kaydınızı oluşturun.
 ```
 
-Ücretsiz katman 12 saat ziyaretçisiz kalırsa uyur; bu risk `docs/deployment_decisions.md`
-T13-D004'te bilinçli kabul edilmiştir. Sorun çıkarsa yedek plan Render Starter
-(`$7/ay`, aynı `Dockerfile`) — bkz. `analysis/tickets/TICKET-T13-deployment.md`.
+Ücretsiz katman 12 saat ziyaretçisiz kalırsa uyar; bu risk `docs/deployment_decisions.md`
+T13-D004'te bilinçli kabul edilmiştir (deploy gerçekleşseydi geçerli olacaktı). Sorun çıkarsa
+yedek plan Render Starter (`$7/ay`, aynı `Dockerfile`) — bkz.
+`analysis/tickets/TICKET-T13-deployment.md`.
 
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,

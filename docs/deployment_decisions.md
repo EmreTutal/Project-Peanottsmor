@@ -115,7 +115,33 @@ because these are operational/product decisions, not Day 2 scientific-analysis d
   `st.secrets` into `os.environ` if not already set there, called before `Settings.from_env()`
   — `Settings` itself stays platform-agnostic, unchanged, per the earlier constraint.
 - **Timestamp:** 2026-09-17
-- **Supersedes / superseded by:** supersedes T13-D003
+- **Supersedes / superseded by:** supersedes T13-D003; superseded by T13-D005
+
+## T13-D005 — Public deployment requirement dropped entirely
+
+- **Status:** approved — team decision, 2026-09-18
+- **Question:** T13-D004's Streamlit Community Cloud path stayed blocked all day on GitHub Admin
+  access (`analysis/tickets/TICKET-T13-deployment.md` Blockers, requested of Emre 2026-09-18
+  05:03, no response by ~13:00). With feature-freeze approaching, does the demo still require a
+  public deployed URL, or can local rehearsal substitute?
+- **Options considered:**
+  1. Keep waiting on Emre's GitHub Admin grant, or switch to the Render Starter fallback
+     (`TICKET-T13-deployment.md` step 5) — both still produce a public URL, at the cost of more
+     time spent on a task whose only purpose was rehearsal access.
+  2. Drop the public-URL requirement; treat local `streamlit run` (and `peanottsmor.cli ask` for
+     non-UI-specific rehearsal) as valid for `docs/DEMO_SCRIPT.md`'s rehearsal criterion.
+- **User decision:** Option 2. The team decided a public deployed URL is not needed for the demo.
+- **Scientific/operational implication:** none — purely a delivery-logistics decision.
+  `TICKET-T13-deployment.md`'s status was updated to reflect this; its other deliverables
+  (`Dockerfile`, `requirements.txt`, `.streamlit/config.toml`, secrets bridge) are left in place,
+  unused for now, in case a public URL is wanted later. T15's two required rehearsal passes were
+  both completed locally this same day with matching results, proving the substitution works.
+- **Artifacts affected:** `analysis/tickets/TICKET-T13-deployment.md` (status),
+  `Temporary Work Split Folder/CAN.md` item 1, `docs/DEMO_SCRIPT.md` ("Depends on" / "Açık
+  bağımlılıklar").
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** supersedes T13-D004's rehearsal-access rationale (not its
+  choice of hosting platform, which stays the documented fallback if a URL is ever wanted)
 
 ## T12-D001 — UI aesthetic direction
 
