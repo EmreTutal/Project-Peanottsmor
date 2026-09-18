@@ -66,6 +66,12 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   chosen, since the generic analytics tools already work on any column today.
 - Depends on: mentors naming the source; your + KADIR's decision.
 
+### 8. NEW 18 Sept evening — derived ratio columns refused by the analytics tools' `auto` transform (started 18 Sept, Emir)
+- **Status: done 18 Sept night (uncommitted).** Report `Reports/2026-09-18_derived-column-semantics.md`; tests `tests/test_derived_column_semantics.py`; all four continuations on the Q09 table verified through the real graph. Original note: measured on `0390859`: change_point on a ratio column works only through Can's post-selection override; `anomaly` on the same column and `change_point` on the ratio's delta column still return `arguments_invalid` (`scratchpad/review_0390859.md`, sections 2–3).
+- Plan: `analytics/column_semantics.resolve` answers for a derived column whose lineage it knows, with a measure type derived from the operator that made it (ratio → analysed in level, delta → in level), so `_common.choose_transform` picks the transform for all three tools and the verifier sees the same decision. Then remove `_apply_known_transform_default` and the recipe import from `orchestration/execution.py`; keep Can's two lineage entries and his tests (they must still pass unchanged).
+- Solved when: anomaly, change_point and lagged_association each accept both ratio columns and the delta column with `transform` left at `auto`, through the real graph, verifiers green; `execution.py` imports no recipe module; full suite green.
+- Also started: fixture case `CP11` (the phrasing that misrouted in `ANALYTICS_LIVE_SMOKE.md` 1a) so the next probe run measures it. The descriptor change itself waits for KADIR (proposal in `MIA_ANALYTICS_ROUTING_PROBE.md`).
+
 ## Not yours
 - Generic operator continuation and multi-step plans in the LangGraph adapter are cut before the freeze; do not start them. (Task T23 above sits right on top of this — read its ticket before assuming it reopens this line.)
 

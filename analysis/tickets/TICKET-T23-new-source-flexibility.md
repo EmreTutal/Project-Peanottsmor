@@ -79,6 +79,8 @@ a deadline once; nothing about tonight's time budget makes that judgment less tr
 This is not this ticket's decision to make. KADIR and EMIR: please record your choice here (or in
 a linked design-decision entry) before implementation work starts.
 
+**EMIR's recorded choice (18 Sept, evening): option (b).** Reasons: it does not reopen the T02/T04 cut; every existing question already works this way; the generic tools and the generic chart already accept any column. One runtime change makes (b) cheaper and is started under EMIR.md item 8: `column_semantics.resolve` will answer for derived columns whose lineage is known, so a new source's ratio or delta columns are accepted by all three analytics tools without a per-column override. Waiting for KADIR's entry to close the decision.
+
 ## Inputs and dependencies
 - Which source, in what shape (file format, series count, frequency) — **not yet known**, mentors
   to clarify.

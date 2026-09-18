@@ -16,6 +16,7 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - **Status as of 2026-09-17:** T17 mentor questions 2 (causality expectation) and 4 (whether a calibrated `inconclusive` counts as success) are still formally open in `docs/YOL_HARITASI.md`. The product already caps causality at association/Granger and does not claim a causal effect.
 
 ### 2. Q09 and Q04 cannot be answered because no step can build their ratio (task T01, Medium)
+- **Note from Emir, 18 Sept evening:** review of `0390859` is in `scratchpad/review_0390859.md` on Emir's machine (sent separately). Short form: the change_point turn works; anomaly and the delta column on the same table still refuse. Emir is replacing the post-selection override with a `column_semantics` change (EMIR.md item 8); your two lineage entries and both tests stay. No action needed from you on the ratio recipes.
 - Status: **implementation done on 17 Sept 2026; live routing handoff pending.** Registered
   `analyze_nonperforming_loan_ratio@1.0.0` and `analyze_credit_deposit_ratio@1.0.0` publish
   verified 66-month tables. Q04 includes the ratio change and fastest rise/fall; Q09 includes an
