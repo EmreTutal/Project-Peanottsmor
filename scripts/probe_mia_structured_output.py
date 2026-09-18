@@ -230,6 +230,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Run only the first N shuffled cases. For a cheap smoke check.",
     )
     parser.add_argument(
+        "--family",
+        action="append",
+        default=[],
+        help="Run only cases in this family; repeat for more than one family.",
+    )
+    parser.add_argument(
         "--mode",
         choices=MODES,
         default=None,
@@ -264,6 +270,14 @@ def main(argv: list[str] | None = None) -> int:
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     all_cases = fixture["cases"]
     random.Random(20260913).shuffle(all_cases)
+    if args.family:
+        wanted_families = set(args.family)
+        all_cases = [
+            case for case in all_cases if case["family"] in wanted_families
+        ]
+        if not all_cases:
+            print("No fixture case matched --family.", file=sys.stderr)
+            return 2
     cases = all_cases[: args.limit] if args.limit is not None else all_cases
 
     capabilities: dict[str, dict[str, object]] = {}
@@ -271,7 +285,14 @@ def main(argv: list[str] | None = None) -> int:
     # Taken before `--limit` truncates the list: this one only feeds the mode
     # probe, and a smoke run that happens to shuffle Q01 out of its first three
     # cases should not crash before making a single call.
-    sample = next(case for case in all_cases if case["family"] == "Q01")
+    sample = next(
+        (
+            case
+            for case in fixture["cases"]
+            if case["family"] == "Q01"
+        ),
+        all_cases[0],
+    )
     for mode in () if args.mode else MODES:
         selector = MiaSelector(
             replace(settings, selection_mode=mode, enable_format_repair=False),

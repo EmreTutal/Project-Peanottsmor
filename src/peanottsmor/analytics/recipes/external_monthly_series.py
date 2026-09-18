@@ -32,6 +32,25 @@ PLAN_VERIFIER_IDS = (
     "common.series_binding",
 )
 _PERIOD = re.compile(r"(?<!\d)(20\d{2})[-/.](0?[1-9]|1[0-2])(?!\d)")
+_YEAR = re.compile(r"(?<!\d)(20\d{2})(?!\d)")
+_TURKISH_MONTHS = {
+    "ocak": 1,
+    "subat": 2,
+    "mart": 3,
+    "nisan": 4,
+    "mayis": 5,
+    "haziran": 6,
+    "temmuz": 7,
+    "agustos": 8,
+    "eylul": 9,
+    "ekim": 10,
+    "kasim": 11,
+    "aralik": 12,
+}
+_MONTH_WORD = re.compile(
+    r"(?i)\b(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|"
+    r"ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)\b"
+)
 _NUMBER = re.compile(r"[-+]?\d[\d .]*(?:,\d+|\.\d+)?")
 _injected_transport: ContextVar[FetchTransport | None] = ContextVar(
     "external_monthly_series_transport", default=None
@@ -91,7 +110,61 @@ def _month(raw: object) -> str | None:
     match = _PERIOD.search(text)
     if match:
         return f"{int(match.group(1)):04d}-{int(match.group(2)):02d}"
+    years = _YEAR.findall(text)
+    month_numbers = {
+        number
+        for token in fold(text).split()
+        for number in (_TURKISH_MONTHS.get(token),)
+        if number is not None
+    }
+    if len(years) == 1 and len(month_numbers) == 1:
+        return f"{int(years[0]):04d}-{month_numbers.pop():02d}"
     return None
+
+
+def _month_from_parts(year_raw: object, month_raw: object) -> str | None:
+    """Read an explicitly labelled year/month pair without inferring columns."""
+
+    try:
+        year_value = Decimal(str(year_raw).strip())
+        if year_value != year_value.to_integral_value():
+            return None
+        year = int(year_value)
+    except (InvalidOperation, ValueError):
+        return None
+    month_text = str(month_raw).strip()
+    try:
+        month_value = Decimal(month_text)
+        month = (
+            int(month_value)
+            if month_value == month_value.to_integral_value()
+            else 0
+        )
+    except InvalidOperation:
+        month = _TURKISH_MONTHS.get(fold(month_text), 0)
+    if 2000 <= year <= 2099 and 1 <= month <= 12:
+        return f"{year:04d}-{month:02d}"
+    return None
+
+
+def _period_labels(period_label: str) -> tuple[str, ...]:
+    labels = tuple(
+        fold(part) for part in period_label.split("|") if fold(part)
+    )
+    if len(labels) not in {1, 2}:
+        raise ScriptExecutionError(
+            "arguments_invalid",
+            "Dönem etiketi tek sütun veya 'Yıl|Ay' biçiminde iki sütun olmalı",
+        )
+    return labels
+
+
+def _remove_period_text(line: str) -> str:
+    rest = _PERIOD.sub(" ", line, count=1)
+    if rest != line:
+        return rest
+    rest = _YEAR.sub(" ", line, count=1)
+    return _MONTH_WORD.sub(" ", rest, count=1)
 
 
 #: Measures whose values are small and often carry three decimals, so "3,125"
@@ -136,21 +209,31 @@ def _number(raw: object, *, measure_type: str) -> float:
 def _from_tables(
     parsed: ParsedDocument, period_label: str, value_label: str, measure_type: str
 ) -> list[tuple[str, float, str]]:
-    wanted_period = fold(period_label)
+    wanted_period = _period_labels(period_label)
     wanted_value = fold(value_label)
     candidates: list[list[tuple[str, float, str]]] = []
     for table in parsed.tables:
         for header_index, row in enumerate(table.rows):
             normalized = [fold(str(cell.value or "")) for cell in row]
-            if wanted_period not in normalized or wanted_value not in normalized:
+            if (
+                any(label not in normalized for label in wanted_period)
+                or wanted_value not in normalized
+            ):
                 continue
-            period_index = normalized.index(wanted_period)
+            period_indices = tuple(normalized.index(label) for label in wanted_period)
             value_index = normalized.index(wanted_value)
             extracted: list[tuple[str, float, str]] = []
             for data_row in table.rows[header_index + 1:]:
-                if max(period_index, value_index) >= len(data_row):
+                if max(*period_indices, value_index) >= len(data_row):
                     continue
-                period = _month(data_row[period_index].value)
+                period = (
+                    _month(data_row[period_indices[0]].value)
+                    if len(period_indices) == 1
+                    else _month_from_parts(
+                        data_row[period_indices[0]].value,
+                        data_row[period_indices[1]].value,
+                    )
+                )
                 if period is None:
                     continue
                 try:
@@ -185,12 +268,13 @@ def _from_text(
     """
 
     lines = parsed.text.splitlines()
-    wanted_period = fold(period_label)
+    wanted_period = _period_labels(period_label)
     wanted_value = fold(value_label)
     headers = [
         index
         for index, line in enumerate(lines)
-        if wanted_period in fold(line) and wanted_value in fold(line)
+        if all(label in fold(line) for label in wanted_period)
+        and wanted_value in fold(line)
     ]
     if not headers:
         return []
@@ -198,12 +282,47 @@ def _from_text(
         raise ScriptExecutionError(
             "arguments_invalid", "Etiketler belgede birden fazla blokla eşleşti"
         )
+    if len(wanted_period) == 2:
+        header = lines[headers[0]]
+        delimiter = ";" if ";" in header else "\t" if "\t" in header else None
+        if delimiter is None:
+            return []
+        header_cells = [fold(cell) for cell in header.split(delimiter)]
+        if (
+            any(label not in header_cells for label in wanted_period)
+            or wanted_value not in header_cells
+        ):
+            return []
+        year_index, month_index = (
+            header_cells.index(label) for label in wanted_period
+        )
+        value_index = header_cells.index(wanted_value)
+        extracted: list[tuple[str, float, str]] = []
+        for line_number, line in enumerate(
+            lines[headers[0] + 1:], start=headers[0] + 2
+        ):
+            if not line.strip():
+                break
+            cells = line.split(delimiter)
+            if max(year_index, month_index, value_index) >= len(cells):
+                break
+            period = _month_from_parts(cells[year_index], cells[month_index])
+            if period is None:
+                break
+            try:
+                value = _number(cells[value_index], measure_type=measure_type)
+            except ValueError as exc:
+                raise ScriptExecutionError(
+                    "malformed_document", f"{period} için değer sayısal değil"
+                ) from exc
+            extracted.append((period, value, f"line:{line_number}"))
+        return extracted
     extracted: list[tuple[str, float, str]] = []
     for line_number, line in enumerate(lines[headers[0] + 1:], start=headers[0] + 2):
         period = _month(line)
         if period is None:
             break
-        rest = _PERIOD.sub(" ", line, count=1)
+        rest = _remove_period_text(line)
         matches = _NUMBER.findall(rest)
         if len(matches) != 1:
             raise ScriptExecutionError(

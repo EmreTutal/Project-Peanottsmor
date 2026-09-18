@@ -1,16 +1,16 @@
 # TICKET-T23: Lakehouse/recipe flexibility for a mentor-supplied new data source
 
 ## Status
-Implemented — C+ bounded generic onboarding, 2026-09-18
+Implemented and live-UI verified — C+ bounded generic onboarding, 2026-09-19
 
 ## Context
 Live mentor feedback in the 2026-09-18 review meeting (relayed by Can, ~16:50): the submission
 must show the Lakehouse/processing path is flexible enough that, during the demo, mentors can ask
 the team to pull data from a **different source** and have the app use it "the same way" as the
 existing BDDK/EVDS series. The exact new source is not yet known — mentors said it will be
-clarified later. Can's own scoping instruction: focus this ticket on the **processing** side
-(can the system use a new source's data once it's in the catalog); the **fetching/ingestion**
-side is explicitly deferred until the source is named.
+clarified later. Can's initial scoping instruction focused on the **processing** side. The selected
+C+ design added only one bounded public-HTTPS fetch/onboarding boundary; general ingestion and
+source discovery remain deferred.
 
 This is a genuinely new delivery requirement, not something in `STATUS_AND_WORK_SPLIT.md`'s
 original 22-task list, discovered after today's planned feature-freeze (18:00). It sits at the
@@ -102,8 +102,14 @@ onboarding, while leaving T02/T04 closed.
 ## Implementation contract
 - Public HTTPS only; existing SafeFetcher URL, redirect, size and MIME policy applies.
 - One monthly series per onboarding call. Duplicate months and ambiguous table matches are refused.
-- External semantics are executable only when `confirmed=true`, status is `ready`, source hash is
-  SHA-256, coverage encloses the table and all required labels/units are present.
+- External semantics are executable only after the user answers the confirmation question. The
+  `confirmed` field is hidden from the model schema and any model-supplied value is discarded;
+  orchestration alone sets it from that answer. Status must then be `ready`, source hash must be
+  SHA-256, coverage must enclose the table and all required labels/units must be present.
+- Monthly dates may be ISO-like (`2024-01`, `2024/01`, including full dates), Turkish month names
+  such as `Ocak 2024`, or two explicitly named columns via `period_label="Yıl|Ay"`.
+- `application/csv` is normalized to the standard `text/csv` path after MIME compatibility
+  checking, preserving bounded column-aware CSV parsing for common public endpoints.
 - Artifact loading verifies both table and evidence hashes. Continuation recipes inherit the
   external dataset hash and runtime series metadata rather than substituting the Day-1 hash.
 - Every result passes a dedicated replay/binding verifier plus the common evidence and series
@@ -113,39 +119,49 @@ onboarding, while leaving T02/T04 closed.
 - Two registered recipes and plan templates.
 - Independent `flexible_series.*` verifiers.
 - Runtime column semantics and source-lineage propagation across continuation artifacts.
-- Registry export and end-to-end tests, including external CSV → artifact → `change_point`.
-- Offline suite result: 1310 passed, 6 skipped, 362 subtests passed.
+- Registry export and end-to-end tests, including confirmed external CSV → artifact →
+  `change_point` → `anomaly` through the real orchestrator.
+- Live UI proof: public FRED UNRATE CSV, user confirmation card, 69-row active table, 3/3
+  verification and generic chart.
+- Final offline suite on the merged tree: **1365 passed, 6 skipped, 362 subtests passed**.
 
 ## Acceptance criteria
 - A catalog phrase resolves to exactly one usable reviewed series or refuses; published values
   replay exactly from Lakehouse.
-- An external monthly CSV/table/text/image with explicit labels and semantics publishes a verified
-  active table; absent confirmation, duplicate months, ambiguous matches and incomplete evidence
-  refuse.
+- An external monthly CSV/Excel/HTML/PDF/text/image with explicit labels and semantics publishes a
+  verified active table; absent confirmation, duplicate months, ambiguous matches and incomplete
+  evidence refuse.
 - `change_point`, `anomaly` and `lagged_association` can select transforms from the carried external
   semantics and retain its source hash/evidence in later versions.
 - Existing question-specific recipes remain selectable and the full offline suite stays green.
 
 ## Scientific validation
-Not applicable yet — no analytical claims produced by this ticket itself.
+The ticket itself produces no causal claim. Its operational chain was verified with a planted
+level shift: `change_point` found `2023-07` exactly and `anomaly` returned an honest
+`inconclusive`. A real FRED UI run separately proved the fetch/confirmation/table/chart path.
+
+## Known verification boundary
+The result verifier replays internal consistency against the stored source hash, extracted
+observations, confirmed semantics and artifact lineage. It does **not** re-fetch and independently
+re-parse the upstream source document during result verification. Source authenticity outside the
+captured HTTPS/hash evidence therefore remains a reviewed-input responsibility.
 
 ## Risks and edge cases
-- If mentors reveal the source mid-demo with no advance notice, even option (b)'s "one new
-  recipe" may not be writable in real time. Can (P4/T15) should have a spoken fallback ready
-  ("we can bring this online in under an hour after seeing the exact data" is an honest, credible
-  answer) rather than promising a live on-the-spot build.
-- Whichever option is chosen, do not silently expand `EMIR.md`'s "Not yours" cut list without
-  updating that file and `STATUS_AND_WORK_SPLIT.md` §5 to say so explicitly — the cut list is
-  relied on elsewhere as ground truth for what's out of scope.
+- The generic path is now ready without a new recipe, but the exact mentor document can still be
+  malformed, ambiguous, inaccessible or outside the accepted formats. Rehearse its real URL and
+  labels as soon as supplied; refusal is the correct outcome when structure or semantics are not
+  explicit.
+- C+ does not expand `EMIR.md`'s "Not yours" cut: autonomous operator composition and multi-step
+  planning remain outside T23.
 
 ## Review instructions
-Once decided: re-read this ticket's "Blockers" section for the recorded choice, then review the
-resulting implementation ticket against that choice.
+Review the implementation against the C+ contract above, especially the user-owned confirmation
+gate, source-lineage propagation, refusal cases and the explicit verifier boundary.
 
 ## Traceability
 Relayed by Can from a live mentor meeting, 2026-09-18 ~16:50. Tension with `EMIR.md`'s cut-list
-line and `STATUS_AND_WORK_SPLIT.md` §5 (T02/T04). Not yet in `STATUS_AND_WORK_SPLIT.md`'s main
-task table — add as T23 once scoped.
+line and `STATUS_AND_WORK_SPLIT.md` §5 (T02/T04). C+ was selected to keep both cuts intact and
+is recorded as completed in the main task table.
 
 ## Blockers / open questions (restated for the Ready-status gate)
 None for the C+ capability. A source-specific rehearsal still requires the mentors' actual URL and

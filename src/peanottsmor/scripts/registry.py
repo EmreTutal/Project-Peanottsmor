@@ -358,10 +358,13 @@ def build_registry() -> ScriptRegistry:
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q05_SCRIPT_REF,
-                    name_tr="Tüketici kredileri yıl sonu dağılımı",
+                    name_tr="Tüketici kredileri yıl sonu kırılımı ve dağılımı",
                     description_tr=(
-                        "Konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri "
-                        "içindeki payını ve nominal/reel yıllık değişimini hesaplar."
+                        "Tüketici kredisi kırılımını; konut, taşıt ve ihtiyaç kredilerinin "
+                        "ay sonu tüketici kredileri "
+                        "içindeki payını ve nominal/reel yıllık değişimini hesaplar. "
+                        "Payda toplam tüketici kredileridir; toplam kredi veya toplam kredi "
+                        "stoku içindeki pay sorularında bu tarif kullanılmaz."
                     ),
                     params_model=ConsumerLoanCompositionParams,
                 ),

@@ -37,10 +37,10 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri içindeki payını ve nominal/reel yıllık değişimini hesaplar.",
+      "description_tr": "Tüketici kredisi kırılımını; konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri içindeki payını ve nominal/reel yıllık değişimini hesaplar. Payda toplam tüketici kredileridir; toplam kredi veya toplam kredi stoku içindeki pay sorularında bu tarif kullanılmaz.",
       "kind": "recipe",
       "lifecycle": "stable",
-      "name_tr": "Tüketici kredileri yıl sonu dağılımı",
+      "name_tr": "Tüketici kredileri yıl sonu kırılımı ve dağılımı",
       "parameters_schema": {
         "additionalProperties": false,
         "properties": {

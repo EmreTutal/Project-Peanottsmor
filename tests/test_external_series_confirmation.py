@@ -20,7 +20,10 @@ from peanottsmor.analytics.recipes.external_monthly_series import (
     onboard_external_monthly_series,
     using_inputs,
 )
+from peanottsmor.analytics.recipes.anomaly import SCRIPT_REF as ANOMALY_REF
+from peanottsmor.analytics.recipes.change_point import SCRIPT_REF as CHANGE_POINT_REF
 from peanottsmor.contracts import (
+    ActiveArtifactRef,
     ClarificationAnswer,
     ExecuteSelection,
     ExecutionStatus,
@@ -61,10 +64,15 @@ class _CsvTransport:
     def get(self, url: str, **_: object) -> TransportResponse:
         assert url == URL
         self.calls += 1
-        body = "Tarih;İşsizlik Oranı\n" + "".join(
-            f"2024-{month:02d};{10 + month / 10:.1f}\n".replace(".", ",")
-            for month in range(1, 13)
-        )
+        rows = ["Tarih;İşsizlik Oranı"]
+        for index in range(48):
+            year = 2022 + index // 12
+            month = index % 12 + 1
+            value = 10.0 if index < 18 else 20.0
+            rows.append(
+                f"{year:04d}-{month:02d};{value:.1f}".replace(".", ",")
+            )
+        body = "\n".join(rows) + "\n"
         return TransportResponse(
             status=200,
             headers={"content-type": "text/csv; charset=utf-8"},
@@ -81,6 +89,21 @@ class _ProposingSelector:
         return SelectorOutcome(
             decision=ExecuteSelection(
                 decision="execute", script_ref=SCRIPT_REF, arguments=dict(PROPOSAL)
+            )
+        )
+
+
+class _FixedSelector:
+    def __init__(self, script_ref, arguments: dict[str, object]) -> None:
+        self.script_ref = script_ref
+        self.arguments = arguments
+
+    def select(self, request, descriptors, active_metadata):
+        return SelectorOutcome(
+            decision=ExecuteSelection(
+                decision="execute",
+                script_ref=self.script_ref,
+                arguments=self.arguments,
             )
         )
 
@@ -181,6 +204,54 @@ class ConfirmationGateTests(unittest.TestCase):
         again = self._answer(asked, "confirm")
         self.assertNotEqual(again.status, ExecutionStatus.OK)
         self.assertEqual(self.transport.calls, 0)
+
+    def test_confirmed_external_table_continues_through_analytics_and_renderer(self) -> None:
+        asked = self._ask()
+        external = self._answer(asked, "confirm")
+        table_v1 = next(ref for ref in external.artifacts if ref.kind == "table")
+        active_v1 = ActiveArtifactRef(
+            artifact_id=table_v1.artifact_id, version=table_v1.version
+        )
+        column = "external_tuik_issizlik_orani"
+
+        change = answer_question(
+            QuestionRequest(
+                question_tr="İşsizlik oranındaki seviye kırılmasını bul.",
+                active_artifact=active_v1,
+            ),
+            selector=_FixedSelector(CHANGE_POINT_REF, {"column": column}),
+            registry=build_registry(),
+            artifact_store=self.store,
+            repo_root=ROOT,
+            database_path=self.database,
+            run_id="run_t23_change",
+            session_id="sess_t23_continuation",
+            command_id="cmd_t23_change",
+        )
+        self.assertEqual(change.status, ExecutionStatus.OK, change.answer_tr)
+        self.assertIn("2023-07", change.answer_tr)
+        table_v2 = next(ref for ref in change.artifacts if ref.kind == "table")
+
+        anomaly = answer_question(
+            QuestionRequest(
+                question_tr="Aynı seride olağandışı ayları işaretle.",
+                active_artifact=ActiveArtifactRef(
+                    artifact_id=table_v2.artifact_id, version=table_v2.version
+                ),
+            ),
+            selector=_FixedSelector(ANOMALY_REF, {"column": column}),
+            registry=build_registry(),
+            artifact_store=self.store,
+            repo_root=ROOT,
+            database_path=self.database,
+            run_id="run_t23_anomaly",
+            session_id="sess_t23_continuation",
+            command_id="cmd_t23_anomaly",
+        )
+        self.assertEqual(anomaly.status, ExecutionStatus.INCONCLUSIVE)
+        self.assertIsNone(anomaly.error_code)
+        self.assertIn("aykırı", anomaly.answer_tr.lower())
+        self.assertTrue(any(ref.kind == "table" for ref in anomaly.artifacts))
 
 
 def test_the_model_is_not_shown_a_confirmation_field() -> None:

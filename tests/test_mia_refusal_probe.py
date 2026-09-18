@@ -137,6 +137,13 @@ def test_repeats_default_to_more_than_one(probe):
     assert "default=3," in source
 
 
+def test_negative_probe_can_target_n27_without_spending_the_whole_suite(probe):
+    source = pathlib.Path(probe.__file__).read_text(encoding="utf-8")
+
+    assert '"--case-id"' in source
+    assert 'action="append"' in source
+
+
 def test_only_missing_context_cases_declare_an_expected_reason_code(cases):
     """Elsewhere two reason codes are both defensible; scoring one is false precision."""
 

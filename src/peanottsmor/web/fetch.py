@@ -219,7 +219,15 @@ def redact_url_for_storage(url: str) -> str:
 
 
 def _normalise_media_type(value: str | None) -> str:
-    return (value or "application/octet-stream").split(";", 1)[0].strip().lower()
+    media_type = (
+        (value or "application/octet-stream").split(";", 1)[0].strip().lower()
+    )
+    # ``application/csv`` is a common non-standard spelling used by otherwise
+    # valid public CSV endpoints (including FRED).  Keep one canonical type so
+    # sniffing, content hints and the parser registry agree on the document.
+    if media_type == "application/csv":
+        return "text/csv"
+    return media_type
 
 
 def _sniff_media_type(content: bytes) -> str | None:
@@ -372,10 +380,17 @@ class SafeFetcher:
             )
             claimed = _normalise_media_type(headers.get("content-type"))
             sniffed = _sniff_media_type(content)
-            media_type = sniffed or claimed
             if claimed != "application/octet-stream" and sniffed is not None:
                 if not _media_types_compatible(claimed, sniffed):
                     raise WebError("mime_mismatch", "Bildirilen ve gözlenen dosya türü uyuşmuyor")
+            # Plain-text sniffing cannot distinguish a CSV from arbitrary text.
+            # Preserve an explicitly declared CSV type after compatibility has
+            # been checked so the bounded CSV parser retains column structure.
+            media_type = (
+                claimed
+                if claimed == "text/csv" and sniffed == "text/plain"
+                else sniffed or claimed
+            )
             if expected_content_hint != "auto" and media_type not in _HINT_MEDIA[expected_content_hint]:
                 raise WebError("mime_mismatch", "Kaynak beklenen içerik türünde değil")
             tls_trace = None

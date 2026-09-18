@@ -117,6 +117,25 @@ def test_mime_mismatch_and_expanded_limit_are_visible() -> None:
     assert caught.value.error_code == "content_too_large"
 
 
+def test_application_csv_alias_is_normalised_for_text_parsing() -> None:
+    url = "https://fixture.test/monthly.csv"
+    fetcher = SafeFetcher(
+        transport=FakeTransport(
+            {
+                url: response(
+                    b"observation_date,value\n2024-01-01,1.0\n",
+                    content_type="application/csv",
+                )
+            }
+        ),
+        test_allowed_urls=frozenset({url}),
+    )
+
+    fetched = fetcher.fetch(url, expected_content_hint="text")
+
+    assert fetched.media_type == "text/csv"
+
+
 def test_test_host_exception_requires_an_injected_transport() -> None:
     with pytest.raises(ValueError):
         SafeFetcher(test_allowed_urls=frozenset({"http://127.0.0.1:8765/test"}))

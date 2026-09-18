@@ -60,9 +60,12 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   2. **Skipped 2026-09-18 (Can's call):** a spoken stage-fallback line isn't what Can wants to
      spend time on right now — priority is continuing to develop the demo/app itself, not
      stage-prep. Revisit later if there's time before the actual presentation.
-  3. Track T23's status — once KADIR/EMIR decide and (if the source is named in time) implement,
-     fold whatever they build into a rehearsal pass, same as Tur 1-7 today.
-- Depends on: KADIR + EMIR's T23 decision; mentors naming the source.
+  3. **Done 2026-09-19:** C+ landed and was exercised through the real Streamlit UI. A public
+     FRED UNRATE CSV produced the explicit semantics card; clicking "Evet, bu anlamlarla al"
+     published a 69-row active table with 3/3 verification and the generic chart. The rehearsal
+     also exposed and fixed the common `application/csv` MIME alias. Repeat this pass with the
+     mentors' URL and labels when supplied.
+- Depends on: only the mentors naming the actual source for the final source-specific rehearsal.
 
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.

@@ -187,6 +187,24 @@ def test_repeats_default_to_more_than_one(probe):
     assert "default=3," in source
 
 
+def test_positive_probe_can_target_one_family(probe):
+    source = pathlib.Path(probe.__file__).read_text(encoding="utf-8")
+
+    assert '"--family"' in source
+    assert 'action="append"' in source
+
+
+def test_q05_descriptor_locks_the_denominator() -> None:
+    descriptor = next(
+        item
+        for item in build_registry().descriptors()
+        if item.script_ref.script_id == "analyze_consumer_loan_composition"
+    )
+
+    assert "Payda toplam tüketici kredileridir" in descriptor.description_tr
+    assert "toplam kredi stoku içindeki pay" in descriptor.description_tr
+
+
 def test_probe_mode_order_prefers_guided_json_before_prompt_only(probe):
     assert probe.MODES == ("json_schema", "tools", "guided_json", "json_prompt")
 

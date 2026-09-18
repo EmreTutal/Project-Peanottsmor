@@ -200,11 +200,17 @@ def test_external_series_refuses_ambiguous_duplicate_months() -> None:
     assert getattr(caught.value, "error_code", None) == "arguments_invalid"
 
 
-def _onboard(body: bytes, *, measure_type: str = "rate", ocr_text: str | None = None):
+def _onboard(
+    body: bytes,
+    *,
+    measure_type: str = "rate",
+    ocr_text: str | None = None,
+    period_label: str = "Tarih",
+):
     params = ExternalMonthlySeriesParams(
         url=URL,
         series_name="TÜİK işsizlik oranı",
-        period_label="Tarih",
+        period_label=period_label,
         value_label="İşsizlik Oranı",
         unit="percent" if measure_type in {"rate", "ratio"} else "TRY million",
         measure_type=measure_type,
@@ -239,6 +245,41 @@ def test_rate_with_three_decimals_is_refused_not_read_as_thousands(measure_type)
 def test_rate_with_unambiguous_decimals_is_still_read() -> None:
     body = "Tarih;İşsizlik Oranı\n2024-01;3,12\n2024-02;1.234,5\n".encode("utf-8")
     assert _values(_onboard(body)) == [3.12, 1234.5]
+
+
+def test_turkish_month_names_are_canonicalised() -> None:
+    body = (
+        "Dönem;İşsizlik Oranı\nOcak 2024;10,1\nŞubat 2024;10,3\n"
+    ).encode("utf-8")
+    payload = _onboard(body, period_label="Dönem")
+
+    assert [row["month_start"] for row in payload.table_rows] == [
+        "2024-01",
+        "2024-02",
+    ]
+
+
+def test_separate_year_and_month_columns_require_both_explicit_labels() -> None:
+    body = (
+        "Yıl;Ay;İşsizlik Oranı\n2024;1;10,1\n2024;2;10,3\n"
+    ).encode("utf-8")
+    payload = _onboard(body, period_label="Yıl|Ay")
+
+    assert [row["month_start"] for row in payload.table_rows] == [
+        "2024-01",
+        "2024-02",
+    ]
+
+
+def test_ocr_turkish_month_names_are_removed_before_reading_the_value() -> None:
+    text = "Tarih İşsizlik Oranı\nOcak 2024 10,1\nŞubat 2024 10,3\n"
+    payload = _onboard(_png(), ocr_text=text)
+
+    assert [row["month_start"] for row in payload.table_rows] == [
+        "2024-01",
+        "2024-02",
+    ]
+    assert _values(payload) == [10.1, 10.3]
 
 
 def test_stock_keeps_turkish_thousands_separator() -> None:

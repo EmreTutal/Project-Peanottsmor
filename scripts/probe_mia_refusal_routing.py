@@ -184,6 +184,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Run only the first N shuffled cases. For a cheap smoke check.",
     )
     parser.add_argument(
+        "--case-id",
+        action="append",
+        default=[],
+        help="Run only this fixture case; repeat for more than one case.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "runtime" / "logs" / "mia_refusal_probe.json",
@@ -212,6 +218,12 @@ def main(argv: list[str] | None = None) -> int:
 
     cases = json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]
     random.Random(20260916).shuffle(cases)
+    if args.case_id:
+        wanted_ids = set(args.case_id)
+        cases = [case for case in cases if case["id"] in wanted_ids]
+        if not cases:
+            print("No fixture case matched --case-id.", file=sys.stderr)
+            return 2
     if args.limit is not None:
         cases = cases[: args.limit]
 

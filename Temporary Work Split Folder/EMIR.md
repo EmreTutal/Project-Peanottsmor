@@ -62,22 +62,25 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
 - Solved when: every question's status, the test count and the commit hash in those files match the frozen commit, and `tests/test_capability_matrix.py` passes.
 - Depends on: everyone's work being merged; do this after the 19 Sept rehearsal.
 
-### 7. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way" (Blocked, needs your decision with KADIR)
-- **Emir's position, 18 Sept evening: option (b).** Register the series in the catalog, one recipe per mentor question, generic tools and chart already work on any column. The runtime change that makes (b) cheaper is in my module: let `column_semantics.resolve` answer for known derived columns so `auto` transforms stop refusing them (also the proper fix for the gap `0390859` patched around; see `scratchpad/review_0390859.md`). Waiting for KADIR to record their choice in the ticket.
-- Status: **blocked on a decision only you (with KADIR) can make.** Full ticket, investigation and
-  a recommendation are in `analysis/tickets/TICKET-T23-new-source-flexibility.md`. Not started.
+### 7. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way" (C+ done)
+- **Decision history:** Emir's 18 Sept position was option (b): register the series, write one
+  recipe per mentor question and reuse the generic tools/chart. After the demo date moved and
+  correctness gained priority, Kadir selected C+: two bounded single-step recipes without an
+  autonomous planner. Emir's derived-column semantics work remains the generic continuation layer
+  used after onboarding.
+- Status: **decision recorded and C+ implemented/verified on 2026-09-19.** Full contract and proof
+  are in `analysis/tickets/TICKET-T23-new-source-flexibility.md`.
 - Problem: live mentor feedback (relayed by Can) says the Lakehouse must be flexible enough to
-  process a source other than BDDK/EVDS "the same way" as today; source not named yet, scope for
-  now is processing, not ingestion. This sits directly on top of your own "Not yours" line below —
-  a full generic-capability reading of "the same way" IS the T02/T04 work already cut this week as
-  too risky this close to freeze. A narrower reading (KADIR registers the new series and writes
-  one new recipe once it's named; your generic analytics tools and CAN's generic UI chart already
-  work on any column) does not reopen that cut.
-- Solved when: you and KADIR record a choice in the ticket's "Blockers" section, and, once the
-  source is named, the resulting scoped implementation lands.
-- Where it lives: depends on the choice; likely nothing in your `orchestration/` code if (b) is
-  chosen, since the generic analytics tools already work on any column today.
-- Depends on: mentors naming the source; your + KADIR's decision.
+  process a source other than BDDK/EVDS "the same way" as today; source not named yet. A full
+  generic-capability reading still equals the T02/T04 work cut this week. C+ instead adds one
+  bounded public-HTTPS onboarding boundary and reuses your generic analytics tools plus Can's
+  chart; general ingestion and autonomous planning remain out.
+- Implemented boundary: two single-step recipes; no autonomous planner. For the external recipe,
+  the model may only propose semantics. `confirmed` is hidden from its schema and discarded if it
+  sends it; Emir's orchestration sets it only from the user's confirmation answer. Continuation
+  analytics keep source lineage and the UI uses the generic chart.
+- Depends on: only the mentors naming the actual source for a source-specific rehearsal; this is
+  no longer a code or design blocker.
 
 ### 8. NEW 18 Sept evening — derived ratio columns refused by the analytics tools' `auto` transform (started 18 Sept, Emir)
 - **Status: done 18 Sept night (uncommitted).** Report `Reports/2026-09-18_derived-column-semantics.md`; tests `tests/test_derived_column_semantics.py`; all four continuations on the Q09 table verified through the real graph. Original note: measured on `0390859`: change_point on a ratio column works only through Can's post-selection override; `anomaly` on the same column and `change_point` on the ratio's delta column still return `arguments_invalid` (`scratchpad/review_0390859.md`, sections 2–3).

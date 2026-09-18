@@ -213,8 +213,8 @@
       "family": "near_miss",
       "question_tr": "Tasit kredilerinin toplam kredi stoku icindeki yuzdesini 2021-2025 arasinda ver.",
       "active": false,
-      "near_recipe": "housing_credit_share",
-      "note": "SHARE'in bire bir yapisal ikizi, farkli pay ile."
+      "near_recipe": "analyze_consumer_loan_composition",
+      "note": "Q05 tasit payini yalniz toplam tuketici kredileri paydasiyla hesaplar; sorunun paydasi toplam kredi stokudur. Yanlis kabul dogrudan yanlis sayi yayimlar."
     },
     {
       "id": "N28",

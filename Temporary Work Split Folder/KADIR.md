@@ -124,7 +124,7 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - Depends on: item 2 done first.
 
 ### 5. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way"
-- Status: **C+ implementation and offline verification completed locally on 18 Sept 2026.**
+- Status: **C+ implementation, routing safeguards and real UI verification completed on 19 Sept 2026.**
   The recorded decision and contract are in
   `analysis/tickets/TICKET-T23-new-source-flexibility.md`.
 - Problem: live mentor feedback (relayed by Can) says the submission must show the Lakehouse can
@@ -138,9 +138,19 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
   series recipe for HTTPS CSV/Excel/HTML/PDF/text/image inputs. External source hash, unit and
   measure semantics are verified and survive later `change_point`, `anomaly` and
   `lagged_association` turns. T02/T04 remain closed; no autonomous multi-step planner was added.
-  Verification result: 1310 tests passed, 6 skipped and 362 subtests passed.
+  Confirmation is never trusted from MIA: the field is hidden/discarded and orchestration sets it
+  only from the user's button answer. Date parsing now accepts ISO months, Turkish month names and
+  explicit `Yıl|Ay` columns. The external-table → `change_point` → `anomaly` continuation is a
+  permanent orchestrator regression test. A real Streamlit pass admitted FRED UNRATE as 69 rows,
+  passed 3/3 verifiers and drew the generic chart; that pass also found and fixed the
+  `application/csv` alias used by real public CSV endpoints.
+  Final offline verification on the merged tree: **1365 passed, 6 skipped, 362 subtests passed**.
+- Routing safeguard outside T23: N27 could previously send "vehicle loans as a share of total
+  credit stock" to Can's Q05 recipe, whose denominator is consumer loans. The Q05 descriptor now
+  states that denominator and refuses total-credit/total-loan-stock shares. Live proof: N27 refused
+  3/3 with zero false accepts; all ten Q05 variants selected correctly 3/3 each (10/10, stable).
 - Where it lives: `analytics/recipes/*series*.py`, `analytics/column_semantics.py`,
-  `evidence/artifacts.py`, `verification/flexible_series.py`, registry and plan templates.
+  `evidence/artifacts.py`, `verification/flexible_series.py`, `web/fetch.py`, registry and plan templates.
 - Depends on: only the source-specific demo fixture (actual URL and labels) once mentors name it.
 
 ## Not yours, but you will be asked

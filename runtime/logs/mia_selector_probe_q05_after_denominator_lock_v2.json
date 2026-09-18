@@ -1,0 +1,159 @@
+{
+  "capabilities": {},
+  "cases": [
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V02",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "5986082315daf3a195eb3f332467e951b67659f0fc6752e4fcdf0922faa1f7e4",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V09",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "b0985cf984afdd58cfb0e34a138432020ab5ee79fabaf4c094f9bead1acf3ebc",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V06",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "00c3dd3331a281c674609b6ff59f24f52ab9178e3b280abfe4efe2fedf2c624c",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V08",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "16ae6cce7e236cdd73ce313098f7b04cdfb80e59fd501c5e060e5795686f6130",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V03",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "202165d2b8189aa2fcb04095b168abe955a940bef73ddd620439af9fc1b7bbed",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V01",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "ce97f5e34f5869214dc15366f7effd96e331f3ad2cd56de3bacdf993a4679ecb",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V07",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "af4d69954b11637456dc3d4e6c4f0db2d4e12dab7cf5705d8b89628b7b5f9404",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V05",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "081d48dc1364c4235e3e218f99d1125e1b2a5e5ca0fc19cdcb074b337b44a460",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V04",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "031661771a9a5be358bb1bf714182804b949b135b3132d2ca65e8f20cbb3621e",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    },
+    {
+      "attempt_count": 3,
+      "case_id": "Q05V10",
+      "correct": true,
+      "correct_attempt_count": 3,
+      "error_types": [],
+      "family": "Q05",
+      "parsed": true,
+      "question_sha256": "f3f934b85fbaae3de85ae9bc5332569a1ab726c3c980640d5f27f0f721ff9b58",
+      "reached": [
+        "analyze_consumer_loan_composition"
+      ],
+      "stable": true
+    }
+  ],
+  "correct_routing_and_arguments_count": 10,
+  "created_at_utc": "2026-09-18T20:03:47.520499+00:00",
+  "latency_seconds": {
+    "mean": 10.584,
+    "p50": 10.469,
+    "p95": 13.406
+  },
+  "model": "kkbhackathon2026/Qwen3.8-27B",
+  "parse_success_count": 10,
+  "repeats": 3,
+  "sample_count": 10,
+  "schema_version": "1.0",
+  "selected_mode": "json_prompt",
+  "unstable_case_ids": []
+}
