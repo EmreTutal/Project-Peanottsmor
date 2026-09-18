@@ -1,8 +1,16 @@
-# Status and work split — 16 September 2026 (updated 17 September 2026)
+# Status and work split — 16 September 2026 (audited 19 September 2026)
 
 Original snapshot written against `main` at `b3bb922`. Updated 17 Sept against `main@bd42930`. Freeze 19 Sept, submission 20 Sept 20:00, demo needs a live deployed app. Every "works" claim below is backed by a test file or a measured acceptance record; where a document says more than the code shows, the document is called stale.
 
-## 1. Where we are
+**Current Kadir audit, 19 Sept:** T05, T01 and T06 are implemented and handed off; T23 C+ is
+implemented and UI-proven. Can's review request for the Q09 continuation is closed by the merged
+shared derived-column semantics implementation. Kadir's remaining code task is T08; CP11 needs a
+routing-descriptor decision and measurement. T23 needs only the mentors' actual source for its
+source-specific rehearsal. Full merged suite: **1365 passed, 6 skipped, 362 subtests passed**.
+The dated narrative in section 1 is retained as the original planning snapshot; the task rows and
+question table below carry the audited state.
+
+## 1. Where we were in the original snapshot
 
 The pipeline from a Turkish question to a verified table exists and is tested end to end: the model only picks a registered script and fills typed arguments, Python builds the table from the catalog, independent verifiers recompute every published number, and the answer sentence is composed from verified values only. Nine of the 21 acceptance questions are supported through the orchestrator today (Q01, Q02, Q05, Q13, Q14, Q15, Q18, Q19, Q21); Q17 and Q20 are verified guardrails (matrix: 9 supported, 2 guardrail, 10 blocked). The six required tools all exist as code, but only Lakehouse and the web URL recipes have questions behind them; the three analytics tools (change detection, anomaly, causality) are registered, verified and reachable under their public names, yet no question uses them because the one step they need, a ratio computed on a previous table (operator continuation: running a second registered computation on the previous table), has no execution path. KADIR's P1 recipes for Q03/Q04/Q09/Q08 have not landed; TICKET-D2-013 is still Blocked. Web URL questions are activated: Q18 is supported (live BIST gold PDF with PDF-reparse verifier), Q17 is a stock/flow guardrail (live BDDK Excel with reviewed GlobalSign CA in `WEB_CA_BUNDLE`; the TLS path works), Q19 is supported (live OCR plus dated public HTTPS PNG). Web search has only a fixture backend (T21 remains cut). Streamlit Community Cloud deployment (T13) is in progress; no public app URL has been sent to the team. Live routing through MIA is measured at 110/110 for the eight older recipes and 0 false accepts on 33 refusal cases, but never for the three analytics tools. T17 mentor answers are still formally open in `docs/YOL_HARITASI.md`.
 
@@ -36,13 +44,13 @@ The pipeline from a Turkish question to a verified table exists and is tested en
 |---|---|---|
 | Q01 | works | — |
 | Q02 | works | — |
-| Q03 | implementation works; live routing pending | `append_housing_price_index@1.0.0` publishes Q02 as v3 with KFE and preserved parent cells; `lagged_association@1.0.0` accepts v3 under D2-D059. EMIR still owns live routing and deployed verification. |
-| Q04 | blocked | Ratio step on a Lakehouse table (`analytics/recipes` pipeline or `orchestration/execution.py`). Data present. |
+| Q03 | implementation and demo rehearsal work; recipe-family routing measurement pending | `append_housing_price_index@1.0.0` publishes Q02 as v3 with KFE and preserved parent cells; `lagged_association@1.0.0` accepts v3 under D2-D059. CAN rehearsed the split flow twice. KADIR's handoff is done; EMIR still owns the dedicated KFE recipe-family routing run. |
+| Q04 | implementation works; dedicated routing measurement pending | `analyze_credit_deposit_ratio@1.0.0` publishes the verified ratio/change table. KADIR's implementation and handoff are done; EMIR owns the CDR fixture-family live run. |
 | Q05 | works | — |
 | Q06 | blocked | FX-share ratio pipeline, then causality (`analytics/recipes`). Data present. |
 | Q07 | blocked | Deflate-then-causality pipeline for SME credit (`analytics/recipes`). Data present. |
 | Q08 | blocked | Deflate-then-anomaly pipeline for card balances (`analytics/recipes`). Data present. |
-| Q09 | blocked | Same ratio step as Q04 (`docs/analysis/W3_Q09_ACTIVATION.md`). Data present. |
+| Q09 | works and rehearsed; dedicated routing measurement pending | `analyze_nonperforming_loan_ratio@1.0.0` plus derived-column continuation verified and rehearsed. KADIR's implementation/review is done; EMIR owns the NPL fixture-family live run. |
 | Q10 | blocked | Securities-share ratio pipeline, then change_detection and causality (`analytics/recipes`). |
 | Q11 | out of scope (recommend) | Weekly grain in analytics and a live search backend (`analytics`, `web/search.py`). |
 | Q12 | out of scope (recommend) | Weekly grain in analytics (`analytics/recipes`). |
@@ -62,14 +70,14 @@ Difficulty: Easy under 2 hours for someone who knows the module, Medium half a d
 
 | ID | Task | Why it matters | Module / files | Diff. | Risk | Depends | Owner |
 |---|---|---|---|---|---|---|---|
-| T01 | **Implementation done 17 Sept; live routing handoff pending.** Fixed Q09 (`NPL / total credit`) and Q04 (`total credit / total deposits`) pipelines publish verified ratio/change tables; Q09 also reconciles pay/payda contributions. A second-turn `change_point(transform=none)` accepts each ratio. | Two honest multi-turn questions without T02/T04; EMIR owns live selector variants and measurement. | `analytics/recipes/`, verification, registry, `engine.py` | Medium | Low | — | lakehouse-operators |
+| T01 | **KADIR scope and handoff done 19 Sept.** Q09 (`NPL / total credit`) and Q04 (`total credit / total deposits`) publish verified ratio/change tables; Q09 reconciles pay/payda contributions. Derived columns now continue through all three analytics tools via shared semantics. | Two honest multi-turn questions without T02/T04; EMIR owns the remaining dedicated recipe-family routing measurement. | `analytics/recipes/`, verification, registry, `engine.py` | Medium | Low | — | lakehouse-operators |
 | T02 | Generic operator continuation: run a registered operator on the active table as a plan step and publish the next version. | Replaces per-question recipes for Q04, Q06, Q09, Q10; the roadmap's intended design. | `orchestration/execution.py`, `scripts/registry.py`, `engine.py` | Hard | Med | T03 | orchestration-runtime |
 | T03 | **Done 17 Sept.** `ArtifactStore.load` accepts tool-published tables (`metadata.json`) as the active artifact. | Lets the graph continue from a Lakehouse table; needed by T02 and any Lakehouse-first demo. | `evidence/artifacts.py`, `orchestration/execution.py` | Medium | Low | — | orchestration-runtime |
 | T04 | Multi-step plans in the adapter: run every compiled step, not only `steps[0]`, passing each published version to the next. | Q03 as one question instead of two turns; every W3 chain. | `orchestration/langgraph_adapter.py`, `engine.py` | Hard | High | T03 | orchestration-runtime |
 | T05 | **Done 17 Sept.** D2-D059 locks the demo slice as "add house price index, then lagged association with `claim_level=causal`". Robust evidence maps to `causal_claim_not_identified`; weaker outcomes retain their verified lower grade. | Q03 scope is resolved without claiming a causal effect or the full D2-002 design. | `docs/analysis/DAY2_DESIGN_DECISIONS.md`, `TICKET-D2-013` | Easy | Low | — | analytics |
-| T06 | **Implementation done 17 Sept; live routing/demo handoff pending.** `append_housing_price_index@1.0.0` preserves Q02 byte-for-byte, adds reviewed KFE, publishes v3, and passes that table to the causal-level lagged-association turn. | Turn 3 of the demo now works offline; EMIR measures routing and CAN records/rehearses it. | `analytics/recipes/`, verification, registry, `engine.py` | Medium | Low | T05 | lakehouse-operators |
-| T07 | Measure live MIA routing for change_point, anomaly, lagged_association on 10 to 15 phrasings each; adjust descriptors only if a collision appears. | Analytics answers reach the user only if the model picks them; today unmeasured. | `scripts/probe_mia_*`, `docs/analysis/MIA_ROUTING_PROBE_V2.md` | Medium | Med | MIA key | orchestration-runtime |
-| T08 | Deflate-then-anomaly pipeline for credit-card balances. | Unblocks Q08, the one anomaly question on monthly data. | `analytics/recipes/` (model on `real_housing_credit_index.py`) | Medium | Low | T01 | lakehouse-operators |
+| T06 | **KADIR scope and CAN demo handoff done 19 Sept.** `append_housing_price_index@1.0.0` preserves Q02 byte-for-byte, adds reviewed KFE, publishes v3, and passes that table to the causal-level lagged-association turn; CAN rehearsed it twice. | Turn 3 works; only EMIR's dedicated KFE recipe-family routing measurement remains. | `analytics/recipes/`, verification, registry, `engine.py` | Medium | Low | T05 | lakehouse-operators |
+| T07 | **Analytics-tool probe done:** 30/30 correct tool, 26/30 correct tool + arguments, refusals 7/7. The dedicated KFE/CDR/NPL recipe-family live run and CP11 follow-up remain. | KADIR's script-id handoff is complete; remaining measurement and record update belong to orchestration-runtime. | `scripts/probe_mia_*`, `docs/analysis/MIA_ANALYTICS_ROUTING_PROBE.md` | Medium | Med | MIA key | orchestration-runtime |
+| T08 | **Not done; still assigned to KADIR as of 19 Sept.** Deflate-then-anomaly pipeline for credit-card balances. | Unblocks Q08, the one anomaly question on monthly data. | `analytics/recipes/` (model on `real_housing_credit_index.py`) | Medium | Low | T01 | lakehouse-operators |
 | T09 | **Declared out 18 Sept** (registry growth measured to hurt Q21 routing; not in the demo script). Q10 pipeline: securities over total assets, then change_detection and causality against the policy rate. | A second multi-step analytics question if time allows. | `analytics/recipes/` | Medium | Med | T01 | lakehouse-operators |
 | T10 | Q18 registered PDF table extractor and unit/period verifier. **Done 17 Sept evening (PDF reparse).** | The only web URL question with a working fetch and parse. | `web/parsers`, `analytics/recipes/`, `verification/` | Medium | Med | — | web |
 | T11 | Q19 OCR reconciliation flow registered and smoked once against live MIA OCR. **Done 17 Sept evening** (dated public HTTPS PNG). | Shows image input; reconciliation verifier already exists. | `web/ocr.py`, `analytics/recipes/`, `verification/` | Medium | High | MIA key | web |

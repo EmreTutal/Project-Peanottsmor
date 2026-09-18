@@ -17,12 +17,14 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 
 ### 2. Q09 and Q04 cannot be answered because no step can build their ratio (task T01, Medium)
 - **Note from Emir, 18 Sept evening:** review of `0390859` is in `scratchpad/review_0390859.md` on Emir's machine (sent separately). Short form: the change_point turn works; anomaly and the delta column on the same table still refuse. Emir is replacing the post-selection override with a `column_semantics` change (EMIR.md item 8); your two lineage entries and both tests stay. No action needed from you on the ratio recipes.
-- Status: **implementation done on 17 Sept 2026; live routing handoff pending.** Registered
+- Status: **Kadir's scope done; handoff completed on 19 Sept 2026.** Registered
   `analyze_nonperforming_loan_ratio@1.0.0` and `analyze_credit_deposit_ratio@1.0.0` publish
   verified 66-month tables. Q04 includes the ratio change and fastest rise/fall; Q09 includes an
   exact displayed pay/payda contribution reconciliation. Both ratio columns accept a second-turn
-  `change_point` call with `transform="none"`. The full offline suite passes; EMIR still owns the
-  live MIA variants and measurement for the two new script ids.
+  `change_point` call, and the same derived columns now work generically with `change_point`,
+  `anomaly` and `lagged_association`. The script ids are on `main`; EMIR consumed them into the
+  KFE/CDR/NPL fixture set. The remaining live run of those recipe fixtures belongs to EMIR, not
+  to Kadir.
 - Problem: Q09 needs non-performing loans divided by total credit, Q04 needs total credit divided by total deposits, both from the catalog series that already exist. The Lakehouse tool builds the two-column table, but nothing in the runtime can compute the ratio column on it: operators only run inside fixed pipeline recipes and no pipeline exists for these series. Change detection then has no column to run on. Details and hashes of the failed attempt are in `docs/analysis/W3_Q09_ACTIVATION.md`.
 - Solved when: a user can type the Q09 question and the Q04 question and get a verified ratio table published as a versioned artifact with sources, so that a second turn asking where the level changed runs change detection on the ratio column and returns a verified answer. Both must pass the full test suite and the registry test that pins script ids.
 - Where it lives: `src/peanottsmor/analytics/recipes/`, `src/peanottsmor/verification/`, `src/peanottsmor/scripts/registry.py`, `src/peanottsmor/orchestration/engine.py`, `config/scripts/registry.v1.json`.
@@ -103,21 +105,29 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
   **Please review when you're back** — this is your recipe file and Emir's orchestration file,
   changed without your sign-off because of the freeze deadline, not because your review doesn't
   matter.
+- **Reviewed and closed by Kadir on 2026-09-19.** Emir's merged implementation supersedes the
+  narrow `_apply_known_transform_default` special case: derived-column semantics and lineage are
+  now resolved in one shared path for all three analytics tools, while Can's two lineage entries
+  and tests remain. The special orchestrator import/override is gone, the real Q09 continuations
+  verify, and the merged suite is green (**1365 passed, 6 skipped, 362 subtests passed**). Can's
+  review request therefore requires no further Kadir action.
 
 ### 3. Q03 cannot be answered because the Q02 table has no house price index column (task T06, Medium)
-- Status: **implementation done on 17 Sept 2026; live routing/demo handoff pending.**
+- Status: **Kadir's scope and CAN demo handoff done on 19 Sept 2026.**
   `append_housing_price_index@1.0.0` extends only an active Q02 table, preserves every
   parent cell, appends the reviewed `evds.housing_price_index` values, and publishes the same
   artifact as version 3. The registered `lagged_association@1.0.0` accepts that version with
   KFE as cause, real housing credit as effect and `claim_level="causal"`; the real-data run is
-  graded `weak_association`. The full offline suite passes. EMIR still owns live selector
-  measurement and CAN owns the demo script/rehearsal.
+  graded `weak_association`. The full offline suite passes, CAN rehearsed the split append +
+  relationship flow twice, and EMIR added KFE01-KFE10. EMIR still owns the separate live selector
+  measurement; there is no remaining implementation or handoff action for Kadir.
 - Problem: the Q03 demo turn needs the Q02 table (nominal and real housing credit) extended with the EVDS house price index, preserving every existing cell, so that the causality tool can run on it as the next turn. The series is registered and bound; no continuation recipe adds it.
 - Solved when: a third turn after Q01 and Q02 publishes version 3 of the same artifact with the index column appended, every previous column byte-identical, verifiers green, and the causality tool accepts that table as its active input.
 - Where it lives: same folders as item 2; the Q21 continuation recipe is the closest existing pattern.
 - Depends on: item 1. Hands off to: EMIR (P2) for routing measurement and CAN (P4) for the demo script.
 
 ### 4. Q08 cannot be answered because there is no deflated credit-card series to run anomaly on (task T08, Medium)
+- Status: **not done; still assigned to Kadir as of 19 Sept 2026.**
 - Problem: Q08 asks for real growth of individual credit-card balances with unusual months flagged. The card balance, CPI and policy rate series exist in the catalog; no step produces the deflated growth table the anomaly tool needs.
 - Solved when: the Q08 question publishes a verified table with the deflated card balance and its growth, and a second turn flags unusual months through the anomaly tool with verifiers green.
 - Where it lives: same folders as item 2; the real housing credit index pipeline is the closest existing pattern.
@@ -152,6 +162,18 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - Where it lives: `analytics/recipes/*series*.py`, `analytics/column_semantics.py`,
   `evidence/artifacts.py`, `verification/flexible_series.py`, `web/fetch.py`, registry and plan templates.
 - Depends on: only the source-specific demo fixture (actual URL and labels) once mentors name it.
+
+## Remaining Kadir actions after the 19 Sept audit
+
+1. **T08:** implement and verify the deflated credit-card balance/growth table and its anomaly
+   continuation.
+2. **CP11 routing decision:** decide whether to add the proposed explicit `change_point`
+   descriptor wording for “seviyesi ne zaman değişti”, then measure the already-added CP11
+   fixture. The failing phrase previously rebuilt Q01 instead of continuing the active table.
+   This is a routing-hardening task, separate from the completed derived-column fix.
+3. **T23 source-specific rehearsal:** no work is possible until the mentors provide the actual
+   URL and labels. Once supplied, repeat the already-proven confirmation → verified table →
+   analytics/chart flow with that source.
 
 ## Not yours, but you will be asked
 - Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them. (T23 above sits right on top of this — read its ticket before assuming it reopens this line.)

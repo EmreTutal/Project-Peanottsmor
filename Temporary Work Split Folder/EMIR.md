@@ -32,18 +32,28 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   test_execute_recipe_fills_in_none_transform_for_anomaly_on_a_ratio_column_too`), live-verified
   through the Streamlit UI. Full writeup in `docs/deployment_decisions.md` T12-D006.
 
-### 2. Nobody knows whether the model routes to the three analytics tools (task T07, Medium)
+### 2. Live MIA routing for the analytics tools and the new recipes (task T07, Medium)
+- **Current status audit, 19 Sept:** the focused 37-call analytics-tool run is complete
+  (`docs/analysis/MIA_ANALYTICS_ROUTING_PROBE.md`: 30/30 correct tool, 26/30 correct tool plus
+  arguments, refusal 7/7). KADIR's dependency is also complete: the three T01/T06 script ids are
+  on `main`, and Emir added 30 positive phrasings (`KFE01–10`, `CDR01–10`, `NPL01–10`) plus the
+  negative cases. The broad v9/v5 artifacts currently in `runtime/logs` predate those fixture ids,
+  so the dedicated live run of the three recipe families and its written V4 result still belongs
+  to Emir. It is not a remaining Kadir handoff. The older status note below is retained as history.
 - **Status, 18 Sept evening: a 37-call single-pass re-measurement of the three analytics tools is prepared (`scripts/probe_mia_analytics_routing.py`, record skeleton `docs/analysis/MIA_ANALYTICS_ROUTING_PROBE.md`); still no key in Emir's environment.** Earlier note: the three analytics tools are measured; the three T01/T06 recipes are prepared and wait for the key.** KADIR measured the tools on 17 Sept (`e5e9a3a`, record `docs/analysis/MIA_ROUTING_PROBE_V3.md`: ANOM 10/10, CP 8/10, LAG 9/10, no change_point/anomaly confusion, refusals 40/40) and left `append_housing_price_index`, `analyze_credit_deposit_ratio` and `analyze_nonperforming_loan_ratio` to EMIR. Emir's 17 Sept fixture draft was dropped in favour of KADIR's committed one. Added on 18 Sept: 30 positive phrasings (`KFE01–10` on the Q02 table, `CDR01–10`, `NPL01–10` with explicit windows, all argument sets validated against the recipes' parameter models) and 3 negative cases (`N47` province KFE on the active table, `N48` weekly credit/deposit, `N49` KFE without a table (renumbered from N44–N46 on merge; Kadir's C+ commit took those ids)). `N02` and `N04` were reworded: they asked for exactly the two ratios T01 now computes, so as refusal targets they were stale; the V3/V4 refusal counts include them in their old form. `UNMEASURED_RECIPES` is empty in both test files. Still blocked on `MIA_API_KEY` (no `.env` on Emir's machine). Run when the key is in `.env`: `python scripts/probe_mia_structured_output.py --mode guided_json --output runtime/logs/mia_selector_probe_v9.json` and `python scripts/probe_mia_refusal_routing.py --output runtime/logs/mia_refusal_probe_v5.json`, then append a V4 section to the V3 record. Watch Q21 and KFE together: both continue the Q02 table with empty arguments, and V3 showed Q21 already falls as the registry grows.
 - Problem: change detection, anomaly and causality are registered scripts, but every test uses the fixture selector. Live MIA routing has been measured for the eight older recipes (110/110) and for refusals (33/33), never for these three. If the model does not pick them, the demo questions built by KADIR never reach them.
 - Solved when: a probe run against the live endpoint, with 10 to 15 Turkish phrasings per tool including near misses, is recorded next to the existing probes in `docs/analysis/` with counts, unstable cases and latency, and any descriptor collision found is reported to KADIR with the failing phrasing. Fixture and live results stay separate, as in the existing probe records.
 - Where it lives: `scripts/probe_mia_*`, `src/peanottsmor/llm/`, `docs/analysis/MIA_ROUTING_PROBE_V2.md`.
-- Depends on: the MIA key and KADIR's new script ids being on `main` (routing must be measured against the real descriptor list).
+- Depends on: a MIA key for Emir's remaining recipe-family run. **KADIR's script-id dependency is done.**
 
 ### 3. Verification of the new questions on the deployed app (part of T07)
+- **Current status audit, 19 Sept: KADIR and CAN dependencies done.** What remains for Emir is
+  the dedicated live-selector run of the KFE/CDR/NPL recipe families and its recorded counts,
+  the same remaining work as item 2.
 - **Status, 18 Sept: rescoped.** T13-D005 dropped the public deployment; the target is local `streamlit run`. Can's T15 rehearsals (`docs/DEMO_SCRIPT.md`, commits `d66c54b`..`6546f29`) already ran Q03, Q09, Q21, Q18 and Q19 live on a laptop. What remains for Emir is the live-selector run of the three T01/T06 recipes through the CLI with hashes read back, which is the same key dependency as item 2.
 - Problem: Q09, Q04 and Q03 will first work on laptops. Nobody has confirmed they work on the deployed URL with the real model, real network and real secrets.
 - Solved when: each of the three runs once end to end on the deployed URL with the live selector, the artifact and evidence files are read back and their hashes match, and the outcome is written into `docs/analysis/` in the format of `W3_Q09_ACTIVATION.md`.
-- Depends on: CAN's deployment (P4) being reachable; KADIR's recipes.
+- Former dependencies: **CAN's local rehearsal path and KADIR's recipes are both satisfied.**
 
 ### 4. Optional: Q10 has no securities-share table (task T09, Medium) — only if items 1 to 3 are done by noon on 18 Sept
 - **Status: declared out on 18 Sept.** Three reasons. Item 3 is not done and cannot be by noon (no deployed URL). The V3 routing record measured that registry growth alone dropped Q21 from 10/10 at 8 recipes to 2/10 at 12, and the registry is now at 18 selectable descriptors, so a nineteenth recipe two days before the freeze risks the demo turns that already exist. Q10 is not in `docs/DEMO_SCRIPT.md`. If it is wanted after the submission, the pattern is `analytics/recipes/banking_ratios.py` with `bddk.securities.month_end` over `bddk.total_assets.month_end` and `tcmb.policy_rate.one_week_repo` as the causality cause column; all three series are in the catalog.
@@ -82,11 +92,18 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
 - Depends on: only the mentors naming the actual source for a source-specific rehearsal; this is
   no longer a code or design blocker.
 
-### 8. NEW 18 Sept evening — derived ratio columns refused by the analytics tools' `auto` transform (started 18 Sept, Emir)
-- **Status: done 18 Sept night (uncommitted).** Report `Reports/2026-09-18_derived-column-semantics.md`; tests `tests/test_derived_column_semantics.py`; all four continuations on the Q09 table verified through the real graph. Original note: measured on `0390859`: change_point on a ratio column works only through Can's post-selection override; `anomaly` on the same column and `change_point` on the ratio's delta column still return `arguments_invalid` (`scratchpad/review_0390859.md`, sections 2–3).
+### 8. NEW 18 Sept evening — derived ratio columns refused by the analytics tools' `auto` transform (done, Emir)
+- **Status: merged, reviewed and closed on 19 Sept.** Report
+  `Reports/2026-09-18_derived-column-semantics.md`; tests
+  `tests/test_derived_column_semantics.py`; all four continuations on the Q09 table verified
+  through the real graph. Kadir reviewed the replacement of Can's narrow override: the shared
+  semantics implementation is accepted, the orchestrator special case is removed, and no Kadir
+  action remains on this fix.
 - Plan: `analytics/column_semantics.resolve` answers for a derived column whose lineage it knows, with a measure type derived from the operator that made it (ratio → analysed in level, delta → in level), so `_common.choose_transform` picks the transform for all three tools and the verifier sees the same decision. Then remove `_apply_known_transform_default` and the recipe import from `orchestration/execution.py`; keep Can's two lineage entries and his tests (they must still pass unchanged).
 - Solved when: anomaly, change_point and lagged_association each accept both ratio columns and the delta column with `transform` left at `auto`, through the real graph, verifiers green; `execution.py` imports no recipe module; full suite green.
-- Also started: fixture case `CP11` (the phrasing that misrouted in `ANALYTICS_LIVE_SMOKE.md` 1a) so the next probe run measures it. The descriptor change itself waits for KADIR (proposal in `MIA_ANALYTICS_ROUTING_PROBE.md`).
+- Separate open item: fixture case `CP11` exists, but the proposed `change_point` descriptor
+  wording and its live measurement still wait for KADIR. This is routing hardening and does not
+  reopen the completed derived-column item.
 
 ## Not yours
 - Generic operator continuation and multi-step plans in the LangGraph adapter are cut before the freeze; do not start them. (Task T23 above sits right on top of this — read its ticket before assuming it reopens this line.)
