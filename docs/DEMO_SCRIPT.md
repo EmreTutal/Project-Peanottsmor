@@ -1,7 +1,8 @@
 # Demo Script (T15)
 
-**Owner:** Can Yüzbey · **Status:** draft — Tur 1/2 tam doğrulandı, Tur 4 (Q03) ve Tur 5 (Q09)
-kısmen doğrulandı (bkz. altlarındaki "Yerel prova" notları), Tur 3 (Q21) hâlâ hiç koşulmadı ·
+**Owner:** Can Yüzbey · **Status:** draft — Tur 1/2/3 tam doğrulandı, Tur 4 (Q03) ve Tur 5 (Q09)
+kısmen doğrulandı (bkz. altlarındaki "Yerel prova" notları) — Tur 5'in kırılma-noktası adımı
+hâlâ bozuk, düzeltme bekleniyor ·
 **Depends on:** ~~T13 (deployed URL)~~ **artık gerekmiyor** — ekip 2026-09-18'de demoyu canlıya
 almama kararı aldı, bu yüzden yerel `streamlit run` provası artık geçerli prova sayılıyor (bkz.
 "Açık bağımlılıklar"); KADIR'in Q03/Q09 recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu);
@@ -69,8 +70,13 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 - **Durum:** `append_mortgaged_sales_share@1.0.0` registry'de `stable` (2026-09-18 doğrulandı).
   Fixture'ın `not_implemented` notu (`MVP_NARROW_ACCEPTANCE.md` §5, 14 Eylül tarihli) artık **geçersiz**
   — recipe o tarihten sonra eklendi.
-- **Beklenen cevap cümlesi:** **prova ile doğrulanacak** — bu recipe için kayıtlı bir canlı
-  çalıştırma bulunamadı; gerçek sayılar T13 URL'sinde ilk provada okunup buraya yazılacak.
+- **Yerel prova (2026-09-18, Claude ile, T13 URL'si olmadan):** Q01→Q02→Q21 zinciri canlı koşuldu.
+  `append_mortgaged_sales_share@1.0.0`, run `run_b290d9a4da2241c1be5f67c6822549e0`, tablo
+  `artifact_3a8379ff981445988e85e195b04e80cf v5` (v2'den türetildi). 6/6 doğrulama geçti,
+  `columns_preserved` ve `rate_down_relation` dahil — Q02'nin nominal/reel/faiz sütunları bozulmadı.
+- **Beklenen cevap cümlesi (gerçek, canlı koşudan):** *"İpotekli satış payı 60 aylık tabloya
+  eklendi. Faizin düştüğü 32 ayın 20 tanesinde pay arttı, 12 tanesinde azaldı, 0 tanesinde
+  değişmedi."*
 - **Ekranda işaret edilecek:** yeni sütunun yüzde formatı, Q02'den gelen mevcut sütunların
   bozulmadığı
 - **Yedek:** eğer canlı koşu beklenmedik davranırsa, Tur 3'ü atla ve Tur 4'e (Q03) geç — Q21, Q03'ten
@@ -188,12 +194,11 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 
 ## Prova planı
 
-1. **Tamamlandı (2026-09-18, yerel):** Tur 1, Tur 2 tam doğrulandı (sayılar değişmedi). Tur 4
-   (Q03) canlı doğrulandı ama iki soruya bölünerek sunulmalı. Tur 5 (Q09) kısmen doğrulandı — oran
-   kısmı çalışıyor, kırılma-noktası kısmı `arguments_invalid` ile bozuk.
+1. **Tamamlandı (2026-09-18, yerel):** Tur 1, Tur 2, Tur 3 (Q21) tam doğrulandı. Tur 4 (Q03) canlı
+   doğrulandı ama iki soruya bölünerek sunulmalı. Tur 5 (Q09) kısmen doğrulandı — oran kısmı
+   çalışıyor, kırılma-noktası kısmı `arguments_invalid` ile bozuk.
 2. **Kalan öncelik:** Tur 5'in kırılma-noktası kırıklığını araştır/düzelt (recipe/routing sahibi
-   gerekiyor, bkz. altında); Tur 3 (Q21) — recipe var ama hiç canlı koşu yok, hâlâ ilk provasını
-   bekliyor.
+   gerekiyor, bkz. altında) — demo script'teki tüm turların canlı koşusu artık bundan ibaret.
 3. Tur 6, 7 zaten canlı doğrulanmış; prova bunları **tekrar çalıştırıp** sayıların hâlâ aynı
    çıktığını (veri değişmediyse) teyit etmek için yapılır, keşif için değil.
 4. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
