@@ -289,3 +289,54 @@ because these are operational/product decisions, not Day 2 scientific-analysis d
   `tests/test_w4_cli_ui_trace.py`.
 - **Timestamp:** 2026-09-18
 - **Supersedes / superseded by:** corrects T12-D001-D003's "Done" status for this one criterion
+
+## T12-D006 — Anomaly-marker chart: two more real gaps, same "Done" claim
+
+- **Status:** both fixed and verified live
+- **Question:** T12-D005 fixed the regime band; the ticket's other untested acceptance criterion
+  was the `anomaly_<column>` triangle marker (same `_render_generic_chart`, never exercised by any
+  of the 7 demo turns). Asked (2026-09-18, self-directed, user approved "kontrol et"): does it
+  share the regime band's bug class? Code reading suggested no (no pixel-value y, no attached
+  selection), but per this session's own standard, "the code looks right" is not proof — the
+  regime band was marked Done on that same basis and turned out broken. Live-verifying it required
+  a real `anomaly_<column>` table, which surfaced a first, unrelated bug before the chart could
+  even be reached.
+- **Bug 1 — `anomaly` inherited Q09's "auto" transform wall (orchestration/execution.py):** the
+  fix in commit `0390859` (this file, T13/Q09 section) added `_apply_known_transform_default` to
+  fill in `transform="none"` for the two computed ratio columns, but scoped it to
+  `script_ref.script_id == "change_point"` only. `anomaly` resolves "auto" through the identical
+  `analytics/recipes/_common.py::choose_transform` path and hit the same wall — live-reproduced: a
+  natural-language anomaly question on the NPL ratio column failed `arguments_invalid` before the
+  recipe ever ran. Fix: generalized the gate to `{"change_point", "anomaly"}` (both have a single
+  `column` + `transform` param, the shape the hint applies to). `lagged_association` uses the same
+  resolver but has `cause_column`/`effect_column` instead — deliberately left out, noted as a
+  follow-up in the function's docstring rather than guessed at.
+- **Bug 2 — the triangle marker plotted the wrong months (`src/peanottsmor/ui/app.py`):** once a
+  real anomaly table could be produced, DOM inspection showed 66 filled triangles at only 2
+  distinct x-positions, for a run with 7 genuinely flagged months out of 66. Root cause:
+  `flag_col` round-trips through the artifact CSV and Polars as `Int64` (`0`/`1`), and
+  `chart_frame.loc[chart_frame[flag_col].fillna(False)]` used that int Series directly as a mask.
+  pandas' `.loc[...]` does not treat a non-bool Series as boolean — it does label-based selection
+  instead, silently returning whichever rows sit at index labels `0` and `1`, once per entry in
+  the mask. No exception, no Streamlit error, just the wrong months plotted, repeated. Fix: cast
+  explicitly — `chart_frame[flag_col].fillna(False).astype(bool)`.
+- **Verification:** both bugs TDD'd first
+  (`tests/test_banking_ratio_recipes.py::test_execute_recipe_fills_in_none_transform_for_anomaly_on_a_ratio_column_too`,
+  `tests/test_w4_cli_ui_trace.py::test_anomaly_marker_only_plots_rows_the_recipe_actually_flagged`
+  — the latter actually executes `_render_generic_chart` with a fake `st` and a synthetic frame
+  whose flagged rows deliberately avoid index 0/1, so the old buggy code fails it and the fix
+  passes it). Then live end-to-end through the Streamlit UI, replaying the same 3-turn chain
+  (ratio → change_point → anomaly, threshold lowered to surface real flags): DOM inspection
+  confirmed exactly 7 triangle marks at 7 distinct x-positions, matching the 7 months the answer
+  sentence named. `pytest tests/` (not repo root — a stale, permission-locked
+  `runtime/tmp/w2_graph_9f7x1m82` from before this session blocks bare collection, unrelated to
+  this change and reproduced identically with the fix stashed out): 1268 passed, 2 known
+  pre-existing `test_narrow_eval.py` failures (Q19 narrow-eval, not this ticket's), 38 pre-existing
+  `tmp_path`-permission errors — all three counts identical with and without this change.
+- **Artifacts affected:** `src/peanottsmor/orchestration/execution.py`,
+  `src/peanottsmor/ui/app.py::_render_generic_chart`, `tests/test_banking_ratio_recipes.py`,
+  `tests/test_w4_cli_ui_trace.py`.
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** extends T12-D005 (regime band) and the Q09 fix (commit
+  `0390859`) to a second recipe; touches `orchestration/execution.py`, owned by Emir (P2) —
+  disclosed in `Temporary Work Split Folder/EMIR.md` item 1.

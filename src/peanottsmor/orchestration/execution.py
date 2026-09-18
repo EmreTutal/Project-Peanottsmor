@@ -35,26 +35,31 @@ from ..scripts.spec import ExecutionContext, ScriptExecutionError
 from ..validation import DatasetValidationError
 from .refusal import explain_refusal
 
-#: `change_point`'s own script id -- the only recipe `RATIO_COLUMN_TRANSFORM_HINTS`
-#: applies to.
-_CHANGE_POINT_SCRIPT_ID = "change_point"
+#: Recipes with a single `column` + `transform` param (both `change_point` and
+#: `anomaly` share this shape via `analytics/recipes/_common.py::choose_transform`)
+#: that `RATIO_COLUMN_TRANSFORM_HINTS` applies to. `lagged_association` uses
+#: the same resolver but has no single `column` field (it has
+#: `cause_column`/`effect_column` sharing one `transform`), so it is excluded
+#: here rather than guessed at -- see its own params model before extending.
+_SINGLE_COLUMN_TRANSFORM_SCRIPT_IDS = {"change_point", "anomaly"}
 
 
 def _apply_known_transform_default(script_ref: ScriptRef, params):
     """Fill in a known-correct `transform` a continuation question left unset.
 
-    `change_point` refuses its "auto" default on a column the series registry
-    cannot resolve, because guessing a stock/flow transform for an arbitrary
-    unknown column is not safe -- see `analytics/column_semantics.py`. Two
-    specific derived ratio columns are an exception the recipe layer already
-    knows the answer to (`RATIO_COLUMN_TRANSFORM_HINTS`); a natural-language
-    continuation question naming one of them has no way to state that itself,
-    so it is filled in here rather than left to the model to guess or refuse.
+    `change_point` and `anomaly` both refuse their "auto" default on a column
+    the series registry cannot resolve, because guessing a stock/flow
+    transform for an arbitrary unknown column is not safe -- see
+    `analytics/column_semantics.py`. Two specific derived ratio columns are an
+    exception the recipe layer already knows the answer to
+    (`RATIO_COLUMN_TRANSFORM_HINTS`); a natural-language continuation question
+    naming one of them has no way to state that itself, so it is filled in
+    here rather than left to the model to guess or refuse.
 
     A no-op for every other script, column or an explicitly-stated transform:
     this never changes behaviour outside the one case it targets.
     """
-    if script_ref.script_id != _CHANGE_POINT_SCRIPT_ID:
+    if script_ref.script_id not in _SINGLE_COLUMN_TRANSFORM_SCRIPT_IDS:
         return params
     column = getattr(params, "column", None)
     if getattr(params, "transform", None) != "auto":

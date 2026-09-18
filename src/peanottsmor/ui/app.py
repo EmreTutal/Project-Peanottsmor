@@ -912,7 +912,14 @@ def _render_generic_chart(st, frame) -> None:
             )
 
         if has_flag:
-            flagged = chart_frame.loc[chart_frame[flag_col].fillna(False)]
+            # `flag_col` round-trips through the artifact CSV as an int
+            # (0/1), not a bool -- pandas' `.loc[...]` does not treat a
+            # non-bool Series as a boolean mask, it does label-based
+            # selection instead, silently picking whatever rows sit at
+            # index labels 0/1 rather than the actually-flagged rows (no
+            # exception; verified live 2026-09-18 against a real `anomaly`
+            # run). The explicit `.astype(bool)` is what makes this a mask.
+            flagged = chart_frame.loc[chart_frame[flag_col].fillna(False).astype(bool)]
             if not flagged.empty:
                 data_layers.append(
                     alt.Chart(flagged)

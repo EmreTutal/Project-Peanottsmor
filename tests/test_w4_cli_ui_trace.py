@@ -333,6 +333,82 @@ def test_regime_band_has_explicit_pixel_height_and_independent_y_scale() -> None
     )
 
 
+class _FakeStreamlit:
+    """Enough of the `st` surface for `_render_generic_chart` to run headless."""
+
+    def __init__(self) -> None:
+        self.altair_charts: list = []
+
+    def subheader(self, *args, **kwargs) -> None:
+        pass
+
+    def caption(self, *args, **kwargs) -> None:
+        pass
+
+    def line_chart(self, *args, **kwargs) -> None:
+        pass
+
+    def altair_chart(self, chart, **kwargs) -> None:
+        self.altair_charts.append(chart)
+
+
+def test_anomaly_marker_only_plots_rows_the_recipe_actually_flagged() -> None:
+    """T12 acceptance: `anomaly_<column>` months must be marked -- and *only*
+    those months, not every row.
+
+    Found 2026-09-18 while checking the anomaly triangle for the same class
+    of silent bug the regime band had (see
+    `test_regime_band_has_explicit_pixel_height_and_independent_y_scale`
+    above). It is a different bug, but just as silent: the CSV-loaded flag
+    column round-trips through Polars as `Int64` (values `0`/`1`), and
+    `chart_frame.loc[chart_frame[flag_col].fillna(False)]` uses an int
+    Series as the mask. pandas does not treat a non-bool Series as a
+    boolean mask for `.loc[]` -- it does *label-based* selection instead,
+    picking whichever rows happen to sit at index labels `0` and `1` and
+    repeating them once per entry in the mask. Live DOM inspection against
+    a real `anomaly` run (7 genuinely flagged months out of 66) showed 66
+    filled triangles clustered at only 2 distinct x-positions -- the chart
+    was silently plotting the wrong months, repeated, not the flagged ones.
+    No Python exception, no Streamlit error banner, just wrong data on a
+    picture the demo needs to be trusted.
+    """
+
+    import polars as pl
+
+    column = "npl_ratio"
+    flag_col = f"anomaly_{column}"
+    periods = [f"2021-{month:02d}" for month in range(1, 7)]
+    # Flags deliberately avoid rows 0 and 1 -- the buggy label-based
+    # selection would return rows 0/1 regardless of these values, so a test
+    # that happened to flag row 0 or 1 could pass even with the bug.
+    flags = [0, 0, 0, 1, 0, 1]
+    frame = pl.DataFrame(
+        {
+            "period": periods,
+            column: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            flag_col: flags,
+        }
+    )
+
+    fake_st = _FakeStreamlit()
+    ui_app._render_generic_chart(fake_st, frame)
+
+    assert fake_st.altair_charts, "expected at least one chart to be rendered"
+    layered = fake_st.altair_charts[0]
+    # No regime column in this frame, so `layered` is `data_group` itself
+    # (not wrapped in an outer rect/data-group layer) -- see
+    # `_render_generic_chart`'s `layered = alt.layer(rect_layer, data_group)
+    # if rect_layer is not None else data_group` branch.
+    anomaly_layer = layered.layer[-1]
+    flagged_periods = sorted(anomaly_layer.data["period"].tolist())
+    assert flagged_periods == ["2021-04", "2021-06"], (
+        f"expected only the truly-flagged months, got {flagged_periods} -- "
+        "the flag column's dtype must be cast to bool before use as a "
+        "pandas boolean mask, or .loc[] silently does label-based "
+        "selection instead"
+    )
+
+
 def test_live_web_smokes_remain_opt_in() -> None:
     marked = Path(__file__).resolve().parents[1] / "tests"
     search = (marked / "test_web_search_backend.py").read_text(encoding="utf-8")

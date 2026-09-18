@@ -17,6 +17,19 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   a live `arguments_invalid` bug in Q09's continuation; full writeup and Kadir's copy of this note
   in `KADIR.md` item 2. Flagging here since this is your file — please review alongside whatever
   T03 work you do here, commit `0390859`.
+- **Update, same day, later (Can, same file again):** while checking T12's anomaly-marker chart
+  for a UI bug, found the fix above was scoped too narrowly — `_apply_known_transform_default`
+  only activated for `script_ref.script_id == "change_point"`, but `anomaly` resolves its "auto"
+  transform through the exact same `analytics/recipes/_common.py::choose_transform` path and hit
+  the identical wall on the same two ratio columns (live-reproduced: a natural-language anomaly
+  question on the NPL ratio column failed `arguments_invalid` before reaching the recipe at all).
+  Generalized the script_id gate to `{"change_point", "anomaly"}` (both share the single-`column`
+  params shape this hint applies to); `lagged_association` uses the same resolver but has
+  `cause_column`/`effect_column` instead of one `column` field, so it was deliberately left out
+  rather than guessed at — noted in the function's own docstring as a follow-up, not fixed here.
+  TDD'd (`tests/test_banking_ratio_recipes.py::
+  test_execute_recipe_fills_in_none_transform_for_anomaly_on_a_ratio_column_too`), live-verified
+  through the Streamlit UI. Full writeup in `docs/deployment_decisions.md` T12-D006.
 
 ### 2. Nobody knows whether the model routes to the three analytics tools (task T07, Medium)
 - Problem: change detection, anomaly and causality are registered scripts, but every test uses the fixture selector. Live MIA routing has been measured for the eight older recipes (110/110) and for refusals (33/33), never for these three. If the model does not pick them, the demo questions built by KADIR never reach them.
