@@ -12,6 +12,8 @@ Nothing here imports the recipe or the shared primitives; `statsmodels` and
 
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import warnings as _warnings
 
@@ -397,7 +399,10 @@ def _granger(effect: list[float], cause: list[float], max_lag: int) -> dict[int,
     ceiling = min(max_lag, (len(effect) - 2) // 3)
     if ceiling < 1:
         return {}
-    with _warnings.catch_warnings():
+    # statsmodels 0.15 dropped `verbose` and prints every lag's table to
+    # stdout unconditionally. The CLI's `--json` output is stdout, so the
+    # tables must be swallowed here or the answer document is not JSON.
+    with _warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):
         _warnings.simplefilter("ignore")
         results = grangercausalitytests(
             np.column_stack([np.asarray(effect), np.asarray(cause)]), maxlag=ceiling

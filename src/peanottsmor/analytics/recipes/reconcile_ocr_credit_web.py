@@ -6,6 +6,8 @@ Percent change is computed from the reconciled pair by code, never from OCR.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 from pathlib import Path
 
@@ -37,6 +39,7 @@ from ...web.parsers import OcrEngine, ParserRegistry
 from ...web.verification import WebObservation, percent_change, reconcile_values
 from ..column_semantics import resolve
 
+
 SCRIPT_REF = ScriptRef(script_id="reconcile_ocr_credit_web", version="1.0.0")
 SERIES_ID = "bddk.total_credit.month_end"
 EVIDENCE_ID = "q19-ocr-credit-reconciliation-v1"
@@ -55,6 +58,31 @@ PUBLIC_IMAGE_URL = (
     "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/main/"
     "q19_total_credit.png"
 )
+_injected_transport: ContextVar[FetchTransport | None] = ContextVar(
+    "reconcile_ocr_credit_web_transport", default=None
+)
+_injected_ocr_engine: ContextVar[OcrEngine | None] = ContextVar(
+    "reconcile_ocr_credit_web_ocr_engine", default=None
+)
+
+
+@contextmanager
+def using_inputs(transport: FetchTransport, ocr_engine: OcrEngine):
+    """Temporarily supply deterministic web/OCR inputs to registry execution.
+
+    The registry invokes recipe handlers with only ``params`` and ``context``.
+    Fixture evaluation therefore cannot pass the existing keyword-only test
+    doubles directly.  Context-local overrides preserve the production path,
+    avoid process-wide monkeypatching and mirror the Q17/Q18 fixture hooks.
+    """
+
+    transport_token = _injected_transport.set(transport)
+    ocr_token = _injected_ocr_engine.set(ocr_engine)
+    try:
+        yield
+    finally:
+        _injected_ocr_engine.reset(ocr_token)
+        _injected_transport.reset(transport_token)
 
 
 class Params(BaseModel):
@@ -75,8 +103,17 @@ def handler(
 ) -> RecipePayload:
     if not isinstance(params, Params):
         raise TypeError("Params is required")
+    active_transport = transport if transport is not None else _injected_transport.get()
+    active_ocr_engine = (
+        ocr_engine if ocr_engine is not None else _injected_ocr_engine.get()
+    )
     try:
-        return _reconcile(params, context, transport=transport, ocr_engine=ocr_engine)
+        return _reconcile(
+            params,
+            context,
+            transport=active_transport,
+            ocr_engine=active_ocr_engine,
+        )
     except WebError as exc:
         raise ScriptExecutionError(exc.error_code, str(exc)) from exc
     except LakehouseError as exc:

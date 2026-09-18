@@ -24,7 +24,7 @@ Karar kaydı bir paragraf veya tablo satırı kadar kısa olabilir. Yeni teknolo
 | ID | Öneri | Hizmet ettiği amaç | Bedeli / yeniden açma koşulu |
 |---|---|---|---|
 | A01 | Tek Python reposu, sorumluluklara ayrılmış modüller | Dört kişinin aynı sözleşmeyle hızlı entegrasyonu | Bağımsız ölçekleme sınırlı; gerçek eşzamanlılık ihtiyacı doğarsa servis ayrımı |
-| A02 | Raw dosyalar + normalize Parquet + DuckDB | Orijinali koruma ve tekrarlanabilir analitik sorgu | Tek ingestion yazarı; zorunlu tablo formatı veya çoklu yazar ihtiyacında yeniden değerlendirme |
+| A02 | Raw dosyalar + normalize CSV snapshot'ları; DuckDB **ertelendi** (17 Eylül kararı, aşağıda) | Orijinali koruma ve tekrarlanabilir analitik sorgu | Tek ingestion yazarı; zorunlu tablo formatı veya çoklu yazar ihtiyacında yeniden değerlendirme |
 | A03 | Seri sözlüğü ve açık dönüşüm kuralları | Doğru seri, frekans, birim ve stok/akım seçimi | Metadata emeği gerektirir; bunu LLM tahminine bırakamayız |
 | A04 | Tek orchestrator, yapılandırılmış işlem planı, sınırlı tool döngüsü | Soruyu araçlara bağlamak ve çok adımlı çalışmak | Özel akış kodu gerekir; durum yönetimi büyürse framework değerlendirilir |
 | A05 | İzinli işlemlerden sorgu/fonksiyon derleme | Sayısal doğruluk, kontrol ve yeni soru kombinasyonları | Desteklenen işlem kümesi sınırlı; ihtiyaç olunca işlem eklenir |
@@ -36,9 +36,9 @@ Karar kaydı bir paragraf veya tablo satırı kadar kısa olabilir. Yeni teknolo
 
 Python modülleri mantıksal sınırlar olacaktır; her modül için ayrı sunucu, container veya veritabanı kurulmayacak. URL çıkarımı ve sorgu yürütmesi gibi riskli işler gerektiğinde kısıtlı alt süreçte çalışabilir; bu, dağıtık mikroservis mimarisi gerektirmez.
 
-14 Eylül güvenlik planlama eki: [Güvenlik ve guardrail katmanı uygulama planı](GUVENLIK_GUARDRAIL_PLANI.md), mevcut Q01→Q02 ve LangGraph kodunu temel alarak bu sınırların nasıl zorlanacağını tanımlar. Model önerileri yerel şema, sahiplik, faz/kabiliyet whitelist'i ve atomik kaynak bütçesinden geçer; güvenlik reddi yeniden planlamayla kaldırılamaz. Public demo ve yeni URL/DuckDB araçları ilgili kabul kapıları geçilmeden açılmaz. Belge bir uygulama önerisidir; kontrollerin tamamlandığını ifade etmez.
+14 Eylül güvenlik planlama eki: [Güvenlik ve guardrail katmanı uygulama planı](GUVENLIK_GUARDRAIL_PLANI.md), mevcut Q01→Q02 ve LangGraph kodunu temel alarak bu sınırların nasıl zorlanacağını tanımlar. Model önerileri yerel şema, sahiplik, faz/kabiliyet whitelist'i ve atomik kaynak bütçesinden geçer; güvenlik reddi yeniden planlamayla kaldırılamaz. Public demo ve yeni URL araçları ilgili kabul kapıları geçilmeden açılmaz. Belge bir uygulama önerisidir; kontrollerin tamamlandığını ifade etmez.
 
-Veri sorgulama tercihi önceki incelemede doğrulanan [DuckDB Parquet desteğine](https://duckdb.org/docs/stable/data/parquet/overview) dayanıyor. Dosya/ağ erişimi olan sorgular için [DuckDB güvenlik sınırları](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview) korunacak.
+**17 Eylül 2026 kararı — DuckDB bu teslimin kapsamı dışındadır.** A02'nin DuckDB parçası uygulanmadı ve 20 Eylül teslimine kadar uygulanmayacak. Bugünkü kod: `lakehouse/` seri tablolarını `data/catalog/datasets.csv` ile kayıtlı CSV snapshot'larından, seri kimliklerinden bağlayarak kurar; hiçbir Python dosyası `duckdb` içe aktarmaz; artifact tabloları `data/artifacts/<id>/vNNNN/table.csv` olarak yazılır; serbest SQL yolu yoktur. Gerekçe: kayıtlı 40 serilik aylık veri CSV ile deterministik olarak sorgulanıyor, DuckDB ek bir güvenlik sınırı (dosya/ağ/extension erişimi) ve kurulum bağımlılığı getiriyor ve karşılığında teslim edilen hiçbir soru ona ihtiyaç duymuyor. Bu kararla `pyproject.toml` bağımlılığı kaldırıldı; `docs/YOL_HARITASI.md` (A03, G2), `docs/VERI_DOSYA_YAPISI.md`, `data/README.md`, `runtime/README.md` ve `src/README.md` koda uyacak biçimde düzeltildi. `docs/GUVENLIK_GUARDRAIL_PLANI.md`, `docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md`, `docs/ILK_VERI_CEKIMI.md`, `docs/TEK_SCRIPT_MVP_PLANI.md` ve `HACKATHON_KOORDINASYON_PLANI.md` içindeki DuckDB anlatımları tarihli planlama metinleridir; uygulanmış bir katmanı tarif etmez. Yeniden açma koşulu: tek makinede CSV'nin yetmediği ölçülen bir sorgu hacmi veya birden çok yazarın aynı anda yazdığı bir tablo ihtiyacı.
 
 ## Sistemin sorumluluk sınırları
 
@@ -110,4 +110,4 @@ Repo standartları kısa tutulacak: ortak ortam ve sabit bağımlılıklar; anah
 
 ## Sıradaki karar görüşmesi
 
-Önce veri katmanını ve temel işlem sözleşmesini seçelim: kaynağı nasıl saklıyoruz, bir gözlemin kimliği ne, metadata hangi dönüşümlere izin veriyor ve DuckDB hangi veriyi sorguluyor? Bunlar kesinleştikten sonra agent/tool sınırları, Kloudeks modeli ve arayüz/dağıtım kararı tamamlanır. Sonrasında yol haritası ve görevler bu bağımlılıklardan çıkarılır.
+Önce veri katmanını ve temel işlem sözleşmesini seçelim: kaynağı nasıl saklıyoruz, bir gözlemin kimliği ne, metadata hangi dönüşümlere izin veriyor ve lakehouse hangi snapshot'ı okuyor? Bunlar kesinleştikten sonra agent/tool sınırları, Kloudeks modeli ve arayüz/dağıtım kararı tamamlanır. Sonrasında yol haritası ve görevler bu bağımlılıklardan çıkarılır.

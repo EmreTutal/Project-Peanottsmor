@@ -453,6 +453,41 @@ def test_worker_environment_forwards_windows_system_drive(
     assert "must-not-leak" not in env.values()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="the literal %SystemDrive% folder is a Windows expansion artefact")
+def test_worker_subprocess_leaves_no_systemdrive_folder_in_its_cwd(tmp_path) -> None:
+    """The dict test above says SYSTEMDRIVE is forwarded; this says it was enough.
+
+    Measured on 17 Sept: with the pre-fix environment the worker either failed to
+    import the package or left a literal `%SystemDrive%/ProgramData/...` tree in
+    the current directory, and that tree turned up untracked in the repo root
+    after every test run. The check runs the real worker in an empty directory.
+    """
+
+    import base64
+    import json
+
+    request = json.dumps(
+        {
+            "operation": "parse",
+            "content": base64.b64encode(b"<html><body><p>merhaba</p></body></html>").decode("ascii"),
+            "media_type": "text/html",
+            "source_url": "https://example.org/x",
+        }
+    )
+    completed = subprocess.run(
+        [sys.executable, "-m", "peanottsmor.web.worker"],
+        input=request,
+        text=True,
+        capture_output=True,
+        timeout=60,
+        check=False,
+        env=worker_environment(),
+        cwd=tmp_path,
+    )
+    assert completed.returncode == 0, completed.stderr[-300:]
+    assert sorted(path.name for path in tmp_path.iterdir()) == []
+
+
 def test_isolated_parse_timeout_and_keyless_env(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 

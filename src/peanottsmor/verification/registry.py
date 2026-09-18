@@ -67,6 +67,12 @@ from .frequency import (
     VERIFIER_ID as FREQUENCY_RULE_ID,
     verify_frequency_rule_applied,
 )
+from .flexible_series import (
+    EXTERNAL_ID as FLEXIBLE_EXTERNAL_ID,
+    REGISTERED_ID as FLEXIBLE_REGISTERED_ID,
+    verify_external_table,
+    verify_registered_table,
+)
 from .operators import (
     DEFLATE_ID as OPERATOR_DEFLATE_ID,
     DELTA_ID,
@@ -189,6 +195,8 @@ class VerifierRegistryError(RuntimeError):
 
 
 VERIFIERS: dict[str, Verifier] = {
+    FLEXIBLE_REGISTERED_ID: verify_registered_table,
+    FLEXIBLE_EXTERNAL_ID: verify_external_table,
     PROVINCE_SECTOR_SHAPE_ID: verify_province_sector_shape,
     PROVINCE_SECTOR_ARITHMETIC_ID: verify_province_sector_arithmetic,
     PROVINCE_SECTOR_RANKING_ID: verify_province_sector_ranking,
@@ -640,6 +648,30 @@ def verify_recipe_payload(
             Decimal(str(data.summary["percent_change"]))
         )
         units["percent_change"] = "percent"
+    elif script_ref.script_id == "build_registered_series_table" and {
+        FLEXIBLE_REGISTERED_ID, EVIDENCE_ID, SERIES_ID
+    } <= passed_ids:
+        summary = data.summary
+        verified["start_month"] = str(summary["start_month"])
+        verified["end_month"] = str(summary["end_month"])
+        verified["row_count"] = int(summary["row_count"])
+        units["row_count"] = "count"
+        verified["series_count"] = len(summary["series_ids"])
+        units["series_count"] = "count"
+    elif script_ref.script_id == "onboard_external_monthly_series" and {
+        FLEXIBLE_EXTERNAL_ID, EVIDENCE_ID, SERIES_ID
+    } <= passed_ids:
+        summary = data.summary
+        verified["start_month"] = str(summary["start_month"])
+        verified["end_month"] = str(summary["end_month"])
+        verified["row_count"] = int(summary["row_count"])
+        units["row_count"] = "count"
+        verified["column"] = str(summary["column"])
+        units["column"] = "column_id"
+        verified["unit"] = str(summary["unit"])
+        units["unit"] = "unit"
+        verified["measure_type"] = str(summary["measure_type"])
+        units["measure_type"] = "measure_type"
 
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(

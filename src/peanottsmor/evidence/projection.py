@@ -68,7 +68,10 @@ class ArtifactProjection(BaseModel):
     artifact_id: str = Field(min_length=1)
     version: int = Field(ge=1)
     parent_version: int | None = None
-    producer: ScriptRef
+    #: The script that wrote the version, or `None` with `tool` naming the
+    #: public tool that did. Mirrors `LoadedArtifact`.
+    producer: ScriptRef | None
+    tool: str | None = None
     row_count: int = Field(ge=0)
     columns: tuple[ColumnProjection, ...] = ()
     month_coverage: MonthCoverage | None = None
@@ -173,7 +176,11 @@ def build_projection(
         "artifact_id": loaded.ref.artifact_id,
         "version": loaded.ref.version,
         "parent_version": parent_version,
-        "producer": loaded.producer.model_dump(mode="json"),
+        "producer": (
+            loaded.producer.model_dump(mode="json")
+            if loaded.producer is not None
+            else None
+        ),
         "row_count": len(loaded.rows),
         "columns": [column.model_dump(mode="json") for column in columns],
         "month_coverage": (
@@ -184,6 +191,10 @@ def build_projection(
         "table_sha256": table_sha256,
         "dataset_sha256": dataset_sha256,
     }
+    if loaded.tool is not None:
+        # Added only for a tool table, so a recipe artifact's projection keeps
+        # the bytes, and the hash, it had before tool tables could be loaded.
+        body["tool"] = loaded.tool
     digest = hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
     return ArtifactProjection(**body, projection_sha256=digest)
 
@@ -205,13 +216,18 @@ def project_artifact(
 
     loaded = store.load(ref)
     version_dir = store.root / ref.artifact_id / f"v{ref.version:04d}"
-    result = json.loads((version_dir / "result.json").read_text(encoding="utf-8"))
-    table_ref = next(
-        item
-        for item in result.get("artifacts", [])
-        if isinstance(item, dict) and item.get("kind") == "table"
-    )
-    parent = table_ref.get("parent") or None
+    result_path = version_dir / "result.json"
+    if result_path.is_file():
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        table_ref = next(
+            item
+            for item in result.get("artifacts", [])
+            if isinstance(item, dict) and item.get("kind") == "table"
+        )
+    else:
+        # A tool or operator wrote this version; its record is the sidecar.
+        record = json.loads((version_dir / "metadata.json").read_text(encoding="utf-8"))
+        table_ref = record["table"]
     evidence_path = version_dir / "evidence.json"
     dataset_sha256 = None
     if evidence_path.is_file():
@@ -223,5 +239,5 @@ def project_artifact(
         loaded,
         table_sha256=str(table_ref["sha256"]),
         dataset_sha256=dataset_sha256,
-        parent_version=int(parent["version"]) if parent else None,
+        parent_version=loaded.parent.version if loaded.parent is not None else None,
     )

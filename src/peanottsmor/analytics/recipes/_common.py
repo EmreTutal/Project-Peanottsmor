@@ -16,12 +16,13 @@ import csv
 import hashlib
 import io
 import math
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 from ...scripts.spec import ScriptExecutionError
 from ...validation import load_housing_dataset
-from ..column_semantics import ColumnSemantics, lineage, resolve
+from ..column_semantics import ColumnSemantics, derived_semantics, lineage
 from ..primitives import TransformKind, apply_transform
 
 
@@ -145,14 +146,50 @@ def require_no_gaps(
             )
 
 
-def resolve_semantics(column: str, repo_root: Path) -> ColumnSemantics | None:
-    """Registered semantics, or the first lineage source for a derived column."""
+def runtime_semantics(context) -> dict[str, object]:
+    """Confirmed column semantics inherited from the active artifact."""
 
-    direct = resolve(column, repo_root=repo_root)
-    if direct is not None:
-        return direct
-    sources = lineage(column, repo_root=repo_root)
-    return sources[0] if sources else None
+    evidence = context.active_evidence or {}
+    raw = evidence.get("runtime_column_semantics")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def inherited_runtime_evidence(context) -> dict[str, object]:
+    """Fields that must survive every continuation version."""
+
+    evidence = context.active_evidence or {}
+    return {
+        key: evidence[key]
+        for key in ("runtime_column_semantics", "runtime_series")
+        if key in evidence
+    }
+
+
+def active_dataset_sha256(context) -> str:
+    """Use the active artifact's bound source hash, falling back to day-1."""
+
+    value = (context.active_evidence or {}).get("dataset_sha256")
+    if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
+        return value
+    return handoff_sha256(context.repo_root)
+
+
+def resolve_semantics(
+    column: str,
+    repo_root: Path,
+    runtime: dict[str, object] | None = None,
+) -> ColumnSemantics | None:
+    """Registered or runtime-confirmed semantics, else derived semantics with the derivation's own kind.
+
+    Until 18 Sept this returned the first lineage source for a derived column,
+    so a ratio of two stocks was analysed as a stock. `column_semantics.derived_semantics`
+    now says what the column is -- a ratio, a change, a deflated stock -- and the
+    transform rules read that. Runtime semantics confirmed by the user for an
+    onboarded series take precedence, as in `resolve`. All three analytics tools
+    go through here, so they cannot disagree about a column.
+    """
+
+    return derived_semantics(column, repo_root=repo_root, runtime=runtime)
 
 
 def choose_transform(
@@ -211,10 +248,18 @@ def handoff_sha256(repo_root: Path) -> str:
     return load_housing_dataset(repo_root, required_series=()).dataset_sha256
 
 
-def evidence_binding(columns: list[str], repo_root: Path) -> tuple[list[str], list[str]]:
+def evidence_binding(
+    columns: list[str],
+    repo_root: Path,
+    runtime: dict[str, object] | None = None,
+) -> tuple[list[str], list[str]]:
     """`(series_ids, source urls)` for the registered series behind the columns."""
 
-    items = [item for column in columns for item in lineage(column, repo_root=repo_root)]
+    items = [
+        item
+        for column in columns
+        for item in lineage(column, repo_root=repo_root, runtime=runtime)
+    ]
     series_ids = list(dict.fromkeys(item.series_id for item in items))
     sources = list(dict.fromkeys(item.source_url for item in items))
     return series_ids, sources

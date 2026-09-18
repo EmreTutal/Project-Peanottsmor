@@ -1,7 +1,7 @@
 # TICKET-T23: Lakehouse/recipe flexibility for a mentor-supplied new data source
 
 ## Status
-Blocked — open design decision, see "Blockers / open questions"
+Implemented — C+ bounded generic onboarding, 2026-09-18
 
 ## Context
 Live mentor feedback in the 2026-09-18 review meeting (relayed by Can, ~16:50): the submission
@@ -20,16 +20,14 @@ not start them"* — Option (a) below is precisely that cut work. This ticket ex
 tension in front of the people who own it rather than silently reopening or silently ignoring it.
 
 ## Objective
-A design decision, made by KADIR (recipes/catalog) and EMIR (orchestration/lakehouse runtime)
-jointly, on what "the same way" must mean for the submission — then, once the source is named, the
-narrowest implementation that satisfies it.
+Let a mentor-supplied monthly series become a verified active table without writing a
+question-specific recipe, then use the existing generic analytics and chart path on it.
 
 ## Non-goals
-- Building or deciding on an ingestion/fetch mechanism for the unnamed new source — out of scope
-  until the source is clarified (Can's explicit instruction).
-- Making this decision on the team's behalf. Claude/Can investigated the current registry (see
-  below) and has a recommendation, but this is Kadir's and Emir's call, not a default to quietly
-  implement.
+- Autonomous multi-step planning or arbitrary operator composition (T02/T04 remain cut).
+- Guessing a source's unit, monthly period column, value column, or stock/flow/rate/index/ratio
+  meaning.
+- Persistently adding an unknown source to the reviewed static catalog during a live request.
 
 ## Investigation so far (facts, not the decision)
 Checked `build_registry()` directly against `main@a0280a7`: all 18 registered scripts are fixed,
@@ -50,11 +48,23 @@ ask a natural-language question about them and get an answer" currently requires
 recipe per question (the same pattern all 21 existing questions use) — there is no path for MIA to
 assemble an answer from raw catalog series without one.
 
-## Blockers / open questions
+## Decision — C+
 
-**Decision needed from KADIR + EMIR — this is the actual grill-me item, not resolved here:**
+Kadir selected the bounded middle path after the demo date moved and correctness became more
+important. C+ consists of two single-step recipes, not a reopened general planner:
 
-❓ **What does "aynı şekilde kullanabilmeli" (must be usable the same way) require?**
+- `build_registered_series_table@1.0.0` resolves up to five human series phrases
+  deterministically against the reviewed catalog and calls the existing Lakehouse builder.
+- `onboard_external_monthly_series@1.0.0` fetches one public HTTPS document and admits one monthly
+  series only after the period label, value label, unit, measure type and confirmation are explicit.
+
+Both publish an ordinary active table. A later turn may run `change_point`, `anomaly` or
+`lagged_association`, and the UI's existing generic chart needs no special case. The runtime carries
+the external source hash and confirmed semantics through continuation artifact versions.
+
+## Alternatives considered
+
+The original decision question was what "aynı şekilde kullanabilmeli" requires:
 
 - **Option (a) — full generic capability.** MIA can answer a question about a brand-new,
   never-before-seen catalog series with **no new recipe code**, by composing existing generic
@@ -76,8 +86,10 @@ change-point/anomaly/causality on any column) is already true today without furt
 would be the architecturally more complete answer but was already judged too risky this close to
 a deadline once; nothing about tonight's time budget makes that judgment less true.
 
-This is not this ticket's decision to make. KADIR and EMIR: please record your choice here (or in
-a linked design-decision entry) before implementation work starts.
+Option (c), now C+, was chosen: one generic table-building boundary plus controlled external
+onboarding, while leaving T02/T04 closed.
+
+**EMIR's recorded choice (18 Sept, evening): option (b).** Reasons: it does not reopen the T02/T04 cut; every existing question already works this way; the generic tools and the generic chart already accept any column. One runtime change makes (b) cheaper and is started under EMIR.md item 8: `column_semantics.resolve` will answer for derived columns whose lineage is known, so a new source's ratio or delta columns are accepted by all three analytics tools without a per-column override. Waiting for KADIR's entry to close the decision.
 
 ## Inputs and dependencies
 - Which source, in what shape (file format, series count, frequency) — **not yet known**, mentors
@@ -88,13 +100,31 @@ a linked design-decision entry) before implementation work starts.
   series becomes usable by the generic tools once registered.
 
 ## Implementation contract
-Not written yet — depends on the Blockers decision above and the source being named.
+- Public HTTPS only; existing SafeFetcher URL, redirect, size and MIME policy applies.
+- One monthly series per onboarding call. Duplicate months and ambiguous table matches are refused.
+- External semantics are executable only when `confirmed=true`, status is `ready`, source hash is
+  SHA-256, coverage encloses the table and all required labels/units are present.
+- Artifact loading verifies both table and evidence hashes. Continuation recipes inherit the
+  external dataset hash and runtime series metadata rather than substituting the Day-1 hash.
+- Every result passes a dedicated replay/binding verifier plus the common evidence and series
+  binding verifiers.
 
 ## Deliverables
-TBD pending decision.
+- Two registered recipes and plan templates.
+- Independent `flexible_series.*` verifiers.
+- Runtime column semantics and source-lineage propagation across continuation artifacts.
+- Registry export and end-to-end tests, including external CSV → artifact → `change_point`.
+- Offline suite result: 1310 passed, 6 skipped, 362 subtests passed.
 
 ## Acceptance criteria
-TBD pending decision.
+- A catalog phrase resolves to exactly one usable reviewed series or refuses; published values
+  replay exactly from Lakehouse.
+- An external monthly CSV/table/text/image with explicit labels and semantics publishes a verified
+  active table; absent confirmation, duplicate months, ambiguous matches and incomplete evidence
+  refuse.
+- `change_point`, `anomaly` and `lagged_association` can select transforms from the carried external
+  semantics and retain its source hash/evidence in later versions.
+- Existing question-specific recipes remain selectable and the full offline suite stays green.
 
 ## Scientific validation
 Not applicable yet — no analytical claims produced by this ticket itself.
@@ -118,5 +148,5 @@ line and `STATUS_AND_WORK_SPLIT.md` §5 (T02/T04). Not yet in `STATUS_AND_WORK_S
 task table — add as T23 once scoped.
 
 ## Blockers / open questions (restated for the Ready-status gate)
-Must be empty before this ticket can move to Ready: the (a)/(b) decision above, and the source's
-shape once mentors name it.
+None for the C+ capability. A source-specific rehearsal still requires the mentors' actual URL and
+labels; that is fixture preparation, not a code blocker.

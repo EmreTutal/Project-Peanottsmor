@@ -17,7 +17,6 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..analytics.recipes.banking_ratios import RATIO_COLUMN_TRANSFORM_HINTS
 from ..contracts import (
     AnswerResponse,
     ArtifactRef,
@@ -25,7 +24,6 @@ from ..contracts import (
     ExecutionStatus,
     QuestionRequest,
     RecipePayload,
-    ScriptRef,
     UnsupportedSelection,
 )
 from ..evidence import ArtifactStore, ArtifactStoreError, LoadedArtifact
@@ -34,41 +32,6 @@ from ..scripts.registry import RegistryError, ScriptRegistry
 from ..scripts.spec import ExecutionContext, ScriptExecutionError
 from ..validation import DatasetValidationError
 from .refusal import explain_refusal
-
-#: Recipes with a single `column` + `transform` param (both `change_point` and
-#: `anomaly` share this shape via `analytics/recipes/_common.py::choose_transform`)
-#: that `RATIO_COLUMN_TRANSFORM_HINTS` applies to. `lagged_association` uses
-#: the same resolver but has no single `column` field (it has
-#: `cause_column`/`effect_column` sharing one `transform`), so it is excluded
-#: here rather than guessed at -- see its own params model before extending.
-_SINGLE_COLUMN_TRANSFORM_SCRIPT_IDS = {"change_point", "anomaly"}
-
-
-def _apply_known_transform_default(script_ref: ScriptRef, params):
-    """Fill in a known-correct `transform` a continuation question left unset.
-
-    `change_point` and `anomaly` both refuse their "auto" default on a column
-    the series registry cannot resolve, because guessing a stock/flow
-    transform for an arbitrary unknown column is not safe -- see
-    `analytics/column_semantics.py`. Two specific derived ratio columns are an
-    exception the recipe layer already knows the answer to
-    (`RATIO_COLUMN_TRANSFORM_HINTS`); a natural-language continuation question
-    naming one of them has no way to state that itself, so it is filled in
-    here rather than left to the model to guess or refuse.
-
-    A no-op for every other script, column or an explicitly-stated transform:
-    this never changes behaviour outside the one case it targets.
-    """
-    if script_ref.script_id not in _SINGLE_COLUMN_TRANSFORM_SCRIPT_IDS:
-        return params
-    column = getattr(params, "column", None)
-    if getattr(params, "transform", None) != "auto":
-        return params
-    hint = RATIO_COLUMN_TRANSFORM_HINTS.get(column)
-    if hint is None:
-        return params
-    return params.model_copy(update={"transform": hint})
-
 
 class RunFailure(RuntimeError):
     """A run that cannot continue, with the answer the user will be given."""
@@ -95,13 +58,36 @@ def failure_response(
     )
 
 
+#: The column that carries the month, by producer: recipes write `month_start`
+#: as a date, tools and operators write `period` as `YYYY-MM`. Read in this
+#: order so a table that somehow has both is described by the recipe's key.
+MONTH_COLUMNS = ("month_start", "period")
+
+
+def active_months(active: LoadedArtifact) -> list[str]:
+    """The `YYYY-MM` of every row, whichever month column the table carries."""
+    column = next((name for name in MONTH_COLUMNS if name in active.columns), None)
+    if column is None:
+        return []
+    return [str(row.get(column, ""))[:7] for row in active.rows]
+
+
 def active_metadata(active: LoadedArtifact | None) -> dict[str, object] | None:
-    """Describe the active table for the model: shape and range, not rows."""
+    """Describe the active table for the model: shape and range, not rows.
+
+    A recipe-made table names its producer as `{script_id, version}`, exactly
+    as before. A table a tool published has no script and is described as
+    `{tool}` instead, so the model cannot mistake it for a recipe's output.
+    """
     if active is None:
         return None
-    months = [row.get("month_start", "")[:7] for row in active.rows]
+    months = active_months(active)
     return {
-        "producer": active.producer.model_dump(mode="json"),
+        "producer": (
+            active.producer.model_dump(mode="json")
+            if active.producer is not None
+            else {"tool": active.tool}
+        ),
         "version": active.ref.version,
         "columns": list(active.columns),
         "start_month": months[0] if months else None,
@@ -189,12 +175,12 @@ def execute_recipe(
                 "missing_context", "Selected recipe requires an active artifact"
             )
         params = registered.params_model.model_validate(selection.arguments)
-        params = _apply_known_transform_default(selection.script_ref, params)
         context = ExecutionContext(
             repo_root=repo_root.resolve(),
             active_artifact=request.active_artifact,
             active_rows=active.rows if active else None,
             active_producer=active.producer if active else None,
+            active_evidence=active.evidence if active else None,
         )
         payload = registered.handler(params, context)
         if warnings_tr:

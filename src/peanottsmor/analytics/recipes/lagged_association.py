@@ -11,6 +11,8 @@ there is no grade for that, and the answer is composed from verified values.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import warnings as _warnings
 from typing import Literal
@@ -29,13 +31,15 @@ from ..primitives import (
 )
 from ._common import (
     MONTH_PATTERN,
+    active_dataset_sha256,
     choose_transform,
     column_values,
     evidence_binding,
-    handoff_sha256,
+    inherited_runtime_evidence,
     month_keys,
     require_series_column,
     resolve_semantics,
+    runtime_semantics,
     resolve_window,
     table_sha256,
 )
@@ -165,7 +169,11 @@ def analyze_lagged_association(params: BaseModel, context: ExecutionContext) -> 
         warnings_tr.append(EDGE_TRIM_WARNING_TR)
     span_months = window_months[first:last + 1]
 
-    semantics = {column: resolve_semantics(column, context.repo_root) for column in (cause, effect)}
+    runtime = runtime_semantics(context)
+    semantics = {
+        column: resolve_semantics(column, context.repo_root, runtime)
+        for column in (cause, effect)
+    }
     for column, item in semantics.items():
         if item is None:
             raise ScriptExecutionError(
@@ -293,11 +301,13 @@ def analyze_lagged_association(params: BaseModel, context: ExecutionContext) -> 
         "grade": grade.value,
         "claim_level": params.claim_level,
     }
-    series_ids, sources = evidence_binding([cause, effect], context.repo_root)
+    series_ids, sources = evidence_binding(
+        [cause, effect], context.repo_root, runtime
+    )
     evidence_id = f"lagged-association-{cause}-{effect}-v1"
     evidence: dict[str, object] = {
         "evidence_id": evidence_id,
-        "dataset_sha256": handoff_sha256(context.repo_root),
+        "dataset_sha256": active_dataset_sha256(context),
         "input_table_sha256": table_sha256(rows),
         "parent": context.active_artifact.model_dump(mode="json"),
         "series_ids": series_ids,
@@ -331,6 +341,7 @@ def analyze_lagged_association(params: BaseModel, context: ExecutionContext) -> 
         "robust": robust,
         "grade": grade.value,
         "verdict_rule": verdict_rule,
+        **inherited_runtime_evidence(context),
     }
     return RecipePayload(
         result=ScriptResult(
@@ -395,7 +406,10 @@ def _granger(effect: list[float], cause: list[float], max_lag: int) -> tuple[dic
     ceiling = min(max_lag, (n - 2) // 3)
     if ceiling < 1:
         return {}, 0
-    with _warnings.catch_warnings():
+    # statsmodels 0.15 dropped `verbose` and prints every lag's table to
+    # stdout unconditionally. The CLI's `--json` output is stdout, so the
+    # tables must be swallowed here or the answer document is not JSON.
+    with _warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):
         _warnings.simplefilter("ignore")
         results = grangercausalitytests(
             np.column_stack([np.asarray(effect), np.asarray(cause)]), maxlag=ceiling

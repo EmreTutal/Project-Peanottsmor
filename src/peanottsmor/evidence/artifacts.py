@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import os
 import shutil
 import tempfile
@@ -10,7 +11,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..contracts import (
     ActiveArtifactRef,
@@ -36,10 +37,79 @@ class ArtifactStoreError(RuntimeError):
 
 @dataclass(frozen=True)
 class LoadedArtifact:
+    """A published table version, read back for the step that continues it.
+
+    `producer` is the script that wrote the version, parsed from its record. A
+    table a public tool published has no script behind it, so `producer` is
+    `None` there and `tool` names the tool instead; the two are never both set.
+    Recipes that insist on a particular parent compare `producer` and refuse a
+    tool table as they would any other stranger.
+    """
+
     ref: ActiveArtifactRef
-    producer: ScriptRef
+    producer: ScriptRef | None
     rows: tuple[dict[str, str], ...]
     columns: tuple[str, ...]
+    tool: str | None = None
+    parent: ActiveArtifactRef | None = None
+    #: The version's own `evidence.json`, hash-checked, when the record cites one.
+    evidence: dict[str, object] | None = None
+
+    @property
+    def producer_label(self) -> str:
+        """`script_id@version` or the tool name, for records and prompts."""
+
+        if self.producer is not None:
+            return f"{self.producer.script_id}@{self.producer.version}"
+        return self.tool or ""
+
+
+def _read_evidence(version_dir: Path, ref: ArtifactRef | None) -> dict[str, object] | None:
+    """The version's evidence file, only if the record cites it and the bytes match.
+
+    Continuations read confirmed runtime semantics and the bound dataset hash
+    from here, so a file that moved since it was cited is refused rather than
+    trusted, exactly as the table is.
+    """
+
+    if ref is None:
+        return None
+    evidence_path = version_dir / "evidence.json"
+    if not evidence_path.is_file():
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is missing")
+    if ref.sha256 != file_sha256(evidence_path):
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence hash failed")
+    try:
+        raw = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is unreadable") from exc
+    if not isinstance(raw, dict):
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is not an object")
+    return raw
+
+
+def _table_producer(metadata: TableArtifactMetadata) -> tuple[ScriptRef | None, str | None]:
+    """Turn a table record's producer field back into what wrote the version.
+
+    `producer_kind` says which namespace the string came from, and this is the
+    one place that reads it: `script` carries `script_id@version` and becomes a
+    `ScriptRef`; `tool` carries a public tool name and stays a name. A script
+    record that does not parse is a broken record, not a tool.
+    """
+
+    if metadata.producer_kind == "tool":
+        return None, metadata.producer
+    script_id, separator, version = metadata.producer.partition("@")
+    if not separator:
+        raise ArtifactStoreError(
+            "data_precondition_failed", "Artifact producer record is malformed"
+        )
+    try:
+        return ScriptRef(script_id=script_id, version=version), None
+    except ValidationError as exc:
+        raise ArtifactStoreError(
+            "data_precondition_failed", "Artifact producer record is malformed"
+        ) from exc
 
 
 def _next_version(artifact_dir: Path, parent: ActiveArtifactRef) -> int:
@@ -84,31 +154,68 @@ class ArtifactStore:
         self.temp_root = (temp_root or self.repo_root / "runtime" / "tmp").resolve()
 
     def load(self, ref: ActiveArtifactRef) -> LoadedArtifact:
+        """Read one version back as the table a follow-up question continues.
+
+        A version carries one of two records beside its `table.csv`: a recipe
+        run writes `result.json`, a tool or operator writes `metadata.json`.
+        Both name the producer and pin the table's bytes, and both are accepted
+        here; which one it was decides only how the producer is reported. The
+        hash check is the same either way, so a table whose bytes moved since
+        they were cited is refused whoever wrote it.
+        """
+
         version_dir = self.root / ref.artifact_id / f"v{ref.version:04d}"
         result_path = version_dir / "result.json"
+        metadata_path = version_dir / "metadata.json"
         table_path = version_dir / "table.csv"
-        if not result_path.is_file() or not table_path.is_file():
+        if not table_path.is_file():
             raise ArtifactStoreError("missing_context", "Active artifact does not exist")
-        answer = AnswerResponse.model_validate_json(result_path.read_text(encoding="utf-8"))
-        if answer.error_code in VERIFIED_LIMITATION_CODES:
-            raise ArtifactStoreError(
-                "missing_context",
-                "Doğrulanmış sınırlama tablosu aktif girdi olarak kullanılamaz",
+        if result_path.is_file():
+            answer = AnswerResponse.model_validate_json(result_path.read_text(encoding="utf-8"))
+            if answer.error_code in VERIFIED_LIMITATION_CODES:
+                raise ArtifactStoreError(
+                    "missing_context",
+                    "Doğrulanmış sınırlama tablosu aktif girdi olarak kullanılamaz",
+                )
+            if answer.selected_script is None:
+                raise ArtifactStoreError("data_precondition_failed", "Artifact producer is missing")
+            table_refs = [artifact for artifact in answer.artifacts if artifact.kind == "table"]
+            if len(table_refs) != 1 or table_refs[0].sha256 != file_sha256(table_path):
+                raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+            producer: ScriptRef | None = answer.selected_script
+            tool: str | None = None
+            parent = table_refs[0].parent
+            evidence_refs = [artifact for artifact in answer.artifacts if artifact.kind == "evidence"]
+            if len(evidence_refs) > 1:
+                raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is missing")
+            evidence = _read_evidence(version_dir, evidence_refs[0] if evidence_refs else None)
+        elif metadata_path.is_file():
+            metadata = TableArtifactMetadata.model_validate_json(
+                metadata_path.read_text(encoding="utf-8")
             )
-        if answer.selected_script is None:
-            raise ArtifactStoreError("data_precondition_failed", "Artifact producer is missing")
-        table_refs = [artifact for artifact in answer.artifacts if artifact.kind == "table"]
-        if len(table_refs) != 1 or table_refs[0].sha256 != file_sha256(table_path):
-            raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+            if (metadata.artifact_id, metadata.version) != (ref.artifact_id, ref.version):
+                raise ArtifactStoreError(
+                    "data_precondition_failed", "Artifact record names a different version"
+                )
+            if metadata.table.sha256 != file_sha256(table_path):
+                raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+            producer, tool = _table_producer(metadata)
+            parent = metadata.parent
+            evidence = _read_evidence(version_dir, metadata.evidence)
+        else:
+            raise ArtifactStoreError("missing_context", "Active artifact does not exist")
         with table_path.open("r", encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
             rows = tuple(reader)
             columns = tuple(reader.fieldnames or ())
         return LoadedArtifact(
             ref=ref,
-            producer=answer.selected_script,
+            producer=producer,
             rows=rows,
             columns=columns,
+            tool=tool,
+            parent=parent,
+            evidence=evidence,
         )
 
     def publish(

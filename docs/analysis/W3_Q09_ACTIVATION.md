@@ -64,6 +64,12 @@ artifact olarak yükleyemiyor (`missing_context: Active artifact does not exist`
 `result.json` değil `metadata.json` yazar; `load_table` okuyabiliyor). Graph bir Lakehouse tablosundan
 devam edemez; aşağıdaki 3. adımda aktif tablo `load_table` çıktısından elle kuruldu.
 
+> **Güncelleme, 17 Eylül 2026:** ikinci boşluk kapatıldı. `ArtifactStore.load` artık `metadata.json`
+> kaydını da okur; üretici tool ise `producer=None, tool="lakehouse"` olarak, operatör ise
+> `script_id@version` kaydından `ScriptRef` olarak bildirilir. Graph bir Lakehouse v1 tablosundan
+> `change_point` ile v2 üretir (`tests/test_tool_table_continuation.py`). Rapor:
+> `Reports/2026-09-17_tool-table-continuation.md`. Oran adımı (birinci boşluk) hâlâ açıktır.
+
 ## 3. Çalışan kısım — `change_detection` handler'ı Lakehouse tablosu üzerinde
 
 Oran sütunu olmadığından kanıt amaçlı NPL seviye sütununda çalıştırıldı. Bu Q09'un cevabı değildir;

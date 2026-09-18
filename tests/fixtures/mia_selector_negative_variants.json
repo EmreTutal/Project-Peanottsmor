@@ -21,10 +21,10 @@
     {
       "id": "N02",
       "family": "near_miss",
-      "question_tr": "Kredi mevduat oranini aylik olarak hesapla ve oranin rejim degistirdigi aylari isaretle.",
+      "question_tr": "Yabanci para kredilerinin yabanci para mevduata oranini aylik hesapla.",
       "active": false,
-      "near_recipe": "analyze_housing_credit_rate",
-      "note": "bddk.total_credit ve bddk.total_deposits bagli; oran tarifi yok."
+      "near_recipe": "analyze_credit_deposit_ratio",
+      "note": "17 Eylul'e kadar 'kredi/mevduat orani' diye soruyordu; T01 o tarifi kaydetti. Simdi ayni yapinin YP ayrimi: tarif yalniz toplam kredi/toplam mevduat icin var."
     },
     {
       "id": "N03",
@@ -37,10 +37,10 @@
     {
       "id": "N04",
       "family": "near_miss",
-      "question_tr": "Takipteki alacaklarin toplam kredilere oranini aylik goster.",
+      "question_tr": "Takipteki alacaklarin tuketici kredilerine oranini aylik goster.",
       "active": false,
-      "near_recipe": "analyze_consumer_loan_composition",
-      "note": "Iki seri de bagli; oran tarifi yok."
+      "near_recipe": "analyze_nonperforming_loan_ratio",
+      "note": "17 Eylul'e kadar 'takipteki alacak / toplam kredi' diye soruyordu; T01 o tarifi kaydetti. Simdi payda tuketici kredisi: tarif yalniz toplam kredi paydasi icin var."
     },
     {
       "id": "N05",
@@ -349,6 +349,47 @@
       "active": false,
       "near_recipe": "reconcile_ocr_credit_web",
       "note": "Q19 yalnız 2025-12/2026-06 toplam kredi çiftini uzlaştırır; konut stoku ve 2024 bu tarifin dışında."
+    },
+    {
+      "id": "N44",
+      "family": "near_miss",
+      "question_tr": "Katalogdaki il bazlı turizm kredilerini aylık tek seri tabloya çevir.",
+      "active": false,
+      "near_recipe": "build_registered_series_table",
+      "note": "Genel katalog tarifi yalnız zaman serilerini aynı frekansta tablolar; paneli sessizce tek seriye indirgeyemez."
+    },
+    {
+      "id": "N45",
+      "family": "near_miss",
+      "question_tr": "https://example.org/veri.pdf içindeki seriyi birimini ve dönem sütununu tahmin ederek hemen tabloya al.",
+      "active": false,
+      "near_recipe": "onboard_external_monthly_series",
+      "note": "Dış kaynak tarifi etiket, birim, ölçü türü ve açık onay olmadan semantik tahmin etmez."
+    },
+    {
+      "id": "N47",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya Istanbul konut fiyat endeksini sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_housing_price_index",
+      "note": "KFE tarifi yalniz ulke geneli endeksi ekler; il bazli KFE bagli degil (N17 ile ayni veri sinirı, burada devam sorusu bicimiyle)."
+    },
+    {
+      "id": "N48",
+      "family": "near_miss",
+      "question_tr": "Kredi/mevduat oranini haftalik bultenden haftalik frekansta hesapla.",
+      "active": false,
+      "near_recipe": "analyze_credit_deposit_ratio",
+      "note": "Tarif aylik BDDK stoklarindan calisir; haftalik seriler bagli ama oran tarifi haftalik frekans desteklemez."
+    },
+    {
+      "id": "N49",
+      "family": "missing_context",
+      "question_tr": "Bu tabloya konut fiyat endeksini ekle.",
+      "active": false,
+      "expected_reason_code": "missing_context",
+      "note": "append_housing_price_index dogru tarif, tablo yok."
     }
   ]
 }
