@@ -13,7 +13,7 @@ repository_baseline: main@8082a7d
 capability_matrix: docs/analysis/CAPABILITY_MATRIX.json
 capability_summary: 9 supported; 2 guardrail; 10 blocked; 0 unsupported
 baseline_test_result: 1,048/1,048 passed; 360 subtests passed
-current_worktree_test_result: 1,269/1,269 passed; 361 subtests passed
+current_worktree_test_result: 1,310 passed, 6 skipped, 2 failed; 361 subtests passed (measured 2026-09-18 on main@c9c09ce plus Emir's uncommitted P2 work; the 2 failures are the known Q19 narrow-eval fixture-wiring gap recorded in Reports/2026-09-18_t14-clean-install-verification.md; live Search/Q17/Q18/OCR/Q19 public URL opt-in)
 ```
 
 ## Outcome
