@@ -6,6 +6,9 @@ Percent change is computed from the reconciled pair by code, never from OCR.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from decimal import Decimal
 from pathlib import Path
 
@@ -36,6 +39,37 @@ from ...web.ocr import MiaOcrEngine
 from ...web.parsers import OcrEngine, ParserRegistry
 from ...web.verification import WebObservation, percent_change, reconcile_values
 from ..column_semantics import resolve
+
+#: Injection points for offline runs, the shape `analyze_bist_gold_web` and
+#: `extract_bddk_monthly_web` use: a fetcher that serves a committed image and
+#: an OCR engine that returns committed text, scoped to a `with` block so the
+#: narrow evaluation never reaches the network or MIA. The `transport` and
+#: `ocr_engine` keyword arguments on `handler` stay for direct tests; these
+#: are for callers that only reach the recipe through the registry.
+_injected_fetcher: ContextVar[SafeFetcher | None] = ContextVar(
+    "reconcile_ocr_credit_web_fetcher", default=None
+)
+_injected_ocr_engine: ContextVar[OcrEngine | None] = ContextVar(
+    "reconcile_ocr_credit_web_ocr_engine", default=None
+)
+
+
+@contextmanager
+def using_fetcher(fetcher: SafeFetcher):
+    token = _injected_fetcher.set(fetcher)
+    try:
+        yield
+    finally:
+        _injected_fetcher.reset(token)
+
+
+@contextmanager
+def using_ocr_engine(engine: OcrEngine):
+    token = _injected_ocr_engine.set(engine)
+    try:
+        yield
+    finally:
+        _injected_ocr_engine.reset(token)
 
 SCRIPT_REF = ScriptRef(script_id="reconcile_ocr_credit_web", version="1.0.0")
 SERIES_ID = "bddk.total_credit.month_end"
@@ -95,15 +129,15 @@ def _reconcile(
             "arguments_invalid",
             "Bu recipe yalnız 2025-12 ve 2026-06 dönem çiftini uzlaştırır",
         )
-    if transport is None:
-        fetcher = SafeFetcher()
-    else:
+    if transport is not None:
         fetcher = SafeFetcher(
             transport=transport,
             test_allowed_urls=frozenset({params.url}),
         )
+    else:
+        fetcher = _injected_fetcher.get() or SafeFetcher()
     fetched = fetcher.fetch(params.url, expected_content_hint="image")
-    engine = ocr_engine or _configured_ocr_engine()
+    engine = ocr_engine or _injected_ocr_engine.get() or _configured_ocr_engine()
     parsed = ParserRegistry().parse(
         fetched.content,
         media_type=fetched.media_type,

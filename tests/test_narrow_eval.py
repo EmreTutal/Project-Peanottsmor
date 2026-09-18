@@ -94,7 +94,7 @@ class ScopeComesFromCapabilityMatrixTests(NarrowEvalTests):
 
 class MeasuresTheProductTests(NarrowEvalTests):
     def test_the_answering_questions_reach_their_answer(self) -> None:
-        for case_id in ("Q01", "Q02", "Q05", "Q13", "Q14", "Q15", "Q18", "Q21"):
+        for case_id in ("Q01", "Q02", "Q05", "Q13", "Q14", "Q15", "Q18", "Q19", "Q21"):
             with self.subTest(case=case_id):
                 case = self._case(case_id)
                 self.assertTrue(case["semantic_ok"], case)
@@ -134,9 +134,9 @@ class DoesNotFlatterItselfTests(NarrowEvalTests):
         # A rate over this few cases would invite reading noise as signal, so
         # the report counts and names instead.
         self.assertNotIn("pass_rate", self.report)
-        self.assertEqual(self.report["semantic_passed"], 10)
+        self.assertEqual(self.report["semantic_passed"], 11)
         self.assertEqual(self.report["locked_case_count"], 4)
-        self.assertEqual(self.report["active_case_count"], 10)
+        self.assertEqual(self.report["active_case_count"], 11)
 
 
 def test_q15_explicit_fixture_eval_stays_separate_from_routing_measurement(tmp_path) -> None:

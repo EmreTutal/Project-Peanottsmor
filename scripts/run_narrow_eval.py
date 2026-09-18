@@ -101,6 +101,15 @@ FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
         },
     ),
     "Q18": ("analyze_bist_gold_web", {}),
+    "Q19": (
+        "reconcile_ocr_credit_web",
+        {
+            "url": (
+                "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture"
+                "/main/q19_total_credit.png"
+            )
+        },
+    ),
     "Q21": ("append_mortgaged_sales_share", {}),
 }
 
@@ -124,9 +133,28 @@ class _MapTransport:
         )
 
 
+class _FixtureOcrEngine:
+    """Returns the committed OCR text for the committed Q19 image.
+
+    The narrow evaluation measures the recipe, the extractor, the reconciliation
+    and the verifiers, not MIA's OCR model: that is measured separately by the
+    live smoke in `tests/test_q19_web_ocr.py`. The text here is the recorded
+    output of that live run, kept as a file so the eval can run offline.
+    """
+
+    name = "fixture-ocr"
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+
+    def extract(self, image_bytes: bytes, *, media_type: str) -> str:
+        del image_bytes, media_type
+        return self._text
+
+
 @contextmanager
 def _fixture_web_sources():
-    """Serve committed Q17/Q18 documents so fixture eval does not hit the network."""
+    """Serve committed Q17/Q18/Q19 documents so fixture eval does not hit the network."""
 
     from peanottsmor.analytics.recipes.analyze_bist_gold_web import (
         DEFAULT_LANDING_URL,
@@ -135,6 +163,11 @@ def _fixture_web_sources():
     from peanottsmor.analytics.recipes.extract_bddk_monthly_web import (
         OFFICIAL_BDDK_MONTHLY_EXCEL_URL,
         using_fetcher as q17_using_fetcher,
+    )
+    from peanottsmor.analytics.recipes.reconcile_ocr_credit_web import (
+        PUBLIC_IMAGE_URL,
+        using_fetcher as q19_using_fetcher,
+        using_ocr_engine as q19_using_ocr_engine,
     )
     from peanottsmor.web.fetch import SafeFetcher
 
@@ -159,7 +192,22 @@ def _fixture_web_sources():
         transport=_MapTransport(q18),
         test_allowed_urls=frozenset(q18),
     )
-    with q17_using_fetcher(q17_fetcher), q18_using_fetcher(q18_fetcher):
+    q19 = {
+        PUBLIC_IMAGE_URL: ("image/png", (fixtures / "q19_total_credit.png").read_bytes()),
+    }
+    q19_fetcher = SafeFetcher(
+        transport=_MapTransport(q19),
+        test_allowed_urls=frozenset(q19),
+    )
+    q19_ocr = _FixtureOcrEngine(
+        (fixtures / "q19_total_credit.ocr.txt").read_text(encoding="utf-8")
+    )
+    with (
+        q17_using_fetcher(q17_fetcher),
+        q18_using_fetcher(q18_fetcher),
+        q19_using_fetcher(q19_fetcher),
+        q19_using_ocr_engine(q19_ocr),
+    ):
         yield
 
 
