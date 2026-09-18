@@ -1,7 +1,10 @@
 # Demo Script (T15)
 
-**Owner:** Can Yüzbey · **Status:** tüm 7 tur 2026-09-18'de canlı doğrulandı (bkz. altlarındaki
-"Yerel prova"/"Yeniden teyit" notları); kalan iş yalnızca 19 Eylül'deki ikinci prova ·
+**Owner:** Can Yüzbey · **Status:** tüm 7 tur **iki kez** 2026-09-18'de canlı doğrulandı — ilk
+geçiş tarayıcı+CLI karışık, ikinci geçiş (T15'in "iki kez koşulur" koşulunu takvim gününden
+bağımsız karşılamak için, aynı gün içinde) tamamen `peanottsmor.cli ask` ile temiz bir zincir
+olarak, hiç sapma olmadan; kalan iş yok, sadece 19 Eylül'deki dondurulmuş commit üzerinde üçüncü
+bir teyit ·
 **Depends on:** ~~T13 (deployed URL)~~ **artık gerekmiyor** — ekip 2026-09-18'de demoyu canlıya
 almama kararı aldı, bu yüzden yerel `streamlit run` provası artık geçerli prova sayılıyor (bkz.
 "Açık bağımlılıklar"); KADIR'in Q03/Q09 recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu);
@@ -208,11 +211,17 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 
 ## Prova planı
 
-1. **Tamamlandı (2026-09-18, yerel):** Tüm 7 tur canlı doğrulandı — Tur 1, 2, 3 (Q21), 4 (Q03, iki
-   soruya bölünerek), 5 (Q09, oran + kırılma-noktası ikisi de), ve Tur 6/7 (Q18, Q19) daha önceki
-   kayıtlı sonuçlarla birebir eşleştiği teyit edildi.
-2. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
-   notları o zaman kaldırılır.
+1. **Birinci geçiş, tamamlandı (2026-09-18, yerel/karışık):** Tüm 7 tur canlı doğrulandı — Tur 1,
+   2, 3 (Q21), 4 (Q03, iki soruya bölünerek), 5 (Q09, oran + kırılma-noktası ikisi de bulunup
+   düzeltildikten sonra), ve Tur 6/7 (Q18, Q19) daha önceki kayıtlı sonuçlarla birebir eşleştiği
+   teyit edildi.
+2. **İkinci geçiş, tamamlandı (2026-09-18, aynı gün, T15'in "iki kez koşulur" koşulunu takvim
+   gününden bağımsız karşılamak için):** tüm 7 tur (4a/4b ve Tur 5'in kırılma-noktası devam
+   sorusu dahil) `peanottsmor.cli ask` ile **temiz, tek bir zincir olarak** yeniden koşuldu —
+   Q01→Q02→Q21, Q01→Q02→Q03(a+b), Q09(oran+kırılma), Q18, Q19. **Her sayı, her cevap cümlesi
+   birinci geçişle birebir aynı çıktı** — hiç sapma yok, sistem deterministik/tekrarlanabilir.
+3. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
+   notları o zaman kaldırılır. (Artık hiçbiri kalmadı.)
 
 ## Açık bağımlılıklar
 
