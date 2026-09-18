@@ -357,8 +357,53 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="collapsed",
     )
+    # Everything injected here is static, hardcoded CSS: layout rules (unchanged
+    # from before), plus the locked dark "finance-terminal" theme's font imports,
+    # color tokens, and a CSS-only decorative pattern (docs/deployment_decisions.md
+    # T12-D001/D003). None of it is built from fetched/remote content.
     st.markdown(
         "<style>"
+        # Google Fonts: a distinctive display face for headings/chrome and a
+        # monospace face for numbers/code-like values, per T12-D001's researched
+        # typography rule (bold, non-default pairing beats the generic
+        # Inter/Roboto/system-sans look). Chart-internal typography stays in the
+        # dataviz skill's disciplined system-sans -- a separate, narrower concern.
+        "@import url('https://fonts.googleapis.com/css2?"
+        "family=Space+Grotesk:wght@400;500;700&"
+        "family=JetBrains+Mono:wght@400;600&display=swap');"
+        ":root {"
+        # Palette tokens, taken as-is from the dataviz skill's pre-validated dark
+        # set (references/palette.md) rather than hand-picked -- see T12-D001.
+        "--ptm-page: #0d0d0d;"
+        "--ptm-surface: #1a1a19;"
+        "--ptm-ink: #ffffff;"
+        "--ptm-ink-muted: #c3c2b7;"
+        "--ptm-accent: #3987e5;"
+        "--ptm-good: #0ca30c;"
+        "--ptm-warning: #fab219;"
+        "--ptm-serious: #ec835a;"
+        "--ptm-critical: #d03b3b;"
+        "--ptm-font-display: 'Space Grotesk', system-ui, sans-serif;"
+        "--ptm-font-mono: 'JetBrains Mono', ui-monospace, monospace;"
+        "}"
+        '[data-testid="stAppViewContainer"], [data-testid="stMain"] {'
+        # A faint, fixed geometric mesh -- decoration, not data; never a data:
+        # URI built from anything fetched, just two repeating linear gradients.
+        "background-color: var(--ptm-page);"
+        "background-image: "
+        "repeating-linear-gradient(115deg, rgba(57,135,229,0.05) 0px, "
+        "rgba(57,135,229,0.05) 1px, transparent 1px, transparent 96px), "
+        "repeating-linear-gradient(25deg, rgba(57,135,229,0.035) 0px, "
+        "rgba(57,135,229,0.035) 1px, transparent 1px, transparent 96px);"
+        "background-attachment: fixed;"
+        "}"
+        "h1, h2, h3, .stApp [data-testid=\"stMarkdownContainer\"] h1, "
+        "button[kind], button[data-testid=\"stBaseButton-primary\"] {"
+        "font-family: var(--ptm-font-display) !important; letter-spacing: 0.01em;"
+        "}"
+        '[data-testid="stMetricValue"], code, [data-testid="stDataFrame"] {'
+        "font-family: var(--ptm-font-mono) !important;"
+        "}"
         '[data-testid="stSidebar"], '
         '[data-testid="stSidebarCollapseButton"], '
         '[data-testid="stSidebarCollapsedControl"], '
@@ -610,6 +655,170 @@ def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
         st.caption("Kayıtlı kaynak URL'si yok.")
 
 
+#: Row keys a table may carry, mirroring
+#: `src/peanottsmor/analytics/recipes/_common.py::ROW_KEYS` -- kept as a local
+#: copy rather than an import because that module works on row-dict tuples,
+#: not the polars.DataFrame the UI already has in hand; this is the same rule,
+#: not a second independent guess at it.
+_MONTH_KEYS = ("month_start", "period")
+
+#: Fixed dark-mode categorical slots, in the dataviz skill's own reference order
+#: (references/palette.md) -- assigned by a column's position, never reassigned
+#: when the column set changes, per the skill's "color follows the entity, never
+#: its rank" rule.
+_CHART_SERIES_COLORS = (
+    "#3987e5",  # blue
+    "#d95926",  # orange
+    "#199e70",  # aqua
+    "#c98500",  # yellow
+    "#d55181",  # magenta
+    "#008300",  # green
+    "#9085e9",  # violet
+    "#e66767",  # red
+)
+_REGIME_PREFIX = "regime_"
+_ANOMALY_SCORE_PREFIX = "anomaly_score_"
+_ANOMALY_FLAG_PREFIX = "anomaly_"
+#: The status-critical color, reserved for anomaly markers -- never reused as a
+#: chart-series color, per the skill's "status colors are reserved" rule.
+_ANOMALY_MARK_COLOR = "#d03b3b"
+
+
+def _month_key(frame) -> str | None:
+    """The month column of this table, or None if it has neither known key."""
+    for key in _MONTH_KEYS:
+        if key in frame.columns:
+            return key
+    return None
+
+
+def _render_generic_chart(st, frame) -> None:
+    """Chart every numeric column against the table's month key (T12).
+
+    Q01/Q02 keep their original two-chart look unchanged (special-cased
+    first); every other numeric column -- including ones a table keyed by
+    `period` carries, and the `regime_*`/`anomaly_*`/`anomaly_score_*`
+    columns the analytics tools add -- gets a generic layered Altair chart.
+    See `Temporary Work Split Folder/CAN.md` task T12 and
+    docs/deployment_decisions.md T12-D001/D002.
+    """
+
+    import altair as alt
+
+    month_key = _month_key(frame)
+    if month_key is None:
+        return
+
+    credit_columns = [
+        column
+        for column in frame.columns
+        if column.startswith("housing_loans_") and column.endswith("_try_million")
+    ]
+    if credit_columns:
+        st.subheader("Konut kredisi — milyon TL")
+        if len(credit_columns) > 1:
+            st.caption(
+                "Nominal seri enflasyonla birlikte yükselir; reel seri aynı "
+                "dönemin fiyatlarıyla ifade edildiği için gerçek hacmi gösterir."
+            )
+        st.line_chart(frame.select(month_key, *credit_columns), x=month_key)
+    if "housing_loan_rate_percent" in frame.columns:
+        st.subheader("Konut kredisi faizi — yüzde")
+        st.caption("Faiz farklı birimde olduğu için ayrı eksende gösterilir.")
+        st.line_chart(
+            frame.select(month_key, "housing_loan_rate_percent"), x=month_key
+        )
+
+    handled = {month_key, *credit_columns, "housing_loan_rate_percent"}
+    handled |= {
+        column
+        for column in frame.columns
+        if column.startswith(_REGIME_PREFIX)
+        or column.startswith(_ANOMALY_FLAG_PREFIX)  # also matches anomaly_score_*
+    }
+    base_columns = [
+        column
+        for column in frame.columns
+        if column not in handled and frame.schema[column].is_numeric()
+    ]
+    if not base_columns:
+        return
+
+    st.subheader("Genel görünüm")
+    for index, column in enumerate(base_columns):
+        color = _CHART_SERIES_COLORS[index % len(_CHART_SERIES_COLORS)]
+        regime_col = f"{_REGIME_PREFIX}{column}"
+        flag_col = f"{_ANOMALY_FLAG_PREFIX}{column}"
+        score_col = f"{_ANOMALY_SCORE_PREFIX}{column}"
+        has_regime = regime_col in frame.columns
+        has_flag = flag_col in frame.columns
+        has_score = score_col in frame.columns
+
+        select_columns = [month_key, column]
+        if has_regime:
+            select_columns.append(regime_col)
+        if has_flag:
+            select_columns.append(flag_col)
+        if has_score:
+            select_columns.append(score_col)
+        chart_frame = frame.select(select_columns).to_pandas()
+
+        layers = []
+        if has_regime:
+            layers.append(
+                alt.Chart(chart_frame)
+                .mark_rect(opacity=0.12)
+                .encode(
+                    x=alt.X(f"{month_key}:O", title=None),
+                    color=alt.Color(
+                        f"{regime_col}:N", legend=None,
+                        scale=alt.Scale(scheme="tableau10"),
+                    ),
+                )
+            )
+
+        line = (
+            alt.Chart(chart_frame)
+            .mark_line(color=color, strokeWidth=2)
+            .encode(
+                x=alt.X(f"{month_key}:O", title=None),
+                y=alt.Y(f"{column}:Q", title=column),
+            )
+        )
+        layers.append(line)
+
+        hover = alt.selection_point(
+            fields=[month_key], nearest=True, on="pointerover", empty=False
+        )
+        tooltip_fields = [month_key, column] + ([score_col] if has_score else [])
+        layers.append(
+            line.mark_point(size=60, opacity=0)
+            .encode(tooltip=tooltip_fields)
+            .add_params(hover)
+        )
+
+        if has_flag:
+            flagged = chart_frame.loc[chart_frame[flag_col].fillna(False)]
+            if not flagged.empty:
+                layers.append(
+                    alt.Chart(flagged)
+                    .mark_point(
+                        shape="triangle-up", size=90,
+                        color=_ANOMALY_MARK_COLOR, filled=True,
+                    )
+                    .encode(
+                        x=alt.X(f"{month_key}:O", title=None),
+                        y=alt.Y(f"{column}:Q"),
+                        tooltip=tooltip_fields,
+                    )
+                )
+
+        st.altair_chart(
+            alt.layer(*layers).properties(height=220).interactive(),
+            use_container_width=True,
+        )
+
+
 def _render_unit_captions(st, frame, answer: AnswerResponse) -> None:
     script = _script_id(answer)
     unit_columns = [column for column in frame.columns if column.endswith("_unit")]
@@ -695,25 +904,7 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
     st.dataframe(frame, use_container_width=True)
     _render_unit_captions(st, frame, answer)
 
-    credit_columns = [
-        column
-        for column in frame.columns
-        if column.startswith("housing_loans_") and column.endswith("_try_million")
-    ]
-    if credit_columns:
-        st.subheader("Konut kredisi — milyon TL")
-        if len(credit_columns) > 1:
-            st.caption(
-                "Nominal seri enflasyonla birlikte yükselir; reel seri aynı "
-                "dönemin fiyatlarıyla ifade edildiği için gerçek hacmi gösterir."
-            )
-        st.line_chart(frame.select("month_start", *credit_columns), x="month_start")
-    if "housing_loan_rate_percent" in frame.columns:
-        st.subheader("Konut kredisi faizi — yüzde")
-        st.caption("Faiz farklı birimde olduğu için ayrı eksende gösterilir.")
-        st.line_chart(
-            frame.select("month_start", "housing_loan_rate_percent"), x="month_start"
-        )
+    _render_generic_chart(st, frame)
 
 
 # `streamlit run` executes this file as __main__; without the call the page stays blank.

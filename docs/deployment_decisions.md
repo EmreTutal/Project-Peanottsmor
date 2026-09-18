@@ -1,17 +1,18 @@
-# Deployment Design Decisions (T13)
+# Deployment & UI Design Decisions (P4)
 
 ```text
 status: locked
-locked_at: 2026-09-17
+locked_at: 2026-09-18
 owner: Can Yüzbey (P4 Ship and show)
-scope: TICKET-T13-deployment only; not part of the Day 2 scientific design register
+scope: TICKET-T13-deployment and TICKET-T12-ui-redesign; not part of the Day 2 scientific
+  design register
 ```
 
-Grill-me interview conducted 2026-09-17 for `Temporary Work Split Folder/CAN.md` task T13
-("There is no deployment of any kind"). Recorded here rather than in
-`docs/analysis/DAY2_DESIGN_DECISIONS.md` because it is an operational/deployment decision, not a
-Day 2 scientific-analysis decision — the `housing-causal-analysis` skill's decision register is
-scoped to the latter.
+Grill-me interviews conducted 2026-09-17 for `Temporary Work Split Folder/CAN.md` task T13
+("There is no deployment of any kind") and 2026-09-18 for task T12 ("The UI cannot draw the
+analytics results"). Recorded here rather than in `docs/analysis/DAY2_DESIGN_DECISIONS.md`
+because these are operational/product decisions, not Day 2 scientific-analysis decisions — the
+`housing-causal-analysis` skill's decision register is scoped to the latter.
 
 ## T13-D001 — Deployment platform family
 
@@ -115,3 +116,104 @@ scoped to the latter.
   — `Settings` itself stays platform-agnostic, unchanged, per the earlier constraint.
 - **Timestamp:** 2026-09-17
 - **Supersedes / superseded by:** supersedes T13-D003
+
+## T12-D001 — UI aesthetic direction
+
+- **Status:** approved
+- **Question:** `Temporary Work Split Folder/CAN.md` task T12 requires a generic chart; Can
+  separately asked for "çok efektif" (highly effective), distinctive UI design work. What
+  aesthetic direction, and how should distinctiveness be achieved?
+- **Options considered:**
+  1. Dark "finance-terminal" discipline (Bloomberg/TradingView register): one bold accent
+     color, CSS-only geometric decoration, distinctive display/mono typography — zero new
+     dependencies or external services.
+  2. Modern AI-startup look (Perplexity/Linear register): lighter surfaces, soft gradients,
+     editorial typography.
+  3. A mix of both, decided ad hoc per component.
+  4. (Can's initial proposal) AI-generated "paint splash/drip" decorative texture via Higgsfield
+     or a free equivalent, layered onto a modern setup.
+- **Agent recommendation:** Option 1, after researching Option 4 at Can's explicit request.
+  Findings: Higgsfield itself has not open-sourced — only unofficial third-party clones exist
+  (e.g. `Open-Higgsfield-AI`, MIT-licensed *software*, but still billing through paid upstream
+  image-model APIs such as Flux/SDXL/Midjourney underneath) — so "free" does not hold in
+  practice. `Acilis_Konusmasi.md` (the hackathon's own opening-brief transcript) states the
+  default guidance for a student team is "UI öğrenimi, veri doğruluğunun önüne geçmez" (UI
+  learning must not take priority over data correctness) and that judged criteria are code
+  quality, modular structure, Lakehouse design, agentic architecture, traceable results, and
+  live-demo reliability — no visual-design dimension. Today (2026-09-18) is also the stated
+  feature-freeze day. Adding a new external image-generation dependency for decoration carries
+  real schedule/scope risk for zero scoring benefit.
+- **User decision:** Option 1, after reviewing the above research — explicitly asked for the
+  critical evaluation before deciding, and changed course once it was given.
+- **User rationale:** Wanted "modern, not boring, not generic-AI-slop, but still finance-serious
+  and explorable without getting bored" — agreed Option 1 achieves this without the Option 4
+  risk.
+- **Scientific/operational implication:** No new Python dependency, no new external API, no new
+  account. Visual distinctiveness comes from color/typography/CSS composition choices already
+  achievable within Streamlit's theming (`.streamlit/config.toml`) plus the app's existing single
+  CSS injection point.
+- **Artifacts affected:** `.streamlit/config.toml` (new), `src/peanottsmor/ui/app.py` (CSS block).
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** none
+
+## T12-D002 — Chart library
+
+- **Status:** approved
+- **Question:** Replace the hardcoded two-column `st.line_chart` with what?
+- **Options considered:**
+  1. `st.altair_chart` (Vega-Lite) — already bundled as a transitive dependency of `streamlit`
+     itself (it powers `st.line_chart` internally); supports layered marks (needed for regime
+     shading + anomaly point-annotations + hover tooltip per the `dataviz` skill's procedure).
+  2. Add Plotly — richer interactivity (native zoom/pan) but a new `pyproject.toml`/
+     `requirements.txt` entry, and the app is already deployed to Streamlit Community Cloud
+     (T13-D004), so a new dependency means another redeploy two days before freeze.
+- **Agent recommendation:** Option 1. No new dependency, no redeploy risk, and Altair already
+  supports every mark type this ticket's acceptance criteria need.
+- **User decision:** Option 1, Altair.
+- **Rationale:** Zero-risk under time pressure; sufficient for the actual requirement.
+- **Scientific/operational implication:** None beyond confirming Altair's bundled version is
+  new enough for layered-chart syntax (verify during implementation).
+- **Artifacts affected:** `src/peanottsmor/ui/app.py`.
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** none
+
+## T12-D003 — Theme strategy
+
+- **Status:** approved
+- **Question:** Rely on Streamlit's automatic light/dark theme switching, or lock one designed
+  theme?
+- **Options considered:**
+  1. One locked theme (dark).
+  2. Both light and dark, each independently designed and validated.
+- **Agent recommendation:** Option 1. The `dataviz` skill states explicitly: "dark mode is
+  *selected* — its own steps, not an automatic flip." Streamlit's automatic switching would
+  discard the app's chosen palette whenever the OS/browser theme differs. A single locked theme
+  also gives predictable stage-lighting behavior for the live demo, and halves the palette
+  validation effort under time pressure.
+- **User decision:** Option 1, single locked theme (dark).
+- **Rationale:** Matches the finance-terminal direction (T12-D001) and the freeze-day time
+  budget.
+- **Scientific/operational implication:** `.streamlit/config.toml` sets `base="dark"` with fixed
+  colors; no light-mode branch is designed or tested.
+- **Artifacts affected:** `.streamlit/config.toml`.
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** none
+
+## T12-D004 — Evidence/trace panel redesign
+
+- **Status:** deferred by user
+- **Question:** Should the evidence card (`_render_evidence_card`) and debug/trace panel be
+  redesigned as part of T12?
+- **Options considered (researched, not yet decided):**
+  1. Perplexity-style inline citation chips tied to each claim.
+  2. LangSmith-style dedicated trace/observability panel.
+  3. Keep the current caption-list structure, polish visually only.
+- **User decision:** None yet — explicitly deferred until the base visual theme (T12-D001-D003)
+  is implemented and visible: "bunu son dizayna göre tekrar sıralayalım" (let's re-rank this
+  according to the final design).
+- **Scientific/operational implication:** Out of scope for `TICKET-T12-ui-redesign`; to be
+  re-opened as a follow-up ticket (e.g. `TICKET-T12b-evidence-panel.md`) once Can reviews the
+  shipped theme.
+- **Artifacts affected:** none yet.
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** none
