@@ -1,9 +1,9 @@
 """Run the locked question set end to end and report what actually happened.
 
-Narrow on purpose. Four questions is not a sample, so nothing here averages a
-score: each case either reaches its expected disposition or it does not, and the
-report names which. A pass rate over four cases would invite reading noise as
-signal.
+Narrow on purpose. This active set is not a statistical sample, so nothing here
+averages a score: each case either reaches its expected disposition or it does
+not, and the report names which. A pass rate over so few cases would invite
+reading noise as signal.
 
 Two axes are kept apart, because the plan requires it and because conflating
 them is the standard way an agent demo overstates itself:
@@ -33,6 +33,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from peanottsmor.analytics.recipes.reconcile_ocr_credit_web import (  # noqa: E402
+    PUBLIC_IMAGE_URL as Q19_PUBLIC_IMAGE_URL,
+)
 from peanottsmor.contracts import (  # noqa: E402
     ActiveArtifactRef,
     ClarificationAnswer,
@@ -52,6 +55,13 @@ from peanottsmor.scripts.registry import build_registry  # noqa: E402
 QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
 CAPABILITY_MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
 DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
+Q19_FIXTURE_OCR_TEXT = """BANKACILIK SEKTÖRÜ TOPLAM KREDİ
+BDDK Aylık Bülten • Stok değer • Birim: milyon TL
+Dönem Toplam kredi (milyon TL)
+2025 Aralık 23.122.195
+2026 Haziran 26.783.572
+Kaynak: BDDK Aylık Bankacılık Sektörü Verileri
+"""
 
 #: What a fixture run should decide for each activated case that reaches the selector.
 #: Q20 never does — the contradiction is settled before any model call — and
@@ -104,10 +114,10 @@ FIXTURE_DECISIONS: dict[str, tuple[str, dict[str, object]]] = {
     "Q19": (
         "reconcile_ocr_credit_web",
         {
-            "url": (
-                "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture"
-                "/main/q19_total_credit.png"
-            )
+            "url": Q19_PUBLIC_IMAGE_URL,
+            "start_month": "2025-12",
+            "end_month": "2026-06",
+            "tolerance": "0",
         },
     ),
     "Q21": ("append_mortgaged_sales_share", {}),
@@ -133,28 +143,20 @@ class _MapTransport:
         )
 
 
-class _FixtureOcrEngine:
-    """Returns the committed OCR text for the committed Q19 image.
-
-    The narrow evaluation measures the recipe, the extractor, the reconciliation
-    and the verifiers, not MIA's OCR model: that is measured separately by the
-    live smoke in `tests/test_q19_web_ocr.py`. The text here is the recorded
-    output of that live run, kept as a file so the eval can run offline.
-    """
-
-    name = "fixture-ocr"
-
-    def __init__(self, text: str) -> None:
-        self._text = text
+@dataclass
+class _FixtureOcr:
+    text: str
+    name: str = "narrow-eval-fixture-ocr"
 
     def extract(self, image_bytes: bytes, *, media_type: str) -> str:
-        del image_bytes, media_type
-        return self._text
+        if not image_bytes.startswith(b"\x89PNG") or media_type != "image/png":
+            raise AssertionError("Q19 fixture must remain a PNG image")
+        return self.text
 
 
 @contextmanager
 def _fixture_web_sources():
-    """Serve committed Q17/Q18/Q19 documents so fixture eval does not hit the network."""
+    """Serve committed Q17-Q19 inputs so fixture eval stays offline and keyless."""
 
     from peanottsmor.analytics.recipes.analyze_bist_gold_web import (
         DEFAULT_LANDING_URL,
@@ -165,9 +167,7 @@ def _fixture_web_sources():
         using_fetcher as q17_using_fetcher,
     )
     from peanottsmor.analytics.recipes.reconcile_ocr_credit_web import (
-        PUBLIC_IMAGE_URL,
-        using_fetcher as q19_using_fetcher,
-        using_ocr_engine as q19_using_ocr_engine,
+        using_inputs as q19_using_inputs,
     )
     from peanottsmor.web.fetch import SafeFetcher
 
@@ -184,6 +184,12 @@ def _fixture_web_sources():
         landing: ("text/html", (fixtures / "q18_kmp_landing.html").read_bytes()),
         pdf_url: ("application/pdf", (fixtures / "q18_kmp_au_official.pdf").read_bytes()),
     }
+    q19 = {
+        Q19_PUBLIC_IMAGE_URL: (
+            "image/png",
+            (fixtures / "q19_total_credit.png").read_bytes(),
+        )
+    }
     q17_fetcher = SafeFetcher(
         transport=_MapTransport(q17),
         test_allowed_urls=frozenset(q17),
@@ -192,21 +198,10 @@ def _fixture_web_sources():
         transport=_MapTransport(q18),
         test_allowed_urls=frozenset(q18),
     )
-    q19 = {
-        PUBLIC_IMAGE_URL: ("image/png", (fixtures / "q19_total_credit.png").read_bytes()),
-    }
-    q19_fetcher = SafeFetcher(
-        transport=_MapTransport(q19),
-        test_allowed_urls=frozenset(q19),
-    )
-    q19_ocr = _FixtureOcrEngine(
-        (fixtures / "q19_total_credit.ocr.txt").read_text(encoding="utf-8")
-    )
     with (
         q17_using_fetcher(q17_fetcher),
         q18_using_fetcher(q18_fetcher),
-        q19_using_fetcher(q19_fetcher),
-        q19_using_ocr_engine(q19_ocr),
+        q19_using_inputs(_MapTransport(q19), _FixtureOcr(Q19_FIXTURE_OCR_TEXT)),
     ):
         yield
 

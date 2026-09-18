@@ -123,10 +123,10 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - Where it lives: same folders as item 2; the real housing credit index pipeline is the closest existing pattern.
 - Depends on: item 2 done first.
 
-### 5. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way" (Blocked, needs your decision)
-- Status: **blocked on a decision only you (with EMIR) can make** — full ticket, investigation and
-  a recommendation are in `analysis/tickets/TICKET-T23-new-source-flexibility.md`. Not implemented,
-  not started, deliberately left for you rather than assumed.
+### 5. NEW 2026-09-18 ~16:50, task T23 — a mentor wants a new, not-yet-named data source usable "the same way"
+- Status: **C+ implementation and offline verification completed locally on 18 Sept 2026.**
+  The recorded decision and contract are in
+  `analysis/tickets/TICKET-T23-new-source-flexibility.md`.
 - Problem: live mentor feedback (relayed by Can) says the submission must show the Lakehouse can
   process data from a source other than BDDK/EVDS, "the same way" as today. Source unnamed yet.
   This sits exactly on top of the "Not yours" cut line below — reopening it fully (a true generic
@@ -134,11 +134,14 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
   this week as too risky this close to freeze; a narrower reading (register the new series, write
   one new recipe once it's named, reuse the already-generic analytics tools + UI chart) does not
   reopen that cut.
-- Solved when: you and EMIR record a choice in the ticket's "Blockers" section (or a linked
-  decision entry), and — once the source is named — the resulting scoped implementation lands.
-- Where it lives: `analytics/column_semantics.py`, `data/catalog/series_registry_full_v1.csv`,
-  whatever pattern the chosen option implies.
-- Depends on: mentors naming the source; your + EMIR's decision.
+- Implemented: a deterministic catalog-table recipe plus an explicit-confirmation external monthly
+  series recipe for HTTPS CSV/Excel/HTML/PDF/text/image inputs. External source hash, unit and
+  measure semantics are verified and survive later `change_point`, `anomaly` and
+  `lagged_association` turns. T02/T04 remain closed; no autonomous multi-step planner was added.
+  Verification result: 1310 tests passed, 6 skipped and 362 subtests passed.
+- Where it lives: `analytics/recipes/*series*.py`, `analytics/column_semantics.py`,
+  `evidence/artifacts.py`, `verification/flexible_series.py`, registry and plan templates.
+- Depends on: only the source-specific demo fixture (actual URL and labels) once mentors name it.
 
 ## Not yours, but you will be asked
 - Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them. (T23 above sits right on top of this — read its ticket before assuming it reopens this line.)

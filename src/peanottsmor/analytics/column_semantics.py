@@ -30,6 +30,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from collections.abc import Mapping
 
 from ..lakehouse import column_name
 
@@ -204,9 +205,50 @@ def series_id_for(column: str, *, repo_root: Path) -> str | None:
     return _stored_columns(root).get(column)
 
 
-def resolve(column: str, *, repo_root: Path) -> ColumnSemantics | None:
+def _runtime_resolve(
+    column: str, runtime: Mapping[str, object] | None
+) -> ColumnSemantics | None:
+    """Read explicitly confirmed semantics carried by an external artifact."""
+
+    if runtime is None:
+        return None
+    raw = runtime.get(column)
+    if not isinstance(raw, Mapping):
+        return None
+    required = (
+        "series_id",
+        "stock_or_flow",
+        "unit",
+        "status",
+        "source_url",
+        "aggregation_rule",
+    )
+    if any(not str(raw.get(key, "")).strip() for key in required):
+        raise ColumnSemanticsError(
+            f"Runtime semantics for {column!r} is incomplete"
+        )
+    return ColumnSemantics(
+        column=column,
+        series_id=str(raw["series_id"]),
+        stock_or_flow=str(raw["stock_or_flow"]),
+        unit=str(raw["unit"]),
+        status=str(raw["status"]),
+        source_url=str(raw["source_url"]),
+        aggregation_rule=str(raw["aggregation_rule"]),
+    )
+
+
+def resolve(
+    column: str,
+    *,
+    repo_root: Path,
+    runtime: Mapping[str, object] | None = None,
+) -> ColumnSemantics | None:
     """Return the registered semantics of `column`, or `None` if it has none."""
 
+    carried = _runtime_resolve(column, runtime)
+    if carried is not None:
+        return carried
     root = repo_root.resolve()
     series_id = series_id_for(column, repo_root=root)
     if series_id is None:
@@ -227,7 +269,12 @@ def resolve(column: str, *, repo_root: Path) -> ColumnSemantics | None:
     )
 
 
-def derived_semantics(column: str, *, repo_root: Path) -> ColumnSemantics | None:
+def derived_semantics(
+    column: str,
+    *,
+    repo_root: Path,
+    runtime: Mapping[str, object] | None = None,
+) -> ColumnSemantics | None:
     """Semantics an `auto` transform may use: registered, or derived with a known kind.
 
     For a registered column this is `resolve`. For a derived column it is a
@@ -238,13 +285,13 @@ def derived_semantics(column: str, *, repo_root: Path) -> ColumnSemantics | None
     that series. Evidence still binds through `lineage`, not through this.
     """
 
-    direct = resolve(column, repo_root=repo_root)
+    direct = resolve(column, repo_root=repo_root, runtime=runtime)
     if direct is not None:
         return direct
     kind = next((name for pattern, name in DERIVED_COLUMN_MEASURE if pattern.search(column)), None)
     if kind is None:
         return None
-    sources = lineage(column, repo_root=repo_root)
+    sources = lineage(column, repo_root=repo_root, runtime=runtime)
     if not sources:
         return None
     unit = next((name for pattern, name in _DERIVED_UNITS if pattern.search(column)), "")
@@ -262,7 +309,12 @@ def derived_semantics(column: str, *, repo_root: Path) -> ColumnSemantics | None
     )
 
 
-def lineage(column: str, *, repo_root: Path) -> tuple[ColumnSemantics, ...]:
+def lineage(
+    column: str,
+    *,
+    repo_root: Path,
+    runtime: Mapping[str, object] | None = None,
+) -> tuple[ColumnSemantics, ...]:
     """The registered series a column was computed from, in a stable order.
 
     A registered column is its own lineage. A derived column expands through
@@ -270,20 +322,22 @@ def lineage(column: str, *, repo_root: Path) -> tuple[ColumnSemantics, ...]:
     an empty lineage, which the evidence-binding verifier will refuse.
     """
 
-    direct = resolve(column, repo_root=repo_root)
+    direct = resolve(column, repo_root=repo_root, runtime=runtime)
     if direct is not None:
         return (direct,)
     for prefix in ANALYTICS_COLUMN_PREFIXES:
         if column.startswith(prefix) and len(column) > len(prefix):
-            return lineage(column[len(prefix):], repo_root=repo_root)
+            return lineage(
+                column[len(prefix):], repo_root=repo_root, runtime=runtime
+            )
     for suffix in OPERATOR_COLUMN_SUFFIXES:
         if column.endswith(suffix) and len(column) > len(suffix):
-            return lineage(column[: -len(suffix)], repo_root=repo_root)
+            return lineage(column[: -len(suffix)], repo_root=repo_root, runtime=runtime)
     for pattern, sources in DERIVED_COLUMN_LINEAGE:
         if pattern.match(column):
             return tuple(
                 item
                 for source in sources
-                for item in lineage(source, repo_root=repo_root)
+                for item in lineage(source, repo_root=repo_root, runtime=runtime)
             )
     return ()

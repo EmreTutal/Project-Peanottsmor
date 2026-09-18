@@ -48,7 +48,7 @@ Not a demo item. For a judge asking how routing is guarded: open `tests/test_mia
 
 ## Files
 
-- Fixtures: `tests/fixtures/mia_selector_variants.json` (KFE01–10, CDR01–10, NPL01–10), `tests/fixtures/mia_selector_negative_variants.json` (N02, N04 reworded; N44–N46 added).
+- Fixtures: `tests/fixtures/mia_selector_variants.json` (KFE01–10, CDR01–10, NPL01–10), `tests/fixtures/mia_selector_negative_variants.json` (N02, N04 reworded; N47–N49 added (renumbered on merge)).
 - Tests: `tests/test_mia_probe.py`, `tests/test_mia_refusal_probe.py`.
 - Records: `docs/analysis/MIA_ROUTING_PROBE_V3.md` (KADIR), `docs/analysis/DAY2_CURRENT_STATUS.md` and `DAY2_SCOPE_EXPANSION_WORKPLAN.md` (test counts).
 - Work split: `Temporary Work Split Folder/EMIR.md` items 1, 2, 4, 5 updated; T09 row in `STATUS_AND_WORK_SPLIT.md`.

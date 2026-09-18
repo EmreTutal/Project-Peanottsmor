@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from ..contracts import (
+    ActiveArtifactRef,
     AnswerResponse,
     ArtifactRef,
     ClarificationAnswer,
@@ -37,6 +38,7 @@ from ..contracts import (
     Phase,
     QuestionRequest,
     RecipePayload,
+    ScriptRef,
     execution_fingerprint,
     tool_execution_fingerprint,
 )
@@ -45,7 +47,7 @@ from ..evidence import (
     render_verified_payload,
 )
 from ..llm import Selector, selection_output_schema
-from ..scripts.registry import ScriptRegistry
+from ..scripts.registry import ScriptRegistry, build_registry
 from .context import compile_selection_context
 from .constraints import extract_reference_month, reference_month_error_code
 from .engine import (
@@ -138,6 +140,46 @@ class _RunCarrier:
     spent_fingerprints: list[str] = field(default_factory=list)
     step_outputs: dict[str, dict[str, object]] = field(default_factory=dict)
     published_artifacts: list[ArtifactRef] = field(default_factory=list)
+    #: A question for the user, with its one-time resume token. Only the token's
+    #: hash reaches the checkpoint; the token itself leaves in the response.
+    clarification: ClarificationView | None = None
+
+
+#: T23 C+: an external series is admitted only on the user's own confirmation.
+#: The model proposes the labels, unit and measure type; this gate shows the
+#: proposal and waits, so the proposal can never approve itself.
+EXTERNAL_SERIES_SCRIPT_ID = "onboard_external_monthly_series"
+EXTERNAL_CONFIRM_ID = "confirm_external_series"
+EXTERNAL_CONFIRM_CHOICES = (
+    ClarificationOption(choice_id="confirm", label_tr="Evet, bu anlamlarla al"),
+    ClarificationOption(choice_id="cancel", label_tr="Hayır, vazgeç"),
+)
+#: A resumed run never calls the model again, and only its active table is read
+#: downstream; this stands in for the question text the checkpoint never held.
+_RESUMED_QUESTION_TR = "Onaylanan dış seri önerisi"
+
+
+def _external_confirmation_question(arguments: dict[str, object]) -> str:
+    lines = [
+        "Bu dış seriyi aşağıdaki anlamlarla tabloya alayım mı?",
+        f"Kaynak: {arguments.get('url')}",
+        f"Seri: {arguments.get('series_name')}",
+        f"Dönem etiketi: {arguments.get('period_label')}",
+        f"Değer etiketi: {arguments.get('value_label')}",
+        f"Birim: {arguments.get('unit')}",
+        f"Ölçü türü: {arguments.get('measure_type')}",
+    ]
+    comparisons = arguments.get("comparison_series_queries") or ()
+    if comparisons:
+        lines.append("Karşılaştırma serileri: " + ", ".join(map(str, comparisons)))
+    return "\n".join(lines)
+
+
+class _NoSelector:
+    """A confirmed proposal resumes past selection; the model is not asked again."""
+
+    def select(self, request, descriptors, active_metadata):
+        raise AssertionError("onaylanan öneri yeniden model seçimine gitmemeli")
 
 
 def question_sha256(question_tr: str) -> str:
@@ -259,6 +301,10 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 else None
             ),
         )
+        if outcome.decision.script_ref.script_id == EXTERNAL_SERIES_SCRIPT_ID:
+            return _ask_external_confirmation(
+                grounded, outcome.decision, deps.registry, carrier
+            )
         return to_graph_state(grounded)
 
     def validate_plan(state: OrchestratorGraphState) -> OrchestratorGraphState:
@@ -527,14 +573,81 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
     return select_recipe, validate_plan, execute_step, finish
 
 
+def _ask_external_confirmation(
+    grounded: RunStateModel,
+    decision: ExecuteSelection,
+    registry: ScriptRegistry,
+    carrier: _RunCarrier,
+) -> OrchestratorGraphState:
+    """Pause before fetching and show the model's proposal to the user.
+
+    The proposal is validated first, so the user is never asked to approve
+    parameters the recipe would refuse anyway. Whatever the model said about
+    `confirmed` is dropped here; only the user's answer can set it.
+    """
+
+    proposal = {
+        key: value for key, value in decision.arguments.items() if key != "confirmed"
+    }
+    try:
+        registry.lookup(decision.script_ref).params_model.model_validate(proposal)
+    except ValueError:
+        failure = RunFailure(
+            status=ExecutionStatus.INVALID,
+            error_code="arguments_invalid",
+            answer_tr=explain_refusal("arguments_invalid"),
+        )
+        carrier.failure = failure
+        return _stop(grounded, failure)
+    resume_token = f"resume_{secrets.token_urlsafe(32)}"
+    question = _external_confirmation_question(proposal)
+    carrier.clarification = ClarificationView(
+        clarification_id=EXTERNAL_CONFIRM_ID,
+        question_tr=question,
+        reason_code="unclear_measure",
+        choices=EXTERNAL_CONFIRM_CHOICES,
+        resume_token=resume_token,
+    )
+    return to_graph_state(
+        advance(
+            grounded,
+            Phase.WAITING_FOR_USER,
+            arguments=proposal,
+            pending_clarification=PendingClarificationPointer(
+                clarification_id=EXTERNAL_CONFIRM_ID,
+                reason_code="unclear_measure",
+                question_tr=question,
+                choice_ids=tuple(
+                    choice.choice_id for choice in EXTERNAL_CONFIRM_CHOICES
+                ),
+                resume_token_sha256=hashlib.sha256(
+                    resume_token.encode("utf-8")
+                ).hexdigest(),
+            ),
+        )
+    )
+
+
 def _still_running(state: OrchestratorGraphState) -> bool:
-    return state.get("phase") not in {Phase.INCONCLUSIVE.value, Phase.COMPLETED.value}
+    return state.get("phase") not in {
+        Phase.INCONCLUSIVE.value,
+        Phase.COMPLETED.value,
+        Phase.WAITING_FOR_USER.value,
+    }
 
 
 def build_orchestrator_graph(
-    deps: RunDependencies, carrier: _RunCarrier, checkpointer
+    deps: RunDependencies,
+    carrier: _RunCarrier,
+    checkpointer,
+    *,
+    entry: str = "select_recipe",
 ):
-    """Wire the four nodes. Any node may stop the run; none may skip a phase."""
+    """Wire the four nodes. Any node may stop the run; none may skip a phase.
+
+    `entry` is `validate_plan` only when a confirmed proposal resumes: the
+    selection was already made and recorded before the run paused.
+    """
 
     from langgraph.graph import END, START, StateGraph
 
@@ -546,7 +659,7 @@ def build_orchestrator_graph(
     builder.add_node("execute_step", execute_step)
     builder.add_node("finish", finish)
 
-    builder.add_edge(START, "select_recipe")
+    builder.add_edge(START, entry)
     for source, following in (
         ("select_recipe", "validate_plan"),
         ("validate_plan", "execute_step"),
@@ -912,6 +1025,59 @@ def answer_question(
         store.fail_command(command)
         raise
 
+    if carrier.clarification is not None:
+        before = store.read_session(session)
+        try:
+            updated = store.apply_command(
+                command,
+                active_artifact=before.active_artifact,
+                pending_run_id=identity,
+                last_run_id=before.last_run_id,
+            )
+        except Exception:
+            store.fail_command(command)
+            raise
+        return AnswerResponse(
+            run_id=identity,
+            status=ExecutionStatus.INCONCLUSIVE,
+            selected_script=carrier.selection.script_ref if carrier.selection else None,
+            answer_tr=carrier.clarification.question_tr,
+            warnings_tr=[
+                "Dış kaynaktan veri, önerilen anlamlar onaylanmadan alınmaz."
+            ],
+            error_code="clarification_required",
+            session_revision=updated.revision,
+            clarification=carrier.clarification,
+        )
+
+    return _close_run(
+        store,
+        command=command,
+        run_id=identity,
+        carrier=carrier,
+        previous_active=(
+            {
+                "artifact_id": deps.request.active_artifact.artifact_id,
+                "version": deps.request.active_artifact.version,
+            }
+            if deps.request.active_artifact is not None
+            else None
+        ),
+        failure_revision=reservation.session_revision,
+    )
+
+
+def _close_run(
+    store: OrchestratorStateStore,
+    *,
+    command: str,
+    run_id: str,
+    carrier: _RunCarrier,
+    previous_active: dict[str, object] | None,
+    failure_revision: int | None,
+) -> AnswerResponse:
+    """Record a finished run on the session and answer with its revision."""
+
     if carrier.answer is None:
         store.fail_command(command)
         failure = carrier.failure or RunFailure(
@@ -919,27 +1085,20 @@ def answer_question(
             error_code="execution_failed",
             answer_tr="Script çalıştırılırken beklenmeyen bir hata oluştu.",
         )
-        return failure_response(
-            identity, failure, session_revision=reservation.session_revision
-        )
+        return failure_response(run_id, failure, session_revision=failure_revision)
 
     produced = next(
         (ref for ref in carrier.answer.artifacts if ref.kind == "table"), None
     )
     if produced is not None and carrier.answer.error_code is None:
         active = {"artifact_id": produced.artifact_id, "version": produced.version}
-    elif deps.request.active_artifact is not None:
-        active = {
-            "artifact_id": deps.request.active_artifact.artifact_id,
-            "version": deps.request.active_artifact.version,
-        }
     else:
-        active = None
+        active = previous_active
     updated_session = store.apply_command(
         command,
         active_artifact=active,
         pending_run_id=None,
-        last_run_id=identity,
+        last_run_id=run_id,
     )
     return carrier.answer.model_copy(
         update={"session_revision": updated_session.revision}
@@ -987,8 +1146,15 @@ def answer_clarification(
     repo_root: Path,
     expected_revision: int | None = None,
     database_path: Path | None = None,
+    registry: ScriptRegistry | None = None,
+    artifact_store: ArtifactStore | None = None,
 ) -> AnswerResponse:
-    """Resume one pending Q20 clarification without another model call."""
+    """Resume one pending clarification without another model call.
+
+    Q20 ends in a stated data limitation whatever is chosen. The T23 external
+    series confirmation runs the proposed recipe on "confirm" and nothing on
+    "cancel"; `registry` and `artifact_store` are only used by that branch.
+    """
 
     from langgraph.checkpoint.sqlite import SqliteSaver
     from langgraph.types import Command
@@ -1035,6 +1201,10 @@ def answer_clarification(
                 entity=entity,
                 session_revision=reservation.applied_revision,
             )
+        if state is not None and state.produced_artifact is not None:
+            return _published_answer(
+                artifact_store or ArtifactStore(repo_root), state.produced_artifact
+            ).model_copy(update={"session_revision": reservation.applied_revision})
         return failure_response(
             reservation.run_id,
             RunFailure(
@@ -1075,6 +1245,20 @@ def answer_clarification(
                 answer_tr=rejection,
             ),
             session_revision=current_session.revision,
+        )
+
+    if answer.clarification_id == EXTERNAL_CONFIRM_ID:
+        return _resume_external_confirmation(
+            answer,
+            run_id=run_id,
+            command_id=command_id,
+            repo_root=repo_root,
+            database=database,
+            store=store,
+            previous_active=current_session.active_artifact,
+            failure_revision=current_session.revision,
+            registry=registry or build_registry(),
+            artifact_store=artifact_store or ArtifactStore(repo_root),
         )
 
     try:
@@ -1123,4 +1307,136 @@ def answer_clarification(
         )
     return _q20_answer(
         run_id=run_id, entity=entity, session_revision=updated.revision
+    )
+
+
+def _build_decline_graph(checkpointer):
+    """Close a declined proposal in the checkpoint without running anything."""
+
+    from langgraph.graph import END, START, StateGraph
+
+    def decline(state: OrchestratorGraphState) -> OrchestratorGraphState:
+        return to_graph_state(
+            advance(
+                from_graph_state(state),
+                Phase.INCONCLUSIVE,
+                pending_clarification=None,
+                confirmed_facts={"external_series_confirmed": False},
+                error_code="user_declined",
+            )
+        )
+
+    builder = StateGraph(OrchestratorGraphState)
+    builder.add_node("decline", decline)
+    builder.add_edge(START, "decline")
+    builder.add_edge("decline", END)
+    return builder.compile(checkpointer=checkpointer)
+
+
+def _resume_external_confirmation(
+    answer: ClarificationAnswer,
+    *,
+    run_id: str,
+    command_id: str,
+    repo_root: Path,
+    database: Path,
+    store: OrchestratorStateStore,
+    previous_active: dict[str, object] | None,
+    failure_revision: int,
+    registry: ScriptRegistry,
+    artifact_store: ArtifactStore,
+) -> AnswerResponse:
+    """Run the paused proposal on "confirm"; close it untouched on "cancel".
+
+    The proposal comes from the checkpoint, never from the caller, so the
+    answer can approve exactly what was shown and nothing else.
+    """
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    config = {"configurable": {"thread_id": run_id}}
+    with SqliteSaver.from_conn_string(str(database)) as saver:
+        snapshot = saver.get(config)
+    stored = snapshot["channel_values"] if snapshot else {}
+    paused = from_graph_state(
+        {key: value for key, value in stored.items() if key in RunStateModel.model_fields}
+    )
+
+    if answer.selected_choice_id != "confirm":
+        try:
+            with SqliteSaver.from_conn_string(str(database)) as saver:
+                _build_decline_graph(saver).invoke(to_graph_state(paused), config=config)
+            updated = store.apply_command(
+                command_id,
+                active_artifact=previous_active,
+                pending_run_id=None,
+                last_run_id=run_id,
+            )
+        except Exception:
+            store.fail_command(command_id)
+            raise
+        return AnswerResponse(
+            run_id=run_id,
+            status=ExecutionStatus.INCONCLUSIVE,
+            answer_tr="Öneri onaylanmadı; dış kaynaktan veri alınmadı.",
+            error_code="user_declined",
+            session_revision=updated.revision,
+        )
+
+    assert paused.selection is not None  # the gate records it before pausing
+    confirmed_arguments = {**(paused.arguments or {}), "confirmed": True}
+    request = QuestionRequest(
+        question_tr=_RESUMED_QUESTION_TR,
+        active_artifact=(
+            ActiveArtifactRef(
+                artifact_id=paused.input_artifact.artifact_id,
+                version=paused.input_artifact.version,
+            )
+            if paused.input_artifact is not None
+            else None
+        ),
+    )
+    carrier = _RunCarrier(
+        selection=ExecuteSelection(
+            decision="execute",
+            script_ref=ScriptRef(
+                script_id=paused.selection.script_id,
+                version=paused.selection.version,
+            ),
+            arguments=confirmed_arguments,
+        )
+    )
+    deps = RunDependencies(
+        request=request,
+        selector=_NoSelector(),
+        registry=registry,
+        artifact_store=artifact_store,
+        repo_root=repo_root,
+    )
+    try:
+        carrier.active = load_active_artifact(request, artifact_store)
+        resumed = advance(
+            paused,
+            Phase.METHOD_GROUNDING,
+            pending_clarification=None,
+            arguments=confirmed_arguments,
+            confirmed_facts={"external_series_confirmed": True},
+        )
+        with SqliteSaver.from_conn_string(str(database)) as saver:
+            build_orchestrator_graph(
+                deps, carrier, saver, entry="validate_plan"
+            ).invoke(to_graph_state(resumed), config=config)
+    except RunFailure as failure:
+        store.fail_command(command_id)
+        return failure_response(run_id, failure, session_revision=failure_revision)
+    except Exception:
+        store.fail_command(command_id)
+        raise
+    return _close_run(
+        store,
+        command=command_id,
+        run_id=run_id,
+        carrier=carrier,
+        previous_active=previous_active,
+        failure_revision=failure_revision,
     )

@@ -360,6 +360,10 @@ EXPLANATIONS: dict[str, str] = {
         "Zaten cevabını beklediğim bir seçim var. Önce onu sonuçlandıralım, "
         "sonra yeni isteğe geçelim."
     ),
+    "user_declined": (
+        "Önerdiğim birim ve ölçü türünü onaylamadınız, bu yüzden dış kaynaktan "
+        "veri almadım. Doğru anlamları sorunuzda belirtirseniz yeniden önerebilirim."
+    ),
     "duplicate_command": (
         "Bu isteği daha önce almıştım ve ikinci kez çalıştırmadım. Aynı komutun "
         "tekrarı, ilk çalıştırmanın sonucunu sessizce değiştirebilirdi."

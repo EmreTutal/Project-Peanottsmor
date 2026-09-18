@@ -181,6 +181,7 @@ def execute_recipe(
             active_artifact=request.active_artifact,
             active_rows=active.rows if active else None,
             active_producer=active.producer if active else None,
+            active_evidence=active.evidence if active else None,
         )
         payload = registered.handler(params, context)
         if warnings_tr:

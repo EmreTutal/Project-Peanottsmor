@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import os
 import shutil
 import tempfile
@@ -51,6 +52,8 @@ class LoadedArtifact:
     columns: tuple[str, ...]
     tool: str | None = None
     parent: ActiveArtifactRef | None = None
+    #: The version's own `evidence.json`, hash-checked, when the record cites one.
+    evidence: dict[str, object] | None = None
 
     @property
     def producer_label(self) -> str:
@@ -59,6 +62,30 @@ class LoadedArtifact:
         if self.producer is not None:
             return f"{self.producer.script_id}@{self.producer.version}"
         return self.tool or ""
+
+
+def _read_evidence(version_dir: Path, ref: ArtifactRef | None) -> dict[str, object] | None:
+    """The version's evidence file, only if the record cites it and the bytes match.
+
+    Continuations read confirmed runtime semantics and the bound dataset hash
+    from here, so a file that moved since it was cited is refused rather than
+    trusted, exactly as the table is.
+    """
+
+    if ref is None:
+        return None
+    evidence_path = version_dir / "evidence.json"
+    if not evidence_path.is_file():
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is missing")
+    if ref.sha256 != file_sha256(evidence_path):
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence hash failed")
+    try:
+        raw = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is unreadable") from exc
+    if not isinstance(raw, dict):
+        raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is not an object")
+    return raw
 
 
 def _table_producer(metadata: TableArtifactMetadata) -> tuple[ScriptRef | None, str | None]:
@@ -158,6 +185,10 @@ class ArtifactStore:
             producer: ScriptRef | None = answer.selected_script
             tool: str | None = None
             parent = table_refs[0].parent
+            evidence_refs = [artifact for artifact in answer.artifacts if artifact.kind == "evidence"]
+            if len(evidence_refs) > 1:
+                raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is missing")
+            evidence = _read_evidence(version_dir, evidence_refs[0] if evidence_refs else None)
         elif metadata_path.is_file():
             metadata = TableArtifactMetadata.model_validate_json(
                 metadata_path.read_text(encoding="utf-8")
@@ -170,6 +201,7 @@ class ArtifactStore:
                 raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
             producer, tool = _table_producer(metadata)
             parent = metadata.parent
+            evidence = _read_evidence(version_dir, metadata.evidence)
         else:
             raise ArtifactStoreError("missing_context", "Active artifact does not exist")
         with table_path.open("r", encoding="utf-8-sig", newline="") as handle:
@@ -183,6 +215,7 @@ class ArtifactStore:
             columns=columns,
             tool=tool,
             parent=parent,
+            evidence=evidence,
         )
 
     def publish(

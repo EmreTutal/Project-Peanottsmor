@@ -1831,6 +1831,44 @@
       }
     },
     {
+      "id": "FR01",
+      "family": "FLEX_REG",
+      "question_tr": "Katalogdaki dolar kuru ile politika faizini 2022 Ocak-2023 Aralık için aynı aylık tabloda hazırla.",
+      "active": false,
+      "expected_script_id": "build_registered_series_table",
+      "expected_arguments": {
+        "series_queries": [
+          "dolar kuru",
+          "politika faizi"
+        ],
+        "start_month": "2022-01",
+        "end_month": "2023-12"
+      }
+    },
+    {
+      "id": "FE01",
+      "family": "FLEX_EXT",
+      "question_tr": "https://example.org/issizlik.csv adresindeki aylık TÜİK işsizlik oranını tabloya al. Dönem etiketi Tarih, değer etiketi İşsizlik Oranı, birim percent, ölçü türü rate.",
+      "active": false,
+      "expected_script_id": "onboard_external_monthly_series",
+      "expected_arguments": {
+        "url": "https://example.org/issizlik.csv",
+        "period_label": "Tarih",
+        "value_label": "İşsizlik Oranı",
+        "unit": "percent",
+        "measure_type": "rate"
+      },
+      "free_arguments": [
+        "series_name"
+      ],
+      "optional_arguments": {
+        "expected_content_hint": [
+          "auto",
+          "text"
+        ]
+      }
+    },
+    {
       "id": "KFE01",
       "family": "KFE",
       "question_tr": "Aktif tabloya konut fiyat endeksini yeni sütun olarak ekle.",

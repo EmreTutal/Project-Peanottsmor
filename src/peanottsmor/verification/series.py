@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+import re
 
 from ..contracts import CatalogStatus, SeriesMeta
 from ..contracts.orchestration import VerificationCheck
@@ -38,6 +39,7 @@ COMPARISON_ONLY_ALLOWED_SCRIPT_IDS = frozenset({"analyze_bist_gold_web"})
 
 #: `.../src/peanottsmor/verification/series.py` -> repository root.
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 @lru_cache(maxsize=1)
@@ -73,11 +75,38 @@ def build_series_binding(catalog: tuple[SeriesMeta, ...]) -> Verifier:
             )
 
         span = _table_months(data)
+        runtime_raw = data.evidence.get("runtime_series")
+        runtime = {
+            str(item.get("series_id")): item
+            for item in runtime_raw
+            if isinstance(item, dict) and item.get("series_id")
+        } if isinstance(runtime_raw, (list, tuple)) else {}
         problems: list[str] = []
         for series_id in (str(item) for item in raw):
             series = known.get(series_id)
             if series is None:
-                problems.append(f"{series_id}: kayitli degil")
+                carried = runtime.get(series_id)
+                if carried is None:
+                    problems.append(f"{series_id}: kayitli degil")
+                    continue
+                source_url = str(carried.get("source_url", ""))
+                source_sha256 = str(carried.get("source_sha256", ""))
+                if carried.get("confirmed") is not True:
+                    problems.append(f"{series_id}: kullanici onayi yok")
+                elif carried.get("status") != "ready":
+                    problems.append(f"{series_id}: durum ready degil")
+                elif not source_url.startswith("https://"):
+                    problems.append(f"{series_id}: kaynak HTTPS degil")
+                elif not _SHA256.fullmatch(source_sha256):
+                    problems.append(f"{series_id}: kaynak hash'i gecersiz")
+                elif span is not None:
+                    coverage_start = str(carried.get("coverage_start", ""))
+                    coverage_end = str(carried.get("coverage_end", ""))
+                    if coverage_start > span[0] or coverage_end < span[1]:
+                        problems.append(
+                            f"{series_id}: kapsam {coverage_start}..{coverage_end}, "
+                            f"tablo {span[0]}..{span[1]}"
+                        )
                 continue
             comparison_allowed = (
                 series.status is CatalogStatus.COMPARISON_ONLY

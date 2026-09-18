@@ -556,6 +556,16 @@ def main() -> None:
         if resumed.error_code != "clarification_invalid":
             st.session_state.pop("pending_clarification", None)
             st.session_state.pop("pending_run_id", None)
+        # A confirmed external series publishes a table like any other answer;
+        # it becomes the active table and is drawn by the stored-answer path.
+        produced = verified_table_ref(resumed)
+        if produced is not None:
+            st.session_state["last_answer"] = resumed.model_dump(mode="json")
+            st.session_state["active_artifact"] = {
+                "artifact_id": produced.artifact_id,
+                "version": produced.version,
+            }
+            st.rerun()
         if resumed.status is ExecutionStatus.OK:
             st.success(resumed.answer_tr)
         else:

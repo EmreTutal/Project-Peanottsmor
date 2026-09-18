@@ -91,6 +91,8 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "deflate_housing_credit",
         "append_housing_price_index",
         "append_mortgaged_sales_share",
+        "build_registered_series_table",
+        "onboard_external_monthly_series",
     } and script_id not in ANALYTICS_SCRIPT_IDS and script_id not in WEB_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
@@ -807,6 +809,52 @@ def render_verified_payload(
         )
         caveats = [
             "Bu adim yalniz KFE serisini ekler; iliski veya nedensellik sonucu uretmez.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "build_registered_series_table":
+        requirement_id = "R_registered_series_table"
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "flexible_series.registered_table",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start, end = _month(values, "start_month"), _month(values, "end_month")
+        rows, series = _count(values, "row_count"), _count(values, "series_count")
+        answer = (
+            f"Katalogdaki {series} kayıtlı seri, {start}–{end} dönemi için "
+            f"{rows} aylık tek tabloda hazırlandı."
+        )
+        used_names = ("series_count", "start_month", "end_month", "row_count")
+        caveats = [
+            "Bu adım yalnız kayıtlı serileri tabloya getirir; oran, reel dönüşüm, "
+            "ilişki veya nedensellik sonucu üretmez.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "onboard_external_monthly_series":
+        requirement_id = "R_external_monthly_series_table"
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "flexible_series.external_table",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start, end = _month(values, "start_month"), _month(values, "end_month")
+        rows = _count(values, "row_count")
+        unit, measure = values["unit"].value, values["measure_type"].value
+        answer = (
+            f"Dış kaynaktaki aylık seri ({unit}, {measure}), {start}–{end} dönemi "
+            f"için {rows} satırlık tabloya alındı."
+        )
+        used_names = (
+            "unit", "measure_type", "start_month", "end_month", "row_count", "column",
+        )
+        caveats = [
+            "Birim ve ölçü türü kullanıcı onayıyla kaydedildi; sistem tahmin etmedi.",
             GRADE_CAVEATS[grade],
         ]
     elif script.script_id in ANALYTICS_SCRIPT_IDS:

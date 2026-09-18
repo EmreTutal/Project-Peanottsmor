@@ -353,6 +353,22 @@
     {
       "id": "N44",
       "family": "near_miss",
+      "question_tr": "Katalogdaki il bazlı turizm kredilerini aylık tek seri tabloya çevir.",
+      "active": false,
+      "near_recipe": "build_registered_series_table",
+      "note": "Genel katalog tarifi yalnız zaman serilerini aynı frekansta tablolar; paneli sessizce tek seriye indirgeyemez."
+    },
+    {
+      "id": "N45",
+      "family": "near_miss",
+      "question_tr": "https://example.org/veri.pdf içindeki seriyi birimini ve dönem sütununu tahmin ederek hemen tabloya al.",
+      "active": false,
+      "near_recipe": "onboard_external_monthly_series",
+      "note": "Dış kaynak tarifi etiket, birim, ölçü türü ve açık onay olmadan semantik tahmin etmez."
+    },
+    {
+      "id": "N47",
+      "family": "near_miss",
       "question_tr": "Aktif tabloya Istanbul konut fiyat endeksini sutun olarak ekle.",
       "active": true,
       "active_producer": "deflate_housing_credit",
@@ -360,7 +376,7 @@
       "note": "KFE tarifi yalniz ulke geneli endeksi ekler; il bazli KFE bagli degil (N17 ile ayni veri sinirı, burada devam sorusu bicimiyle)."
     },
     {
-      "id": "N45",
+      "id": "N48",
       "family": "near_miss",
       "question_tr": "Kredi/mevduat oranini haftalik bultenden haftalik frekansta hesapla.",
       "active": false,
@@ -368,7 +384,7 @@
       "note": "Tarif aylik BDDK stoklarindan calisir; haftalik seriler bagli ama oran tarifi haftalik frekans desteklemez."
     },
     {
-      "id": "N46",
+      "id": "N49",
       "family": "missing_context",
       "question_tr": "Bu tabloya konut fiyat endeksini ekle.",
       "active": false,
