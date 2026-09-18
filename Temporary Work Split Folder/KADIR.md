@@ -34,11 +34,42 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
   triggered via a natural-language follow-up question** — tried twice, once vague ("bu oran
   kolonunda en belirgin seviye kırılmalarını bul") and once with the date range repeated
   explicitly, both refused with limitation code `arguments_invalid` ("Sorudan çıkardığım
-  parametreler seçilen tarifin kabul ettiği aralığa uymuyor"). Not re-tried with more phrasings —
-  handing off instead of guessing further, since `transform="none"` being a designed parameter
-  suggests either the continuation's parameter extraction (MIA routing side, EMIR/T07) or the
-  recipe's accepted-argument range (this side) needs a look before Tur 5 of `docs/DEMO_SCRIPT.md`
-  can show the break-point half live. Full note in `docs/DEMO_SCRIPT.md` Tur 5.
+  parametreler seçilen tarifin kabul ettiği aralığa uymuyor").
+- **Root cause found 2026-09-18 (Can, source read, not yet fixed):** confirmed genuine gap, not a
+  phrasing problem. `analyze_nonperforming_loan_ratio`/`analyze_credit_deposit_ratio`'s output
+  columns (`NPL_RATIO_COLUMN`, `CREDIT_DEPOSIT_RATIO_COLUMN`, `analytics/recipes/banking_ratios.py:
+  56,58`) are **not present in the series registry map** (`column_semantics.py:36-66`), so
+  `resolve()` returns `None` for them (`column_semantics.py:153-173`). `ChangePointParams.transform`
+  defaults to `"auto"` (`analytics/change_point.py:65-71`); with `transform="auto"` and an
+  unresolvable column, `detect_change_points` raises `arguments_invalid` and demands the transform
+  be stated explicitly as `"none"` (`change_point.py:214-220`). The natural-language continuation
+  path builds `selection.arguments` via `MiaSelector` from only the question text plus
+  `active_metadata` (`producer`, `version`, `columns`, `start_month`, `end_month` —
+  `orchestration/execution.py:62-73`) — **no registry/stock-flow info is ever exposed to MIA**, so
+  nothing tells it these two columns are unregistered and need `transform="none"`. Confirmed no
+  test covers this: the only passing `change_point`-on-ratio-column test calls the recipe function
+  directly with `transform="none"` already fixed (`tests/test_banking_ratio_recipes.py:179-203`),
+  bypassing MIA entirely; the MIA-routing probe test only exercises `change_point` on a registered,
+  auto-transformable column (`tests/test_mia_probe.py:216-273`), never on these ratio columns.
+  **Two plausible fix directions (not attempted, this is recipe/routing territory, not P4's):**
+  (a) expose registry/stock-flow status for the active table's columns to `MiaSelector` so it can
+  infer `transform="none"` is required, or (b) make the ratio recipes register their output columns
+  in the series map so `resolve()` succeeds and the `"auto"` default just works. Either way, add a
+  test that drives this exact path through MIA (not the recipe function directly) so it can't
+  regress silently again.
+  **Recommendation (Can, 2026-09-18): prefer (b).** (a) touches `orchestration/execution.py`'s
+  MIA context-building, which every question type depends on — on feature-freeze day, that risks
+  regressing the 9 already-supported questions and would need re-probing MIA routing broadly
+  (like T07's 10-15-phrasing probes) to trust again. (b) is a 2-entry, localized addition to
+  `column_semantics.py` that only Kadir's own ratio recipes touch, deterministic (doesn't depend
+  on the LLM inferring anything new), and matches the project's own established late-stage
+  principle of preferring narrow fixes over general ones this close to freeze (same reasoning
+  `STATUS_AND_WORK_SPLIT.md` §5 used to cut T02/T04). (a) is the architecturally more general fix
+  and worth doing, just as post-submission work, not now. One caveat on (b): registering these
+  ratio columns needs a real judgment call on their stock/flow semantics so `"auto"` transform
+  behaves correctly for a ratio, not just a mechanical registry entry — that part is genuinely
+  Kadir's call, not something to rubber-stamp.
+  Full narrative in `docs/DEMO_SCRIPT.md` Tur 5.
 
 ### 3. Q03 cannot be answered because the Q02 table has no house price index column (task T06, Medium)
 - Status: **implementation done on 17 Sept 2026; live routing/demo handoff pending.**
