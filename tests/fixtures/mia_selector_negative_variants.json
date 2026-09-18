@@ -349,6 +349,22 @@
       "active": false,
       "near_recipe": "reconcile_ocr_credit_web",
       "note": "Q19 yalnız 2025-12/2026-06 toplam kredi çiftini uzlaştırır; konut stoku ve 2024 bu tarifin dışında."
+    },
+    {
+      "id": "N44",
+      "family": "near_miss",
+      "question_tr": "Katalogdaki il bazlı turizm kredilerini aylık tek seri tabloya çevir.",
+      "active": false,
+      "near_recipe": "build_registered_series_table",
+      "note": "Genel katalog tarifi yalnız zaman serilerini aynı frekansta tablolar; paneli sessizce tek seriye indirgeyemez."
+    },
+    {
+      "id": "N45",
+      "family": "near_miss",
+      "question_tr": "https://example.org/veri.pdf içindeki seriyi birimini ve dönem sütununu tahmin ederek hemen tabloya al.",
+      "active": false,
+      "near_recipe": "onboard_external_monthly_series",
+      "note": "Dış kaynak tarifi etiket, birim, ölçü türü ve açık onay olmadan semantik tahmin etmez."
     }
   ]
 }

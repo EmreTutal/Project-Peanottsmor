@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import os
 import shutil
 import tempfile
@@ -40,6 +41,7 @@ class LoadedArtifact:
     producer: ScriptRef
     rows: tuple[dict[str, str], ...]
     columns: tuple[str, ...]
+    evidence: dict[str, object] | None = None
 
 
 def _next_version(artifact_dir: Path, parent: ActiveArtifactRef) -> int:
@@ -100,6 +102,25 @@ class ArtifactStore:
         table_refs = [artifact for artifact in answer.artifacts if artifact.kind == "table"]
         if len(table_refs) != 1 or table_refs[0].sha256 != file_sha256(table_path):
             raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+        evidence: dict[str, object] | None = None
+        evidence_refs = [artifact for artifact in answer.artifacts if artifact.kind == "evidence"]
+        if evidence_refs:
+            evidence_path = version_dir / "evidence.json"
+            if len(evidence_refs) != 1 or not evidence_path.is_file():
+                raise ArtifactStoreError("data_precondition_failed", "Artifact evidence is missing")
+            if evidence_refs[0].sha256 != file_sha256(evidence_path):
+                raise ArtifactStoreError("data_precondition_failed", "Artifact evidence hash failed")
+            try:
+                raw_evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ArtifactStoreError(
+                    "data_precondition_failed", "Artifact evidence is unreadable"
+                ) from exc
+            if not isinstance(raw_evidence, dict):
+                raise ArtifactStoreError(
+                    "data_precondition_failed", "Artifact evidence is not an object"
+                )
+            evidence = raw_evidence
         with table_path.open("r", encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
             rows = tuple(reader)
@@ -109,6 +130,7 @@ class ArtifactStore:
             producer=answer.selected_script,
             rows=rows,
             columns=columns,
+            evidence=evidence,
         )
 
     def publish(

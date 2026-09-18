@@ -25,9 +25,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
 from ...scripts.spec import ExecutionContext, ScriptExecutionError
-from ...validation import load_housing_dataset
 from ..column_semantics import lineage, resolve
 from ..primitives import TransformKind, apply_transform, auto_transform_for, zscore
+from ._common import active_dataset_sha256, inherited_runtime_evidence, runtime_semantics
 
 
 SCRIPT_REF = ScriptRef(script_id="change_point", version="1.0.0")
@@ -210,7 +210,8 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Recipe
             f"at least {MIN_OBSERVATIONS} are required",
         )
 
-    semantics = resolve(column, repo_root=context.repo_root)
+    runtime = runtime_semantics(context)
+    semantics = resolve(column, repo_root=context.repo_root, runtime=runtime)
     if params.transform == "auto":
         if semantics is None:
             raise ScriptExecutionError(
@@ -350,12 +351,13 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Recipe
         "regime_column": regime_column,
     }
 
-    dataset = load_housing_dataset(context.repo_root, required_series=())
-    sources_lineage = lineage(column, repo_root=context.repo_root)
+    sources_lineage = lineage(
+        column, repo_root=context.repo_root, runtime=runtime
+    )
     evidence_id = f"change-point-{column}-v1"
     evidence: dict[str, object] = {
         "evidence_id": evidence_id,
-        "dataset_sha256": dataset.dataset_sha256,
+        "dataset_sha256": active_dataset_sha256(context),
         "input_table_sha256": table_sha256(rows),
         "parent": context.active_artifact.model_dump(mode="json"),
         "series_ids": list(dict.fromkeys(item.series_id for item in sources_lineage)),
@@ -378,6 +380,7 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Recipe
         "breakpoints": breakpoints,
         "segments": segments,
         "breakpoint_month_convention": "first month of the new segment",
+        **inherited_runtime_evidence(context),
     }
     sources = list(dict.fromkeys(item.source_url for item in sources_lineage))
 

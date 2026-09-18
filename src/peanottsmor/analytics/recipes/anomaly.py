@@ -24,13 +24,15 @@ from ..column_semantics import resolve
 from ..primitives import TransformKind, auto_transform_for, robust_zscore
 from ._common import (
     MONTH_PATTERN,
+    active_dataset_sha256,
     choose_transform,
     column_values,
     evidence_binding,
-    handoff_sha256,
+    inherited_runtime_evidence,
     month_keys,
     require_no_gaps,
     require_series_column,
+    runtime_semantics,
     resolve_window,
     table_sha256,
     transformed_series,
@@ -140,7 +142,8 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> RecipePayl
             f"at least {MIN_OBSERVATIONS} are required",
         )
 
-    semantics = resolve(column, repo_root=context.repo_root)
+    runtime = runtime_semantics(context)
+    semantics = resolve(column, repo_root=context.repo_root, runtime=runtime)
     transform, transform_origin = choose_transform(
         column, params.transform, semantics, auto_transform_for
     )
@@ -244,11 +247,11 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> RecipePayl
         "start_month": start,
         "end_month": end,
     }
-    series_ids, sources = evidence_binding([column], context.repo_root)
+    series_ids, sources = evidence_binding([column], context.repo_root, runtime)
     evidence_id = f"anomaly-{column}-v1"
     evidence: dict[str, object] = {
         "evidence_id": evidence_id,
-        "dataset_sha256": handoff_sha256(context.repo_root),
+        "dataset_sha256": active_dataset_sha256(context),
         "input_table_sha256": table_sha256(rows),
         "parent": context.active_artifact.model_dump(mode="json"),
         "series_ids": series_ids,
@@ -272,6 +275,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> RecipePayl
         "anomalies": anomalies,
         "flag_column": flag_column,
         "score_column": score_column,
+        **inherited_runtime_evidence(context),
     }
     if deseasonalized:
         evidence["seasonal_period"] = SEASONAL_PERIOD

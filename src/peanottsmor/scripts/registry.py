@@ -45,6 +45,16 @@ from ..analytics.recipes.anomaly import (
     SCRIPT_REF as ANOMALY_SCRIPT_REF,
     detect_anomalies,
 )
+from ..analytics.recipes.external_monthly_series import (
+    ExternalMonthlySeriesParams,
+    SCRIPT_REF as EXTERNAL_MONTHLY_SCRIPT_REF,
+    onboard_external_monthly_series,
+)
+from ..analytics.recipes.registered_series_table import (
+    RegisteredSeriesTableParams,
+    SCRIPT_REF as REGISTERED_SERIES_TABLE_SCRIPT_REF,
+    build_registered_series_table,
+)
 from ..analytics.recipes.banking_ratios import (
     CreditDepositRatioParams,
     CREDIT_DEPOSIT_SCRIPT_REF,
@@ -273,6 +283,35 @@ def _operator_spec(
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=REGISTERED_SERIES_TABLE_SCRIPT_REF,
+                    name_tr="Katalogdaki serilerden genel aylık tablo",
+                    description_tr=(
+                        "Yalnızca katalogda hazır ve tekil biçimde eşleşen aylık serileri "
+                        "kullanıcının dönem aralığında tek tabloya getirir. Oran, reel seri, "
+                        "ilişki veya nedensellik üretmez; soruya özel tariflerin yerine seçilmez."
+                    ),
+                    params_model=RegisteredSeriesTableParams,
+                ),
+                params_model=RegisteredSeriesTableParams,
+                handler=build_registered_series_table,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=EXTERNAL_MONTHLY_SCRIPT_REF,
+                    name_tr="Onaylı dış kaynaktan aylık seri alma",
+                    description_tr=(
+                        "Yeni bir HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık "
+                        "seriyi; dönem/değer etiketleri, birim ve ölçü türü kullanıcıca açıkça "
+                        "onaylandıysa tabloya alır. Bilinen BDDK/EVDS sorularını veya mevcut "
+                        "web tariflerini devralmaz ve semantik tahmin etmez."
+                    ),
+                    params_model=ExternalMonthlySeriesParams,
+                ),
+                params_model=ExternalMonthlySeriesParams,
+                handler=onboard_external_monthly_series,
+            ),
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q15_SCRIPT_REF,

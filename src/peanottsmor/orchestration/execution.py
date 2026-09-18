@@ -94,7 +94,8 @@ def active_metadata(active: LoadedArtifact | None) -> dict[str, object] | None:
     """Describe the active table for the model: shape and range, not rows."""
     if active is None:
         return None
-    months = [row.get("month_start", "")[:7] for row in active.rows]
+    period_key = "month_start" if "month_start" in active.columns else "period"
+    months = [row.get(period_key, "")[:7] for row in active.rows]
     return {
         "producer": active.producer.model_dump(mode="json"),
         "version": active.ref.version,
@@ -190,6 +191,7 @@ def execute_recipe(
             active_artifact=request.active_artifact,
             active_rows=active.rows if active else None,
             active_producer=active.producer if active else None,
+            active_evidence=active.evidence if active else None,
         )
         payload = registered.handler(params, context)
         if warnings_tr:

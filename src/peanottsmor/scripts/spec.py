@@ -40,6 +40,7 @@ class ExecutionContext:
     active_artifact: ActiveArtifactRef | None = None
     active_rows: tuple[dict[str, str], ...] | None = None
     active_producer: ScriptRef | None = None
+    active_evidence: dict[str, object] | None = None
 
 
 ScriptHandler = Callable[[BaseModel, ExecutionContext], RecipePayload]
@@ -76,4 +77,3 @@ class ScriptExecutionError(RuntimeError):
     def __init__(self, error_code: str, message: str) -> None:
         super().__init__(message)
         self.error_code = error_code
-

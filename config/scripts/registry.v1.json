@@ -463,6 +463,53 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Yalnızca katalogda hazır ve tekil biçimde eşleşen aylık serileri kullanıcının dönem aralığında tek tabloya getirir. Oran, reel seri, ilişki veya nedensellik üretmez; soruya özel tariflerin yerine seçilmez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Katalogdaki serilerden genel aylık tablo",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "series_queries": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Series Queries",
+            "type": "array"
+          },
+          "start_month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "series_queries",
+          "start_month",
+          "end_month"
+        ],
+        "title": "RegisteredSeriesTableParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "build_registered_series_table",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği tarihleri bulur. Neden belirtmez.",
       "kind": "recipe",
       "lifecycle": "stable",
@@ -893,6 +940,100 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "lagged_association",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Yeni bir HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık seriyi; dönem/değer etiketleri, birim ve ölçü türü kullanıcıca açıkça onaylandıysa tabloya alır. Bilinen BDDK/EVDS sorularını veya mevcut web tariflerini devralmaz ve semantik tahmin etmez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Onaylı dış kaynaktan aylık seri alma",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison_series_queries": {
+            "default": [],
+            "description": "Aynı tabloya eklenecek, katalogda kayıtlı aylık karşılaştırma serileri.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Comparison Series Queries",
+            "type": "array"
+          },
+          "expected_content_hint": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "html",
+              "text",
+              "excel",
+              "pdf",
+              "image"
+            ],
+            "title": "Expected Content Hint",
+            "type": "string"
+          },
+          "measure_type": {
+            "enum": [
+              "stock",
+              "flow",
+              "rate",
+              "index",
+              "ratio"
+            ],
+            "title": "Measure Type",
+            "type": "string"
+          },
+          "period_label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Period Label",
+            "type": "string"
+          },
+          "series_name": {
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Series Name",
+            "type": "string"
+          },
+          "unit": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          },
+          "url": {
+            "minLength": 8,
+            "title": "Url",
+            "type": "string"
+          },
+          "value_label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Value Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "series_name",
+          "period_label",
+          "value_label",
+          "unit",
+          "measure_type"
+        ],
+        "title": "ExternalMonthlySeriesParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "onboard_external_monthly_series",
         "version": "1.0.0"
       }
     },

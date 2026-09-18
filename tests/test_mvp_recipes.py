@@ -39,11 +39,13 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
         "anomaly",
         "append_housing_price_index",
         "append_mortgaged_sales_share",
+        "build_registered_series_table",
         "change_point",
         "deflate_housing_credit",
         "extract_bddk_monthly_web",
         "housing_credit_share",
         "lagged_association",
+        "onboard_external_monthly_series",
         "real_housing_credit_index",
         "reconcile_ocr_credit_web",
     ]
