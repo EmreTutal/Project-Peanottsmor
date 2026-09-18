@@ -769,6 +769,10 @@ _ANOMALY_FLAG_PREFIX = "anomaly_"
 #: The status-critical color, reserved for anomaly markers -- never reused as a
 #: chart-series color, per the skill's "status colors are reserved" rule.
 _ANOMALY_MARK_COLOR = "#d03b3b"
+#: Pixel height of each generic chart -- shared by `.properties(height=...)`
+#: and the regime band's explicit `y2`, so the band always spans the full
+#: chart regardless of the line's own data-driven y-scale.
+_GENERIC_CHART_HEIGHT_PX = 220
 
 
 def _month_key(frame) -> str | None:
@@ -850,13 +854,24 @@ def _render_generic_chart(st, frame) -> None:
             select_columns.append(score_col)
         chart_frame = frame.select(select_columns).to_pandas()
 
-        layers = []
+        # The regime rect is built and layered separately from everything
+        # else in this chart -- verified live 2026-09-18 (browser console:
+        # "Cannot project a selection on encoding channel 'y', which has no
+        # field"): the hover selection param below gets projected onto every
+        # layer of a *flat* `alt.layer(...)` call, and a value-encoded (not
+        # field-encoded) y on the rect makes that projection fail, silently
+        # dropping the rect mark entirely (no exception, no Streamlit error).
+        # Nesting the selection-bearing layers inside their own `alt.layer`
+        # keeps the projection scoped to them.
+        rect_layer = None
         if has_regime:
-            layers.append(
+            rect_layer = (
                 alt.Chart(chart_frame)
                 .mark_rect(opacity=0.12)
                 .encode(
                     x=alt.X(f"{month_key}:O", title=None),
+                    y=alt.value(0),
+                    y2=alt.value(_GENERIC_CHART_HEIGHT_PX),
                     color=alt.Color(
                         f"{regime_col}:N", legend=None,
                         scale=alt.Scale(scheme="tableau10"),
@@ -872,22 +887,34 @@ def _render_generic_chart(st, frame) -> None:
                 y=alt.Y(f"{column}:Q", title=column),
             )
         )
-        layers.append(line)
-
-        hover = alt.selection_point(
-            fields=[month_key], nearest=True, on="pointerover", empty=False
-        )
+        data_layers = [line]
         tooltip_fields = [month_key, column] + ([score_col] if has_score else [])
-        layers.append(
-            line.mark_point(size=60, opacity=0)
-            .encode(tooltip=tooltip_fields)
-            .add_params(hover)
-        )
+
+        if not has_regime:
+            # A `nearest=True` point selection needs a geometric nearest-mark
+            # test across the chart -- layered with the regime rect (whose y
+            # is a pixel value, not a field), Vega-Lite cannot project that
+            # test onto it and silently refuses to paint the rect at all
+            # (browser console: "Cannot project a selection on encoding
+            # channel 'y', which has no field"; no Python/Streamlit error).
+            # Skipping the hover/tooltip layer for exactly the columns that
+            # carry a regime band is the accepted trade-off -- verified live
+            # 2026-09-18 by toggling this on/off and watching the rect
+            # appear/disappear with it.
+            hover = alt.selection_point(
+                name=f"hover_{index}",
+                fields=[month_key], nearest=True, on="pointerover", empty=False,
+            )
+            data_layers.append(
+                line.mark_point(size=60, opacity=0)
+                .encode(tooltip=tooltip_fields)
+                .add_params(hover)
+            )
 
         if has_flag:
             flagged = chart_frame.loc[chart_frame[flag_col].fillna(False)]
             if not flagged.empty:
-                layers.append(
+                data_layers.append(
                     alt.Chart(flagged)
                     .mark_point(
                         shape="triangle-up", size=90,
@@ -900,10 +927,27 @@ def _render_generic_chart(st, frame) -> None:
                     )
                 )
 
-        st.altair_chart(
-            alt.layer(*layers).properties(height=220).interactive(),
-            use_container_width=True,
-        )
+        data_group = alt.layer(*data_layers)
+        if not has_regime:
+            # `.interactive()` (pan/zoom) is safe here. Layered with the
+            # regime rect's nested structure, it instead makes Vega-Lite
+            # register the named `hover` selection's signal twice --
+            # `Duplicate signal name: "hover_N_tuple"`, a hard JS error that
+            # aborts the whole chart embed, not just the rect (verified
+            # live 2026-09-18 by removing it and watching the rect and the
+            # error both disappear together). Losing pan/zoom on the charts
+            # that carry a regime band is the accepted trade-off -- T12's
+            # acceptance criterion is the band being visible, not zoomable.
+            data_group = data_group.interactive()
+        layered = (
+            alt.layer(rect_layer, data_group) if rect_layer is not None else data_group
+        ).properties(height=_GENERIC_CHART_HEIGHT_PX)
+        if has_regime:
+            # The regime band's pixel-value y/y2 must not be unified with the
+            # line's data-scaled y, or the same projection failure above
+            # recurs at the scale-resolution stage.
+            layered = layered.resolve_scale(y="independent")
+        st.altair_chart(layered, use_container_width=True)
 
 
 def _render_unit_captions(st, frame, answer: AnswerResponse) -> None:

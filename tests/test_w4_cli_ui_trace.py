@@ -272,6 +272,67 @@ def test_trace_panel_is_a_single_structured_renderer_used_everywhere() -> None:
         assert "for line in trace_lines(trace)" not in caller_source
 
 
+def test_regime_band_has_explicit_pixel_height_and_independent_y_scale() -> None:
+    """T12 acceptance: a regime_<column> band must actually paint.
+
+    Verified live (2026-09-18, browser DOM/console inspection against a real
+    change_point output table, both directly and through a loop-shaped
+    standalone repro) against four real bugs, all silent or JS-only (no
+    Python exception, no Streamlit error banner):
+
+    1. A `mark_rect` layered with a quantitative-y line, encoding only `x`,
+       renders zero filled shapes -- needs an explicit pixel-value y/y2.
+    2. Even with that, Vega-Lite drops the rect mark's `mark-rect` group
+       entirely unless the layered chart resolves y independently -- a
+       pixel-value y and a data-scaled y cannot share one scale.
+    3. Even with both of those, calling `.interactive()` on a layer group
+       that nests the regime rect makes Vega-Lite register the named hover
+       selection's signal twice -- browser console: `Duplicate signal name:
+       "hover_N_tuple"` -- a hard JS error that aborts the *entire* chart
+       embed (not just the rect; confirmed via an empty `.stVegaLiteChart`
+       div, no svg/canvas child at all).
+    4. Even with `.interactive()` gone, the `nearest=True` hover/tooltip
+       point selection alone still triggers the same "no field on y"
+       projection warning and silently suppresses just the rect mark (no
+       crash this time, but still no band).
+
+    Both `.interactive()` and the hover/tooltip selection must be skipped
+    for exactly the columns that carry a regime band; confirmed live by
+    toggling each on/off independently and watching the rect appear only
+    when both are off.
+    """
+
+    source = inspect.getsource(ui_app._render_generic_chart)
+    rect_start = source.index("mark_rect(")
+    rect_block = source[rect_start : rect_start + 400]
+    assert "alt.value(" in rect_block, (
+        "regime mark_rect must set y/y2 via alt.value(...) -- data-scaled y "
+        "renders zero filled shapes when layered with a quantitative line"
+    )
+    assert "y2=" in rect_block
+    assert 'resolve_scale(y="independent")' in source, (
+        "layering a pixel-value-y rect with a data-scaled-y line needs "
+        "independent y resolution, or Vega-Lite drops the rect mark "
+        "entirely with no error"
+    )
+    interactive_idx = source.index(".interactive()")
+    guard_block = source[max(0, interactive_idx - 200) : interactive_idx]
+    assert "if not has_regime" in guard_block, (
+        "'.interactive()' must be skipped when a chart carries the regime "
+        "rect -- combined with the nested layer, it makes Vega-Lite "
+        "double-register the hover selection's signal and abort the whole "
+        "chart embed, not just the rect"
+    )
+    hover_idx = source.index("selection_point(")
+    hover_guard_block = source[max(0, hover_idx - 900) : hover_idx]
+    assert "if not has_regime" in hover_guard_block, (
+        "the nearest=True hover/tooltip selection must also be skipped for "
+        "regime columns -- it alone (even without .interactive()) still "
+        "triggers Vega-Lite's 'no field on y' projection warning and "
+        "silently suppresses the rect mark"
+    )
+
+
 def test_live_web_smokes_remain_opt_in() -> None:
     marked = Path(__file__).resolve().parents[1] / "tests"
     search = (marked / "test_web_search_backend.py").read_text(encoding="utf-8")

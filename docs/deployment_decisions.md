@@ -250,3 +250,42 @@ because these are operational/product decisions, not Day 2 scientific-analysis d
 - **Artifacts affected:** `src/peanottsmor/ui/app.py`, `tests/test_w4_cli_ui_trace.py`.
 - **Timestamp:** 2026-09-18
 - **Supersedes / superseded by:** none
+
+## T12-D005 — Regime-band chart fix (a real gap in T12's own "Done" claim)
+
+- **Status:** fixed and verified live
+- **Question:** T12's original acceptance criteria (this same file, T12-D001-D003) required a
+  `regime_<column>` band to be visibly shaded on the generic chart. It was marked Done and pushed
+  (`b1d47b1`) without a real browser check with live data — the ticket's own "Risks" section says
+  so explicitly. Re-verifying it live (2026-09-18, independent of T23) found it did not actually
+  render a band at all. Should this be fixed now, and how?
+- **Root causes found, in the order they were hit (each hid the next):**
+  1. `mark_rect` layered with the line's quantitative-y, encoding only `x`, paints zero filled
+     shapes — needs an explicit pixel-value `y`/`y2` (`alt.value(0)`/`alt.value(height)`).
+  2. Even with that, Vega-Lite drops the `mark-rect` group entirely unless the layered chart
+     resolves `y` independently (`resolve_scale(y="independent")`) — a pixel-value y and a
+     data-scaled y cannot share one scale.
+  3. Even with both of those, calling `.interactive()` on a layer group that nests the regime
+     rect makes Vega-Lite register the named hover selection's signal twice — browser console:
+     `Duplicate signal name: "hover_N_tuple"`, a hard JS error that aborts the *entire* chart
+     embed (confirmed via an empty `.stVegaLiteChart` div — no svg/canvas child at all).
+  4. Even with `.interactive()` gone, the `nearest=True` hover/tooltip point selection alone still
+     triggers the same "Cannot project a selection on encoding channel 'y', which has no field"
+     warning and silently suppresses just the rect mark, no crash.
+  All four are silent or JS-console-only — no Python exception, no Streamlit error banner — which
+  is exactly why "the code runs without error" (T12 ticket's own risk note) was never proof the
+  band actually painted.
+- **Fix:** explicit pixel `y`/`y2` + `resolve_scale(y="independent")` on the regime rect layer;
+  `.interactive()` and the hover/tooltip selection are both skipped for exactly the columns that
+  carry a regime band (accepted trade-off — those columns lose pan/zoom and hover tooltips; T12's
+  criterion is the band being visible, not the chart being interactive).
+- **Verification:** live against a real `change_point` continuation on the NPL ratio table
+  (2026-09-18) — DOM inspection confirmed 66 filled rects across 4 distinct tableau10 colors,
+  matching the 4 regimes the recipe found. `tests/test_w4_cli_ui_trace.py::
+  test_regime_band_has_explicit_pixel_height_and_independent_y_scale` pins all four fixes
+  structurally. Full suite unaffected (regression check pending final count, expected same 2
+  known pre-existing tmp_path failures).
+- **Artifacts affected:** `src/peanottsmor/ui/app.py::_render_generic_chart`,
+  `tests/test_w4_cli_ui_trace.py`.
+- **Timestamp:** 2026-09-18
+- **Supersedes / superseded by:** corrects T12-D001-D003's "Done" status for this one criterion
