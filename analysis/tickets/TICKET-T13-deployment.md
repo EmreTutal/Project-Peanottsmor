@@ -1,7 +1,7 @@
 # TICKET-T13: Deploy the app to a public URL
 
 ## Status
-In progress
+Blocked — waiting on Emre for GitHub Admin access (see Blockers below)
 
 ## Context
 `Temporary Work Split Folder/CAN.md` item 1 (task T13, payload P4): "the app runs only as
@@ -98,5 +98,18 @@ dated after the deploy.
 `Temporary Work Split Folder/STATUS_AND_WORK_SPLIT.md` T13 row (owner UI-deploy, risk High).
 
 ## Blockers / open questions
-None yet. Step 3's secret-propagation check is the first thing to verify empirically once the
-Streamlit Community Cloud Space exists.
+
+**Blocked on Emre, 2026-09-18.** Streamlit Community Cloud's "Deploy an app" screen refused
+`EmreTutal/Project-Peanottsmor` with `You do not have admin permissions on GitHub for this
+repository.` Diagnosed step by step:
+
+1. Streamlit's OAuth grant already had `Full control of private repositories` — ruled out as an
+   OAuth-scope problem.
+2. Can confirmed `github.com/EmreTutal/Project-Peanottsmor` loads and is readable while logged
+   in as `canyuzbey` — ruled out as a missing-collaborator problem.
+3. The "Paste GitHub URL" retry surfaced the real error: Streamlit requires **Admin** role on the
+   GitHub repo (needed to install its auto-redeploy webhook), not just write/collaborator access.
+
+**Requested of Emre, 2026-09-18:** promote `canyuzbey` to Admin under
+`Settings -> Collaborators and teams` on the GitHub repo, or deploy the app himself since repo
+owners already have admin rights. Resume this ticket once either happens.
