@@ -89,6 +89,35 @@ def test_a_planted_three_month_lead_is_found_and_graded_by_claim_level() -> None
     assert causal.result.summary["best_lag"] == 3
 
 
+def test_the_recipe_and_its_verifier_write_nothing_to_stdout(capsys) -> None:
+    """Measured live on 18 Sept: `peanottsmor.cli ask --json` for a lagged
+    association came back as 10.8 KB of statsmodels Granger tables followed by
+    the JSON, because statsmodels 0.15 prints them unconditionally. stdout is
+    the CLI's answer channel, so both recomputations must stay silent."""
+
+    from peanottsmor.orchestration.engine import PLAN_TEMPLATES
+    from peanottsmor.verification import verify_recipe_payload
+
+    rows = dataset_rows()
+    payload = analyze_lagged_association(
+        LaggedAssociationParams(
+            cause_column=RATE, effect_column=LOANS, claim_level="causal",
+            hypothesis_tr="Faiz düşüşü kredi stokunu artırır",
+        ),
+        context(rows),
+    )
+    template = PLAN_TEMPLATES["lagged_association"]
+    verify_recipe_payload(
+        run_id="run_silent", script_ref=SCRIPT_REF,
+        arguments={"cause_column": RATE, "effect_column": LOANS, "claim_level": "causal", "hypothesis_tr": "x"},
+        payload=payload, verifier_ids=template.verifier_ids,
+        requirement_ids=template.satisfies_requirement_ids, parent_rows=rows,
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Granger" not in captured.err
+
+
 def test_independent_noise_is_inconclusive() -> None:
     payload = run(rows_of(*noise_pair()), transform="none")
     summary = payload.result.summary
