@@ -2499,6 +2499,106 @@
           "2026-06"
         ]
       }
+    },
+    {
+      "id": "EXT01",
+      "family": "EXT",
+      "question_tr": "https://example.org/issizlik.csv adresindeki aylık işsizlik oranını bu tabloya ekle ve iki seriyi ortak dönemde karşılaştır. Dönem etiketi Tarih, değer etiketi İşsizlik Oranı, birim percent, ölçü türü rate.",
+      "active": true,
+      "expected_script_id": "append_external_series_to_active_table",
+      "expected_arguments": {
+        "url": "https://example.org/issizlik.csv",
+        "period_label": "Tarih",
+        "value_label": "İşsizlik Oranı",
+        "unit": "percent",
+        "measure_type": "rate",
+        "alignment_policy": "intersection"
+      },
+      "free_arguments": [
+        "series_name"
+      ],
+      "optional_arguments": {
+        "expected_content_hint": [
+          "auto",
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "EXT02",
+      "family": "EXT",
+      "question_tr": "https://example.org/issizlik.csv adresindeki aylık işsizlik oranını aktif tabloya sütun olarak ekle. Dönem etiketi Tarih, değer etiketi İşsizlik Oranı, birim percent, ölçü türü rate.",
+      "active": true,
+      "expected_script_id": "append_external_series_to_active_table",
+      "expected_arguments": {
+        "url": "https://example.org/issizlik.csv",
+        "period_label": "Tarih",
+        "value_label": "İşsizlik Oranı",
+        "unit": "percent",
+        "measure_type": "rate"
+      },
+      "free_arguments": [
+        "series_name"
+      ],
+      "optional_arguments": {
+        "expected_content_hint": [
+          "auto",
+          "text"
+        ],
+        "alignment_policy": [
+          "require_full_coverage"
+        ]
+      }
+    },
+    {
+      "id": "EXT03",
+      "family": "EXT",
+      "question_tr": "Bu tabloya https://example.org/issizlik.csv dosyasındaki işsizlik oranını ekle; yalnız ortak aylar kalsın, karşılaştırma yapacağım. Dönem etiketi Tarih, değer etiketi İşsizlik Oranı, birim percent, ölçü türü rate.",
+      "active": true,
+      "expected_script_id": "append_external_series_to_active_table",
+      "expected_arguments": {
+        "url": "https://example.org/issizlik.csv",
+        "period_label": "Tarih",
+        "value_label": "İşsizlik Oranı",
+        "unit": "percent",
+        "measure_type": "rate",
+        "alignment_policy": "intersection"
+      },
+      "free_arguments": [
+        "series_name"
+      ],
+      "optional_arguments": {
+        "expected_content_hint": [
+          "auto",
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "EXT04",
+      "family": "EXT",
+      "question_tr": "https://example.org/issizlik.csv içindeki aylık işsizlik oranını mevcut tabloya ekle, tablonun bütün aylarını kapsamıyorsa ekleme. Dönem etiketi Tarih, değer etiketi İşsizlik Oranı, birim percent, ölçü türü rate.",
+      "active": true,
+      "expected_script_id": "append_external_series_to_active_table",
+      "expected_arguments": {
+        "url": "https://example.org/issizlik.csv",
+        "period_label": "Tarih",
+        "value_label": "İşsizlik Oranı",
+        "unit": "percent",
+        "measure_type": "rate"
+      },
+      "free_arguments": [
+        "series_name"
+      ],
+      "optional_arguments": {
+        "expected_content_hint": [
+          "auto",
+          "text"
+        ],
+        "alignment_policy": [
+          "require_full_coverage"
+        ]
+      }
     }
   ]
 }

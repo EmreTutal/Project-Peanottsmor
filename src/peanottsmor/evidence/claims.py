@@ -95,6 +95,7 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "onboard_external_monthly_series",
         "apply_operator_to_active_table",
         "append_catalog_series_to_active_table",
+        "append_external_series_to_active_table",
     } and script_id not in ANALYTICS_SCRIPT_IDS and script_id not in WEB_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
@@ -921,6 +922,44 @@ def render_verified_payload(
         caveats = [
             "Bu adım aktif tablodaki sütunlardan kayıtlı bir operatörle tek sütun "
             "hesaplar; yeni veri getirmez, ilişki veya nedensellik sonucu üretmez.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "append_external_series_to_active_table":
+        requirement_id = "R_appended_external_series"
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "continuation.parent_window_preserved",
+                "append.external_values",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start, end = _month(values, "start_month"), _month(values, "end_month")
+        parent_start = _month(values, "parent_start_month")
+        parent_end = _month(values, "parent_end_month")
+        rows, dropped = _count(values, "row_count"), _count(values, "dropped_count")
+        unit, measure = values["unit"].value, values["measure_type"].value
+        column = values["column"].value
+        if dropped:
+            answer = (
+                f"Dış kaynaktaki aylık seri ({unit}, {measure}) {column} sütunu olarak "
+                f"eklendi. Hizalama ortak dönem: tablo {parent_start}–{parent_end} "
+                f"döneminden {start}–{end} dönemine kırpıldı, {dropped} ay dışarıda kaldı; "
+                f"kalan {rows} ayda önceki sütunlar korundu."
+            )
+        else:
+            answer = (
+                f"Dış kaynaktaki aylık seri ({unit}, {measure}) {column} sütunu olarak "
+                f"eklendi; {start}–{end} dönemindeki {rows} ayın tamamı kapsandı ve "
+                "önceki sütunlar korundu."
+            )
+        used_names = (
+            "unit", "measure_type", "column", "start_month", "end_month",
+            "parent_start_month", "parent_end_month", "row_count", "dropped_count",
+        )
+        caveats = [
+            "Birim ve ölçü türü kullanıcı onayıyla kaydedildi; sistem tahmin etmedi.",
             GRADE_CAVEATS[grade],
         ]
     elif script.script_id == "append_catalog_series_to_active_table":

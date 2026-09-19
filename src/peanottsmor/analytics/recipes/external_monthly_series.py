@@ -6,6 +6,7 @@ import hashlib
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
@@ -358,12 +359,32 @@ def _validated_observations(
     return sorted(observations, key=lambda item: item[0])
 
 
-def onboard_external_monthly_series(
-    params: BaseModel, context: ExecutionContext
-) -> RecipePayload:
-    if not isinstance(params, ExternalMonthlySeriesParams):
-        raise TypeError("ExternalMonthlySeriesParams is required")
-    if not params.confirmed:
+@dataclass(frozen=True)
+class ConfirmedSeries:
+    """One external monthly series, fetched, parsed and validated -- nothing else.
+
+    Shared by every recipe that takes an external series (onboarding it as a new
+    table, appending it to the active one), so the safety boundary, the parser
+    and the refusal rules exist once. What a recipe does with the observations
+    -- a new table, a join, a comparison -- is the recipe's own business.
+    """
+
+    fetched: object
+    observations: list[tuple[str, float, str]]
+    source_url: str
+    series_id: str
+    column: str
+
+
+def fetch_confirmed_series(params: BaseModel) -> ConfirmedSeries:
+    """Fetch and read the series the user confirmed, or refuse with a routable code.
+
+    `params` needs `confirmed`, `url`, `expected_content_hint`, `period_label`,
+    `value_label`, `measure_type` and `series_name`; both external recipes'
+    parameter models carry them.
+    """
+
+    if not getattr(params, "confirmed", False):
         raise ScriptExecutionError(
             "clarification_required",
             "Dış seri, kullanıcı önerilen birim ve ölçü türünü onaylamadan alınmaz",
@@ -401,9 +422,27 @@ def onboard_external_monthly_series(
     identity = hashlib.sha256(
         f"{source_url}\n{fold(params.series_name)}".encode("utf-8")
     ).hexdigest()[:12]
-    series_id = f"runtime.web.{identity}"
     slug = "_".join(fold(params.series_name).split())[:48] or identity
-    column = f"external_{slug}"
+    return ConfirmedSeries(
+        fetched=fetched,
+        observations=observations,
+        source_url=source_url,
+        series_id=f"runtime.web.{identity}",
+        column=f"external_{slug}",
+    )
+
+
+def onboard_external_monthly_series(
+    params: BaseModel, context: ExecutionContext
+) -> RecipePayload:
+    if not isinstance(params, ExternalMonthlySeriesParams):
+        raise TypeError("ExternalMonthlySeriesParams is required")
+    confirmed = fetch_confirmed_series(params)
+    fetched = confirmed.fetched
+    observations = confirmed.observations
+    source_url = confirmed.source_url
+    series_id = confirmed.series_id
+    column = confirmed.column
     external_by_month = {period: value for period, value, _ in observations}
     catalog_series_ids: tuple[str, ...] = ()
     comparison_hashes: list[str] = []

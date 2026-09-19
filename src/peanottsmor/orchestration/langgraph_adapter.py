@@ -156,6 +156,11 @@ class _RunCarrier:
 #: The model proposes the labels, unit and measure type; this gate shows the
 #: proposal and waits, so the proposal can never approve itself.
 EXTERNAL_SERIES_SCRIPT_ID = "onboard_external_monthly_series"
+#: Every script that fetches a user-described external series waits for the
+#: user's confirmation first (Faz 3 adds the append-to-active-table form).
+CONFIRMATION_SCRIPT_IDS = frozenset(
+    {EXTERNAL_SERIES_SCRIPT_ID, "append_external_series_to_active_table"}
+)
 EXTERNAL_CONFIRM_ID = "confirm_external_series"
 EXTERNAL_CONFIRM_CHOICES = (
     ClarificationOption(choice_id="confirm", label_tr="Evet, bu anlamlarla al"),
@@ -179,6 +184,18 @@ def _external_confirmation_question(arguments: dict[str, object]) -> str:
     comparisons = arguments.get("comparison_series_queries") or ()
     if comparisons:
         lines.append("Karşılaştırma serileri: " + ", ".join(map(str, comparisons)))
+    policy = arguments.get("alignment_policy")
+    if policy:
+        # Shown before anything is fetched: an intersection may drop months of
+        # the active table, and the user approves that here, not afterwards.
+        lines.append(
+            "Aktif tabloya eklenecek; hizalama: "
+            + (
+                "ortak dönem (tablo ortak aylara kırpılabilir)"
+                if policy == "intersection"
+                else "tam kapsam (seri tablonun bütün aylarını kapsamalı)"
+            )
+        )
     return "\n".join(lines)
 
 
@@ -308,7 +325,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 else None
             ),
         )
-        if outcome.decision.script_ref.script_id == EXTERNAL_SERIES_SCRIPT_ID:
+        if outcome.decision.script_ref.script_id in CONFIRMATION_SCRIPT_IDS:
             return _ask_external_confirmation(
                 grounded, outcome.decision, deps.registry, carrier
             )

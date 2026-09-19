@@ -165,6 +165,22 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    # Faz 3: a confirmed external series joined to the active table under an
+    # explicit alignment policy. The window check replaces plain parent
+    # preservation because `intersection` legitimately drops parent rows.
+    "append_external_series_to_active_table": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="append_external_series_to_active_table", version="1.0.0"
+        ),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_appended_external_series",),
+        verifier_ids=(
+            "continuation.parent_window_preserved",
+            "append.external_values",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
     "analyze_province_sector_concentration": PlanTemplate(
         script_ref=ScriptRef(
             script_id="analyze_province_sector_concentration", version="1.0.0"

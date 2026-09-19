@@ -38,6 +38,7 @@ def test_registry_lists_every_selectable_recipe_and_exports_deterministically() 
         "analyze_province_sector_concentration",
         "anomaly",
         "append_catalog_series_to_active_table",
+        "append_external_series_to_active_table",
         "append_housing_price_index",
         "append_mortgaged_sales_share",
         "apply_operator_to_active_table",

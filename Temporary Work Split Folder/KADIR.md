@@ -224,6 +224,12 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
   `measures.py`) → anomaly from one prompt; each step verified and published as its own
   version before the next reads it; a failing step stops the run. Trace shows the chain.
   Live WF probe handed to Emir.
+- **Faz 3 (revised plan) done in code:** `append_external_series_to_active_table@1.0.0` joins a
+  confirmed external series to the active table under an explicit `alignment_policy`
+  (`require_full_coverage` default, `intersection` only on an explicit comparison request);
+  dropped months, both windows and overlap are verified in evidence; zero or gapped overlap is
+  refused; the confirmation gate now covers every external-fetching script and shows the
+  policy before anything is fetched. Live EXT probe handed to Emir.
 - Next, in order: routing hardening round (N47, N35, CP11 together, one probe) → Faz 2b (short
   external series onto a longer active table, overlap trim) → Faz 3 (per-recipe registration
   instead of the `claims.py` / `verification/registry.py` / `engine.py` chains; finance pack out of

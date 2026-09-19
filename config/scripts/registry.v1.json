@@ -454,6 +454,100 @@
         "recipe_execution"
       ],
       "audience": "planner",
+      "description_tr": "Kullanıcının verdiği HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık seriyi, kullanıcı birim ve ölçü türünü onayladıktan sonra aktif tabloya aynı aylarla eşleştirerek yeni sütun olarak ekler. Varsayılan hizalama tam kapsamdır; kullanıcı iki seriyi ortak dönemde karşılaştırmak istediğini açıkça söylerse alignment_policy=intersection ile tablo ortak aylara kırpılır ve bu söylenir. Aktif tablo yoksa veya seri katalogdaysa kullanılmaz.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Aktif tabloya dış kaynaktan seri ekleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "alignment_policy": {
+            "default": "require_full_coverage",
+            "description": "require_full_coverage: seri aktif tablonun bütün aylarını kapsamalı. intersection: yalnız kullanıcı iki seriyi ortak dönemde karşılaştırmak istediğini açıkça söylediyse; tablo ortak aylara kırpılır ve bu söylenir.",
+            "enum": [
+              "require_full_coverage",
+              "intersection"
+            ],
+            "title": "Alignment Policy",
+            "type": "string"
+          },
+          "expected_content_hint": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "html",
+              "text",
+              "excel",
+              "pdf",
+              "image"
+            ],
+            "title": "Expected Content Hint",
+            "type": "string"
+          },
+          "measure_type": {
+            "enum": [
+              "stock",
+              "flow",
+              "rate",
+              "index",
+              "ratio"
+            ],
+            "title": "Measure Type",
+            "type": "string"
+          },
+          "period_label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Period Label",
+            "type": "string"
+          },
+          "series_name": {
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Series Name",
+            "type": "string"
+          },
+          "unit": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          },
+          "url": {
+            "minLength": 8,
+            "title": "Url",
+            "type": "string"
+          },
+          "value_label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Value Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "series_name",
+          "period_label",
+          "value_label",
+          "unit",
+          "measure_type"
+        ],
+        "title": "AppendExternalSeriesParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "append_external_series_to_active_table",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
       "description_tr": "Yalnizca aktif Q02 reel konut kredisi tablosuna aylik Konut Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz. Yalniz Turkiye geneli KFE'yi ekler. Soru bir il, sehir veya bolge adi iceriyorsa (or. Istanbul, Ankara, Izmir, Ege) bu tarif secilmez; il veya bolge bazli endeks katalogda yoktur.",
       "kind": "recipe",
       "lifecycle": "stable",

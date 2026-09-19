@@ -55,6 +55,11 @@ from ..analytics.recipes.registered_series_table import (
     SCRIPT_REF as REGISTERED_SERIES_TABLE_SCRIPT_REF,
     build_registered_series_table,
 )
+from ..analytics.recipes.append_external_series import (
+    AppendExternalSeriesParams,
+    SCRIPT_REF as APPEND_EXTERNAL_SCRIPT_REF,
+    append_external_series_to_active_table,
+)
 from ..analytics.recipes.append_catalog_series import (
     AppendCatalogSeriesParams,
     SCRIPT_REF as APPEND_CATALOG_SCRIPT_REF,
@@ -427,6 +432,25 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=AppendCatalogSeriesParams,
                 handler=append_catalog_series_to_active_table,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=APPEND_EXTERNAL_SCRIPT_REF,
+                    name_tr="Aktif tabloya dış kaynaktan seri ekleme",
+                    description_tr=(
+                        "Kullanıcının verdiği HTTPS URL, PDF, Excel, metin veya görseldeki tek "
+                        "aylık seriyi, kullanıcı birim ve ölçü türünü onayladıktan sonra aktif "
+                        "tabloya aynı aylarla eşleştirerek yeni sütun olarak ekler. Varsayılan "
+                        "hizalama tam kapsamdır; kullanıcı iki seriyi ortak dönemde "
+                        "karşılaştırmak istediğini açıkça söylerse alignment_policy=intersection "
+                        "ile tablo ortak aylara kırpılır ve bu söylenir. Aktif tablo yoksa veya "
+                        "seri katalogdaysa kullanılmaz."
+                    ),
+                    params_model=AppendExternalSeriesParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=AppendExternalSeriesParams,
+                handler=append_external_series_to_active_table,
             ),
             RegisteredScript(
                 spec=_spec(
