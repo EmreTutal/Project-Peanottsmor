@@ -2,7 +2,7 @@
 
 Before doing anything: read every file in this folder, especially `STATUS_AND_WORK_SPLIT.md`, then compare it with the current state of the repository and with what you have already done. Something listed here may already be solved, partly solved, or solved differently; say which before you start, and update this file as items close.
 
-Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00.
+Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00. **Update 2026-09-19 (Can): hackathon deadline extended to 23 September — see `STATUS_AND_WORK_SPLIT.md`.**
 
 ## Problems to solve
 
@@ -174,6 +174,17 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 3. **T23 source-specific rehearsal:** no work is possible until the mentors provide the actual
    URL and labels. Once supplied, repeat the already-proven confirmation → verified table →
    analytics/chart flow with that source.
+4. **`GUVENLIK_GUARDRAIL_PLANI.md`, picked up 2026-09-19 (Can), per your message about it:**
+   audited every section against real code rather than starting from scratch. Good news: URL/SSRF
+   fetch (§7) and document-parser sandboxing (§7/§11) already substantially exist — `web/fetch.py`
+   and `web/isolation.py`/`worker.py` implement almost exactly what the plan asks for, just never
+   cross-referenced against its own S-numbers. Fixed three real, narrow gaps found in the audit
+   (duplicate-JSON-key rejection and multi-tool-call rejection in `llm/selector.py`, a redaction
+   bypass in `langgraph_adapter.py`, an artifact-path containment check in `ui/app.py`) — full
+   trail, and what's still genuinely missing (rate limiting, broad session authorization, attack
+   fixtures), in the plan doc's own new top-of-file status note and `EMIR.md` item 1b (two of the
+   three touched files are his). Still nobody's assigned as the plan's formal owner/reviewer per
+   its own header — that's a team decision, not something this note settles.
 
 ## Update 19 Sept (later): freeze cancelled, generic core started
 - **T02 (narrow) and Faz 2a done** — `apply_operator_to_active_table@1.0.0` and

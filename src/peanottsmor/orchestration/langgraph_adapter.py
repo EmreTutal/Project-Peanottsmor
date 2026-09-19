@@ -475,7 +475,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             failure = RunFailure(
                 status=ExecutionStatus.ERROR,
                 error_code="verifier_not_registered",
-                answer_tr=str(exc),
+                answer_tr=explain_refusal("verifier_not_registered", str(exc)),
             )
             carrier.failure = failure
             return _stop(current, failure)
@@ -540,7 +540,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             failure = RunFailure(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code="claim_rendering_blocked",
-                answer_tr=str(exc),
+                answer_tr=explain_refusal("claim_rendering_blocked", str(exc)),
             )
             carrier.failure = failure
             return _stop(current, failure)
@@ -1279,7 +1279,7 @@ def answer_clarification(
             RunFailure(
                 status=ExecutionStatus.INVALID,
                 error_code="clarification_invalid",
-                answer_tr=str(exc),
+                answer_tr=explain_refusal("clarification_invalid", str(exc)),
             ),
             session_revision=current_session.revision,
         )

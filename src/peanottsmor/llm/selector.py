@@ -17,6 +17,7 @@ from ..contracts import (
     UnsupportedSelection,
 )
 from ..scripts.spec import ScriptSpec
+from .circuit_breaker import CircuitBreaker, CircuitOpenError
 
 
 class SelectorError(RuntimeError):
@@ -71,14 +72,39 @@ def selection_output_schema(*, has_active_context: bool | None = None) -> dict[s
     return schema
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """`json.loads`'s default object hook silently keeps the last value for a
+    repeated key. A malformed or injected provider response could carry two
+    `"selection"` entries where only the first was ever inspected -- reject
+    the object outright instead of guessing which one was "real".
+    """
+
+    seen: set[str] = set()
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError(f"duplicate key: {key!r}")
+        seen.add(key)
+        result[key] = value
+    return result
+
+
 def parse_selection(raw: str) -> SelectionDecision:
     try:
-        payload = json.loads(raw)
+        payload = json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
     except json.JSONDecodeError as exc:
         raise SelectorError(
             "selection_invalid",
             "Model selection is not valid JSON",
             repairable_format=True,
+        ) from exc
+    except ValueError as exc:
+        # Syntactically valid JSON with an ambiguous duplicate key is a
+        # semantic problem, not a formatting one -- unlike the branch above,
+        # this is not eligible for the one-shot format repair, which would
+        # just silently pick one of the ambiguous values and move on.
+        raise SelectorError(
+            "selection_invalid", "Model selection has duplicate JSON keys"
         ) from exc
     try:
         selection = payload["selection"]
@@ -90,7 +116,13 @@ def parse_selection(raw: str) -> SelectionDecision:
 
 
 class MiaSelector:
-    def __init__(self, settings: Settings, *, client: OpenAI | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        client: OpenAI | None = None,
+        circuit_breaker: CircuitBreaker | None = None,
+    ) -> None:
         self.settings = settings
         self.client = client or OpenAI(
             api_key=settings.require_mia_key(),
@@ -98,6 +130,7 @@ class MiaSelector:
             timeout=30.0,
             max_retries=0,
         )
+        self.circuit_breaker = circuit_breaker or CircuitBreaker()
 
     def select(
         self,
@@ -109,9 +142,22 @@ class MiaSelector:
         schema = selection_output_schema(has_active_context=has_active_context)
         messages = self._messages(request, descriptors, active_metadata, schema)
         try:
+            self.circuit_breaker.before_call()
+        except CircuitOpenError as exc:
+            raise SelectorError("selector_unavailable", str(exc)) from exc
+        try:
             raw = self._call(self.settings.selection_mode, messages, schema)
+        except SelectorError:
+            # The provider responded -- a rejected tool call or bad JSON is
+            # a content problem, not the provider being unreachable, so this
+            # still counts as "up" for the breaker (and resolves the
+            # half-open trial either way).
+            self.circuit_breaker.record_success()
+            raise
         except Exception as exc:
+            self.circuit_breaker.record_failure()
             raise SelectorError("selector_unavailable", "MIA selector request failed") from exc
+        self.circuit_breaker.record_success()
         try:
             decision = parse_selection(raw)
             self._validate_context_decision(decision, has_active_context)
@@ -204,6 +250,13 @@ class MiaSelector:
             calls = response.choices[0].message.tool_calls or []
             if not calls:
                 raise SelectorError("selection_invalid", "MIA returned no tool call")
+            if len(calls) > 1:
+                # Silently taking calls[0] would accept whichever call happened
+                # to be listed first without ever inspecting the rest -- the
+                # provider must return exactly one call, not "at least one".
+                raise SelectorError(
+                    "selection_invalid", "MIA returned more than one tool call"
+                )
             return calls[0].function.arguments
         if mode == "guided_json":
             guided = dict(common)

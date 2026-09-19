@@ -9,6 +9,7 @@ import pytest
 from peanottsmor.config import Settings
 from peanottsmor.contracts import ExecuteSelection, QuestionRequest
 from peanottsmor.llm import (
+    CircuitBreaker,
     MiaSelector,
     SelectorError,
     parse_selection,
@@ -54,6 +55,131 @@ def test_parse_selection_requires_exact_object_envelope() -> None:
     with pytest.raises(SelectorError) as invalid_schema:
         parse_selection('{"selection":{"decision":"execute"}}')
     assert invalid_schema.value.repairable_format is False
+
+
+def test_parse_selection_rejects_duplicate_json_keys() -> None:
+    """`json.loads` silently keeps the last value for a repeated key -- a
+    prompt-injected or malformed provider response could put a benign
+    `"selection"` first and a malicious one second (or vice versa) and the
+    plain parser would never notice. `GUVENLIK_GUARDRAIL_PLANI.md` section 5
+    explicitly requires duplicate root keys to be rejected, not silently
+    resolved.
+    """
+
+    duplicated = (
+        '{"selection":{"decision":"execute","script_ref":'
+        '{"script_id":"analyze_housing_credit_rate","version":"1.0.0"},'
+        '"arguments":{}},'
+        '"selection":{"decision":"execute","script_ref":'
+        '{"script_id":"analyze_housing_credit_rate","version":"1.0.0"},'
+        '"arguments":{"start_month":"2021-01","end_month":"2025-12"}}}'
+    )
+    with pytest.raises(SelectorError) as caught:
+        parse_selection(duplicated)
+    assert caught.value.error_code == "selection_invalid"
+
+
+def test_tools_mode_rejects_more_than_one_call_instead_of_taking_the_first() -> None:
+    """Silently accepting `calls[0]` when the provider returns several tool
+    calls is exactly the "take the first and continue" anti-pattern
+    `GUVENLIK_GUARDRAIL_PLANI.md` section 5 forbids -- a second, unvalidated
+    call could carry different arguments than the one actually inspected.
+    """
+
+    first = SimpleNamespace(function=SimpleNamespace(arguments=_valid_selection_json()))
+    second = SimpleNamespace(function=SimpleNamespace(arguments=_valid_selection_json()))
+
+    class MultiCallCompletions:
+        def create(self, **kwargs):
+            message = SimpleNamespace(content=None, tool_calls=[first, second])
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=MultiCallCompletions()))
+    settings = Settings(
+        repo_root=Path.cwd(),
+        mia_api_key="test-only",
+        selection_mode="tools",
+    )
+    selector = MiaSelector(settings, client=client)
+    with pytest.raises(SelectorError) as caught:
+        selector.select(
+            QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster"),
+            build_registry().descriptors(),
+            None,
+        )
+    assert caught.value.error_code == "selection_invalid"
+
+
+def test_repeated_transient_failures_open_the_circuit_breaker() -> None:
+    """GUVENLIK_GUARDRAIL_PLANI.md section 8: after enough transient provider
+    failures, further calls must be refused locally instead of hitting the
+    provider again -- verified here by counting how many times `.create()`
+    actually ran.
+    """
+
+    class FailingCompletions:
+        def __init__(self) -> None:
+            self.call_count = 0
+
+        def create(self, **kwargs):
+            self.call_count += 1
+            raise ConnectionError("provider unreachable")
+
+    completions = FailingCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    settings = Settings(
+        repo_root=Path.cwd(), mia_api_key="test-only", selection_mode="json_prompt"
+    )
+    breaker = CircuitBreaker(failure_threshold=3, window_seconds=60.0, cooldown_seconds=30.0)
+    selector = MiaSelector(settings, client=client, circuit_breaker=breaker)
+    request = QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster")
+    descriptors = build_registry().descriptors()
+
+    for _ in range(3):
+        with pytest.raises(SelectorError) as caught:
+            selector.select(request, descriptors, None)
+        assert caught.value.error_code == "selector_unavailable"
+    assert completions.call_count == 3
+
+    # The breaker should now be open: a further call must not reach the
+    # provider at all.
+    with pytest.raises(SelectorError) as caught:
+        selector.select(request, descriptors, None)
+    assert caught.value.error_code == "selector_unavailable"
+    assert completions.call_count == 3, "breaker did not short-circuit the provider call"
+
+
+def test_content_rejections_do_not_open_the_circuit_breaker() -> None:
+    """A provider that responds every time, just with an invalid selection
+    (e.g. more than one tool call), is reachable -- repeated content
+    rejections must not trip the breaker the way real outages do.
+    """
+
+    first = SimpleNamespace(function=SimpleNamespace(arguments=_valid_selection_json()))
+    second = SimpleNamespace(function=SimpleNamespace(arguments=_valid_selection_json()))
+
+    class MultiCallCompletions:
+        def __init__(self) -> None:
+            self.call_count = 0
+
+        def create(self, **kwargs):
+            self.call_count += 1
+            message = SimpleNamespace(content=None, tool_calls=[first, second])
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+    completions = MultiCallCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    settings = Settings(repo_root=Path.cwd(), mia_api_key="test-only", selection_mode="tools")
+    breaker = CircuitBreaker(failure_threshold=3, window_seconds=60.0, cooldown_seconds=30.0)
+    selector = MiaSelector(settings, client=client, circuit_breaker=breaker)
+    request = QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster")
+    descriptors = build_registry().descriptors()
+
+    for _ in range(5):
+        with pytest.raises(SelectorError) as caught:
+            selector.select(request, descriptors, None)
+        assert caught.value.error_code == "selection_invalid"
+    assert completions.call_count == 5, "breaker must not short-circuit content rejections"
 
 
 def test_active_context_removes_the_impossible_missing_context_reason() -> None:

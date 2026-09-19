@@ -2,6 +2,8 @@
 
 Original snapshot written against `main` at `b3bb922`. Updated 17 Sept against `main@bd42930`. Freeze 19 Sept, submission 20 Sept 20:00, demo needs a live deployed app. Every "works" claim below is backed by a test file or a measured acceptance record; where a document says more than the code shows, the document is called stale.
 
+**Update 2026-09-19 (Can):** hackathon deadline extended to 23 September. The freeze/submission dates above (19/20 Sept) are superseded; a revised calendar has not been written yet. "Demo needs a live deployed app" was already dropped independently on 18 Sept (T13-D005) — local `streamlit run`/CLI rehearsal is the accepted standard, unaffected by the extension.
+
 **Current Kadir audit, 19 Sept:** T05, T01 and T06 are implemented and handed off; T23 C+ is
 implemented and UI-proven. Can's review request for the Q09 continuation is closed by the merged
 shared derived-column semantics implementation. Kadir's remaining code task is T08; CP11 needs a

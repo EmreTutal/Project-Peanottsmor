@@ -998,6 +998,27 @@ def _render_unit_captions(st, frame, answer: AnswerResponse) -> None:
             st.caption("Eşleşme: tablodaki yüzde değişim doğrulanmış değerdir.")
 
 
+def _resolve_contained_table_path(repo_root: Path, relative_path: str) -> Path | None:
+    """Resolve an artifact's `relative_path`, refusing anything outside the
+    artifact root.
+
+    `ArtifactRef.relative_path` is an unconstrained `str` -- every current
+    producer sets it safely, but nothing in its type stops a `..` segment,
+    an absolute path or a symlink target from being read if one ever did
+    not. `Path.resolve()` alone does not enforce containment; the resolved
+    path must be checked against the root it is supposed to stay inside
+    (GUVENLIK_GUARDRAIL_PLANI.md section 9).
+    """
+
+    root = (repo_root / "data" / "artifacts").resolve()
+    candidate = (repo_root / relative_path).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError:
+        return None
+    return candidate
+
+
 def _load_trace(repo_root, table_ref):
     try:
         return build_run_trace(
@@ -1049,8 +1070,8 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
             st.error("Sonuç tablosu üretilmedi.")
         return
 
-    table_path = settings.repo_root / table_ref.relative_path
-    if not table_path.is_file():
+    table_path = _resolve_contained_table_path(settings.repo_root, table_ref.relative_path)
+    if table_path is None or not table_path.is_file():
         st.caption("Yayımlanmış tablo dosyası yok.")
         return
     frame = pl.read_csv(table_path)

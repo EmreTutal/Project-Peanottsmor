@@ -2,7 +2,7 @@
 
 Before doing anything: read every file in this folder, especially `STATUS_AND_WORK_SPLIT.md`, then compare it with the current state of the repository and with what you have already done. Something listed here may already be solved, partly solved, or solved differently; say which before you start, and update this file as items close.
 
-Owner profile: orchestration-runtime. Effort budget: about 11 points with the optional item, 8 without (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00.
+Owner profile: orchestration-runtime. Effort budget: about 11 points with the optional item, 8 without (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00. **Update 2026-09-19 (Can): hackathon deadline extended to 23 September — see `STATUS_AND_WORK_SPLIT.md`.**
 
 ## Problems to solve
 
@@ -31,6 +31,38 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   TDD'd (`tests/test_banking_ratio_recipes.py::
   test_execute_recipe_fills_in_none_transform_for_anomaly_on_a_ratio_column_too`), live-verified
   through the Streamlit UI. Full writeup in `docs/deployment_decisions.md` T12-D006.
+
+### 1b. NEW 2026-09-19 (Can) — three security fixes in your files, from the `GUVENLIK_GUARDRAIL_PLANI.md` audit
+- Kadir asked Can to look at the (until now untouched, unassigned) security/guardrail plan now
+  that the deadline moved to 23 Sept. Audited every section against real code first (most of it
+  already exists, just never cross-referenced — see the plan doc's own new status note at the top).
+  Three real, narrow gaps were in **your files**, fixed today, TDD'd, full suite green (1327
+  passed, 0 failed, same 41 pre-existing environmental `tmp_path` errors as before):
+  1. `llm/selector.py::parse_selection` — `json.loads` silently kept the last value for a
+     duplicate JSON key (plan §5.3 explicitly requires rejecting this). Now uses an
+     `object_pairs_hook` that raises on any repeated key, at any nesting level.
+  2. `llm/selector.py::MiaSelector._call` (tools mode) — `calls[0]` silently accepted the first
+     tool call when the provider returned more than one, instead of rejecting (plan §5.4). Now
+     raises `selection_invalid` for `len(calls) > 1`. Had to also stop `select()`'s outer
+     `except Exception` from rewrapping this as `selector_unavailable` — it now lets a
+     `SelectorError` raised inside `_call` pass through unchanged.
+  3. `orchestration/langgraph_adapter.py` — three failure paths (`verifier_not_registered`,
+     `claim_rendering_blocked`, `clarification_invalid`) set `answer_tr=str(exc)` directly,
+     bypassing `refusal.py`'s central redaction mapper entirely (which is otherwise solid — used
+     correctly two other places in this same file). Routed all three through
+     `explain_refusal(error_code, str(exc))`, matching the existing pattern; since none of these
+     codes are in `_DETAIL_CODES`, the raw detail is dropped and the curated sentence is used.
+  Tests: `tests/test_mia_selector.py` (2 new), `tests/test_w3_pipeline.py` (extended one existing
+  test with a redaction assertion). Full trail and the rest of the audit (what's done, what's
+  genuinely still missing) in `docs/GUVENLIK_GUARDRAIL_PLANI.md`'s new top-of-file status note.
+- **Same day, next item done: circuit breaker (plan §8.7), also touches your file.** New
+  `llm/circuit_breaker.py` — single-process, sliding-window breaker (5 failures/60s → open, 30s
+  cooldown, one half-open trial), wired into `MiaSelector.select()`. Only genuine provider/network
+  failures count; a content rejection (bad JSON, multiple tool calls) resets it instead of opening
+  it, since the provider clearly responded. `MiaSelector.__init__` gained an optional
+  `circuit_breaker` keyword param, default-constructed if not passed — no change to any existing
+  call site. 9 new tests (7 unit, 2 integration through `select()`), full suite 1336 passed/0
+  failed, live CLI smoke confirmed the normal path is unaffected.
 
 ### 2. Live MIA routing for the analytics tools and the new recipes (task T07, Medium)
 - **Current status audit, 19 Sept:** the focused 37-call analytics-tool run is complete

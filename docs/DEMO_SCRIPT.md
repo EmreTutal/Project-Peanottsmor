@@ -1,10 +1,12 @@
 # Demo Script (T15)
 
-**Owner:** Can Yüzbey · **Status:** tüm 7 tur **iki kez** 2026-09-18'de canlı doğrulandı — ilk
-geçiş tarayıcı+CLI karışık, ikinci geçiş (T15'in "iki kez koşulur" koşulunu takvim gününden
-bağımsız karşılamak için, aynı gün içinde) tamamen `peanottsmor.cli ask` ile temiz bir zincir
-olarak, hiç sapma olmadan; kalan iş yok, sadece 19 Eylül'deki dondurulmuş commit üzerinde üçüncü
-bir teyit ·
+**Owner:** Can Yüzbey · **Status:** tüm 7 tur **üç kez** canlı doğrulandı — ilk iki geçiş
+2026-09-18, üçüncüsü **2026-09-19'da bugünün dondurulmuş commit'i (`2ccbbaa`) üzerinde**, T15'in
+takvimdeki asıl "19 Eylül'de dondurulmuş commit üzerinde ikinci prova" gereksinimini karşılamak
+için. Dün ile bugün arasında Kadir'in T23-C+ ve paylaşılan derived-column-semantics çalışması ile
+Can'ın T12-D006 grafik düzeltmesi main'e girdi; bu üçüncü geçiş o değişikliklerden sonraki gerçek
+davranışı doğruladı. **6/7 tur birebir aynı çıktı; Tur 4b'nin sayıları ve hükmü değişti** — kök
+neden ve yeni gerçek sonuç Tur 4b'nin altında. Kalan iş yok.
 **Depends on:** ~~T13 (deployed URL)~~ **artık gerekmiyor** — ekip 2026-09-18'de demoyu canlıya
 almama kararı aldı, bu yüzden yerel `streamlit run` provası artık geçerli prova sayılıyor (bkz.
 "Açık bağımlılıklar"); KADIR'in Q03/Q09 recipe'lerinin teslimi (tamamlandı, bkz. "Kanıt" kolonu);
@@ -105,13 +107,33 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
      kimliği), "Endeks 16.49 düzeyinden 204.36 düzeyine geldi; önceki hücreler korundu."
   2. **4b (ilişki testi, devam sorusu):** "Şimdi bu ilişkiyi test et: faiz düştüğü halde konut
      kredisinin artmamasında konut fiyat artışının rolü olabilir mi? Nedensellik kurulamıyorsa
-     açıkça söyle." → `lagged_association@1.0.0`, 5/5 doğrulama, **kanıt derecesi `inconclusive`**
-     (D2-D064'ün beklediği `causal_claim_not_identified` değil — bu da haritalamadaki geçerli bir
-     sonuç, sadece farklı bir dal). Gerçek sayılar: 57 ortak ay tarandı, en güçlü ilişki 2 ay
-     gecikmede (çapraz korelasyon 0.244, Granger p=0.3208), sağlamlık yeniden çalıştırmalarında
-     korundu, "tarama tutarlı bir yön göstermedi; ilişki kurulamadı."
-- **Beklenen cevap cümlesi:** yukarıdaki 4b sonucu — artık "prova ile doğrulanacak" değil, gerçek
-  canlı sonuç bu.
+     açıkça söyle." → `lagged_association@1.0.0`.
+- **⚠️ 2026-09-18'den 2026-09-19'a gerçek bir sapma (üçüncü, dondurulmuş-commit provasında
+  bulundu):** aynı soru zinciri artık **farklı sayılar ve farklı bir kanıt derecesi** veriyor.
+  18 Eylül: `inconclusive`, çapraz korelasyon 0.244, Granger p=0.3208, "tarama tutarlı bir yön
+  göstermedi; ilişki kurulamadı." 19 Eylül (bugün, `2ccbbaa`): `status: ok`,
+  **`grade: weak_association`** (`verdict_rule: association_without_robust_significance`), 57 ortak
+  ay, en güçlü ilişki 2 ay gecikmede (çapraz korelasyon 0.275, Granger p=0.0979), sağlamlık
+  yeniden-çalıştırmalarında korunmadı. **Kök neden:** `evidence.json`'daki `transform_origin`
+  her iki kolon için de artık `"derived"` değil **`"registry"`** — dün ile bugün arasına giren
+  Kadir'in paylaşılan derived-column-semantics mergesi (`f8159f1`, main'e `6debdeb` ile girdi) bu
+  iki kolonu artık kayıt tabanlı olarak çözüyor, bu da otomatik dönüşüm seçimini (`pct_change+diff`
+  / `none+diff`) ve dolayısıyla sayıları değiştiriyor. Bu benim dünkü T12-D006 düzeltmemden
+  **bağımsız** — execution.py/app.py'ye dokunmuyor, sadece bu recipe'nin kendi transform çözümleme
+  zincirini etkiliyor.
+  Gerçek cevap cümlesi (bugün, canlı): *"housing_price_index serisindeki değişimler ile
+  housing_credit_delta_try_million serisindeki sonraki değişimler arasındaki ilişki 57 ortak ay
+  üzerinde tarandı. En güçlü ilişki 2 ay gecikmede (çapraz korelasyon 0.275, Granger p 0.0979);
+  sağlamlık yeniden çalıştırmalarında korunmadı. Zayıf bir birliktelik var; anlamlılık veya
+  sağlamlık koşulları tam sağlanmadı. Daha güçlü bir hüküm için kontrol değişkenleri (politika
+  faizi, gelir, konut arzı) ve daha uzun bir ortak dönem gerekir. Bu sonuç gözlemsel bir ilişki
+  taramasıdır; nedensellik kanıtı değildir."*
+  **Sahne için önemli:** D2-D059'un kilidi hâlâ tutuyor — bu da robust olmayan, nedensellik iddia
+  etmeyen, doğrulanmış daha zayıf bir sonuç (aynı ağacın farklı bir dalı, `inconclusive` değil ama
+  yine `causal` değil). Anlatım noktası aynı kalıyor: "ilişki kuruldu" denmiyor, "zayıf birliktelik
+  var ama sağlamlık/anlamlılık şartları tam sağlanmadı, nedensellik kanıtı değil" deniyor.
+- **Beklenen cevap cümlesi:** yukarıdaki, 2026-09-19 tarihli gerçek sonuç — 18 Eylül'ün sayıları
+  artık geçerli değil, bu belgeden çıkarıldı.
 - **Kritik anlatım noktası (acceptance_focus'tan, uydurulmadı):** cevap ilişkiyi nedensellik kanıtı
   olarak sunmamalı; nominal/reel ve seviye/değişim serilerini ayrı incelemeli.
 - **Ekranda işaret edilecek:** kanıt kartındaki "ilişki kurulamadı" ifadesi, sağlamlık
@@ -222,6 +244,14 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
    birinci geçişle birebir aynı çıktı** — hiç sapma yok, sistem deterministik/tekrarlanabilir.
 3. Her koşunun gerçek cevap cümlesi ve varsa fark bu belgeye geri yazılır — "prova ile doğrulanacak"
    notları o zaman kaldırılır. (Artık hiçbiri kalmadı.)
+4. **Üçüncü geçiş, tamamlandı (2026-09-19, dondurulmuş commit `2ccbbaa`, T15'in takvimdeki asıl
+   gereksinimi):** tüm 7 tur `peanottsmor.cli ask` ile aynı temiz zincir olarak tekrar koşuldu.
+   Tur 1, 2, 3 (Q21), 4a (KFE ekleme), 5 (Q09, oran + kırılma-noktası), 6 (Q18) ve 7 (Q19) **birebir
+   aynı** sayı ve cevap cümlesini verdi. **Tur 4b (ilişki testi) farklı sayılar ve farklı bir kanıt
+   derecesi verdi** — dün ile bugün arasına giren paylaşılan derived-column-semantics mergesi
+   yüzünden (kök neden ve yeni gerçek sonuç Tur 4b'nin altında). Bu beklenen bir sapma: sistem hâlâ
+   deterministik (aynı kod + aynı veri = aynı sonuç), ama kod dünden bugüne gerçekten değişti ve
+   üçüncü prova tam olarak bunu yakalamak için vardı.
 
 ## Açık bağımlılıklar
 

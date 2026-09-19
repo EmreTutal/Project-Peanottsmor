@@ -2,7 +2,7 @@
 
 Before doing anything: read every file in this folder, especially `STATUS_AND_WORK_SPLIT.md`, then compare it with the current state of the repository and with what you have already done. Something listed here may already be solved, partly solved, or solved differently; say which before you start, and update this file as items close.
 
-Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00.
+Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00. **Update 2026-09-19: hackathon deadline extended to 23 September — the 18/19/20 Sept dates below are superseded, exact new freeze/submission hours to be confirmed.**
 
 ## Problems to solve
 
@@ -43,6 +43,15 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   19 Sept — every number and sentence matched the first pass exactly, no drift. `docs/DEMO_SCRIPT.md`
   updated accordingly; no "prova ile doğrulanacak" placeholders remain. Only the 19 Sept frozen-commit
   re-check is left, and that's a repeat of this same process, not new work.
+- **T15 third rehearsal done 2026-09-19 (today's frozen commit `2ccbbaa`, the calendar's actual
+  requirement):** all 7 turns re-run via `peanottsmor.cli ask` as the same clean chain. 6/7 matched
+  yesterday's numbers exactly. Tur 4b (Q03's causal test) changed: `transform_origin` for both
+  columns flipped from `derived` to `registry` because of Kadir's shared derived-column-semantics
+  merge that landed between yesterday and today (`f8159f1`) — the verdict is now `weak_association`
+  (was `inconclusive`), still honestly non-causal. Real numbers written into
+  `docs/DEMO_SCRIPT.md` Tur 4b. Not a regression from my T12-D006 work (that touches
+  `ui/app.py`/`orchestration/execution.py`, not this recipe's transform resolution). T15 is now
+  fully closed — nothing left to rehearse.
 
 ### 5. NEW 2026-09-18 ~16:50, task T23 — mentor wants a new data source demonstrated live (your P4 slice)
 - Context: live mentor feedback says the Lakehouse must be flexible enough to use a new,
@@ -66,6 +75,31 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
      also exposed and fixed the common `application/csv` MIME alias. Repeat this pass with the
      mentors' URL and labels when supplied.
 - Depends on: only the mentors naming the actual source for the final source-specific rehearsal.
+
+### 6. NEW 2026-09-19 — security/guardrail plan (Kadir's suggestion, picked up since the deadline extended to 23 Sept)
+- Context: Kadir wrote `docs/GUVENLIK_GUARDRAIL_PLANI.md` on day 1 (14 Sept) and it was never
+  touched again — no S-number ever entered `STATUS_AND_WORK_SPLIT.md`'s task table, no owner
+  assigned. With more runway now, Kadir suggested looking at it.
+- **Audit done 2026-09-19:** checked every section against real code before writing anything new.
+  Two whole sections (URL/SSRF fetch, document-parser sandboxing) turned out to already be
+  substantially implemented — nobody had cross-referenced `web/fetch.py`/`web/isolation.py`
+  against the plan's own checklist. Found and fixed 3 real, narrow gaps: duplicate-JSON-key and
+  multi-tool-call handling in `llm/selector.py`, a redaction bypass in
+  `orchestration/langgraph_adapter.py` (3 sites), and an artifact-path containment check in
+  `ui/app.py`. All TDD'd, full suite green (1327 passed, 0 failed). `llm/selector.py` and
+  `langgraph_adapter.py` are Emir's (P2) files — disclosed in `EMIR.md` item 1b. Full trail in
+  `docs/GUVENLIK_GUARDRAIL_PLANI.md`'s own new status note at the top.
+- **Circuit breaker added (2026-09-19, same session, next item on the plan's own §8):**
+  `llm/circuit_breaker.py`, wired into `MiaSelector.select()` — protects the live demo from a
+  flaky/down MIA provider by failing fast (`selector_unavailable`) after 5 failures in 60s instead
+  of hanging on repeated timeouts; recovers via a single half-open trial after a 30s cooldown.
+  Content rejections (bad JSON, multiple tool calls) don't count as outages. TDD'd (9 new tests),
+  full suite green, live CLI-verified. Disclosed in `EMIR.md` (touches his `llm/selector.py`).
+- **Still genuinely missing** (not done today, not claimed done): per-identity rate limiting and
+  global concurrency cap (the breaker alone doesn't cover these), broad session/principal
+  authorization (low practical risk given the local-only deploy decision), the attack-fixture test
+  suite the plan's own §12 asks for. Whether/how much more of this to build before 23 Sept is an
+  open scope question, not yet decided.
 
 ## Handoff from Kadir, 19 Sept — independent verification line
 Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.
@@ -91,5 +125,10 @@ Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the ch
 - 16 Sept: item 1 started, hosting slot requested.
 - 17 Sept: item 1 reachable; item 2 merged.
 - 18 Sept: item 3 passed; first rehearsal done.
-- 19 Sept: second rehearsal on the frozen commit; script final.
-- 20 Sept morning: URL and outbound access re-checked before submission.
+- 19 Sept: second rehearsal on the frozen commit; script final. **Done** — see item 2/4 above.
+- 20 Sept morning: URL and outbound access re-checked before submission. **Superseded — deadline
+  extended to 23 Sept**, this no longer gates anything on the 20th.
+- **New, 2026-09-19: hackathon runs through 23 Sept.** No revised task calendar written yet; items
+  above marked Done stay Done (T15's rehearsal doesn't need redoing just because there's more time),
+  the extra runway goes to items that were previously out of scope for time reasons, e.g. the
+  security/guardrail plan (see `docs/GUVENLIK_GUARDRAIL_PLANI.md`, being picked up now).
