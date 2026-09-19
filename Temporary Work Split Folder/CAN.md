@@ -143,6 +143,51 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   attack tests (not applicable — DuckDB isn't used, per T18), Windows parser rlimit (POSIX-only).
   Genuinely P2/post-hackathon: S14 only.
 
+### 7. NEW 2026-09-19 — review of every question-set recipe Can didn't build himself
+- Context: Can asked for a methodology-first, then-implementation review of every recipe he didn't
+  write (essentially all of `analytics/recipes/` — Kadir's and Emir's domain, not P4's). 6 parallel
+  research agents covered every implemented question (Q01-Q05, Q09, Q13-Q15, Q17-Q21) plus the
+  newest Faz 2/3 capabilities, methodology first per his own ordering (don't check implementation
+  of something whose method would change anyway).
+- **Overall finding: much stronger than expected.** Nearly every recipe pairs a sound formula with
+  a verifier that independently recomputes from source data rather than re-checking the recipe's
+  own arithmetic — genuinely rare discipline for a hackathon build. No real methodology errors
+  found across ~20 files.
+- **Four real findings taken to a grill-me round; outcomes:**
+  1. `housing_credit_share.py` used a numerator series (`bddk.housing_loans.total`, day1's
+     weekly-aggregated series) that the catalog's own metadata says disagrees with the correct,
+     ready, already-registered `bddk.housing_loans.month_end` in **every one of 66 months** (avg
+     315M TRY, max 5,067M TRY) — disclosed as a risk rather than avoided, when the exact-match
+     series was sitting right there. **Fixed**: switched series; numerator and denominator are now
+     the same file, same snapshot.
+  2. `anomaly.py` had no minimum group-size floor when scoring inside a small `change_point`
+     regime (can be as small as 3 months); a near-certain zero MAD in a small/flat regime made
+     `robust_zscore` map every value to score 0.0 silently — an obvious outlier could go completely
+     undetected with no warning. **Fixed**: added `MIN_REGIME_GROUP_SIZE=6` (matches
+     `change_point`'s own default `min_segment_months`); a too-small regime is now left unscored
+     with an explicit warning instead of silently scored as "normal". Its independent verifier
+     (`verification/anomaly.py`) needed the identical guard added, or it would have disagreed with
+     every correctly-skipped small regime.
+  3. `real_housing_credit_index.py` (T08's reference pattern) looked fully built and tested but
+     was never actually reachable live. Investigating why surfaced a **real, separate bug**
+     (`dataset_sha256` missing from both this recipe's and `housing_credit_share`'s evidence dict —
+     every other recipe in the codebase sets it; `common.evidence_binding` failed on every real
+     run, just never caught because the existing tests deliberately skip `common.*` verifiers).
+     **Fixed** that. But live end-to-end testing found a second, much bigger gap underneath it:
+     neither recipe has an entry in `evidence/claims.py`'s hand-written per-script claim renderer
+     (16 scripts have one, these two don't), so a live question still fails after the fix, at a
+     different step. That's a real ~2-3h feature addition, not a quick wire-up — **handed to Kadir**
+     rather than built here once the scope became clear; full writeup in `KADIR.md` item 4.
+  4. Q20's BIST100/XTUMY mismatch guardrail is a hardcoded literal-string regex, not a general
+     semantic check — would not catch a differently-phrased equivalent mismatch. **Not changed** —
+     Q20 is a guardrail/backup turn asked verbatim in the demo script; the fix would touch
+     orchestration this close to submission for a case that doesn't occur in the actual script.
+     Noted here so it isn't rediscovered as a surprise.
+- Also fixed in passing: `an_input()` in `tests/test_pipeline_recipes.py` wasn't forwarding
+  `payload.result.sources` into `VerificationInput`, which is why `common.evidence_binding`'s
+  sources check was never exercised by that test file either.
+- TDD throughout, full suite: 1439 passed, 0 failed, same pre-existing environmental errors.
+
 ## Handoff from Kadir, 19 Sept — independent verification line
 Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.
 

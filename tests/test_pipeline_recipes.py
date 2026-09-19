@@ -22,6 +22,7 @@ import unittest
 from pathlib import Path
 
 from peanottsmor.analytics.recipes.housing_credit_share import (
+    HOUSING_COLUMN as SHARE_HOUSING_COLUMN,
     SCRIPT_REF as SHARE_REF,
     SHARE_COLUMN,
     SHARE_DELTA_COLUMN,
@@ -76,6 +77,7 @@ def an_input(payload: RecipePayload, rows=None) -> VerificationInput:
         table_rows=tuple(dict(row) for row in published),
         summary=dict(payload.result.summary),
         evidence=dict(payload.evidence),
+        sources=tuple(payload.result.sources),
         derived_table=table,
     )
 
@@ -107,10 +109,14 @@ class TheShareePipelineTests(unittest.TestCase):
             self.payload.table_rows,
         )
 
-    def test_it_names_both_files_its_numerator_and_denominator_came_from(self) -> None:
-        # Numerator and denominator are from different BDDK bulletins; a share
-        # across differently-dated files is a real risk in this data.
-        self.assertEqual(len(self.payload.derived_table.snapshot_ids), 2)
+    def test_numerator_and_denominator_share_one_snapshot(self) -> None:
+        # Until 2026-09-19 this recipe used bddk.housing_loans.total (day1's
+        # weekly-aggregated series) as the numerator against the monthly
+        # bulletin's total_credit.month_end -- two different files, disclosed
+        # as a risk rather than avoided. Both sides are now the Monthly
+        # Bulletin's own month-end stock, so they come from the same file and
+        # the same snapshot; there is no cross-file dating risk left to name.
+        self.assertEqual(len(self.payload.derived_table.snapshot_ids), 1)
         self.assertEqual(
             self.payload.evidence["snapshot_ids"],
             list(self.payload.derived_table.snapshot_ids),
@@ -122,8 +128,12 @@ class TheShareePipelineTests(unittest.TestCase):
         self.assertIn("yüzde puan", self.payload.answer_tr)
         self.assertIn("%", self.payload.answer_tr)
 
-    def test_the_mixed_source_caveat_is_not_optional(self) -> None:
-        self.assertTrue(
+    def test_no_mixed_source_caveat_is_needed_now(self) -> None:
+        # A mixed-source warning was previously mandatory here because the two
+        # series genuinely came from different files. Now that both are the
+        # same month-end bulletin, asserting the warning's absence pins that
+        # the fix actually removed the risk rather than just quieting it.
+        self.assertFalse(
             any("bülten" in warning for warning in self.payload.result.warnings_tr)
         )
 
@@ -196,6 +206,28 @@ class TheBoundVerifiersActuallyRunTests(unittest.TestCase):
                 check = VERIFIERS[verifier_id](data)
                 self.assertIs(check.status, AssertionStatus.PASSED, check.observed)
 
+    def test_every_share_and_index_common_verifier_passes_on_a_real_run(self) -> None:
+        # The two tests above skip every non-"operator." verifier on purpose
+        # (docstring: "each check bound to a pipeline template"), which meant
+        # common.evidence_binding was never actually run against either
+        # recipe's real evidence dict -- and it fails on both, live, because
+        # neither includes dataset_sha256 (every other recipe in the codebase
+        # does; grep `"dataset_sha256":` across analytics/recipes/*.py). This
+        # closes that gap explicitly rather than widening the loop above,
+        # since "no test skips this class of verifier" is the property worth
+        # naming, not just "this one now happens to pass".
+        for name, payload in (
+            ("housing_credit_share", share_payload()),
+            ("real_housing_credit_index", index_payload()),
+        ):
+            data = an_input(payload)
+            for verifier_id in PLAN_TEMPLATES[name].verifier_ids:
+                if not verifier_id.startswith("common."):
+                    continue
+                with self.subTest(recipe=name, verifier_id=verifier_id):
+                    check = VERIFIERS[verifier_id](data)
+                    self.assertIs(check.status, AssertionStatus.PASSED, check.observed)
+
     def test_none_of_them_stands_down_as_not_applicable(self) -> None:
         # The failure this whole slice exists to end: a registry full of checks
         # that report NOT_APPLICABLE on every run.
@@ -260,7 +292,7 @@ class TheBoundVerifiersCanFailTests(unittest.TestCase):
     def test_a_dropped_source_column_fails_the_lineage_check(self) -> None:
         payload = share_payload()
         rows = [
-            {key: value for key, value in row.items() if key != HOUSING_COLUMN}
+            {key: value for key, value in row.items() if key != SHARE_HOUSING_COLUMN}
             for row in payload.table_rows
         ]
 

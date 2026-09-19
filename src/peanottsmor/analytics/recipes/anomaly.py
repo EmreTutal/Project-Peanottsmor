@@ -43,6 +43,17 @@ SCRIPT_REF = ScriptRef(script_id="anomaly", version="1.0.0")
 METHOD = "robust_mad"
 SEASONAL_PERIOD = 12
 MIN_OBSERVATIONS = 24
+#: Below this many points, a group's median/MAD has too few order statistics
+#: to be a meaningful outlier estimate -- ties become likely (a handful of
+#: repeated or barely-moving values), which makes MAD exactly 0 and
+#: `robust_zscore` map every value in the group to 0.0 (its own documented,
+#: correct behaviour for a zero-MAD group). Without a floor here, that reads
+#: as "nothing unusual" instead of "too few points to score", silently
+#: hiding a real outlier inside a small change_point regime rather than
+#: saying scoring was skipped. Matches `change_point`'s own default
+#: `min_segment_months` (change_point.py), rather than picking an unrelated
+#: number.
+MIN_REGIME_GROUP_SIZE = 6
 #: The summary lists at most this many anomalies, largest |score| first.
 MAX_SUMMARY_ANOMALIES = 14
 SCORE_DECIMALS = 3
@@ -57,6 +68,11 @@ NO_REGIME_WARNING_TR = (
 UNLABELLED_REGIME_WARNING_TR = (
     "Bazı pencere ayları change_point rejim etiketi taşımıyor; bu aylar ayrı bir "
     "grup olarak puanlandı."
+)
+SMALL_REGIME_SKIPPED_WARNING_TR = (
+    f"{MIN_REGIME_GROUP_SIZE} aydan kısa bazı rejimler güvenilir bir aykırılık "
+    "puanı vermek için yetersiz gözlem içeriyor; bu aylar puanlanmadı, "
+    "normal sayılmadı."
 )
 NO_ANOMALY_WARNING_TR = "Eşik değerinde aykırı ay bulunamadı."
 DESEASONALIZED_WARNING_TR = (
@@ -193,13 +209,28 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> RecipePayl
         keys = [None for _ in offsets]
         warnings_tr.append(NO_REGIME_WARNING_TR)
 
-    scores: list[float] = [0.0] * n_observations
+    scores: list[float | None] = [0.0] * n_observations
+    skipped_small_regime = False
     for key in dict.fromkeys(keys):
         positions = [position for position, item in enumerate(keys) if item == key]
+        if len(positions) < MIN_REGIME_GROUP_SIZE:
+            # Too few points for MAD to be a meaningful estimate (see
+            # MIN_REGIME_GROUP_SIZE's docstring) -- leave unscored rather
+            # than silently reporting "not anomalous" via a 0.0 that a
+            # near-certain zero MAD would produce anyway.
+            for position in positions:
+                scores[position] = None
+            skipped_small_regime = True
+            continue
         group_scores = robust_zscore([base[position] for position in positions])
         for position, score in zip(positions, group_scores):
             scores[position] = round(float(score), SCORE_DECIMALS)  # type: ignore[arg-type]
-    flags = [1 if abs(score) >= params.threshold else 0 for score in scores]
+    if skipped_small_regime:
+        warnings_tr.append(SMALL_REGIME_SKIPPED_WARNING_TR)
+    flags = [
+        0 if score is None else (1 if abs(score) >= params.threshold else 0)
+        for score in scores
+    ]
 
     anomalies = sorted(
         (

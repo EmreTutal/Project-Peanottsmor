@@ -31,6 +31,12 @@ REGIME_PREFIX = "regime_"
 SCORE_TOLERANCE = 1e-3
 SEASONAL_PERIOD = 12
 MAD_TO_SIGMA = 1.4826
+#: Matches `analytics/recipes/anomaly.py::MIN_REGIME_GROUP_SIZE` -- written out
+#: again rather than imported, same as every other constant in this file. A
+#: group under this size is never scored by the recipe (too few points for a
+#: meaningful MAD); its score/flag cells are expected empty, not a value to
+#: recompute and compare.
+MIN_REGIME_GROUP_SIZE = 6
 
 
 def verify_recompute(data: VerificationInput) -> VerificationCheck:
@@ -91,16 +97,37 @@ def verify_recompute(data: VerificationInput) -> VerificationCheck:
     else:
         keys = [None] * len(analysed)
 
-    scores = [0.0] * len(analysed)
+    scores: list[float | None] = [0.0] * len(analysed)
+    skipped_positions: set[int] = set()
     for key in dict.fromkeys(keys):
         positions = [position for position, item in enumerate(keys) if item == key]
+        if len(positions) < MIN_REGIME_GROUP_SIZE:
+            skipped_positions.update(positions)
+            for position in positions:
+                scores[position] = None
+            continue
         for position, score in zip(positions, _robust_z([base[position] for position in positions])):
             scores[position] = round(score, 3)
-    flags = [1 if abs(score) >= spec["threshold"] else 0 for score in scores]
+    flags = [
+        0 if score is None else (1 if abs(score) >= spec["threshold"] else 0)
+        for score in scores
+    ]
 
     analysed_indices = {index for index, _, _ in analysed}
     for position, (index, month, _) in enumerate(analysed):
         row = data.table_rows[index]
+        if position in skipped_positions:
+            # Unscored, not flagged: the score cell must be empty (nothing
+            # to recompute against), but the flag cell is a real "0" --
+            # unscored still means "not flagged", the same value a scored,
+            # genuinely-non-anomalous month would publish.
+            if _cell_text(row[score_column]) != "" or _cell_text(row[flag_column]) != "0":
+                return failed(
+                    RECOMPUTE_ID, rule, failure_code="scores_mismatch",
+                    observed=f"{month}: rejim {MIN_REGIME_GROUP_SIZE} aydan küçük, "
+                    "puanlanmamış olmalıydı",
+                )
+            continue
         try:
             published_flag = int(_cell_text(row[flag_column]) or "-1")
             published_score = float(_cell_text(row[score_column]))

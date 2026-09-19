@@ -30,6 +30,7 @@ from peanottsmor.analytics.recipes.anomaly import (
     NO_REGIME_WARNING_TR,
     PER_REGIME_WARNING_TR,
     SCRIPT_REF,
+    SMALL_REGIME_SKIPPED_WARNING_TR,
     TRUNCATED_SUMMARY_WARNING_TR,
     UNLABELLED_REGIME_WARNING_TR,
 )
@@ -128,6 +129,44 @@ def test_unlabelled_rows_inside_a_regime_table_are_scored_as_their_own_group() -
     payload = run(rows, column=SYN, transform="none")
     assert UNLABELLED_REGIME_WARNING_TR in payload.result.warnings_tr
     assert flagged_months(payload, SYN) == [SPIKE_MONTH]
+
+
+def test_a_regime_too_small_to_score_is_skipped_with_a_warning_not_silently_zeroed() -> None:
+    """A regime under the minimum group size must not be scored at all.
+
+    `robust_zscore`'s own contract (primitives/transforms.py) is that a group
+    whose MAD is 0 maps every value to score 0.0 -- correct for that function,
+    but silently indistinguishable from "nothing here is unusual" when the
+    real reason is "too few points in this regime to tell". A regime this
+    small commonly has a near-constant MAD (a handful of repeated or
+    barely-moving values), so an obvious outlier inside it can score exactly
+    0.0 and never be flagged, with no warning saying scoring was skipped.
+    """
+
+    values = spike_series()
+    # Last 5 months: a separate, tiny regime -- 4 identical values plus one
+    # obvious outlier. With this few points and this many ties, MAD is 0 and
+    # the outlier would silently score 0.0 without a minimum-group-size guard.
+    tiny_regime_start = 61
+    for index in range(tiny_regime_start, 66):
+        values[index] = 1.0
+    values[65] = 500.0
+    regimes = [1] * tiny_regime_start + [2] * (66 - tiny_regime_start)
+    rows = synthetic_rows({SYN: values, f"regime_{SYN}": regimes})
+
+    payload = run(rows, column=SYN, transform="none")
+
+    assert SMALL_REGIME_SKIPPED_WARNING_TR in payload.result.warnings_tr
+    # The large regime's real spike is still found -- the guard must not
+    # suppress scoring outside the small regime.
+    assert SPIKE_MONTH in flagged_months(payload, SYN)
+    # Nothing in the tiny regime is asserted as an anomaly (skipped, not
+    # scored) -- in particular the planted 500.0 outlier is not silently
+    # reported as "normal" via a 0.0 score; it is simply not scored at all.
+    tiny_regime_months = {
+        month_starts()[index][:7] for index in range(tiny_regime_start, 66)
+    }
+    assert not (tiny_regime_months & set(flagged_months(payload, SYN)))
 
 
 def test_a_real_flow_series_is_deseasonalized_by_default() -> None:

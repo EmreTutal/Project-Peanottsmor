@@ -202,7 +202,36 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 3. **T23 source-specific rehearsal:** no work is possible until the mentors provide the actual
    URL and labels. Once supplied, repeat the already-proven confirmation → verified table →
    analytics/chart flow with that source.
-4. **`GUVENLIK_GUARDRAIL_PLANI.md`, picked up 2026-09-19 (Can), per your message about it:**
+4. **NEW — `housing_credit_share` and `real_housing_credit_index` need a claim renderer.** Found
+   2026-09-19 (Can) while auditing recipes Can didn't write himself, at the user's request, then
+   digging into why `real_housing_credit_index` (built for T08's item 4 as a reference pattern)
+   was unreachable live even after a first real bug was fixed.
+   - **Already fixed (Can), don't redo:** both recipes' `evidence` dict was missing
+     `dataset_sha256` — `common.evidence_binding` failed on every real run
+     (`evidence_binding_incomplete`, "eksik: dataset_sha256"), even though every other recipe in
+     the codebase sets this field and both recipes' own arithmetic was already correct (confirmed
+     sound in the audit). Added a `_dataset_sha256(snapshot_ids)` helper to each file, same pattern
+     as `consumer_loan_composition.py`/`province_credit_deposit.py`. `housing_credit_share.py` also
+     had its numerator switched from `bddk.housing_loans.total` (mismatched with the denominator in
+     all 66 months per the catalog's own note) to `bddk.housing_loans.month_end` (same file as the
+     denominator now) — a second, separate fix. TDD'd, full suite green (1439 passed, 0 failed).
+   - **Still genuinely missing, not attempted — yours:** `evidence/claims.py::add_required_caveats`
+     and `render_verified_payload` hand-write a dedicated answer-sentence renderer per script id (16
+     of them today); neither of these two recipes has one, so a live question that reaches either
+     one still fails with `UnsafeSynthesis`/`verifier_not_registered`, *after* the dataset_sha256
+     fix above, at a completely different step (claim rendering, not verification). Writing these
+     needs: a `requirement_id`, a `required_verifiers` set, and — this is the part that isn't
+     mechanical — the generic `operator.ratio_recomputed`/`operator.delta_recomputed`/
+     `operator.deflate_recomputed`/`operator.rebase_index_recomputed`/`operator.pct_change_recomputed`
+     verifiers these two recipes use don't appear to emit named `VerifiedValue` records the way
+     recipe-specific verifiers do (e.g. `mortgage_share.arithmetic`), so the sentence's actual
+     numbers may need new, dedicated verifiers too, not just a new sentence template. Sized this as
+     a real Medium task (~2-3h), not a quick wire-up — deliberately not attempted here at the
+     user's call once the scope became clear.
+   - Live repro if useful: `python -m peanottsmor.cli ask --question "..."` for either recipe's
+     natural question currently ends `error_code: verifier_not_registered` even though the model
+     routes correctly and the recipe's own verification now passes in isolation.
+5. **`GUVENLIK_GUARDRAIL_PLANI.md`, picked up 2026-09-19 (Can), per your message about it:**
    audited every section against real code rather than starting from scratch. Good news: URL/SSRF
    fetch (§7) and document-parser sandboxing (§7/§11) already substantially exist — `web/fetch.py`
    and `web/isolation.py`/`worker.py` implement almost exactly what the plan asks for, just never

@@ -54,6 +54,19 @@ def regime_payload():
     return detect_anomalies(AnomalyParams(column=DERIVED, transform="none"), context(rows)), rows
 
 
+@pytest.fixture(scope="module")
+def small_regime_payload():
+    """A regime under MIN_REGIME_GROUP_SIZE, so its months are left unscored."""
+    values = spike_series()
+    tiny_start = 61
+    for index in range(tiny_start, 66):
+        values[index] = 1.0
+    values[65] = 500.0
+    regimes = [1] * tiny_start + [2] * (66 - tiny_start)
+    rows = synthetic_rows({DERIVED: values, f"regime_{DERIVED}": regimes})
+    return detect_anomalies(AnomalyParams(column=DERIVED, transform="none"), context(rows)), rows
+
+
 def _input(payload, parent_rows, **overrides) -> VerificationInput:
     fields = {
         "run_id": "run_an",
@@ -93,6 +106,38 @@ def test_the_tools_own_output_passes_every_check(spike_payload, sales_payload, r
         assert_passed(an.verify_recompute(data))
         assert_passed(an.verify_parent_columns_unchanged(data))
         assert_passed(an.verify_flag_column_wellformed(data))
+
+
+def test_a_regime_below_minimum_size_verifies_as_unscored(small_regime_payload) -> None:
+    """The verifier must independently agree a too-small regime was left
+    unscored -- not just that the recipe's own claim about it is internally
+    consistent.
+    """
+
+    payload, rows = small_regime_payload
+    data = _input(payload, rows)
+    assert_passed(an.verify_recompute(data))
+    tiny_regime_rows = [
+        row for row in payload.table_rows if row.get(f"regime_{DERIVED}") == "2"
+    ]
+    assert len(tiny_regime_rows) == 5
+    # Unscored: the score cell is empty/None (nothing to recompute), but the
+    # flag cell is a real 0 -- unscored still means "not flagged".
+    assert all(row[FLAG] == 0 and row[SCORE] is None for row in tiny_regime_rows)
+
+
+def test_a_fabricated_score_inside_a_too_small_regime_is_caught(small_regime_payload) -> None:
+    """If a score were published for a regime too small to score, the
+    verifier must refuse it rather than trust the recipe's claim.
+    """
+
+    payload, rows = small_regime_payload
+    tampered = _rows_with(payload, 65, SCORE, "9.999")
+    tampered = tuple(
+        {**row, FLAG: "1"} if index == 65 else row for index, row in enumerate(tampered)
+    )
+    data = _input(payload, rows, table_rows=tampered)
+    assert_failed(an.verify_recompute(data), "scores_mismatch")
 
 
 def test_verifiers_are_registered_and_bound_by_the_plan_template() -> None:
