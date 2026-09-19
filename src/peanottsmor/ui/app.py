@@ -10,6 +10,8 @@ from pathlib import Path
 
 import polars as pl
 
+from peanottsmor.agent import AgentBudget, AgentProgressEvent, MiaAgentPlanner, build_tool_runtime, run_agent
+from peanottsmor.agent.catalogue import ready_series_catalogue
 from peanottsmor.config import Settings, SettingsError
 from peanottsmor.contracts import (
     ActiveArtifactRef,
@@ -30,6 +32,7 @@ from peanottsmor.orchestration.trace import (
     redact_recorded_url,
 )
 from peanottsmor.scripts.registry import build_registry
+from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_block
 from peanottsmor.ui.trace_view import (
     ABSENT_TR,
     medallion_lines,
@@ -55,6 +58,9 @@ STATUS_MARKS: dict[str, tuple[str, str]] = {
 
 #: The question box, so a picked question can be written into it before the rerun.
 QUESTION_WIDGET_KEY = "question_input"
+#: The second bar's own question box key -- kept apart from the recipe-selector
+#: bar's, so the two never fight over the same widget state.
+AGENT_QUESTION_WIDGET_KEY = "agent_question_input"
 
 class CanonicalQuestionsUnavailable(Exception):
     """The canonical list could not be read; the message names what is missing."""
@@ -540,6 +546,20 @@ def main() -> None:
         st.error(str(exc))
         return
 
+    _render_recipe_bar(settings, selector)
+    _render_agent_bar(settings)
+
+
+def _render_recipe_bar(settings: Settings, selector: MiaSelector) -> None:
+    """The original bar: the model picks one registered recipe off the menu.
+
+    Unchanged behaviour, only moved out of `main()` so a second, independent
+    bar can render unconditionally below it -- including on every one of this
+    bar's own early returns (a pending clarification, nothing submitted yet).
+    """
+
+    import streamlit as st
+
     session_id = _session_id(st.session_state)
     session_revision = int(st.session_state.setdefault("session_revision", 0))
 
@@ -675,6 +695,94 @@ def main() -> None:
         st.rerun()
 
     _render_answer(settings, answer)
+
+
+def _render_agent_transcript(st, transcript: list[dict[str, object]]) -> None:
+    """The permanent record of one agentic run: every step, its own reasoning,
+    and how it turned out. Kept separate from `_render_trace_panel` above,
+    which reads the checkpointed orchestrator's phases and verification
+    checks -- a table this bar published has neither, since `run_agent` never
+    touches that state store."""
+
+    if not transcript:
+        return
+    with st.expander("Bu cevap nasıl üretildi (agentic)", expanded=False):
+        for observation in transcript:
+            icon = "✅" if observation["status"] == "ok" else "⚠️"
+            st.markdown(f"**{observation['step_index']} {icon} `{observation['action']}`**")
+            if observation.get("thought_tr"):
+                st.caption(f"“{observation['thought_tr']}”")
+            if observation.get("error_code"):
+                st.caption(f"Kod: `{observation['error_code']}`")
+
+
+def _render_agent_bar(settings: Settings) -> None:
+    """The second bar: the model chooses its own path through the public
+    tools instead of picking one recipe off a fixed menu (`src/peanottsmor/agent/`).
+
+    Deliberately independent of `_render_recipe_bar` above: its own session
+    state, its own run id, no shared active table -- a table this loop reads
+    or produces never becomes the recipe-selector bar's active table and vice
+    versa, so a mistake in one cannot corrupt the other's state.
+    """
+
+    import streamlit as st
+
+    st.divider()
+    st.subheader("Agentic mod (deneysel)")
+    st.caption(
+        "Model, cevaba giden yolu ve araçları kendisi seçer: lakehouse, web "
+        "arama, web sayfası okuma, hesaplama, anomali, kırılma noktası, "
+        "nedensellik. Yukarıdaki bardan bağımsız çalışır ve kendi tablosunu üretir."
+    )
+
+    with st.form("agent_ask", clear_on_submit=False):
+        question = st.text_input(
+            "Sorunuz (agentic)",
+            placeholder="Sorunuzu Türkçe yazın...",
+            label_visibility="collapsed",
+            key=AGENT_QUESTION_WIDGET_KEY,
+        )
+        submitted = st.form_submit_button("Sor (agentic)")
+
+    if not submitted or not question.strip():
+        stored = st.session_state.get("agent_last_result")
+        if stored is not None:
+            if st.button("Yeni soru (agentic)", key="agent_clear_last"):
+                st.session_state.pop("agent_last_result", None)
+                st.rerun()
+            _render_answer(settings, AnswerResponse.model_validate(stored["answer"]))
+            _render_agent_transcript(st, stored["transcript"])
+        return
+
+    run_id = f"agent_ui_{uuid.uuid4().hex}"
+    runtime = build_tool_runtime(settings, run_id=run_id)
+    planner = MiaAgentPlanner(
+        settings, series_catalogue=ready_series_catalogue(settings.repo_root)
+    )
+
+    status = st.status(PLANNING_LABEL_TR, expanded=True)
+
+    def on_progress(event: AgentProgressEvent) -> None:
+        render_progress_block(st, status, event)
+
+    with st.spinner("Ajan çalışıyor..."):
+        result = run_agent(
+            question,
+            planner=planner,
+            runtime=runtime,
+            budget=AgentBudget(),
+            run_id=run_id,
+            on_progress=on_progress,
+        )
+
+    transcript = [observation.model_dump(mode="json") for observation in result.transcript]
+    st.session_state["agent_last_result"] = {
+        "answer": result.answer.model_dump(mode="json"),
+        "transcript": transcript,
+    }
+    _render_answer(settings, result.answer)
+    _render_agent_transcript(st, transcript)
 
 
 def _render_stored_answer(settings) -> None:

@@ -234,6 +234,9 @@ def test_d05_typed_contracts_expose_machine_readable_json_schemas() -> None:
         "anomaly",
         "causality",
         "change_detection",
+        # Agentic loop (src/peanottsmor/agent/): the public name for applying
+        # one registered operator to the active table. See `contracts/tool.py`.
+        "compute",
     }
     contract_models = (
         ScriptRef,

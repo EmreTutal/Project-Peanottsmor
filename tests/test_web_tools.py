@@ -112,7 +112,11 @@ def test_web_actions_have_one_phase_each() -> None:
     assert "web_search" in ALLOWED_ACTIONS[Phase.SERIES_GROUNDING]
     assert "web_url" not in ALLOWED_ACTIONS[Phase.SERIES_GROUNDING]
     assert "web_url" in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
-    assert "web_search" not in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
+    # `src/peanottsmor/agent/`'s loop drives every action -- including
+    # `web_search` -- from a single execution phase, since it has no separate
+    # grounding phase of its own; that is why `web_search` is now allowed here
+    # too, alongside the recipe-selector bar's `web_url`.
+    assert "web_search" in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
 
 
 def test_q19_local_http_fixture_uses_exact_injected_transport_and_ocr_is_data(

@@ -1,0 +1,82 @@
+"""Turn one `AgentProgressEvent` into what the second bar's live status line
+shows. Split from `app.py` so the label mapping -- the part worth getting
+right and easy to get wrong -- can be tested without importing Streamlit.
+"""
+
+from __future__ import annotations
+
+from peanottsmor.agent.contracts import AgentActionName, AgentProgressEvent
+from peanottsmor.contracts import ExecutionStatus
+
+#: One label per action, shown while that action is running. Deliberately
+#: covers every `AgentActionName` -- `test_agent_progress.py` fails loudly if
+#: a new action is added here without a label.
+ACTION_LABELS_TR: dict[AgentActionName, str] = {
+    "lakehouse": "Lakehouse'tan veri çekiyor…",
+    "web_search": "Web'de arıyor…",
+    "web_url": "Bağlantıyı okuyor…",
+    "compute": "Hesaplıyor…",
+    "anomaly": "Sıra dışı ayları arıyor…",
+    "change_detection": "Kırılma noktası arıyor…",
+    "causality": "Gecikmeli ilişkiye bakıyor…",
+    "answer": "Cevabı yazıyor…",
+    "stop": "Cevaplayamadığını bildiriyor…",
+}
+
+PLANNING_LABEL_TR = "Düşünüyor…"
+
+_STATUS_ICON: dict[ExecutionStatus, str] = {
+    ExecutionStatus.OK: "✅",
+    ExecutionStatus.INCONCLUSIVE: "⚠️",
+    ExecutionStatus.INVALID: "⚠️",
+    ExecutionStatus.WAITING: "⏸️",
+    ExecutionStatus.ERROR: "⚠️",
+}
+
+
+def status_label(event: AgentProgressEvent) -> str:
+    """The live one-line label for the status block's title, for this event."""
+
+    if event.stage == "planning":
+        return PLANNING_LABEL_TR
+    if event.stage == "done":
+        return "Tamamlandı"
+    if event.action is None:
+        return PLANNING_LABEL_TR
+    return ACTION_LABELS_TR[event.action]
+
+
+def step_line_tr(event: AgentProgressEvent) -> str | None:
+    """One finished step's permanent line, or `None` while it is still running.
+
+    Only rendered once `status` is set (the action has actually finished);
+    the in-flight `acting` event with no status yet only updates the block's
+    live title, not its accumulated step history.
+    """
+
+    if event.status is None or event.action is None:
+        return None
+    icon = _STATUS_ICON.get(event.status, "•")
+    label = ACTION_LABELS_TR[event.action].rstrip("…")
+    line = f"{event.step_index} {icon} {label}"
+    if event.detail_tr:
+        line += f" — {event.detail_tr}"
+    return line
+
+
+def render_progress_block(st, container, event: AgentProgressEvent) -> None:
+    """Update one Streamlit `st.status(...)` container for one event.
+
+    `container` is the object `st.status()` returned; this function only
+    calls `.update()` and writes into it, so the caller owns the block's
+    lifetime (open at the run's first event, closed after the last).
+    """
+
+    container.update(label=status_label(event))
+    line = step_line_tr(event)
+    if line is not None:
+        container.write(line)
+        if event.thought_tr:
+            container.caption(f"“{event.thought_tr}”")
+    if event.stage == "done":
+        container.update(state="complete")

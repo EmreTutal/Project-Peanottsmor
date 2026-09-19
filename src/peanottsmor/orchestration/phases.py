@@ -40,6 +40,14 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
             "change_detection",
             "lakehouse",
             "web_url",
+            # Agentic loop (src/peanottsmor/agent/): the model reaches these two
+            # from the same phase a plan already executes recipes in, rather
+            # than through a new phase. `compute` is the public name for
+            # `apply_operator` reached this way; `web_search` was previously
+            # unreachable outside SERIES_GROUNDING, but the loop treats it as
+            # ordinary evidence-gathering during execution, not grounding.
+            "compute",
+            "web_search",
         }
     ),
     Phase.RESULT_VERIFICATION: frozenset({"verify", "inspect_artifact"}),
