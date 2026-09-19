@@ -91,7 +91,11 @@ from .operators import (
 )
 from .append_series import (
     CATALOG_VALUES_ID as APPEND_CATALOG_VALUES_ID,
+    EXTERNAL_VALUES_ID as APPEND_EXTERNAL_VALUES_ID,
+    PARENT_WINDOW_ID as CONTINUATION_WINDOW_ID,
     verify_catalog_values as verify_append_catalog_values,
+    verify_external_values as verify_append_external_values,
+    verify_parent_window_preserved as verify_continuation_window,
 )
 from .operator_continuation import (
     INPUTS_MATCH_PARENT_ID as CONTINUATION_INPUTS_ID,
@@ -262,6 +266,8 @@ VERIFIERS: dict[str, Verifier] = {
     CONTINUATION_INPUTS_ID: verify_continuation_inputs,
     CONTINUATION_MATCHES_ID: verify_continuation_matches_operator,
     APPEND_CATALOG_VALUES_ID: verify_append_catalog_values,
+    APPEND_EXTERNAL_VALUES_ID: verify_append_external_values,
+    CONTINUATION_WINDOW_ID: verify_continuation_window,
     MORTGAGE_SHARE_COLUMNS_ID: verify_mortgage_share_columns_preserved,
     MORTGAGE_SHARE_ROWS_ID: verify_mortgage_share_row_keys_preserved,
     MORTGAGE_SHARE_ARITHMETIC_ID: verify_share_arithmetic,
@@ -733,6 +739,25 @@ def verify_recipe_payload(
             units[name] = "count"
         verified["added_columns"] = ", ".join(str(item) for item in summary["added_columns"])
         units["added_columns"] = "column_id"
+    elif script_ref.script_id == "append_external_series_to_active_table" and {
+        CONTINUATION_WINDOW_ID, APPEND_EXTERNAL_VALUES_ID, EVIDENCE_ID, SERIES_ID,
+    } <= passed_ids:
+        # The window check recounted rows, dropped months and both windows from
+        # parent_rows; the value check tied every cell to its observation.
+        summary = data.summary
+        for name in ("start_month", "end_month", "parent_start_month", "parent_end_month"):
+            verified[name] = str(summary[name])
+        for name in ("row_count", "dropped_count"):
+            verified[name] = int(summary[name])
+            units[name] = "count"
+        verified["column"] = str(summary["column"])
+        units["column"] = "column_id"
+        verified["unit"] = str(summary["unit"])
+        units["unit"] = "unit"
+        verified["measure_type"] = str(summary["measure_type"])
+        units["measure_type"] = "measure_type"
+        verified["alignment_policy"] = str(summary["alignment_policy"])
+        units["alignment_policy"] = "alignment_policy"
 
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(

@@ -99,6 +99,8 @@ CONTINUATION_FAMILIES: dict[str, str | None] = {
     "OPR": "deflate_housing_credit",
     # Faz 2a: catalog series appended to Q01's table.
     "APP": None,
+    # Faz 3: a confirmed external series appended to Q01's table.
+    "EXT": None,
 }
 
 

@@ -55,6 +55,11 @@ from ..analytics.recipes.registered_series_table import (
     SCRIPT_REF as REGISTERED_SERIES_TABLE_SCRIPT_REF,
     build_registered_series_table,
 )
+from ..analytics.recipes.append_external_series import (
+    AppendExternalSeriesParams,
+    SCRIPT_REF as APPEND_EXTERNAL_SCRIPT_REF,
+    append_external_series_to_active_table,
+)
 from ..analytics.recipes.append_catalog_series import (
     AppendCatalogSeriesParams,
     SCRIPT_REF as APPEND_CATALOG_SCRIPT_REF,
@@ -149,7 +154,7 @@ from ..analytics.recipes.reconcile_ocr_credit_web import (
     handler as reconcile_ocr_credit_web,
 )
 from ..contracts import ScriptRef
-from .spec import RegisteredOperator, RegisteredScript, ScriptSpec
+from .spec import RegisteredOperator, RegisteredScript, RegisteredWorkflow, ScriptSpec
 
 
 class RegistryError(RuntimeError):
@@ -157,8 +162,12 @@ class RegistryError(RuntimeError):
 
 
 class ScriptRegistry:
-    def __init__(self, entries: tuple[RegisteredScript | RegisteredOperator, ...]) -> None:
-        by_key: dict[tuple[str, str], RegisteredScript | RegisteredOperator] = {}
+    def __init__(
+        self, entries: tuple[RegisteredScript | RegisteredOperator | RegisteredWorkflow, ...]
+    ) -> None:
+        by_key: dict[
+            tuple[str, str], RegisteredScript | RegisteredOperator | RegisteredWorkflow
+        ] = {}
         for entry in entries:
             key = (entry.spec.script_ref.script_id, entry.spec.script_ref.version)
             if key in by_key:
@@ -191,7 +200,33 @@ class ScriptRegistry:
             )
         return entry
 
-    def _entry(self, ref: ScriptRef) -> RegisteredScript | RegisteredOperator:
+    def lookup_workflow(self, ref: ScriptRef) -> RegisteredWorkflow | None:
+        """The bounded workflow registered under `ref`, or None if it is not one.
+
+        Returns None rather than raising: callers ask this to decide which path a
+        selection takes, and "not a workflow" is the ordinary answer.
+        """
+
+        entry = self._by_key.get((ref.script_id, ref.version))
+        return entry if isinstance(entry, RegisteredWorkflow) else None
+
+    def selectable(self) -> tuple[ScriptSpec, ...]:
+        """The selector's whole menu: recipes and bounded workflows, never operators.
+
+        Kept apart from `descriptors()`, whose recipe-only default other callers
+        rely on. A workflow is on the menu because the model may pick it; what it
+        runs is still decided by its `build_steps`, not by the model.
+        """
+
+        return tuple(
+            entry.spec
+            for _, entry in sorted(self._by_key.items(), key=lambda item: item[0])
+            if entry.spec.kind in ("recipe", "workflow")
+        )
+
+    def _entry(
+        self, ref: ScriptRef
+    ) -> RegisteredScript | RegisteredOperator | RegisteredWorkflow:
         key = (ref.script_id, ref.version)
         try:
             return self._by_key[key]
@@ -199,7 +234,7 @@ class ScriptRegistry:
             raise RegistryError(f"Script is not registered: {ref.script_id}@{ref.version}") from exc
 
     def descriptors(
-        self, *, kind: Literal["recipe", "operator"] | None = "recipe"
+        self, *, kind: Literal["recipe", "operator", "workflow"] | None = "recipe"
     ) -> tuple[ScriptSpec, ...]:
         """Registered specs, recipes only unless asked otherwise.
 
@@ -290,6 +325,43 @@ def _operator_spec(
     )
 
 
+def _ratio_change_anomaly_workflow() -> RegisteredWorkflow:
+    """Faz 2: table → ratio → monthly change → unusual months, in one question.
+
+    Imported here rather than at module top: the workflow module reads
+    `orchestration.engine.PLAN_TEMPLATES`, and keeping the import local keeps the
+    registry importable by anything the engine itself might one day import.
+    """
+
+    from ..workflows.ratio_change_anomaly import (
+        REQUIREMENT_ID,
+        SCRIPT_REF,
+        RatioChangeAnomalyParams,
+        build_steps,
+    )
+
+    return RegisteredWorkflow(
+        spec=ScriptSpec(
+            kind="workflow",
+            script_ref=SCRIPT_REF,
+            name_tr="Oran, aylık değişim ve sıra dışı aylar (4 adımlı iş akışı)",
+            description_tr=(
+                "Tek soruda dört doğrulanmış adımı sırayla çalıştırır: takipteki alacaklar "
+                "ile toplam kredileri tek tabloya getirir, takipteki alacakların toplam "
+                "kredilere oranını kurar, oranın aylık değişimini (yüzde puan) hesaplar ve "
+                "bu değişimde sıra dışı ayları işaretler. Soru oran, değişim ve sıra dışı "
+                "ayların üçünü birlikte istiyorsa seçilir; yalnız oran veya yalnız oran "
+                "değişimi isteniyorsa ilgili tarif seçilir."
+            ),
+            allowed_phases=("recipe_execution",),
+            parameters_schema=RatioChangeAnomalyParams.model_json_schema(mode="validation"),
+        ),
+        params_model=RatioChangeAnomalyParams,
+        build_steps=build_steps,
+        requirement_ids=(REQUIREMENT_ID,),
+    )
+
+
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
         (
@@ -360,6 +432,25 @@ def build_registry() -> ScriptRegistry:
                 ),
                 params_model=AppendCatalogSeriesParams,
                 handler=append_catalog_series_to_active_table,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=APPEND_EXTERNAL_SCRIPT_REF,
+                    name_tr="Aktif tabloya dış kaynaktan seri ekleme",
+                    description_tr=(
+                        "Kullanıcının verdiği HTTPS URL, PDF, Excel, metin veya görseldeki tek "
+                        "aylık seriyi, kullanıcı birim ve ölçü türünü onayladıktan sonra aktif "
+                        "tabloya aynı aylarla eşleştirerek yeni sütun olarak ekler. Varsayılan "
+                        "hizalama tam kapsamdır; kullanıcı iki seriyi ortak dönemde "
+                        "karşılaştırmak istediğini açıkça söylerse alignment_policy=intersection "
+                        "ile tablo ortak aylara kırpılır ve bu söylenir. Aktif tablo yoksa veya "
+                        "seri katalogdaysa kullanılmaz."
+                    ),
+                    params_model=AppendExternalSeriesParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=AppendExternalSeriesParams,
+                handler=append_external_series_to_active_table,
             ),
             RegisteredScript(
                 spec=_spec(
@@ -731,6 +822,7 @@ def build_registry() -> ScriptRegistry:
                 params_model=ReconcileOcrCreditWebParams,
                 handler=reconcile_ocr_credit_web,
             ),
+            _ratio_change_anomaly_workflow(),
         )
     )
     registry.require_mvp_composition()

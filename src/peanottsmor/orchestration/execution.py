@@ -120,7 +120,7 @@ def run_selection(
     """Ask the model for one registered recipe, or fail with a reason code."""
     try:
         outcome = selector.select(
-            request, registry.descriptors(), active_metadata(active)
+            request, registry.selectable(), active_metadata(active)
         )
     except SelectorError as exc:
         raise RunFailure(
@@ -278,6 +278,7 @@ def publish_recipe_payload(
     request: QuestionRequest,
     registry: ScriptRegistry,
     artifact_store: ArtifactStore,
+    answer_status: ExecutionStatus | None = None,
 ) -> AnswerResponse:
     """Publish a payload after the caller has authorised synthesis."""
 
@@ -292,6 +293,7 @@ def publish_recipe_payload(
                 if registered.spec.requires_active_artifact
                 else None
             ),
+            answer_status=answer_status,
         )
     except RegistryError as exc:
         raise RunFailure(

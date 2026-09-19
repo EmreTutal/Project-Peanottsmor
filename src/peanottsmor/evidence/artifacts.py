@@ -18,6 +18,7 @@ from ..contracts import (
     AnswerResponse,
     ArtifactRef,
     DerivedTable,
+    ExecutionStatus,
     PREVIEW_ROWS,
     RecipePayload,
     ScriptRef,
@@ -226,7 +227,17 @@ class ArtifactStore:
         payload: RecipePayload,
         parent: ActiveArtifactRef | None = None,
         artifact_id: str | None = None,
+        answer_status: ExecutionStatus | None = None,
     ) -> AnswerResponse:
+        """Write one immutable version and the answer that cites it.
+
+        `answer_status` separates two questions a bounded workflow answers
+        differently: did the run complete (the answer's status), and how strong
+        is its finding (the evidence grade, left untouched in `evidence.json`).
+        Only the workflow finalizer passes it; every other caller publishes the
+        script's own status, as before.
+        """
+
         if not payload.table_rows:
             raise ArtifactStoreError("execution_failed", "Recipe produced no table rows")
         if parent is None:
@@ -286,7 +297,7 @@ class ArtifactStore:
             )
             answer = AnswerResponse(
                 run_id=run_id,
-                status=payload.result.status,
+                status=answer_status or payload.result.status,
                 selected_script=payload.result.script_ref,
                 answer_tr=payload.answer_tr,
                 artifacts=[table_ref, evidence_ref],

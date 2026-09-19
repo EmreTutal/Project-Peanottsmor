@@ -72,7 +72,7 @@ Mevcut ekip rolleri korunursa önerilen handoff:
 |---|---|
 | Canlı MIA probe, near-miss ve routing regresyonu | orchestration-runtime / Emir |
 | Clean clone, tam suite, cold start ve UI smoke | UI-deploy / Can |
-| Demo provası ve ekran kanıtı | UI-deploy + docs-demo / Can |
+| Demo provası ve ekran kanıtı | Ortak: ekipten herkes koşabilir; sonuç `docs/DEMO_SCRIPT.md`'ye işlenir |
 | Matrix, durum, test sayısı ve frozen commit hizası | repo/docs / Emre |
 | Medallion ve bounded-chain kodu ile dar kritik testler | ana inşaat / Kadir |
 
@@ -221,14 +221,16 @@ Tek bir kullanıcı isteğinin birden fazla genel çekirdek yeteneğini sırayla
 
 Kullanıcı sorusu:
 
-> 2021-01–2026-06 arasında takipteki alacakların toplam kredilere oranını kur, aylık değişimini hesapla ve sıra dışı ayları göster.
+> 2021-01–2026-06 arasında takipteki alacakların toplam kredilere oranını kur, aylık yüzde-puan farkını hesapla ve sıra dışı ay olup olmadığını tara; varsa göster.
 
 Kod tarafından belirlenen adımlar:
 
 1. `build_registered_series_table`: takipteki alacaklar ve toplam kredi serilerini tek tabloya getir.
 2. `apply_operator_to_active_table(operation=ratio)`: oran sütununu üret.
-3. `apply_operator_to_active_table(operation=pct_change)`: oranın aylık yüzde değişimini üret.
+3. `apply_operator_to_active_table(operation=delta)`: oranın aylık farkını yüzde puan cinsinden üret. Oranın göreli yüzde değişimi bilinçli olarak kullanılmaz; `%2 → %3` hareketi `+1 yüzde puan` diye raporlanır, `+%50` diye değil.
 4. `anomaly(transform=none)`: ilk değişim satırı boş olduğu için analizi `2021-02`'den başlat ve sıra dışı ayları işaretle.
+
+Workflow'un başarı ölçütü aykırı ay bulunması değil, taramanın kayıtlı eşik ve yöntemle tamamlanıp bağımsız doğrulanmasıdır. Eşik üstünde ay yoksa dört adım yine tamamlanmış ve doğrulanmıştır; üst seviye workflow completion `OK`, içteki anomaly claim grade'i `inconclusive/no finding` ve cevap `aykırı ay saptanmadı` olur. UI/trace bu iki ekseni ayrı gösterir. Demo için eşiği düşürmek veya veriyi değiştirmek kabul edilmez.
 
 Bu akış yeni soru-spesifik hesap kodu yazmaz; mevcut genel tablo, operatör ve analitik recipe'lerini zincirler.
 
@@ -271,7 +273,7 @@ Final trace şunları gösterir:
 
 1. Tek prompt dört `completed_step_id` üretir.
 2. Her adım bir önceki doğrulanmış artifact sürümünü girdi alır.
-3. Parent zinciri kopmaz; kaynak iki kolon, oran, yüzde değişim ve anomaly kolonları final tabloda bulunur.
+3. Parent zinciri kopmaz; kaynak iki kolon, oran, yüzde-puan farkı ve anomaly kolonları final tabloda bulunur.
 4. İlk veya orta adım verifier'ı fail olursa sonraki adım ve final cevap yoktur.
 5. Aynı prompt aynı kolon şeması ve lineage'ı üretir.
 6. Tek-adımlı mevcut recipe akışlarının dar regresyonları geçer.
@@ -283,7 +285,7 @@ Ana geliştiricinin koşacağı testler yalnızca compiler/closed-arguments, ara
 
 - Workflow'un 10-15 doğal dil varyantı ve negatif yakın örnekleri canlı MIA ile ölçülmüştür.
 - Tam suite bağımsız hatta geçmiştir.
-- UI'da tek soru, dört adım, verifier'lar ve artifact zinciri gösterilir.
+- UI'da tek soru, dört adım, verifier'lar ve artifact zinciri gösterilir; workflow completion ile bilimsel bulgu derecesi ayrı görünür.
 - İki demo provası aynı beklenen davranışı üretir.
 
 ---
@@ -452,7 +454,7 @@ Jüriye gösterilecek hikâye teknik mimariyle aynı sırada ilerler:
 2. Typed haftalık Silver gözlemleri ve quality kararını göster.
 3. `calendar_month_mean@1` ile üretilen 66 aylık Gold snapshot'ı göster.
 4. Aynı Gold snapshot'ın Lakehouse/recipe cevabındaki evidence'a ulaştığını göster.
-5. Tek bir doğal dil sorusuyla tablo → oran → aylık değişim → anomaly zincirini çalıştır.
+5. Tek bir doğal dil sorusuyla tablo → oran → aylık yüzde-puan farkı → anomaly taraması zincirini çalıştır.
 6. Her ara adımın doğrulandığını ve immutable artifact sürümünün sonraki adıma geçtiğini aç.
 7. Son olarak core/finance ayrımını ve finans-dışı canary testini göster.
 

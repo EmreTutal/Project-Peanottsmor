@@ -86,9 +86,10 @@ def test_near_miss_cases_name_a_registered_recipe_as_their_attractor(cases):
     column silently stops meaning anything.
     """
 
+    # Anything on the selector's menu can attract a near miss, bounded workflows included.
     registered = {
         descriptor.script_ref.script_id
-        for descriptor in build_registry().descriptors()
+        for descriptor in build_registry().selectable()
     }
     named = {
         case["near_recipe"] for case in cases if case["family"] == "near_miss"

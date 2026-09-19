@@ -98,7 +98,7 @@ def _declared_defaults(script_id: str) -> dict[str, object]:
     the model was never shown.
     """
 
-    for descriptor in build_registry().descriptors():
+    for descriptor in build_registry().selectable():
         if descriptor.script_ref.script_id != script_id:
             continue
         properties = descriptor.parameters_schema.get("properties", {})
@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
         max_retries=0,
     )
     registry = build_registry()
-    descriptors = registry.descriptors()
+    descriptors = registry.selectable()
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     all_cases = fixture["cases"]
     random.Random(20260913).shuffle(all_cases)

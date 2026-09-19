@@ -48,6 +48,7 @@ from ..evidence import (
 )
 from ..llm import Selector, selection_output_schema
 from ..scripts.registry import ScriptRegistry, build_registry
+from ..scripts.spec import RegisteredWorkflow
 from .concurrency import (
     ConcurrencyLimitExceeded,
     GlobalConcurrencyGuard,
@@ -60,6 +61,7 @@ from .engine import (
     CompiledPlan,
     PlanCompilationError,
     compile_plan,
+    compile_typed_plan,
     completion_outcome,
     dispatch_recorded_tool_step,
     next_graph_node_after_step,
@@ -151,6 +153,11 @@ class _RunCarrier:
     requested_reference_month: str | None = None
     failure: RunFailure | None = None
     spent_fingerprints: list[str] = field(default_factory=list)
+    #: Set when the selection is a bounded workflow (Faz 2). Each of its steps
+    #: is verified and published as it runs; these hold what they produced.
+    workflow: RegisteredWorkflow | None = None
+    workflow_tables: dict[str, ActiveArtifactRef] = field(default_factory=dict)
+    workflow_answers: list[tuple[str, AnswerResponse]] = field(default_factory=list)
     step_outputs: dict[str, dict[str, object]] = field(default_factory=dict)
     published_artifacts: list[ArtifactRef] = field(default_factory=list)
     #: A question for the user, with its one-time resume token. Only the token's
@@ -162,6 +169,11 @@ class _RunCarrier:
 #: The model proposes the labels, unit and measure type; this gate shows the
 #: proposal and waits, so the proposal can never approve itself.
 EXTERNAL_SERIES_SCRIPT_ID = "onboard_external_monthly_series"
+#: Every script that fetches a user-described external series waits for the
+#: user's confirmation first (Faz 3 adds the append-to-active-table form).
+CONFIRMATION_SCRIPT_IDS = frozenset(
+    {EXTERNAL_SERIES_SCRIPT_ID, "append_external_series_to_active_table"}
+)
 EXTERNAL_CONFIRM_ID = "confirm_external_series"
 EXTERNAL_CONFIRM_CHOICES = (
     ClarificationOption(choice_id="confirm", label_tr="Evet, bu anlamlarla al"),
@@ -185,6 +197,18 @@ def _external_confirmation_question(arguments: dict[str, object]) -> str:
     comparisons = arguments.get("comparison_series_queries") or ()
     if comparisons:
         lines.append("Karşılaştırma serileri: " + ", ".join(map(str, comparisons)))
+    policy = arguments.get("alignment_policy")
+    if policy:
+        # Shown before anything is fetched: an intersection may drop months of
+        # the active table, and the user approves that here, not afterwards.
+        lines.append(
+            "Aktif tabloya eklenecek; hizalama: "
+            + (
+                "ortak dönem (tablo ortak aylara kırpılabilir)"
+                if policy == "intersection"
+                else "tam kapsam (seri tablonun bütün aylarını kapsamalı)"
+            )
+        )
     return "\n".join(lines)
 
 
@@ -287,7 +311,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             model=_model_name(deps.selector),
             question_tr=deps.request.question_tr,
             recipe_descriptors=tuple(
-                spec.model_dump(mode="json") for spec in deps.registry.descriptors()
+                spec.model_dump(mode="json") for spec in deps.registry.selectable()
             ),
             output_schema=selection_output_schema(),
             active_metadata=active_metadata(carrier.active),
@@ -314,7 +338,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 else None
             ),
         )
-        if outcome.decision.script_ref.script_id == EXTERNAL_SERIES_SCRIPT_ID:
+        if outcome.decision.script_ref.script_id in CONFIRMATION_SCRIPT_IDS:
             return _ask_external_confirmation(
                 grounded, outcome.decision, deps.registry, carrier
             )
@@ -324,13 +348,18 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         current = from_graph_state(state)
         selection = carrier.selection
         assert selection is not None  # routing guarantees a selection exists
+        workflow = deps.registry.lookup_workflow(selection.script_ref)
         try:
-            plan = compile_plan(
-                run_id=current.run_id,
-                script_ref=selection.script_ref,
-                arguments=dict(selection.arguments),
-                has_active_artifact=carrier.active is not None,
-            )
+            if workflow is not None:
+                plan = _compile_workflow(current.run_id, workflow, selection)
+                carrier.workflow = workflow
+            else:
+                plan = compile_plan(
+                    run_id=current.run_id,
+                    script_ref=selection.script_ref,
+                    arguments=dict(selection.arguments),
+                    has_active_artifact=carrier.active is not None,
+                )
         except PlanCompilationError as exc:
             error_code = _PLAN_FAILURE_CODES.get(exc.reason_code, exc.reason_code)
             failure = RunFailure(
@@ -397,6 +426,8 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                     pointer_updates["candidate_set_id"] = recorded["output_pointer"]
                 return to_graph_state(current.model_copy(update=pointer_updates))
 
+            if carrier.workflow is not None:
+                return run_workflow_step(current, plan, step, completed)
             recipe_selection = selection
             if selection.script_ref != step.script_ref:
                 recipe_selection = ExecuteSelection(
@@ -459,8 +490,208 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             )
         )
 
+    def run_workflow_step(current, plan, step, completed) -> OrchestratorGraphState:
+        """One bounded-workflow step: execute, verify, publish, hand on.
+
+        Unlike a single-recipe run, nothing waits for `finish`: a step's result
+        becomes the next step's input, so it must be verified and immutable
+        before anything reads it. A step that does not verify is not published,
+        and the run stops there -- no later step and no final answer.
+        """
+
+        workflow = carrier.workflow
+        assert workflow is not None
+        try:
+            step_active_ref = None
+            for binding in step.input_bindings:
+                if binding.target_argument != WORKFLOW_ACTIVE_BINDING:
+                    raise PlanCompilationError(
+                        "invalid_input_binding",
+                        f"{step.step_id!r} iş akışında yalnız aktif tabloya bağlanabilir",
+                    )
+                step_active_ref = carrier.workflow_tables.get(binding.source_step_id)
+                if step_active_ref is None:
+                    raise RunFailure(
+                        status=ExecutionStatus.ERROR,
+                        error_code="execution_failed",
+                        answer_tr=explain_refusal("execution_failed"),
+                    )
+            request = QuestionRequest(
+                question_tr=deps.request.question_tr, active_artifact=step_active_ref
+            )
+            step_active = load_active_artifact(request, deps.artifact_store)
+            step_selection = ExecuteSelection(
+                decision="execute",
+                script_ref=step.script_ref,
+                arguments=dict(step.arguments),
+            )
+            fingerprint = execution_fingerprint(
+                step.script_ref, dict(step.arguments), _input_identities(request)
+            )
+            if fingerprint in carrier.spent_fingerprints:
+                raise RunFailure(
+                    status=ExecutionStatus.ERROR,
+                    error_code="execution_failed",
+                    answer_tr=explain_refusal("execution_failed"),
+                )
+            payload = execute_recipe(
+                run_id=current.run_id,
+                selection=step_selection,
+                warnings_tr=(),
+                request=request,
+                active=step_active,
+                registry=deps.registry,
+                repo_root=deps.repo_root,
+            )
+            index = [item.step_id for item in plan.steps].index(step.step_id)
+            record = {
+                "workflow": (
+                    f"{workflow.spec.script_ref.script_id}@{workflow.spec.script_ref.version}"
+                ),
+                "step_id": step.step_id,
+                "step_index": index + 1,
+                "step_count": len(plan.steps),
+                "previous_steps": [
+                    {
+                        "step_id": step_id,
+                        "artifact_id": carrier.workflow_tables[step_id].artifact_id,
+                        "version": carrier.workflow_tables[step_id].version,
+                        "answer_tr": answer.answer_tr,
+                    }
+                    for step_id, answer in carrier.workflow_answers
+                ],
+            }
+            payload = add_required_caveats(
+                payload.model_copy(
+                    update={"evidence": {**payload.evidence, "workflow": record}}
+                )
+            )
+            report = verify_recipe_payload(
+                run_id=current.run_id,
+                script_ref=step.script_ref,
+                arguments=dict(step.arguments),
+                payload=payload,
+                verifier_ids=step.verifier_ids,
+                requirement_ids=step.satisfies_requirement_ids,
+                parent_rows=(
+                    tuple(dict(row) for row in step_active.rows)
+                    if step_active is not None
+                    else None
+                ),
+            )
+            if completion_outcome(report) != "verified_answer":
+                raise RunFailure(
+                    status=ExecutionStatus.INCONCLUSIVE,
+                    error_code=(
+                        report.verified_limitation_code
+                        or (report.blocking_failure_codes or ["workflow_step_unverified"])[0]
+                    ),
+                    answer_tr=(
+                        f"İş akışının {index + 1}. adımı ({step.script_ref.script_id}) "
+                        "bağımsız doğrulamayı geçmedi; bu adım ve sonraki adımlar "
+                        "yayımlanmadı."
+                    ),
+                )
+            verified = render_verified_payload(payload, report)
+            if index == len(plan.steps) - 1:
+                sentences = [answer.answer_tr for _, answer in carrier.workflow_answers]
+                sentences.append(verified.answer_tr)
+                verified = verified.model_copy(
+                    update={
+                        "answer_tr": (
+                            f"{len(plan.steps)} adımlı iş akışı tamamlandı; her adım "
+                            "doğrulanıp ayrı bir tablo sürümü olarak yayımlandı.\n"
+                            + "\n".join(
+                                f"{number}. {sentence}"
+                                for number, sentence in enumerate(sentences, start=1)
+                            )
+                        )
+                    }
+                )
+            last = index == len(plan.steps) - 1
+            answer = publish_recipe_payload(
+                run_id=current.run_id,
+                selection=step_selection,
+                payload=verified,
+                request=request,
+                registry=deps.registry,
+                artifact_store=deps.artifact_store,
+                # Every step before this one verified and published, and this one
+                # just did: the workflow completed. Its finding's strength stays
+                # in the evidence grade (e.g. an `inconclusive` "no unusual
+                # month"), so a run that worked is not reported as one that failed.
+                answer_status=ExecutionStatus.OK if last else None,
+            )
+        except PlanCompilationError as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code=exc.reason_code,
+                answer_tr=explain_refusal(exc.reason_code, str(exc)),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+        except (VerifierRegistryError, UnsafeSynthesis) as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code="claim_rendering_blocked",
+                answer_tr=explain_refusal("claim_rendering_blocked", str(exc)),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+        except RunFailure as failure:
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+        if table is None:
+            failure = RunFailure(
+                status=ExecutionStatus.ERROR,
+                error_code="execution_failed",
+                answer_tr=explain_refusal("execution_failed"),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+        carrier.spent_fingerprints.append(fingerprint)
+        carrier.workflow_tables[step.step_id] = ActiveArtifactRef(
+            artifact_id=table.artifact_id, version=table.version
+        )
+        carrier.workflow_answers.append((step.step_id, answer))
+        carrier.published_artifacts.append(table)
+        carrier.step_outputs[step.step_id] = {
+            step.output_key: f"{table.artifact_id}@v{table.version:04d}"
+        }
+        completed.append(step.step_id)
+        return to_graph_state(
+            current.model_copy(
+                update={
+                    "execution_fingerprint": fingerprint,
+                    "step_id": step.step_id,
+                    "completed_step_ids": completed,
+                }
+            )
+        )
+
     def finish(state: OrchestratorGraphState) -> OrchestratorGraphState:
         current = advance(from_graph_state(state), Phase.RESULT_VERIFICATION)
+        if carrier.workflow is not None:
+            # Every step was verified and published as it ran; the last step's
+            # published answer is the run's answer and its table the product.
+            _, answer = carrier.workflow_answers[-1]
+            carrier.answer = answer
+            table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+            current = advance(current, Phase.EVIDENCE_BINDING)
+            current = advance(current, Phase.SYNTHESIS)
+            return to_graph_state(
+                advance(
+                    current,
+                    Phase.COMPLETED,
+                    produced_artifact=(
+                        ArtifactPointer(artifact_id=table.artifact_id, version=table.version)
+                        if table is not None
+                        else None
+                    ),
+                )
+            )
         selection, payload, plan = carrier.selection, carrier.payload, carrier.plan
         assert selection is not None and payload is not None and plan is not None
         step = recipe_step_for_payload(plan)
@@ -584,6 +815,31 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         return to_graph_state(current)
 
     return select_recipe, validate_plan, execute_step, finish
+
+
+#: The only input binding a bounded-workflow recipe step accepts: the previous
+#: step's published table becomes this step's active artifact.
+WORKFLOW_ACTIVE_BINDING = "active_artifact"
+
+
+def _compile_workflow(
+    run_id: str, workflow: RegisteredWorkflow, selection: ExecuteSelection
+) -> CompiledPlan:
+    """Turn a selected workflow into its code-owned steps, or refuse.
+
+    The model's arguments reach only the workflow's closed parameter model;
+    the steps come from `build_steps`, never from the model.
+    """
+
+    try:
+        params = workflow.params_model.model_validate(dict(selection.arguments))
+    except ValueError as exc:
+        raise PlanCompilationError("arguments_invalid", str(exc)) from exc
+    return compile_typed_plan(
+        run_id=run_id,
+        steps=workflow.build_steps(params),
+        requirement_ids=workflow.requirement_ids,
+    )
 
 
 def _ask_external_confirmation(
