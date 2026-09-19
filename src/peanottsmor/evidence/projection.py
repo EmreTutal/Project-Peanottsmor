@@ -25,7 +25,7 @@ from decimal import Decimal, InvalidOperation
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..contracts import ActiveArtifactRef, ScriptRef
-from ..scripts.registry import canonical_json
+from ..scripts.spec import canonical_json
 from .artifacts import ArtifactStore, LoadedArtifact
 
 #: A cell is a null when it is absent or blank. CSV has no other null.

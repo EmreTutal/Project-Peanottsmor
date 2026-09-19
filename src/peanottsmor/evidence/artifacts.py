@@ -26,7 +26,7 @@ from ..contracts import (
     TableArtifactMetadata,
     VERIFIED_LIMITATION_CODES,
 )
-from ..scripts.registry import canonical_json
+from ..scripts.spec import canonical_json
 from ..validation.dataset import file_sha256
 
 

@@ -29,15 +29,25 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...catalog import load_catalog, resolve_series
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
+from ...evidence.recipe_claims import append_catalog_series_claim
 from ...lakehouse import LakehouseError, build_series_table, load_datasets
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import descriptive_caveats
+from ...scripts.value_extractors import append_catalog_series_values
 from ..column_semantics import resolve
+from ..primitives import AppendSeriesError, append_columns_by_key
 from ._common import active_dataset_sha256, inherited_runtime_evidence, table_sha256
 from .operator_continuation import require_monthly, row_period
 
 SCRIPT_REF = ScriptRef(script_id="append_catalog_series_to_active_table", version="1.0.0")
 EVIDENCE_ID = "append-catalog-series-v1"
 REQUIREMENT_ID = "R_appended_catalog_series"
+PLAN_VERIFIER_IDS = (
+    "continuation.parent_preserved",
+    "append.catalog_values",
+    "common.evidence_binding",
+    "common.series_binding",
+)
 
 
 class AppendCatalogSeriesParams(BaseModel):
@@ -108,34 +118,28 @@ def append_catalog_series_to_active_table(
         raise ScriptExecutionError(exc.error_code, str(exc)) from exc
 
     added = [column.name for column in table.columns]
-    existing = [name for name in added if name in rows[0]]
-    if existing:
-        raise ScriptExecutionError(
-            "column_already_exists",
-            f"Aktif tabloda zaten var: {', '.join(existing)}; üzerine yazılmaz",
-        )
     by_month = {
         str(row[table.period_column])[:7]: {name: row.get(name) for name in added}
         for row in table.rows
     }
-    missing = [
-        f"{month}:{name}"
-        for month in periods
-        for name in added
-        if by_month.get(month, {}).get(name) is None
-    ]
-    if missing:
+    try:
+        output = append_columns_by_key(
+            tuple(dict(row) for row in rows),
+            keys=tuple(periods),
+            values_by_key=by_month,
+            added_columns=tuple(added),
+        )
+    except AppendSeriesError as exc:
+        if exc.reason == "column_exists":
+            raise ScriptExecutionError(
+                "column_already_exists",
+                f"Aktif tabloda zaten var: {', '.join(exc.details)}; üzerine yazılmaz",
+            ) from exc
         raise ScriptExecutionError(
             "data_out_of_range",
             "Eklenecek seri aktif tablonun bütün aylarını kapsamıyor: "
-            + ", ".join(missing[:6]),
-        )
-
-    output: list[dict[str, object]] = []
-    for period, row in zip(periods, rows, strict=True):
-        enriched: dict[str, object] = dict(row)
-        enriched.update(by_month[period])
-        output.append(enriched)
+            + ", ".join(exc.details[:6]),
+        ) from exc
 
     semantics = [resolve(name, repo_root=context.repo_root) for name in added]
     sources = list(
@@ -175,3 +179,27 @@ def append_catalog_series_to_active_table(
         table_rows=output,
         evidence=evidence,
     )
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Aktif tabloya katalogdan seri ekleme",
+    description_tr=(
+        "Katalogda kayıtlı bir ila üç aylık seriyi, aktif tablonun "
+        "aylarıyla eşleştirerek yeni sütun olarak ekler; önceki sütunları "
+        "korur ve dönemi aktif tablodan alır. Seri tablonun bütün aylarını "
+        "kapsamalıdır. Hesap yapmaz; aynı seriyi ekleyen daha dar bir tarif "
+        "varsa o seçilir, aktif tablo yoksa kullanılmaz. Yalnız aylık seri "
+        "ekler; günlük veya haftalık seriyi aylığa çevirmez, il veya bölge "
+        "kırılımı eklemez."
+    ),
+    params_model=AppendCatalogSeriesParams,
+    handler=append_catalog_series_to_active_table,
+    requirement_ids=(REQUIREMENT_ID,),
+    verifier_ids=PLAN_VERIFIER_IDS,
+    verified_value_extractor=append_catalog_series_values,
+    claim_renderer=append_catalog_series_claim,
+    caveat_provider=descriptive_caveats,
+    capability_categories=("aktif tabloya seri ekleme",),
+    requires_active_artifact=True,
+)

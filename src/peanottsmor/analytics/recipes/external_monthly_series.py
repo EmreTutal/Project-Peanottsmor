@@ -15,8 +15,11 @@ from pydantic.json_schema import SkipJsonSchema
 
 from ...catalog import fold, load_catalog, resolve_series
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
+from ...evidence.recipe_claims import external_monthly_series_claim
 from ...lakehouse import LakehouseError, build_series_table, load_datasets
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import descriptive_caveats
+from ...scripts.value_extractors import external_monthly_series_values
 from ...web.errors import WebError
 from ...web.fetch import FetchTransport, SafeFetcher, redact_url_for_storage
 from ...web.ocr import MiaOcrEngine
@@ -583,3 +586,23 @@ def onboard_external_monthly_series(
         table_rows=rows,
         evidence=evidence,
     )
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Onaylı dış kaynaktan aylık seri alma",
+    description_tr=(
+        "Yeni bir HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık "
+        "seriyi; dönem/değer etiketleri, birim ve ölçü türü kullanıcıca açıkça "
+        "onaylandıysa tabloya alır. Bilinen BDDK/EVDS sorularını veya mevcut "
+        "web tariflerini devralmaz ve semantik tahmin etmez."
+    ),
+    params_model=ExternalMonthlySeriesParams,
+    handler=onboard_external_monthly_series,
+    requirement_ids=(REQUIREMENT_ID,),
+    verifier_ids=PLAN_VERIFIER_IDS,
+    verified_value_extractor=external_monthly_series_values,
+    claim_renderer=external_monthly_series_claim,
+    caveat_provider=descriptive_caveats,
+    capability_categories=("onaylı dış kaynak serileri",),
+)

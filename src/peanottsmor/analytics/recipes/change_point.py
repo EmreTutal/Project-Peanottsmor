@@ -24,7 +24,10 @@ import ruptures
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...evidence.recipe_claims import analytics_claim
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import finding_caveats
+from ...scripts.value_extractors import change_point_values
 from ..column_semantics import lineage
 from ..primitives import TransformKind, apply_transform, auto_transform_for, zscore
 from ._common import (
@@ -456,3 +459,29 @@ def _cell_value(raw: object, column: str, month: str) -> float | None:
     if value != value:  # NaN written as a float
         return None
     return value
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Kırılma noktası tespiti",
+    description_tr=(
+        "Aylık bir serinin ortalama seviyesinin veya büyüme hızının "
+        "değiştiği tarihleri bulur. Neden belirtmez. Aktif tablodaki bir "
+        "sütunun 'seviyesi ne zaman değişti', 'ne zaman kırıldı' veya "
+        "'rejim değiştirdi' soruları bu tarife gider; tabloyu yeniden üretmez."
+    ),
+    params_model=ChangePointParams,
+    handler=detect_change_points,
+    requirement_ids=("R_change_points",),
+    verifier_ids=(
+        "change_point.recompute", "change_point.parent_columns_unchanged",
+        "change_point.regime_column_wellformed", "common.evidence_binding",
+        "common.series_binding",
+    ),
+    verified_value_extractor=change_point_values,
+    claim_renderer=analytics_claim,
+    caveat_provider=finding_caveats,
+    capability_categories=("zaman serisi tanılama",),
+    claimable_statuses=frozenset({ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}),
+    requires_active_artifact=True,
+)

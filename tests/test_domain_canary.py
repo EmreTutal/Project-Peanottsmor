@@ -13,7 +13,9 @@ source enum or the real repo's catalog, this test is where it shows.
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import importlib
 import json
 import math
 from pathlib import Path
@@ -173,3 +175,65 @@ def test_an_unregistered_source_label_is_refused_not_guessed(tmp_path) -> None:
     )
     with pytest.raises(CatalogError):
         load_catalog(root)
+
+
+def test_core_modules_do_not_import_the_finance_domain() -> None:
+    """Only composition roots and historical shims may point into finance."""
+
+    package = Path(__file__).resolve().parents[1] / "src" / "peanottsmor"
+    roots = (
+        package / "analytics" / "primitives",
+        package / "evidence",
+        package / "orchestration",
+    )
+    offenders: list[str] = []
+    for root in roots:
+        for path in root.rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names = tuple(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom):
+                    names = (node.module or "",)
+                else:
+                    continue
+                if any("domains.finance" in name for name in names):
+                    offenders.append(str(path.relative_to(package)))
+    assert offenders == []
+
+
+def test_finance_implementations_are_physically_owned_by_the_domain_package() -> None:
+    from peanottsmor.domains.finance.housing_credit_rate import HousingCreditRateParams
+    from peanottsmor.verification.registry import VERIFIERS
+
+    assert HousingCreditRateParams.__module__.startswith("peanottsmor.domains.finance")
+    assert VERIFIERS["housing.row_count"].__module__.startswith(
+        "peanottsmor.domains.finance.verification"
+    )
+
+
+def test_historical_finance_imports_alias_the_canonical_modules() -> None:
+    recipe_modules = (
+        "analyze_bist_gold_web", "banking_ratios", "consumer_loan_composition",
+        "deflate_housing_credit", "extract_bddk_monthly_web", "housing_credit_rate",
+        "housing_credit_share", "housing_price_index", "mortgaged_sales_share",
+        "pipeline", "province_credit_deposit", "province_real_per_capita_growth",
+        "province_sector_concentration", "real_housing_credit_index",
+        "reconcile_ocr_credit_web",
+    )
+    verifier_modules = (
+        "banking_ratios", "consumer_loan_composition", "deflate", "housing",
+        "housing_price_index", "mortgaged_share", "province_credit_deposit",
+        "province_real_per_capita_growth", "province_sector_concentration",
+        "web_bddk", "web_bist", "web_ocr",
+    )
+    for name in recipe_modules:
+        historical = importlib.import_module(f"peanottsmor.analytics.recipes.{name}")
+        canonical = importlib.import_module(f"peanottsmor.domains.finance.{name}")
+        assert historical is canonical
+    for name in verifier_modules:
+        historical = importlib.import_module(f"peanottsmor.verification.{name}")
+        canonical = importlib.import_module(
+            f"peanottsmor.domains.finance.verification.{name}"
+        )
+        assert historical is canonical

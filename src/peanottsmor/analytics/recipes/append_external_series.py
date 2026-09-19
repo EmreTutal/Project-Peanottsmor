@@ -31,7 +31,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...evidence.recipe_claims import append_external_series_claim
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import descriptive_caveats
+from ...scripts.value_extractors import append_external_series_values
 from ._common import active_dataset_sha256, inherited_runtime_evidence, table_sha256
 from .external_monthly_series import fetch_confirmed_series
 from .operator_continuation import require_monthly, row_period
@@ -39,6 +42,12 @@ from .operator_continuation import require_monthly, row_period
 SCRIPT_REF = ScriptRef(script_id="append_external_series_to_active_table", version="1.0.0")
 EVIDENCE_ID = "append-external-series-v1"
 REQUIREMENT_ID = "R_appended_external_series"
+PLAN_VERIFIER_IDS = (
+    "continuation.parent_window_preserved",
+    "append.external_values",
+    "common.evidence_binding",
+    "common.series_binding",
+)
 
 AlignmentPolicy = Literal["require_full_coverage", "intersection"]
 
@@ -207,3 +216,27 @@ def append_external_series_to_active_table(
         table_rows=output,
         evidence=evidence,
     )
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Aktif tabloya dış kaynaktan seri ekleme",
+    description_tr=(
+        "Kullanıcının verdiği HTTPS URL, PDF, Excel, metin veya görseldeki tek "
+        "aylık seriyi, kullanıcı birim ve ölçü türünü onayladıktan sonra aktif "
+        "tabloya aynı aylarla eşleştirerek yeni sütun olarak ekler. Varsayılan "
+        "hizalama tam kapsamdır; kullanıcı iki seriyi ortak dönemde "
+        "karşılaştırmak istediğini açıkça söylerse alignment_policy=intersection "
+        "ile tablo ortak aylara kırpılır ve bu söylenir. Aktif tablo yoksa veya "
+        "seri katalogdaysa kullanılmaz."
+    ),
+    params_model=AppendExternalSeriesParams,
+    handler=append_external_series_to_active_table,
+    requirement_ids=(REQUIREMENT_ID,),
+    verifier_ids=PLAN_VERIFIER_IDS,
+    verified_value_extractor=append_external_series_values,
+    claim_renderer=append_external_series_claim,
+    caveat_provider=descriptive_caveats,
+    capability_categories=("aktif tabloya seri ekleme", "onaylı dış kaynak serileri"),
+    requires_active_artifact=True,
+)

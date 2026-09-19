@@ -22,12 +22,17 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..analytics.recipes.operator_continuation import SCRIPT_REF as OPERATOR_REF
-from ..analytics.recipes.registered_series_table import SCRIPT_REF as TABLE_REF
+from ..analytics.recipes.anomaly import DEFINITION as ANOMALY_DEFINITION
+from ..analytics.recipes.operator_continuation import (
+    DEFINITION as OPERATOR_DEFINITION,
+)
+from ..analytics.recipes.registered_series_table import (
+    DEFINITION as TABLE_DEFINITION,
+)
 from ..contracts import ScriptRef
 from ..contracts.plan import InputBinding, RecipePlanStep
 from ..lakehouse import column_name
-from ..orchestration.engine import PLAN_TEMPLATES
+from ..scripts.spec import RecipeDefinition
 
 SCRIPT_REF = ScriptRef(script_id="workflow_ratio_change_anomaly", version="1.0.0")
 REQUIREMENT_ID = "R_workflow_ratio_change_anomaly"
@@ -79,9 +84,13 @@ def _next_month(month: str) -> str:
 
 
 def _step(
-    step_id: str, script_ref: ScriptRef, arguments: dict[str, object], *, bound: bool
+    step_id: str,
+    definition: RecipeDefinition,
+    arguments: dict[str, object],
+    *,
+    bound: bool,
 ) -> RecipePlanStep:
-    template = PLAN_TEMPLATES[script_ref.script_id]
+    script_ref = definition.spec.script_ref
     previous = STEP_IDS[STEP_IDS.index(step_id) - 1]
     return RecipePlanStep(
         step_id=step_id,
@@ -98,9 +107,9 @@ def _step(
             if bound
             else ()
         ),
-        satisfies_requirement_ids=template.satisfies_requirement_ids,
-        verifier_ids=template.verifier_ids,
-        requires_active_artifact=template.requires_active_artifact,
+        satisfies_requirement_ids=definition.requirement_ids,
+        verifier_ids=definition.verifier_ids,
+        requires_active_artifact=definition.spec.requires_active_artifact,
     )
 
 
@@ -112,7 +121,7 @@ def build_steps(params: BaseModel) -> tuple[RecipePlanStep, ...]:
     return (
         _step(
             STEP_IDS[0],
-            TABLE_REF,
+            TABLE_DEFINITION,
             {
                 "series_queries": list(SERIES_QUERIES),
                 "start_month": params.start_month,
@@ -122,19 +131,19 @@ def build_steps(params: BaseModel) -> tuple[RecipePlanStep, ...]:
         ),
         _step(
             STEP_IDS[1],
-            OPERATOR_REF,
+            OPERATOR_DEFINITION,
             {"operation": "ratio", "column": NUMERATOR_COLUMN, "other_column": DENOMINATOR_COLUMN},
             bound=True,
         ),
         _step(
             STEP_IDS[2],
-            OPERATOR_REF,
+            OPERATOR_DEFINITION,
             {"operation": "delta", "column": RATIO_COLUMN},
             bound=True,
         ),
         _step(
             STEP_IDS[3],
-            ScriptRef(script_id="anomaly", version="1.0.0"),
+            ANOMALY_DEFINITION,
             {
                 "column": CHANGE_COLUMN,
                 "transform": "none",

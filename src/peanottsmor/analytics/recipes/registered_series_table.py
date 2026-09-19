@@ -9,8 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...catalog import load_catalog, resolve_series
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
+from ...evidence.recipe_claims import registered_series_table_claim
 from ...lakehouse import LakehouseError, build_series_table, load_datasets
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import descriptive_caveats
+from ...scripts.value_extractors import registered_series_table_values
 from ..column_semantics import resolve
 
 
@@ -120,3 +123,22 @@ def build_registered_series_table(
         table_rows=output,
         evidence=evidence,
     )
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Katalogdaki serilerden genel aylık tablo",
+    description_tr=(
+        "Yalnızca katalogda hazır ve tekil biçimde eşleşen aylık serileri "
+        "kullanıcının dönem aralığında tek tabloya getirir. Oran, reel seri, "
+        "ilişki veya nedensellik üretmez; soruya özel tariflerin yerine seçilmez."
+    ),
+    params_model=RegisteredSeriesTableParams,
+    handler=build_registered_series_table,
+    requirement_ids=(REQUIREMENT_ID,),
+    verifier_ids=PLAN_VERIFIER_IDS,
+    verified_value_extractor=registered_series_table_values,
+    claim_renderer=registered_series_table_claim,
+    caveat_provider=descriptive_caveats,
+    capability_categories=("katalog serilerinden genel tablolar",),
+)

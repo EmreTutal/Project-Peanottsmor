@@ -12,6 +12,7 @@ from ..contracts import (
     AssertionStatus, RecipePayload, ScriptRef, VerificationReport, VerifiedValue,
     verification_subject_sha256,
 )
+from ..scripts.spec import RecipeDefinition
 from .anomaly import (
     FLAG_COLUMN_ID as ANOMALY_FLAG_ID,
     PARENT_COLUMNS_ID as ANOMALY_PARENT_ID,
@@ -21,7 +22,7 @@ from .anomaly import (
     verify_recompute as verify_anomaly_recompute,
 )
 from .base import VerificationInput, Verifier
-from .banking_ratios import (
+from ..domains.finance.verification.banking_ratios import (
     DECOMPOSITION_ID as BANKING_RATIO_DECOMPOSITION_ID,
     SUMMARY_ID as BANKING_RATIO_SUMMARY_ID,
     verify_npl_decomposition,
@@ -36,7 +37,7 @@ from .change_point import (
     verify_regime_column_wellformed as verify_change_point_regime_column,
 )
 from .common import VERIFIER_ID as EVIDENCE_ID, verify_evidence_binding
-from .consumer_loan_composition import (
+from ..domains.finance.verification.consumer_loan_composition import (
     ARITHMETIC_ID as CONSUMER_LOAN_ARITHMETIC_ID,
     RANKING_ID as CONSUMER_LOAN_RANKING_ID,
     RECONCILIATION_ID as CONSUMER_LOAN_RECONCILIATION_ID,
@@ -48,7 +49,7 @@ from .consumer_loan_composition import (
     verify_semantics as verify_consumer_loan_semantics,
     verify_year_end_shape as verify_consumer_loan_shape,
 )
-from .deflate import (
+from ..domains.finance.verification.deflate import (
     BASE_MONTH_IDENTITY_ID,
     COLUMNS_PRESERVED_ID,
     DIRECTION_ID,
@@ -115,7 +116,7 @@ from .lagged_association import (
     verify_table_unchanged as verify_causality_table_unchanged,
     verify_vocabulary as verify_causality_vocabulary,
 )
-from .housing import (
+from ..domains.finance.verification.housing import (
     MONTH_KEYS_ID,
     NOMINAL_WARNING_ID,
     RATE_COUNTERS_ID,
@@ -125,7 +126,7 @@ from .housing import (
     verify_rate_counters,
     verify_row_count,
 )
-from .housing_price_index import (
+from ..domains.finance.verification.housing_price_index import (
     COLUMNS_ID as HOUSING_PRICE_INDEX_COLUMNS_ID,
     ROWS_ID as HOUSING_PRICE_INDEX_ROWS_ID,
     SUMMARY_ID as HOUSING_PRICE_INDEX_SUMMARY_ID,
@@ -135,7 +136,7 @@ from .housing_price_index import (
     verify_source_values as verify_housing_price_index_source_values,
     verify_summary as verify_housing_price_index_summary,
 )
-from .mortgaged_share import (
+from ..domains.finance.verification.mortgaged_share import (
     ARITHMETIC_ID as MORTGAGE_SHARE_ARITHMETIC_ID,
     COLUMNS_ID as MORTGAGE_SHARE_COLUMNS_ID,
     RELATION_ID as MORTGAGE_SHARE_RELATION_ID,
@@ -145,7 +146,7 @@ from .mortgaged_share import (
     verify_row_keys_preserved as verify_mortgage_share_row_keys_preserved,
     verify_share_arithmetic,
 )
-from .province_credit_deposit import (
+from ..domains.finance.verification.province_credit_deposit import (
     ARITHMETIC_ID as PROVINCE_ARITHMETIC_ID,
     RANKING_ID as PROVINCE_RANKING_ID,
     SEMANTICS_ID as PROVINCE_SEMANTICS_ID,
@@ -155,7 +156,7 @@ from .province_credit_deposit import (
     verify_panel_shape as verify_province_shape,
     verify_ranking_ties as verify_province_ranking,
 )
-from .province_real_per_capita_growth import (
+from ..domains.finance.verification.province_real_per_capita_growth import (
     ARITHMETIC_ID as PROVINCE_REAL_GROWTH_ARITHMETIC_ID,
     RANKING_ID as PROVINCE_REAL_GROWTH_RANKING_ID,
     SEMANTICS_ID as PROVINCE_REAL_GROWTH_SEMANTICS_ID,
@@ -165,7 +166,7 @@ from .province_real_per_capita_growth import (
     verify_ranking_ties as verify_province_real_growth_ranking,
     verify_robustness_claims as verify_province_real_growth_semantics,
 )
-from .province_sector_concentration import (
+from ..domains.finance.verification.province_sector_concentration import (
     ARITHMETIC_ID as PROVINCE_SECTOR_ARITHMETIC_ID,
     RANKING_ID as PROVINCE_SECTOR_RANKING_ID,
     SEMANTICS_ID as PROVINCE_SECTOR_SEMANTICS_ID,
@@ -175,7 +176,7 @@ from .province_sector_concentration import (
     verify_robustness_claims as verify_province_sector_semantics,
     verify_share_concentration as verify_province_sector_arithmetic,
 )
-from .web_bddk import (
+from ..domains.finance.verification.web_bddk import (
     DOCUMENT_INTEGRITY_ID as WEB_BDDK_DOCUMENT_ID,
     MEASURE_SEMANTICS_ID as WEB_BDDK_MEASURE_ID,
     PERIOD_CELLS_ID as WEB_BDDK_PERIOD_ID,
@@ -183,7 +184,7 @@ from .web_bddk import (
     verify_measure_semantics as verify_web_bddk_measure,
     verify_period_cells as verify_web_bddk_period,
 )
-from .web_bist import (
+from ..domains.finance.verification.web_bist import (
     DIRECTION_RECOMPUTED_ID as WEB_BIST_DIRECTION_ID,
     DOCUMENT_PERIOD_ID as WEB_BIST_PERIOD_ID,
     EVDS_ALIGNMENT_ID as WEB_BIST_EVDS_ID,
@@ -195,7 +196,7 @@ from .web_bist import (
     verify_extraction_recomputed as verify_web_bist_extraction,
     verify_fields_and_units as verify_web_bist_units,
 )
-from .web_ocr import (
+from ..domains.finance.verification.web_ocr import (
     DOCUMENT_INTEGRITY_ID as WEB_OCR_DOCUMENT_ID,
     LABELS_PERIODS_UNITS_ID as WEB_OCR_LABELS_ID,
     LAKEHOUSE_RECONCILIATION_ID as WEB_OCR_LAKEHOUSE_ID,
@@ -405,363 +406,17 @@ def verify_recipe_payload(
         check.verifier_id for check in checks
         if check.status is AssertionStatus.PASSED
     }
-    verified: dict[str, int | float | str | bool] = {}
-    #: Units the name-based fallback below cannot infer; filled per script.
-    units: dict[str, str] = {}
-    if script_ref.script_id == "analyze_housing_credit_rate":
-        if ROW_COUNT_ID in passed_ids:
-            verified["month_count"] = len(data.table_rows)
-        if MONTH_KEYS_ID in passed_ids:
-            verified["start_month"] = str(data.table_rows[0]["month_start"])[:7]
-            verified["end_month"] = str(data.table_rows[-1]["month_start"])[:7]
-        if RATE_COUNTERS_ID in passed_ids:
-            for name in (
-                "rate_decreased_month_count",
-                "rate_down_credit_not_increased_month_count",
-            ):
-                verified[name] = int(data.summary[name])
-    elif script_ref.script_id == "analyze_consumer_loan_composition":
-        if CONSUMER_LOAN_SHAPE_ID in passed_ids:
-            for name in ("start_year", "end_year", "year_count", "row_count"):
-                verified[name] = int(data.summary[name])
-        if CONSUMER_LOAN_RECONCILIATION_ID in passed_ids:
-            verified["reconciliation_max_abs_diff_try_million"] = float(
-                data.summary["reconciliation_max_abs_diff_try_million"]
-            )
-        if CONSUMER_LOAN_RANKING_ID in passed_ids:
-            verified["ranking_change_count"] = int(
-                data.summary["ranking_change_count"]
-            )
-    elif script_ref.script_id == "analyze_province_credit_deposit":
-        if PROVINCE_SHAPE_ID in passed_ids:
-            for name in (
-                "year",
-                "quarter",
-                "valid_province_count",
-                "top_row_count",
-                "bottom_row_count",
-                "aggregate_context_count",
-                "coverage_status",
-            ):
-                value = data.summary[name]
-                verified[name] = int(value) if name not in {"coverage_status"} else str(value)
-    elif script_ref.script_id == "analyze_province_real_per_capita_growth":
-        if PROVINCE_REAL_GROWTH_SHAPE_ID in passed_ids:
-            for name in (
-                "start_period",
-                "end_period",
-                "eligible_province_count",
-                "credit_top_count",
-                "deposit_top_count",
-                "overlap_count",
-                "coverage_status",
-                "population_robustness_status",
-            ):
-                value = data.summary[name]
-                verified[name] = int(value) if name.endswith("_count") else str(value)
-    elif script_ref.script_id == "analyze_province_sector_concentration":
-        if PROVINCE_SECTOR_SHAPE_ID in passed_ids:
-            for name in (
-                "start_period",
-                "end_period",
-                "period_count",
-                "province_count",
-                "tourism_start_top_count",
-                "tourism_end_top_count",
-                "agriculture_start_top_count",
-                "agriculture_end_top_count",
-                "tourism_tracked_count",
-                "agriculture_tracked_count",
-            ):
-                value = data.summary[name]
-                verified[name] = int(value) if name.endswith("_count") else str(value)
-        if PROVINCE_SECTOR_ARITHMETIC_ID in passed_ids:
-            for name in (
-                "start_tourism_hhi",
-                "start_agriculture_hhi",
-                "end_tourism_hhi",
-                "end_agriculture_hhi",
-            ):
-                verified[name] = float(data.summary[name])
-        if PROVINCE_SECTOR_SEMANTICS_ID in passed_ids:
-            for name in (
-                "start_more_concentrated_sector",
-                "end_more_concentrated_sector",
-                "broad_exposure_status",
-                "map_status",
-            ):
-                verified[name] = str(data.summary[name])
-    elif (
-        script_ref.script_id
-        in {"analyze_credit_deposit_ratio", "analyze_nonperforming_loan_ratio"}
-        and BANKING_RATIO_SUMMARY_ID in passed_ids
-    ):
-        for name in (
-            "month_count",
-            "start_month",
-            "end_month",
-            "ratio_column",
-            "ratio_delta_column",
-            "opening_ratio_percent",
-            "closing_ratio_percent",
-            "fastest_increase_periods",
-            "fastest_increase_percentage_point",
-            "fastest_decrease_periods",
-            "fastest_decrease_percentage_point",
-        ):
-            value = data.summary[name]
-            if name == "month_count":
-                verified[name] = int(value)
-                units[name] = "count"
-            elif name.endswith("_percent"):
-                verified[name] = float(value)
-                units[name] = "percent"
-            elif name.endswith("_percentage_point"):
-                verified[name] = float(value)
-                units[name] = "percentage_point"
-            else:
-                verified[name] = str(value)
-                units[name] = "column_id" if name.endswith("_column") else "YYYY-MM"
-        if (
-            script_ref.script_id == "analyze_nonperforming_loan_ratio"
-            and BANKING_RATIO_DECOMPOSITION_ID in passed_ids
-        ):
-            for name in (
-                "decomposition_period",
-                "decomposition_ratio_change_percentage_point",
-                "decomposition_numerator_contribution_percentage_point",
-                "decomposition_denominator_contribution_percentage_point",
-            ):
-                value = data.summary[name]
-                if name == "decomposition_period":
-                    verified[name] = str(value)
-                    units[name] = "YYYY-MM"
-                else:
-                    verified[name] = float(value)
-                    units[name] = "percentage_point"
-    elif script_ref.script_id == "deflate_housing_credit":
-        if ROW_KEYS_ID in passed_ids:
-            verified["month_count"] = len(data.table_rows)
-        if BASE_MONTH_IDENTITY_ID in passed_ids:
-            verified["base_month"] = str(data.summary["base_month"])
-            verified["real_column"] = str(data.summary["real_column"])
-        if INDEX_BASE_ID in passed_ids:
-            verified["cpi_index_base"] = str(data.summary["cpi_index_base"])
-    elif script_ref.script_id == "append_mortgaged_sales_share":
-        if MORTGAGE_SHARE_ROWS_ID in passed_ids:
-            verified["month_count"] = len(data.table_rows)
-        if MORTGAGE_SHARE_COLUMNS_ID in passed_ids:
-            verified["share_column"] = str(data.summary["share_column"])
-        if MORTGAGE_SHARE_RELATION_ID in passed_ids:
-            for name in (
-                "rate_down_month_count",
-                "share_increased_month_count",
-                "share_decreased_month_count",
-                "share_unchanged_month_count",
-            ):
-                verified[name] = int(data.summary[name])
-    elif script_ref.script_id == "append_housing_price_index":
-        if HOUSING_PRICE_INDEX_ROWS_ID in passed_ids:
-            verified["month_count"] = len(data.table_rows)
-            units["month_count"] = "count"
-        if HOUSING_PRICE_INDEX_COLUMNS_ID in passed_ids:
-            verified["index_column"] = str(data.summary["index_column"])
-            units["index_column"] = "column_id"
-        if HOUSING_PRICE_INDEX_SUMMARY_ID in passed_ids:
-            for name in ("start_month", "end_month"):
-                verified[name] = str(data.summary[name])
-                units[name] = "YYYY-MM"
-            for name in ("opening_index", "closing_index"):
-                verified[name] = float(data.summary[name])
-                units[name] = "index"
-    elif script_ref.script_id == "change_point" and {
-        CHANGE_POINT_RECOMPUTE_ID, CHANGE_POINT_PARENT_ID, CHANGE_POINT_REGIME_ID
-    } <= passed_ids:
-        summary = data.summary
-        column_unit = str(summary.get("unit", ""))
-        verified["column"] = str(summary["column"])
-        units["column"] = "column_id"
-        for name in ("start_month", "end_month"):
-            verified[name] = str(summary[name])
-        for name in ("n_observations", "n_breakpoints", "n_stable_breakpoints"):
-            verified[name] = int(summary[name])
-            units[name] = "count"
-        for index, breakpoint in enumerate(summary["breakpoints"], start=1):
-            verified[f"breakpoint_{index}_month"] = str(breakpoint["month"])
-        for index, segment in enumerate(summary["segments"], start=1):
-            verified[f"segment_{index}_mean_original"] = float(segment["mean_original"])
-            units[f"segment_{index}_mean_original"] = column_unit
-    elif script_ref.script_id == "anomaly" and {
-        ANOMALY_RECOMPUTE_ID, ANOMALY_PARENT_ID, ANOMALY_FLAG_ID
-    } <= passed_ids:
-        summary = data.summary
-        verified["column"] = str(summary["column"])
-        units["column"] = "column_id"
-        for name in ("n_observations", "n_anomalies"):
-            verified[name] = int(summary[name])
-            units[name] = "count"
-        for index, anomaly in enumerate(summary["anomalies"], start=1):
-            verified[f"anomaly_{index}_month"] = str(anomaly["month"])
-            verified[f"anomaly_{index}_score"] = float(anomaly["score"])
-            units[f"anomaly_{index}_score"] = "robust_z"
-    elif script_ref.script_id == "lagged_association" and {
-        CAUSALITY_RECOMPUTE_ID, CAUSALITY_TABLE_ID, CAUSALITY_VOCABULARY_ID
-    } <= passed_ids:
-        summary = data.summary
-        for name in ("cause_column", "effect_column"):
-            verified[name] = str(summary[name])
-            units[name] = "column_id"
-        verified["n"] = int(summary["n"])
-        units["n"] = "count"
-        verified["grade"] = str(summary["grade"])
-        units["grade"] = "evidence_grade"
-        verified["failed_guard"] = str(summary.get("failed_guard") or "")
-        units["failed_guard"] = "guard"
-        if summary.get("failed_guard") is None and summary.get("best_lag") is not None:
-            best = summary["lags"][int(summary["best_lag"])]
-            verified["best_lag"] = int(summary["best_lag"])
-            units["best_lag"] = "months"
-            verified["best_lag_ccf"] = float(best["ccf"])
-            units["best_lag_ccf"] = "correlation"
-            if best.get("granger_p") is not None:
-                verified["best_lag_granger_p"] = float(best["granger_p"])
-                units["best_lag_granger_p"] = "p_value"
-    elif script_ref.script_id == "analyze_bist_gold_web" and {
-        WEB_BIST_PERIOD_ID,
-        WEB_BIST_UNITS_ID,
-        WEB_BIST_EVDS_ID,
-        WEB_BIST_DIRECTION_ID,
-        WEB_BIST_EXTRACTION_ID,
-        EVIDENCE_ID,
-        SERIES_ID,
-    } <= passed_ids:
-        first, last = data.table_rows[0], data.table_rows[-1]
-        verified["report_period"] = str(data.summary["report_period"])
-        units["report_period"] = "period"
-        verified["start_quantity"] = _integral_number(first["quantity"])
-        units["start_quantity"] = str(first["quantity_unit"])
-        verified["end_quantity"] = _integral_number(last["quantity"])
-        units["end_quantity"] = str(last["quantity_unit"])
-        verified["quantity_unit"] = str(first["quantity_unit"])
-        units["quantity_unit"] = "unit"
-        verified["start_evds_price"] = _integral_number(first["evds_price"])
-        units["start_evds_price"] = str(first["evds_price_unit"])
-        verified["end_evds_price"] = _integral_number(last["evds_price"])
-        units["end_evds_price"] = str(last["evds_price_unit"])
-        verified["evds_price_unit"] = str(last["evds_price_unit"])
-        units["evds_price_unit"] = "unit"
-        verified["quantity_direction"] = str(data.summary["quantity_direction"])
-        units["quantity_direction"] = "direction"
-        verified["price_direction"] = str(data.summary["price_direction"])
-        units["price_direction"] = "direction"
-        verified["directions_same"] = (
-            "aynıdır" if data.summary["directions_same"] else "aynı değildir"
-        )
-        units["directions_same"] = "relation"
-    elif script_ref.script_id == "reconcile_ocr_credit_web" and {
-        WEB_OCR_DOCUMENT_ID,
-        WEB_OCR_LABELS_ID,
-        WEB_OCR_LAKEHOUSE_ID,
-        WEB_OCR_PERCENT_ID,
-        EVIDENCE_ID,
-        SERIES_ID,
-    } <= passed_ids:
-        by_period = {
-            str(row.get("period") or "")[:7]: row for row in data.table_rows
-        }
-        start = by_period["2025-12"]
-        end = by_period["2026-06"]
-        verified["start_month"] = "2025-12"
-        units["start_month"] = "YYYY-MM"
-        verified["end_month"] = "2026-06"
-        units["end_month"] = "YYYY-MM"
-        verified["start_web_value"] = _format_tr_int(int(start["web_value"]))
-        units["start_web_value"] = "TRY_million"
-        verified["end_web_value"] = _format_tr_int(int(end["web_value"]))
-        units["end_web_value"] = "TRY_million"
-        verified["percent_change"] = _format_tr_percent(
-            Decimal(str(data.summary["percent_change"]))
-        )
-        units["percent_change"] = "percent"
-    elif script_ref.script_id == "build_registered_series_table" and {
-        FLEXIBLE_REGISTERED_ID, EVIDENCE_ID, SERIES_ID
-    } <= passed_ids:
-        summary = data.summary
-        verified["start_month"] = str(summary["start_month"])
-        verified["end_month"] = str(summary["end_month"])
-        verified["row_count"] = int(summary["row_count"])
-        units["row_count"] = "count"
-        verified["series_count"] = len(summary["series_ids"])
-        units["series_count"] = "count"
-    elif script_ref.script_id == "onboard_external_monthly_series" and {
-        FLEXIBLE_EXTERNAL_ID, EVIDENCE_ID, SERIES_ID
-    } <= passed_ids:
-        summary = data.summary
-        verified["start_month"] = str(summary["start_month"])
-        verified["end_month"] = str(summary["end_month"])
-        verified["row_count"] = int(summary["row_count"])
-        units["row_count"] = "count"
-        verified["column"] = str(summary["column"])
-        units["column"] = "column_id"
-        verified["unit"] = str(summary["unit"])
-        units["unit"] = "unit"
-        verified["measure_type"] = str(summary["measure_type"])
-        units["measure_type"] = "measure_type"
-    elif script_ref.script_id == "apply_operator_to_active_table" and {
-        CONTINUATION_PARENT_ID, CONTINUATION_INPUTS_ID, CONTINUATION_MATCHES_ID,
-        OPERATOR_RECOMPUTE_IDS.get(str(data.summary.get("operation")), ""),
-        EVIDENCE_ID, SERIES_ID,
-    } <= passed_ids:
-        # Every name here is either counted by `continuation.matches_operator`
-        # from the published table or is an argument the recomputation used.
-        summary = data.summary
-        for name in ("start_month", "end_month"):
-            verified[name] = str(summary[name])
-        for name in ("row_count", "empty_cell_count"):
-            verified[name] = int(summary[name])
-            units[name] = "count"
-        for name in ("column", "other_column", "new_column"):
-            if name in summary:
-                verified[name] = str(summary[name])
-                units[name] = "column_id"
-        verified["operation"] = str(summary["operation"])
-        units["operation"] = "operator"
-        verified["unit"] = str(summary["unit"])
-        units["unit"] = "unit"
-        if "base_period" in summary:
-            verified["base_period"] = str(summary["base_period"])
-    elif script_ref.script_id == "append_catalog_series_to_active_table" and {
-        CONTINUATION_PARENT_ID, APPEND_CATALOG_VALUES_ID, EVIDENCE_ID, SERIES_ID,
-    } <= passed_ids:
-        # `append.catalog_values` recounted each of these from the table.
-        summary = data.summary
-        verified["start_month"] = str(summary["start_month"])
-        verified["end_month"] = str(summary["end_month"])
-        for name in ("row_count", "added_count"):
-            verified[name] = int(summary[name])
-            units[name] = "count"
-        verified["added_columns"] = ", ".join(str(item) for item in summary["added_columns"])
-        units["added_columns"] = "column_id"
-    elif script_ref.script_id == "append_external_series_to_active_table" and {
-        CONTINUATION_WINDOW_ID, APPEND_EXTERNAL_VALUES_ID, EVIDENCE_ID, SERIES_ID,
-    } <= passed_ids:
-        # The window check recounted rows, dropped months and both windows from
-        # parent_rows; the value check tied every cell to its observation.
-        summary = data.summary
-        for name in ("start_month", "end_month", "parent_start_month", "parent_end_month"):
-            verified[name] = str(summary[name])
-        for name in ("row_count", "dropped_count"):
-            verified[name] = int(summary[name])
-            units[name] = "count"
-        verified["column"] = str(summary["column"])
-        units["column"] = "column_id"
-        verified["unit"] = str(summary["unit"])
-        units["unit"] = "unit"
-        verified["measure_type"] = str(summary["measure_type"])
-        units["measure_type"] = "measure_type"
-        verified["alignment_policy"] = str(summary["alignment_policy"])
-        units["alignment_policy"] = "alignment_policy"
+    from ..scripts.registry import build_registry
 
+    registered = build_registry().lookup(script_ref)
+    if not isinstance(registered, RecipeDefinition):
+        raise VerifierRegistryError(
+            "Kayıtlı tarif tam bir RecipeDefinition değil: "
+            f"{script_ref.script_id}@{script_ref.version}"
+        )
+    verified, units = registered.verified_value_extractor(
+        data, frozenset(passed_ids)
+    )
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(
         VerifiedValue(
@@ -780,12 +435,7 @@ def verify_recipe_payload(
                 else "quarter" if name in {"start_period", "end_period"}
                 else "quarter_transition" if name.endswith("_max_increase_periods")
                 else "HHI_point" if name.endswith("_hhi_change")
-                else "count" if script_ref.script_id in {
-                    "analyze_consumer_loan_composition",
-                    "analyze_province_credit_deposit",
-                    "analyze_province_real_per_capita_growth",
-                    "analyze_province_sector_concentration",
-                }
+                else "count" if name.endswith("_count")
                 else "month" if isinstance(value, int)
                 else "index_base" if name == "cpi_index_base"
                 else "column_id" if name in {"real_column", "share_column"}

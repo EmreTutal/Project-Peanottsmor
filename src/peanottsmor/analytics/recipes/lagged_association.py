@@ -22,7 +22,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from statsmodels.tsa.stattools import adfuller, grangercausalitytests
 
 from ...contracts import EvidenceGrade, ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...evidence.recipe_claims import analytics_claim
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import finding_caveats
+from ...scripts.value_extractors import lagged_association_values
 from ..primitives import (
     TransformKind,
     apply_transform,
@@ -528,3 +531,26 @@ def _verdict(
             return EvidenceGrade.HYPOTHESIS_SUPPORTED, "best_lag_notable_significant_robust:association"
         return EvidenceGrade.CAUSAL_CLAIM_NOT_IDENTIFIED, "best_lag_notable_significant_robust:causal"
     return EvidenceGrade.WEAK_ASSOCIATION, "association_without_robust_significance"
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Gecikmeli ilişki taraması",
+    description_tr=(
+        "İki seri arasında gecikmeli ilişkiyi varsayım kontrolleriyle tarar ve "
+        "dereceli bir hüküm verir. Nedensellik kanıtlamaz."
+    ),
+    params_model=LaggedAssociationParams,
+    handler=analyze_lagged_association,
+    requirement_ids=("R_lagged_association",),
+    verifier_ids=(
+        "causality.recompute", "causality.table_unchanged",
+        "causality.vocabulary", "common.evidence_binding", "common.series_binding",
+    ),
+    verified_value_extractor=lagged_association_values,
+    claim_renderer=analytics_claim,
+    caveat_provider=finding_caveats,
+    capability_categories=("zaman serileri arası ilişki",),
+    claimable_statuses=frozenset({ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}),
+    requires_active_artifact=True,
+)

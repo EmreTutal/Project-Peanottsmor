@@ -19,7 +19,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from statsmodels.tsa.seasonal import STL
 
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...evidence.recipe_claims import analytics_claim
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import finding_caveats
+from ...scripts.value_extractors import anomaly_values
 from ..primitives import TransformKind, auto_transform_for, robust_zscore
 from ._common import (
     MONTH_PATTERN,
@@ -337,3 +340,28 @@ def _regime_key(raw: object) -> int | None:
         raise ScriptExecutionError(
             "data_precondition_failed", f"regime label is not an integer: {text!r}"
         ) from exc
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Aykırı ay tespiti",
+    description_tr=(
+        "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. "
+        "Hata veya neden belirtmez. Değerleri düzeltmez veya temizlemez; "
+        "aykırı ayları çıkarılmış ya da düzeltilmiş yeni bir seri üretmez."
+    ),
+    params_model=AnomalyParams,
+    handler=detect_anomalies,
+    requirement_ids=("R_anomalies",),
+    verifier_ids=(
+        "anomaly.recompute", "anomaly.parent_columns_unchanged",
+        "anomaly.flag_column_wellformed", "common.evidence_binding",
+        "common.series_binding",
+    ),
+    verified_value_extractor=anomaly_values,
+    claim_renderer=analytics_claim,
+    caveat_provider=finding_caveats,
+    capability_categories=("zaman serisi tanılama",),
+    claimable_statuses=frozenset({ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}),
+    requires_active_artifact=True,
+)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from pathlib import Path
@@ -41,120 +40,86 @@ from ..analytics.operators.rebase_index import (
     apply_rebase_index,
 )
 from ..analytics.recipes.anomaly import (
-    AnomalyParams,
-    SCRIPT_REF as ANOMALY_SCRIPT_REF,
-    detect_anomalies,
+    DEFINITION as ANOMALY_DEFINITION,
 )
 from ..analytics.recipes.external_monthly_series import (
-    ExternalMonthlySeriesParams,
-    SCRIPT_REF as EXTERNAL_MONTHLY_SCRIPT_REF,
-    onboard_external_monthly_series,
+    DEFINITION as EXTERNAL_MONTHLY_DEFINITION,
 )
 from ..analytics.recipes.registered_series_table import (
-    RegisteredSeriesTableParams,
-    SCRIPT_REF as REGISTERED_SERIES_TABLE_SCRIPT_REF,
-    build_registered_series_table,
+    DEFINITION as REGISTERED_SERIES_TABLE_DEFINITION,
 )
 from ..analytics.recipes.append_external_series import (
-    AppendExternalSeriesParams,
-    SCRIPT_REF as APPEND_EXTERNAL_SCRIPT_REF,
-    append_external_series_to_active_table,
+    DEFINITION as APPEND_EXTERNAL_DEFINITION,
 )
 from ..analytics.recipes.append_catalog_series import (
-    AppendCatalogSeriesParams,
-    SCRIPT_REF as APPEND_CATALOG_SCRIPT_REF,
-    append_catalog_series_to_active_table,
+    DEFINITION as APPEND_CATALOG_DEFINITION,
 )
 from ..analytics.recipes.operator_continuation import (
-    ApplyOperatorParams,
-    SCRIPT_REF as OPERATOR_CONTINUATION_SCRIPT_REF,
-    apply_operator_to_active_table,
+    DEFINITION as OPERATOR_CONTINUATION_DEFINITION,
 )
-from ..analytics.recipes.banking_ratios import (
+from ..domains.finance.recipes import (
+    AnalyzeBistGoldWebParams,
+    ConsumerLoanCompositionParams,
     CreditDepositRatioParams,
     CREDIT_DEPOSIT_SCRIPT_REF,
+    DeflateHousingCreditParams,
+    ExtractBddkMonthlyWebParams,
+    HousingCreditRateParams,
+    HousingCreditShareParams,
+    HousingPriceIndexParams,
+    MortgagedSalesShareParams,
     NonperformingLoanRatioParams,
     NPL_RATIO_SCRIPT_REF,
+    ProvinceCreditDepositParams,
+    ProvinceRealPerCapitaGrowthParams,
+    ProvinceSectorConcentrationParams,
+    Q01_SCRIPT_REF,
+    Q02_SCRIPT_REF,
+    Q03_KFE_SCRIPT_REF,
+    Q05_SCRIPT_REF,
+    Q13_SCRIPT_REF,
+    Q14_SCRIPT_REF,
+    Q15_SCRIPT_REF,
+    Q17_SCRIPT_REF,
+    Q18_SCRIPT_REF,
+    Q19_SCRIPT_REF,
+    Q21_SCRIPT_REF,
+    REAL_INDEX_SCRIPT_REF,
+    RealHousingCreditIndexParams,
+    ReconcileOcrCreditWebParams,
+    SHARE_SCRIPT_REF,
+    analyze_bist_gold_web,
+    analyze_consumer_loan_composition,
     analyze_credit_deposit_ratio,
+    analyze_housing_credit_rate,
+    analyze_housing_credit_share,
     analyze_nonperforming_loan_ratio,
+    analyze_province_credit_deposit,
+    analyze_province_real_per_capita_growth,
+    analyze_province_sector_concentration,
+    analyze_real_housing_credit_index,
+    append_housing_price_index,
+    append_mortgaged_sales_share,
+    deflate_housing_credit,
+    extract_bddk_monthly_web,
+    reconcile_ocr_credit_web,
 )
 from ..analytics.recipes.change_point import (
-    ChangePointParams,
-    SCRIPT_REF as CHANGE_POINT_SCRIPT_REF,
-    detect_change_points,
-)
-from ..analytics.recipes.deflate_housing_credit import (
-    DeflateHousingCreditParams,
-    SCRIPT_REF as Q02_SCRIPT_REF,
-    deflate_housing_credit,
+    DEFINITION as CHANGE_POINT_DEFINITION,
 )
 from ..analytics.recipes.lagged_association import (
-    LaggedAssociationParams,
-    SCRIPT_REF as LAGGED_ASSOCIATION_SCRIPT_REF,
-    analyze_lagged_association,
-)
-from ..analytics.recipes.housing_credit_rate import (
-    HousingCreditRateParams,
-    SCRIPT_REF as Q01_SCRIPT_REF,
-    analyze_housing_credit_rate,
-)
-from ..analytics.recipes.housing_price_index import (
-    HousingPriceIndexParams,
-    SCRIPT_REF as Q03_KFE_SCRIPT_REF,
-    append_housing_price_index,
-)
-from ..analytics.recipes.consumer_loan_composition import (
-    ConsumerLoanCompositionParams,
-    SCRIPT_REF as Q05_SCRIPT_REF,
-    analyze_consumer_loan_composition,
-)
-from ..analytics.recipes.mortgaged_sales_share import (
-    MortgagedSalesShareParams,
-    SCRIPT_REF as Q21_SCRIPT_REF,
-    append_mortgaged_sales_share,
-)
-from ..analytics.recipes.province_credit_deposit import (
-    ProvinceCreditDepositParams,
-    SCRIPT_REF as Q13_SCRIPT_REF,
-    analyze_province_credit_deposit,
-)
-from ..analytics.recipes.province_real_per_capita_growth import (
-    ProvinceRealPerCapitaGrowthParams,
-    SCRIPT_REF as Q14_SCRIPT_REF,
-    analyze_province_real_per_capita_growth,
-)
-from ..analytics.recipes.province_sector_concentration import (
-    ProvinceSectorConcentrationParams,
-    SCRIPT_REF as Q15_SCRIPT_REF,
-    analyze_province_sector_concentration,
-)
-from ..analytics.recipes.housing_credit_share import (
-    HousingCreditShareParams,
-    SCRIPT_REF as SHARE_SCRIPT_REF,
-    analyze_housing_credit_share,
-)
-from ..analytics.recipes.real_housing_credit_index import (
-    RealHousingCreditIndexParams,
-    SCRIPT_REF as REAL_INDEX_SCRIPT_REF,
-    analyze_real_housing_credit_index,
-)
-from ..analytics.recipes.extract_bddk_monthly_web import (
-    ExtractBddkMonthlyWebParams,
-    SCRIPT_REF as Q17_SCRIPT_REF,
-    extract_bddk_monthly_web,
-)
-from ..analytics.recipes.analyze_bist_gold_web import (
-    AnalyzeBistGoldWebParams,
-    SCRIPT_REF as Q18_SCRIPT_REF,
-    analyze_bist_gold_web,
-)
-from ..analytics.recipes.reconcile_ocr_credit_web import (
-    Params as ReconcileOcrCreditWebParams,
-    SCRIPT_REF as Q19_SCRIPT_REF,
-    handler as reconcile_ocr_credit_web,
+    DEFINITION as LAGGED_ASSOCIATION_DEFINITION,
 )
 from ..contracts import ScriptRef
-from .spec import RegisteredOperator, RegisteredScript, RegisteredWorkflow, ScriptSpec
+from ..domains.finance.definitions import promote_finance_recipes
+from .spec import (
+    RecipeDefinition,
+    RegisteredOperator,
+    RegisteredScript,
+    RegisteredWorkflow,
+    ScriptSpec,
+    canonical_json,
+)
 
 
 class RegistryError(RuntimeError):
@@ -223,6 +188,17 @@ class ScriptRegistry:
             for _, entry in sorted(self._by_key.items(), key=lambda item: item[0])
             if entry.spec.kind in ("recipe", "workflow")
         )
+
+    def capability_categories(self) -> tuple[str, ...]:
+        """User-facing capability groups declared by registered recipes."""
+
+        categories = {
+            category
+            for entry in self._by_key.values()
+            if isinstance(entry, RecipeDefinition)
+            for category in entry.capability_categories
+        }
+        return tuple(sorted(categories, key=str.casefold))
 
     def _entry(
         self, ref: ScriptRef
@@ -328,9 +304,9 @@ def _operator_spec(
 def _ratio_change_anomaly_workflow() -> RegisteredWorkflow:
     """Faz 2: table → ratio → monthly change → unusual months, in one question.
 
-    Imported here rather than at module top: the workflow module reads
-    `orchestration.engine.PLAN_TEMPLATES`, and keeping the import local keeps the
-    registry importable by anything the engine itself might one day import.
+    Imported here rather than at module top so workflow registration remains a
+    composition-root concern. The workflow reads recipe definitions directly;
+    it does not reach back into the orchestration plan registry.
     """
 
     from ..workflows.ratio_change_anomaly import (
@@ -364,94 +340,12 @@ def _ratio_change_anomaly_workflow() -> RegisteredWorkflow:
 
 def build_registry() -> ScriptRegistry:
     registry = ScriptRegistry(
-        (
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=REGISTERED_SERIES_TABLE_SCRIPT_REF,
-                    name_tr="Katalogdaki serilerden genel aylık tablo",
-                    description_tr=(
-                        "Yalnızca katalogda hazır ve tekil biçimde eşleşen aylık serileri "
-                        "kullanıcının dönem aralığında tek tabloya getirir. Oran, reel seri, "
-                        "ilişki veya nedensellik üretmez; soruya özel tariflerin yerine seçilmez."
-                    ),
-                    params_model=RegisteredSeriesTableParams,
-                ),
-                params_model=RegisteredSeriesTableParams,
-                handler=build_registered_series_table,
-            ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=EXTERNAL_MONTHLY_SCRIPT_REF,
-                    name_tr="Onaylı dış kaynaktan aylık seri alma",
-                    description_tr=(
-                        "Yeni bir HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık "
-                        "seriyi; dönem/değer etiketleri, birim ve ölçü türü kullanıcıca açıkça "
-                        "onaylandıysa tabloya alır. Bilinen BDDK/EVDS sorularını veya mevcut "
-                        "web tariflerini devralmaz ve semantik tahmin etmez."
-                    ),
-                    params_model=ExternalMonthlySeriesParams,
-                ),
-                params_model=ExternalMonthlySeriesParams,
-                handler=onboard_external_monthly_series,
-            ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=OPERATOR_CONTINUATION_SCRIPT_REF,
-                    name_tr="Aktif tabloya hesaplanmış sütun ekleme",
-                    description_tr=(
-                        "Aktif tablodaki bir veya iki sütundan tek bir yeni sütun hesaplar: "
-                        "iki sütunun oranı (ratio), aylık fark (delta), aylık yüzde değişim "
-                        "(pct_change), bir baz ay = 100 endeks (rebase_index) veya tablodaki "
-                        "bir fiyat endeksiyle reel değer (deflate). Önceki sütunları korur, "
-                        "yeni veri getirmez. Aynı sütunu üreten daha dar bir tarif varsa o "
-                        "seçilir; kırılma, aykırı ay veya ilişki analizi yapmaz. Değişimi "
-                        "yalnız bir önceki aya göre hesaplar; yıllık (12 aylık) değişim, "
-                        "hareketli ortalama veya kümülatif toplam hesaplamaz."
-                    ),
-                    params_model=ApplyOperatorParams,
-                    requires_active_artifact=True,
-                ),
-                params_model=ApplyOperatorParams,
-                handler=apply_operator_to_active_table,
-            ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=APPEND_CATALOG_SCRIPT_REF,
-                    name_tr="Aktif tabloya katalogdan seri ekleme",
-                    description_tr=(
-                        "Katalogda kayıtlı bir ila üç aylık seriyi, aktif tablonun "
-                        "aylarıyla eşleştirerek yeni sütun olarak ekler; önceki sütunları "
-                        "korur ve dönemi aktif tablodan alır. Seri tablonun bütün aylarını "
-                        "kapsamalıdır. Hesap yapmaz; aynı seriyi ekleyen daha dar bir tarif "
-                        "varsa o seçilir, aktif tablo yoksa kullanılmaz. Yalnız aylık seri "
-                        "ekler; günlük veya haftalık seriyi aylığa çevirmez, il veya bölge "
-                        "kırılımı eklemez."
-                    ),
-                    params_model=AppendCatalogSeriesParams,
-                    requires_active_artifact=True,
-                ),
-                params_model=AppendCatalogSeriesParams,
-                handler=append_catalog_series_to_active_table,
-            ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=APPEND_EXTERNAL_SCRIPT_REF,
-                    name_tr="Aktif tabloya dış kaynaktan seri ekleme",
-                    description_tr=(
-                        "Kullanıcının verdiği HTTPS URL, PDF, Excel, metin veya görseldeki tek "
-                        "aylık seriyi, kullanıcı birim ve ölçü türünü onayladıktan sonra aktif "
-                        "tabloya aynı aylarla eşleştirerek yeni sütun olarak ekler. Varsayılan "
-                        "hizalama tam kapsamdır; kullanıcı iki seriyi ortak dönemde "
-                        "karşılaştırmak istediğini açıkça söylerse alignment_policy=intersection "
-                        "ile tablo ortak aylara kırpılır ve bu söylenir. Aktif tablo yoksa veya "
-                        "seri katalogdaysa kullanılmaz."
-                    ),
-                    params_model=AppendExternalSeriesParams,
-                    requires_active_artifact=True,
-                ),
-                params_model=AppendExternalSeriesParams,
-                handler=append_external_series_to_active_table,
-            ),
+        promote_finance_recipes((
+            REGISTERED_SERIES_TABLE_DEFINITION,
+            EXTERNAL_MONTHLY_DEFINITION,
+            OPERATOR_CONTINUATION_DEFINITION,
+            APPEND_CATALOG_DEFINITION,
+            APPEND_EXTERNAL_DEFINITION,
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q15_SCRIPT_REF,
@@ -734,51 +628,9 @@ def build_registry() -> ScriptRegistry:
                 params_model=MortgagedSalesShareParams,
                 handler=append_mortgaged_sales_share,
             ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=CHANGE_POINT_SCRIPT_REF,
-                    name_tr="Kırılma noktası tespiti",
-                    description_tr=(
-                        "Aylık bir serinin ortalama seviyesinin veya büyüme hızının "
-                        "değiştiği tarihleri bulur. Neden belirtmez. Aktif tablodaki bir "
-                        "sütunun 'seviyesi ne zaman değişti', 'ne zaman kırıldı' veya "
-                        "'rejim değiştirdi' soruları bu tarife gider; tabloyu yeniden üretmez."
-                    ),
-                    params_model=ChangePointParams,
-                    requires_active_artifact=True,
-                ),
-                params_model=ChangePointParams,
-                handler=detect_change_points,
-            ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=ANOMALY_SCRIPT_REF,
-                    name_tr="Aykırı ay tespiti",
-                    description_tr=(
-                        "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. "
-                        "Hata veya neden belirtmez. Değerleri düzeltmez veya temizlemez; "
-                        "aykırı ayları çıkarılmış ya da düzeltilmiş yeni bir seri üretmez."
-                    ),
-                    params_model=AnomalyParams,
-                    requires_active_artifact=True,
-                ),
-                params_model=AnomalyParams,
-                handler=detect_anomalies,
-            ),
-            RegisteredScript(
-                spec=_spec(
-                    script_ref=LAGGED_ASSOCIATION_SCRIPT_REF,
-                    name_tr="Gecikmeli ilişki taraması",
-                    description_tr=(
-                        "İki seri arasında gecikmeli ilişkiyi varsayım kontrolleriyle "
-                        "tarar ve dereceli bir hüküm verir. Nedensellik kanıtlamaz."
-                    ),
-                    params_model=LaggedAssociationParams,
-                    requires_active_artifact=True,
-                ),
-                params_model=LaggedAssociationParams,
-                handler=analyze_lagged_association,
-            ),
+            CHANGE_POINT_DEFINITION,
+            ANOMALY_DEFINITION,
+            LAGGED_ASSOCIATION_DEFINITION,
             RegisteredScript(
                 spec=_spec(
                     script_ref=Q17_SCRIPT_REF,
@@ -823,21 +675,10 @@ def build_registry() -> ScriptRegistry:
                 handler=reconcile_ocr_credit_web,
             ),
             _ratio_change_anomaly_workflow(),
-        )
+        ))
     )
     registry.require_mvp_composition()
     return registry
-
-
-def canonical_json(payload: object) -> str:
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        sort_keys=True,
-        indent=2,
-        allow_nan=False,
-        separators=(",", ": "),
-    ) + "\n"
 
 
 def _atomic_write_text(destination: Path, value: str) -> None:

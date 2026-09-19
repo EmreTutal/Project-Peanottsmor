@@ -45,7 +45,10 @@ from ...contracts import (
     ScriptResult,
     TableColumn,
 )
-from ...scripts.spec import ExecutionContext, ScriptExecutionError
+from ...evidence.recipe_claims import operator_continuation_claim
+from ...scripts.spec import ExecutionContext, ScriptExecutionError, recipe_definition
+from ...scripts.caveats import descriptive_caveats
+from ...scripts.value_extractors import operator_continuation_values
 from ..column_semantics import ColumnSemantics, ColumnSemanticsError, lineage
 from ..operators import (
     DEFLATE_REF,
@@ -77,6 +80,18 @@ from .pipeline import step
 SCRIPT_REF = ScriptRef(script_id="apply_operator_to_active_table", version="1.0.0")
 EVIDENCE_ID = "operator-continuation-v1"
 REQUIREMENT_ID = "R_operator_continuation_column"
+PLAN_VERIFIER_IDS = (
+    "continuation.parent_preserved",
+    "continuation.inputs_match_parent",
+    "operator.ratio_recomputed",
+    "operator.pct_change_recomputed",
+    "operator.delta_recomputed",
+    "operator.rebase_index_recomputed",
+    "operator.deflate_recomputed",
+    "continuation.matches_operator",
+    "common.evidence_binding",
+    "common.series_binding",
+)
 
 Operation = Literal["ratio", "pct_change", "delta", "rebase_index", "deflate"]
 
@@ -499,3 +514,43 @@ def apply_operator_to_active_table(
         derived_table=produced,
         evidence=evidence,
     )
+
+
+def _claim_verifiers(payload: RecipePayload) -> frozenset[str]:
+    operation = str(payload.result.summary.get("operation", ""))
+    return frozenset(
+        {
+            "continuation.parent_preserved",
+            "continuation.inputs_match_parent",
+            "continuation.matches_operator",
+            f"operator.{operation}_recomputed",
+            "common.evidence_binding",
+            "common.series_binding",
+        }
+    )
+
+
+DEFINITION = recipe_definition(
+    script_ref=SCRIPT_REF,
+    name_tr="Aktif tabloya hesaplanmış sütun ekleme",
+    description_tr=(
+        "Aktif tablodaki bir veya iki sütundan tek bir yeni sütun hesaplar: "
+        "iki sütunun oranı (ratio), aylık fark (delta), aylık yüzde değişim "
+        "(pct_change), bir baz ay = 100 endeks (rebase_index) veya tablodaki "
+        "bir fiyat endeksiyle reel değer (deflate). Önceki sütunları korur, "
+        "yeni veri getirmez. Aynı sütunu üreten daha dar bir tarif varsa o "
+        "seçilir; kırılma, aykırı ay veya ilişki analizi yapmaz. Değişimi "
+        "yalnız bir önceki aya göre hesaplar; yıllık (12 aylık) değişim, "
+        "hareketli ortalama veya kümülatif toplam hesaplamaz."
+    ),
+    params_model=ApplyOperatorParams,
+    handler=apply_operator_to_active_table,
+    requirement_ids=(REQUIREMENT_ID,),
+    verifier_ids=PLAN_VERIFIER_IDS,
+    verified_value_extractor=operator_continuation_values,
+    claim_renderer=operator_continuation_claim,
+    caveat_provider=descriptive_caveats,
+    capability_categories=("aktif tablo dönüşümleri",),
+    claim_verifier_selector=_claim_verifiers,
+    requires_active_artifact=True,
+)

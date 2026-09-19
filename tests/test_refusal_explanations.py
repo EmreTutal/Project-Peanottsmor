@@ -98,3 +98,14 @@ def test_detail_is_ignored_when_empty_so_no_dangling_clause():
     assert explain_refusal("series_not_ready", "") == EXPLANATIONS["series_not_ready"]
     assert explain_refusal("series_not_ready", "   ") == EXPLANATIONS["series_not_ready"]
     assert explain_refusal("series_not_ready") == EXPLANATIONS["series_not_ready"]
+
+
+def test_unsupported_question_lists_registry_capabilities_not_a_finance_topic_menu():
+    text = explain_refusal(
+        "unsupported_question",
+        capability_categories=("enerji tabloları", "zaman serisi tanılama"),
+    )
+
+    assert "enerji tabloları" in text
+    assert "zaman serisi tanılama" in text
+    assert "konut kredisi ve faizi" not in EXPLANATIONS["unsupported_question"]

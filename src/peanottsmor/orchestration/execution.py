@@ -139,7 +139,10 @@ def run_selection(
             status=ExecutionStatus.INVALID,
             error_code="missing_context" if missing else "unsupported_question",
             answer_tr=explain_refusal(
-                "missing_context" if missing else "unsupported_question"
+                "missing_context" if missing else "unsupported_question",
+                capability_categories=(
+                    () if missing else registry.capability_categories()
+                ),
             ),
         )
 

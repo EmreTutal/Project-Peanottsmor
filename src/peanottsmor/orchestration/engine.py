@@ -38,6 +38,7 @@ from ..contracts import (
     VerificationReport,
 )
 from ..contracts.plan import CompiledPlanStep
+from ..scripts.spec import RecipeDefinition
 from .refusal import explain_refusal
 
 MAX_PLAN_STEPS = 8
@@ -96,356 +97,36 @@ class PlanTemplate(BaseModel):
     steps: tuple[CompiledPlanStep, ...] | None = None
 
 
+def _template_from_definition(definition: RecipeDefinition) -> PlanTemplate:
+    """Project one colocated recipe definition into the planner's closed shape."""
+
+    return PlanTemplate(
+        script_ref=definition.spec.script_ref,
+        requires_active_artifact=definition.spec.requires_active_artifact,
+        satisfies_requirement_ids=definition.requirement_ids,
+        verifier_ids=definition.verifier_ids,
+    )
+
+
 #: Plans the runtime knows how to build. The first slice has one step each; Q03
 #: adds the only multi-step entry, and it arrives here rather than from a model.
-PLAN_TEMPLATES: dict[str, PlanTemplate] = {
-    "build_registered_series_table": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="build_registered_series_table", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_registered_series_table",),
-        verifier_ids=(
-            "flexible_series.registered_table",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "onboard_external_monthly_series": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="onboard_external_monthly_series", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_external_monthly_series_table",),
-        verifier_ids=(
-            "flexible_series.external_table",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    # T02 (narrow): one operator on the active table. `operator.lineage_intact`
-    # is not bound -- the published rows are the parent's plus one column, not
-    # the operator table's -- and the three `continuation.*` checks carry its
-    # guarantees (`verification/operator_continuation.py`). All five
-    # recomputations are listed; the four the operation did not run report
-    # NOT_APPLICABLE, and the claim renderer requires the one it did to PASS.
-    "apply_operator_to_active_table": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="apply_operator_to_active_table", version="1.0.0"
-        ),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_operator_continuation_column",),
-        verifier_ids=(
-            "continuation.parent_preserved",
-            "continuation.inputs_match_parent",
-            "operator.ratio_recomputed",
-            "operator.pct_change_recomputed",
-            "operator.delta_recomputed",
-            "operator.rebase_index_recomputed",
-            "operator.deflate_recomputed",
-            "continuation.matches_operator",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    # Faz 2a: registered catalog series appended to the active table by month.
-    # The parent is checked by the same preservation rule as an operator
-    # continuation, reading the evidence's `added_columns`; the values by an
-    # independent lakehouse re-read.
-    "append_catalog_series_to_active_table": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="append_catalog_series_to_active_table", version="1.0.0"
-        ),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_appended_catalog_series",),
-        verifier_ids=(
-            "continuation.parent_preserved",
-            "append.catalog_values",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    # Faz 3: a confirmed external series joined to the active table under an
-    # explicit alignment policy. The window check replaces plain parent
-    # preservation because `intersection` legitimately drops parent rows.
-    "append_external_series_to_active_table": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="append_external_series_to_active_table", version="1.0.0"
-        ),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_appended_external_series",),
-        verifier_ids=(
-            "continuation.parent_window_preserved",
-            "append.external_values",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_province_sector_concentration": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="analyze_province_sector_concentration", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_province_sector_concentration",),
-        verifier_ids=(
-            "province_sector_concentration.panel_coverage",
-            "province_sector_concentration.share_concentration",
-            "province_sector_concentration.endpoint_rankings",
-            "province_sector_concentration.robustness_claims",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_province_real_per_capita_growth": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="analyze_province_real_per_capita_growth", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_province_real_per_capita_growth_ranking",),
-        verifier_ids=(
-            "province_real_growth.panel_endpoints",
-            "province_real_growth.deflation_growth",
-            "province_real_growth.ranking_ties",
-            "province_real_growth.robustness_claims",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_province_credit_deposit": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="analyze_province_credit_deposit", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_province_credit_deposit_ranking",),
-        verifier_ids=(
-            "province_credit_deposit.panel_shape",
-            "province_credit_deposit.arithmetic_units",
-            "province_credit_deposit.ranking_ties",
-            "province_credit_deposit.map_claim_semantics",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_consumer_loan_composition": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="analyze_consumer_loan_composition", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_consumer_loan_composition_table",),
-        verifier_ids=(
-            "consumer_loan.year_end_shape",
-            "consumer_loan.denominator_reconciliation",
-            "consumer_loan.arithmetic",
-            "consumer_loan.ranking",
-            "consumer_loan.semantics",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_housing_credit_rate": PlanTemplate(
-        script_ref=ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0"),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_housing_credit_rate_table",),
-        verifier_ids=(
-            "housing.row_count",
-            "housing.month_keys",
-            "housing.rate_counters",
-            "housing.nominal_warning",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "deflate_housing_credit": PlanTemplate(
-        script_ref=ScriptRef(script_id="deflate_housing_credit", version="1.0.0"),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_real_housing_credit_column",),
-        verifier_ids=(
-            "deflate.columns_preserved",
-            "deflate.row_keys_preserved",
-            "deflate.base_month_identity",
-            "deflate.reference_month_matches_request",
-            "deflate.real_vs_nominal_direction",
-            "deflate.index_base",
-            # Q02 reaches its numbers through `deflate@1.0.0` now, so two more
-            # checks became possible and both are bound: one redoes the
-            # division from the operator's own record, the other proves the
-            # column that was published is the one the operator produced.
-            # Between them they close the seam the migration opened -- a
-            # correctly computed column mapped onto the wrong rows would
-            # otherwise pass every check above.
-            "operator.deflate_recomputed",
-            "deflate.matches_operator",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "append_mortgaged_sales_share": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="append_mortgaged_sales_share", version="1.0.0"
-        ),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_mortgaged_sales_share_column",),
-        verifier_ids=(
-            "mortgage_share.columns_preserved",
-            "mortgage_share.row_keys_preserved",
-            "mortgage_share.arithmetic",
-            "mortgage_share.rate_down_relation",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    # The two pipeline recipes. Their bodies are fixed operator compositions and
-    # their published rows are the composed table's own, which is what lets the
-    # `operator.*` checks see what was actually published. `lineage_intact` is
-    # first in both lists on purpose: the value checks each assume the table
-    # kept its source columns and recorded its steps, and it is what
-    # establishes that.
-    "housing_credit_share": PlanTemplate(
-        script_ref=ScriptRef(script_id="housing_credit_share", version="1.0.0"),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_housing_credit_share_table",),
-        verifier_ids=(
-            "operator.lineage_intact",
-            "operator.ratio_recomputed",
-            "operator.delta_recomputed",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "append_housing_price_index": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="append_housing_price_index", version="1.0.0"
-        ),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_housing_price_index_column",),
-        verifier_ids=(
-            "housing_price_index.columns_preserved",
-            "housing_price_index.row_keys_preserved",
-            "housing_price_index.source_values",
-            "housing_price_index.summary",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_credit_deposit_ratio": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="analyze_credit_deposit_ratio", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_credit_deposit_ratio_table",),
-        verifier_ids=(
-            "operator.lineage_intact",
-            "operator.ratio_recomputed",
-            "operator.delta_recomputed",
-            "banking_ratio.summary",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "analyze_nonperforming_loan_ratio": PlanTemplate(
-        script_ref=ScriptRef(
-            script_id="analyze_nonperforming_loan_ratio", version="1.0.0"
-        ),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_nonperforming_loan_ratio_table",),
-        verifier_ids=(
-            "operator.lineage_intact",
-            "operator.ratio_recomputed",
-            "operator.delta_recomputed",
-            "banking_ratio.summary",
-            "banking_ratio.npl_decomposition",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "real_housing_credit_index": PlanTemplate(
-        script_ref=ScriptRef(script_id="real_housing_credit_index", version="1.0.0"),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_real_housing_credit_index_table",),
-        verifier_ids=(
-            "operator.lineage_intact",
-            "operator.deflate_recomputed",
-            "operator.rebase_index_recomputed",
-            "operator.pct_change_recomputed",            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "change_point": PlanTemplate(
-        script_ref=ScriptRef(script_id="change_point", version="1.0.0"),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_change_points",),
-        verifier_ids=(
-            "change_point.recompute",
-            "change_point.parent_columns_unchanged",
-            "change_point.regime_column_wellformed",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "anomaly": PlanTemplate(
-        script_ref=ScriptRef(script_id="anomaly", version="1.0.0"),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_anomalies",),
-        verifier_ids=(
-            "anomaly.recompute",
-            "anomaly.parent_columns_unchanged",
-            "anomaly.flag_column_wellformed",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "lagged_association": PlanTemplate(
-        script_ref=ScriptRef(script_id="lagged_association", version="1.0.0"),
-        requires_active_artifact=True,
-        satisfies_requirement_ids=("R_lagged_association",),
-        verifier_ids=(
-            "causality.recompute",
-            "causality.table_unchanged",
-            "causality.vocabulary",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "extract_bddk_monthly_web": PlanTemplate(
-        script_ref=ScriptRef(script_id="extract_bddk_monthly_web", version="1.0.0"),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_web_bddk_stock_flow_limitation",),
-        verifier_ids=(
-            "web_bddk.document_integrity",
-            "web_bddk.period_cells",
-            "web_bddk.measure_semantics",
-            "common.evidence_binding",
-        ),
-    ),
-    "analyze_bist_gold_web": PlanTemplate(
-        script_ref=ScriptRef(script_id="analyze_bist_gold_web", version="1.0.0"),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_web_bist_gold_table",),
-        verifier_ids=(
-            "web_bist.document_period",
-            "web_bist.fields_and_units",
-            "web_bist.evds_alignment",
-            "web_bist.direction_recomputed",
-            "web_bist.extraction_recomputed",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-    "reconcile_ocr_credit_web": PlanTemplate(
-        script_ref=ScriptRef(script_id="reconcile_ocr_credit_web", version="1.0.0"),
-        requires_active_artifact=False,
-        satisfies_requirement_ids=("R_web_ocr_credit_reconciliation",),
-        verifier_ids=(
-            "web_ocr.document_integrity",
-            "web_ocr.labels_periods_units",
-            "web_ocr.lakehouse_reconciliation",
-            "web_ocr.percent_change_recomputed",
-            "common.evidence_binding",
-            "common.series_binding",
-        ),
-    ),
-}
+def _registered_plan_templates() -> dict[str, PlanTemplate]:
+    """Project every registered recipe definition into its plan shape."""
 
+    from ..scripts.registry import build_registry
+
+    registry = build_registry()
+    templates: dict[str, PlanTemplate] = {}
+    for spec in registry.descriptors():
+        registered = registry.lookup(spec.script_ref)
+        if isinstance(registered, RecipeDefinition):
+            templates[spec.script_ref.script_id] = _template_from_definition(registered)
+    return templates
+
+
+#: All one-step recipe plans are projections of the same definitions used by
+#: execution, verification and claim publication.
+PLAN_TEMPLATES: dict[str, PlanTemplate] = _registered_plan_templates()
 
 #: At most one automatic recovery per failure code. An empty table is the honest
 #: state of the first slice: `transform_real_credit_hpi` is registered only when

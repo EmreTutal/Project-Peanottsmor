@@ -346,6 +346,17 @@ Jürinin dosya yapısından genel çekirdek ile finans paketini ayırt edebilmes
 
 ### Plan
 
+**Uygulama durumu (19 Eylül): Faz 4 tamamlandı.** 4.1'de kaynak/katalog tanımları
+config registry'sine ve finans-dışı enerji canary'sine geçirildi. 4.2'de seçilebilir
+23 tarifin tamamı yürütme, plan, verifier, doğrulanmış-değer çıkarıcı, claim renderer,
+zorunlu caveat ve capability kategorisini tek `RecipeDefinition` sözleşmesinde topladı;
+`claims.py`, `verification/registry.py` ve `engine.py` içindeki recipe-kimliğine bağlı
+merkezi dallar kaldırıldı. 4.3'te finans semantics config'i, 15 finans recipe
+implementasyonu ve 12 finans verifier implementasyonu `domains/finance/` altına
+alındı; eski import yolları aynı kanonik modüle yönelen uyumluluk alias'larıdır. 4.4'te
+ret metni registry kategorilerinden üretilir. 4.5'te generic katalog append, KFE ve Q21
+aynı domain-neutral append primitive'ini kullanır; dar eşdeğerlik testleri korunur.
+
 1. Her recipe modülü import yan etkisi yaratmadan tek bir declarative `RecipeDefinition` beyan eder:
    - spec,
    - params modeli,

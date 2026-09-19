@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "dataset_columns": {
+    "consumer_loans_total_try_million": "bddk.consumer_loans.total",
+    "housing_loans_total_try_million": "bddk.housing_loans.total",
+    "housing_loan_rate_percent": "evds.housing_loan_rate",
+    "cpi_2025_100": "evds.cpi",
+    "housing_price_index": "evds.housing_price_index",
+    "housing_sales_total_count": "evds.housing_sales.total",
+    "housing_sales_mortgaged_count": "evds.housing_sales.mortgaged"
+  },
+  "derived_lineage": [
+    {
+      "pattern": "^housing_loans_real_\\d{4}_(0[1-9]|1[0-2])_try_million$",
+      "source_columns": ["housing_loans_total_try_million", "cpi_2025_100"]
+    },
+    {
+      "pattern": "^housing_credit_(delta_try_million|change_percent)$",
+      "source_columns": ["housing_loans_total_try_million"]
+    },
+    {
+      "pattern": "^housing_rate_delta_percentage_point$",
+      "source_columns": ["housing_loan_rate_percent"]
+    },
+    {
+      "pattern": "^mortgaged_housing_sales_share_percent$",
+      "source_columns": ["housing_sales_mortgaged_count", "housing_sales_total_count"]
+    },
+    {
+      "pattern": "^bddk_total_credit_month_end_share_of_bddk_total_deposits_month_end$",
+      "source_columns": ["bddk_total_credit_month_end", "bddk_total_deposits_month_end"]
+    },
+    {
+      "pattern": "^bddk_nonperforming_loans_month_end_share_of_bddk_total_credit_month_end$",
+      "source_columns": ["bddk_nonperforming_loans_month_end", "bddk_total_credit_month_end"]
+    },
+    {
+      "pattern": "^npl_ratio_(numerator|denominator)_contribution_percentage_point$",
+      "source_columns": ["bddk_nonperforming_loans_month_end", "bddk_total_credit_month_end"]
+    }
+  ],
+  "derived_measure": [
+    {
+      "pattern": "(_delta$|_delta_[a-z_]+$|_change_percent$|_pct_change$|_contribution_percentage_point$)",
+      "measure": "change"
+    },
+    {"pattern": "(_share_of_|_share_percent$)", "measure": "ratio"},
+    {
+      "pattern": "^housing_loans_real_\\d{4}_(0[1-9]|1[0-2])_try_million$",
+      "measure": "stock"
+    }
+  ],
+  "derived_units": [
+    {"pattern": "(_share_of_.*|_share_percent)_delta$", "unit": "percentage_point"},
+    {"pattern": "(_share_of_|_share_percent$|_change_percent$|_pct_change$)", "unit": "percent"},
+    {"pattern": "_percentage_point$", "unit": "percentage_point"},
+    {"pattern": "_try_million$", "unit": "TRY_million"}
+  ]
+}

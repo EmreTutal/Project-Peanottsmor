@@ -166,12 +166,17 @@ def inherited_runtime_evidence(context) -> dict[str, object]:
 
 
 def active_dataset_sha256(context) -> str:
-    """Use the active artifact's bound source hash, falling back to day-1."""
+    """Use the active binding, or hash the active table without assuming a domain."""
 
     value = (context.active_evidence or {}).get("dataset_sha256")
     if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
         return value
-    return handoff_sha256(context.repo_root)
+    if context.active_rows:
+        return table_sha256(context.active_rows)
+    raise ScriptExecutionError(
+        "missing_context",
+        "Active artifact has neither a dataset binding nor rows to hash",
+    )
 
 
 def resolve_semantics(

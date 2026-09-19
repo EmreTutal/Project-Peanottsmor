@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from peanottsmor.analytics.column_semantics import (
-    DATASET_COLUMN_SERIES,
     ColumnSemanticsError,
     lineage,
     resolve,
 )
+from peanottsmor.domains.finance import DATASET_COLUMN_SERIES
 from peanottsmor.analytics.recipes.banking_ratios import (
     CREDIT_DEPOSIT_RATIO_COLUMN,
     NPL_RATIO_COLUMN,

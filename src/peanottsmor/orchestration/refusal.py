@@ -49,9 +49,8 @@ EXPLANATIONS: dict[str, str] = {
         "Sorunuzu anladım ama bu hesabı yapan kayıtlı bir tarifim yok. "
         "Yalnızca önceden yazılmış ve doğrulanmış tarifleri çalıştırıyorum; "
         "soru başına yeni bir hesap uydurmuyorum, çünkü uydurduğum bir hesabın "
-        "sonucunu karşılaştırabileceğim bir ölçüt olmaz. Elimdeki tarifler "
-        "konut kredisi ve faizi, reelleştirme, tüketici kredisi dağılımı, il "
-        "bazında kredi-mevduat ve ipotekli satış payı konularını kapsıyor."
+        "sonucunu karşılaştırabileceğim bir ölçüt olmaz. Kayıtlı yetenek "
+        "başlıklarını kullanarak soruyu daraltırsanız yeniden deneyebilirim."
     ),
     "missing_context": (
         "Bu işlem mevcut bir tablonun üzerine ekleme yapıyor, elimde ise henüz "
@@ -397,7 +396,12 @@ _DETAIL_CODES = frozenset(
 )
 
 
-def explain_refusal(error_code: str, detail: str | None = None) -> str:
+def explain_refusal(
+    error_code: str,
+    detail: str | None = None,
+    *,
+    capability_categories: tuple[str, ...] = (),
+) -> str:
     """Explain a refusal in the asker's terms. Never raises, never leaks a code.
 
     `detail` is the library's own message. It is appended only for the codes in
@@ -406,6 +410,9 @@ def explain_refusal(error_code: str, detail: str | None = None) -> str:
     """
 
     explanation = EXPLANATIONS.get(error_code, GENERIC_EXPLANATION)
+    if error_code == "unsupported_question" and capability_categories:
+        labels = ", ".join(dict.fromkeys(capability_categories))
+        explanation += f" Kayıtlı yetenek başlıkları: {labels}."
     if error_code in _DETAIL_CODES and detail:
         trimmed = " ".join(detail.split()).rstrip(".")
         if trimmed:
