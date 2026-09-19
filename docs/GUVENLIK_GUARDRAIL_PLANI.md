@@ -57,11 +57,26 @@ denetlendi (kaynak: bağımsız bir kod araması, iddia değil):
   olarak kaldığını ve sistem talimatını hiç etkilemediğini doğrulayan testler. Hepsi **ilk seferde
   geçti** — bunlar bug fix değil, zaten güvenli olan mimariyi (denetimde bulunan: ham belge/web
   metni selector'a hiç gitmiyor) regresyona karşı sabitleyen testler.
-- **Bilinçli olarak yapılmadı — global concurrency cap:** Streamlit'in `st.form` +
-  senkron `st.spinner` yürütme modeli oturum başına script çalıştırmayı zaten sıralıyor; bugünkü
-  tek-operatörlü yerel demo mimarisinde planın endişe ettiği "aynı anda çift gönderim" yarışı
-  pratikte oluşmuyor. Gelecekte çoklu-sekme/çoklu-kullanıcı senaryosu açılırsa yeniden
-  değerlendirilmeli — bugün spekülatif bir semafor eklemek yerine bu gerekçe kayda geçirildi.
+- **§8 rate limiting ve global concurrency cap eklendi (2026-09-19, aynı gün, Can'ın açık isteğiyle
+  — bu iki madde planın kendi tablosunda P0, "yerel tek-kullanıcı" gerekçesiyle ertelenmişti, sonra
+  yine de yapılmasına karar verildi):** yeni `orchestration/concurrency.py` —
+  `IdentityRateLimiter` (kimlik başına kaydırmalı pencere, varsayılan 10 çalışma/60sn) ve
+  `GlobalConcurrencyGuard` (süreç genelinde eşzamanlı çalışan sayısı, varsayılan 4) — planın
+  §8.6'daki tam önerisiyle birebir. `answer_question`'a bağlandı: replay ve Q20 kısayolu (ikisi de
+  "yeni iş" değil) hariç, her gerçek çalıştırmadan önce kontrol ediliyor; aşım `rate_limited` ile
+  reddediliyor, concurrency slotu `finally` ile her durumda serbest bırakılıyor. Her ikisi de
+  opsiyonel parametre olarak enjekte edilebilir (varsayılan: paylaşılan süreç-içi singleton).
+  Test paketini çalıştırırken bu paylaşılan singleton'lar testler arası kirlenmeye yol açtığı için
+  (`tests/conftest.py`'de her testten önce sıfırlanıyor) ve `scripts/run_narrow_eval.py`'nin tek
+  bir "eval_session" kimliğini kasıtlı olarak birçok soru için paylaşması gerçek bir çarpışma
+  yarattığı için (o script artık kendi geniş `IdentityRateLimiter`'ını enjekte ediyor — toplu
+  ölçüm aracı, etkileşimli kullanıcı oturumu değil) ikisi de düzeltildi. 13 yeni test
+  (`tests/test_orchestration_concurrency.py`, 9 birim + 4 entegrasyon), canlı CLI ve tarayıcıda
+  Q01→Q02 iki turluk akış ile doğrulandı (yanlış pozitif yok). Tam paket: 1426 geçti, 0 hata.
+  **Gerekçe hâlâ geçerli, sadece artık uygulanmış durumda:** bu iki kontrolün koruduğu senaryo
+  (çok kullanıcı, internete açık trafik) bugünkü yerel tek-operatörlü demoda oluşmuyor — bu, savunma
+  derinliği olarak ve planın kendi P0 kapısını kapatmak için yapıldı, aktif bir istismar bulunduğu
+  için değil.
 - **§12 SSRF ve parser saldırı fixture'ları tamamlandı (2026-09-19, aynı gün):**
   `tests/test_security_ssrf.py` (15 test) — HTTPS-dışı şema reddi (http/ftp/file/data/javascript/
   gopher), URL'de kimlik bilgisi reddi, özel port reddi, loopback/private/**cloud-metadata**
@@ -72,29 +87,36 @@ denetlendi (kaynak: bağımsız bir kod araması, iddia değil):
   `web/fetch.py` ve `web/parsers.py` zaten doğruydu, bunlar denetimde bulunan mevcut güvenliği
   regresyona karşı sabitleyen testler. Tam paket: 1411 geçti, 0 hata.
 - **§13 kabul özeti (2026-09-19):** aşağıdaki release-gate kanıtları bu tarih itibarıyla geçerli.
-  - **Test kanıtı:** `pytest tests/` → 1411 geçti, 0 başarısız, 6 atlandı, 53 bilinen ortam kaynaklı
+  - **Test kanıtı:** `pytest tests/` → 1426 geçti, 0 başarısız, 6 atlandı, 53 bilinen ortam kaynaklı
     hata (Windows `tmp_path` izin sorunu, kod değişikliğinden bağımsız — `git stash` ile tekrar
     tekrar doğrulandı).
   - **Limit/yetki sürümü:** `RunBudget` (4 script, 45sn, vb — `contracts/orchestration.py`),
-    `CircuitBreaker` (5 hata/60sn, 30sn cooldown — `llm/circuit_breaker.py`), `FetchLimits`
-    (2 redirect, 15sn, 10MB/25MB — `web/fetch.py`), `MAX_PDF_PAGES=200`, `MAX_ARCHIVE_ENTRIES`
-    (`web/parsers.py`) — hepsi kodda sabit, bu belgede iddia edilmiyor, dosya:satır ile izlenebilir.
-  - **Açık riskler (kabul edilmiş, gizlenmemiş):** per-identity rate limiting yok; global
-    concurrency cap yok (gerekçe yukarıda); geniş principal/session artifact-okuma yetkilendirmesi
-    yok (yerel tek-kullanıcı kararıyla düşük risk); DuckDB'ye özel saldırı testi yok (DuckDB zaten
-    kullanılmıyor, T18 kararı); Windows'ta parser rlimit çalışmıyor (POSIX-only, sadece timeout
-    sınırı geçerli).
+    `CircuitBreaker` (5 hata/60sn, 30sn cooldown — `llm/circuit_breaker.py`),
+    `IdentityRateLimiter` (10 çalışma/60sn kimlik başına) + `GlobalConcurrencyGuard` (4 eşzamanlı —
+    `orchestration/concurrency.py`), `FetchLimits` (2 redirect, 15sn, 10MB/25MB — `web/fetch.py`),
+    `MAX_PDF_PAGES=200`, `MAX_ARCHIVE_ENTRIES` (`web/parsers.py`) — hepsi kodda sabit, bu belgede
+    iddia edilmiyor, dosya:satır ile izlenebilir.
+  - **Açık riskler (kabul edilmiş, gizlenmemiş):** geniş principal/session artifact-okuma
+    yetkilendirmesi yok (yerel tek-kullanıcı kararıyla düşük risk — okuma yolu hâlâ session'a bağlı
+    değil); DuckDB'ye özel saldırı testi yok (DuckDB zaten kullanılmıyor, T18 kararı); Windows'ta
+    parser rlimit çalışmıyor (POSIX-only, sadece timeout sınırı geçerli).
   - **Public deploy profili / kurtarma runbook'u:** T13-D005 kararıyla moot — ürün yalnız yerel
     `streamlit run`/CLI ile çalışıyor, internete açık bir dağıtım yok. Bu ihtiyaç doğarsa §7'nin
     "Kullanıcı URL'si/web" ayrı profili ve §13'ün geri kalanı (TLS, erişim kontrolü, secret
     konfigürasyonu smoke testi) o zaman devreye girer; bugün için uygulanabilir/anlamlı değil.
   - **Rollback davranışı:** standart proje akışı — her commit ayrı, `git revert` ile geri alınabilir;
-    özel bir feature-flag/kill-switch mekanizması yok (planın §13'ü öneriyor, P2 kapsamında kaldı).
+    özel bir feature-flag/kill-switch mekanizması yok. **Düzeltme:** bu daha önce burada yanlışlıkla
+    "P2 kapsamında" diye not edilmişti — planın kendi tablosunda §13 (kill-switch dahil) aslında
+    **P0**. Doğrusu: yapılmadı, gerekçesi yerel tek-kullanıcı deploy kararı (aynı S03/S05 gerekçesi),
+    hackathon-sonrasına ertelenmiş değil.
+  - **Gerçekten P2 (hackathon sonrası) olan tek şey:** S14 — geniş kapsamlı fuzz/red-team testleri,
+    SBOM/CVE takip süreci, çoklu-host kota yönetimi. Planın kendi tablosunda böyle işaretli.
 - **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu, hepsi yukarıda gerekçeli):**
-  per-identity rate limiting, global concurrency cap, geniş principal/session yetkilendirmesi,
-  DuckDB'ye özel testler (uygulanabilir değil), Windows rlimit, resmi feature-flag/kill-switch.
-  Bugün yapılan iş bu belgenin tamamını bitirmiyor; gerçek durumu netleştirip sekiz somut boşluğu
-  kapatıyor ve kalanları gerekçesiyle kayda geçiriyor.
+  geniş principal/session artifact-okuma yetkilendirmesi, resmi feature-flag/kill-switch (ikisi de
+  P0 ama yerel tek-kullanıcı kararıyla düşük risk), DuckDB'ye özel testler (uygulanabilir değil),
+  Windows parser rlimit, ve S14 (gerçekten P2/hackathon-sonrası). Bugün yapılan iş bu belgenin
+  tamamını bitirmiyor; gerçek durumu netleştirip on somut boşluğu kapatıyor ve kalanları
+  gerekçesiyle kayda geçiriyor.
 
 ## 1. Güvenlik hedefi ve ürünle ilişkisi
 

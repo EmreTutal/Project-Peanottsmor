@@ -63,6 +63,25 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   `circuit_breaker` keyword param, default-constructed if not passed — no change to any existing
   call site. 9 new tests (7 unit, 2 integration through `select()`), full suite 1336 passed/0
   failed, live CLI smoke confirmed the normal path is unaffected.
+- **Same day, next item done: rate limiting + global concurrency cap (plan §8.6), touches your
+  `langgraph_adapter.py` and `refusal.py`.** New `orchestration/concurrency.py` —
+  `IdentityRateLimiter` (10 runs/60s per session) and `GlobalConcurrencyGuard` (4 concurrent,
+  process-wide), matching the plan's own numbers. Wired into `answer_question`: checked right
+  after the replay/Q20-clarification shortcuts (neither is new work, so neither is charged), the
+  concurrency slot released via `finally` around the `graph.invoke(...)` block so it can't leak on
+  any exception path. Both params are optional and default to a shared process-wide singleton —
+  real usage shares state across calls (the point of a rate limit), tests can inject isolated
+  instances. Added `"rate_limited"` to `refusal.py`'s `EXPLANATIONS` (was missing entirely).
+  Two real bugs found and fixed while testing, both worth knowing about: (1) the shared default
+  singletons leaked `_in_flight`/history state across the ~1400-test suite when run together —
+  fixed with an autouse fixture in new `tests/conftest.py` that resets both before every test;
+  (2) `scripts/run_narrow_eval.py` deliberately runs ~11 real questions through one shared
+  `"eval_session"` identity per pass (so `produced` can chain continuations) — legitimate batch
+  tooling, not abuse, but it tripped the new limiter every time. It now injects its own generous
+  `IdentityRateLimiter(max_per_window=1000)` rather than loosening the interactive default for
+  everyone. 13 new tests (`tests/test_orchestration_concurrency.py`, 9 unit + 4 integration
+  through `answer_question`), live-verified via CLI and a real 2-turn Q01→Q02 browser session
+  (no false positives). Full suite: 1426 passed, 0 failed.
 
 ### 2. Live MIA routing for the analytics tools and the new recipes (task T07, Medium)
 - **Current status audit, 19 Sept:** the focused 37-call analytics-tool run is complete
