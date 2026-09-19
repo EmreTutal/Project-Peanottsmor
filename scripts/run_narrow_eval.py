@@ -47,9 +47,18 @@ from peanottsmor.contracts import (  # noqa: E402
 from peanottsmor.evidence import ArtifactStore  # noqa: E402
 from peanottsmor.llm import SelectorOutcome  # noqa: E402
 from peanottsmor.orchestration import (  # noqa: E402
+    IdentityRateLimiter,
     answer_clarification,
     answer_question,
 )
+
+#: All cases in one `run_eval` pass share a single "eval_session" identity
+#: (see `run_case` below) so `produced` can chain continuations across them --
+#: that is a deliberate, trusted internal measurement tool making many calls
+#: quickly, not an interactive user session, so it is exempt from the
+#: interactive default (GUVENLIK_GUARDRAIL_PLANI.md section 8) rather than
+#: loosening that default for everyone.
+_EVAL_RATE_LIMITER = IdentityRateLimiter(max_per_window=1000)
 from peanottsmor.scripts.registry import build_registry  # noqa: E402
 
 QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
@@ -333,6 +342,7 @@ def _run_clarification_case(
         session_id=f"eval_session_{case['id']}",
         command_id=f"eval_ask_{case['id']}",
         database_path=database,
+        rate_limiter=_EVAL_RATE_LIMITER,
     )
     if asked.clarification is None:
         return CaseOutcome(
@@ -428,6 +438,7 @@ def run_case(
         session_id="eval_session",
         command_id=f"eval_{case_id}",
         database_path=database,
+        rate_limiter=_EVAL_RATE_LIMITER,
     )
     duration_ms = int((time.perf_counter() - started) * 1000)
     observed = _observed_disposition(answer)

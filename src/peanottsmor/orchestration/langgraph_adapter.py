@@ -49,6 +49,12 @@ from ..evidence import (
 from ..llm import Selector, selection_output_schema
 from ..scripts.registry import ScriptRegistry, build_registry
 from ..scripts.spec import RegisteredWorkflow
+from .concurrency import (
+    ConcurrencyLimitExceeded,
+    GlobalConcurrencyGuard,
+    IdentityRateLimiter,
+    RateLimitExceeded,
+)
 from .context import compile_selection_context
 from .constraints import extract_reference_month, reference_month_error_code
 from .engine import (
@@ -101,6 +107,13 @@ configure_langgraph_runtime()
 
 #: Where the checkpointer and the two domain tables share one local file.
 DATABASE_RELATIVE_PATH = Path("runtime") / "state" / "orchestrator.sqlite3"
+
+#: Process-wide defaults (GUVENLIK_GUARDRAIL_PLANI.md section 8) -- shared
+#: across every `answer_question` call in this process so the limits mean
+#: something; a caller (tests, mainly) can still inject its own instance to
+#: keep runs isolated.
+_DEFAULT_RATE_LIMITER = IdentityRateLimiter()
+_DEFAULT_CONCURRENCY_GUARD = GlobalConcurrencyGuard()
 
 #: Plan compilation names its own refusal reasons. Only the wording moved out
 #: to `refusal.py`; this table stays because one compiler reason routes to a
@@ -1177,6 +1190,8 @@ def answer_question(
     command_id: str | None = None,
     expected_revision: int | None = None,
     database_path: Path | None = None,
+    rate_limiter: IdentityRateLimiter | None = None,
+    concurrency_guard: GlobalConcurrencyGuard | None = None,
 ) -> AnswerResponse:
     """Run one question through the graph, under a once-only command.
 
@@ -1255,6 +1270,27 @@ def answer_question(
             database=database,
         )
 
+    # GUVENLIK_GUARDRAIL_PLANI.md section 8: a rejected request must not start
+    # inference. Checked here, after the replay/Q20 shortcuts (neither is new
+    # work) and before anything expensive -- a replay or a stale-screen
+    # refusal above never touches either budget.
+    limiter = rate_limiter or _DEFAULT_RATE_LIMITER
+    guard = concurrency_guard or _DEFAULT_CONCURRENCY_GUARD
+    try:
+        limiter.check_and_record(session)
+        guard.acquire()
+    except (RateLimitExceeded, ConcurrencyLimitExceeded):
+        store.fail_command(command)
+        return failure_response(
+            identity,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="rate_limited",
+                answer_tr=explain_refusal("rate_limited"),
+            ),
+            session_revision=reservation.session_revision,
+        )
+
     deps = RunDependencies(
         request=request,
         selector=selector,
@@ -1282,6 +1318,8 @@ def answer_question(
     except Exception:
         store.fail_command(command)
         raise
+    finally:
+        guard.release()
 
     if carrier.clarification is not None:
         before = store.read_session(session)

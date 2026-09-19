@@ -120,11 +120,28 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   that against regression. Added a §13 release-gate summary to the plan doc itself (test evidence,
   every enforced limit's file:line, open risks named not hidden, why a public-deploy runbook is
   moot given T13-D005, rollback = ordinary git revert). Full suite: 1411 passed, 0 failed.
+- **Correction, same day:** I'd mislabeled rate limiting, concurrency cap and the kill-switch as
+  "P2/post-hackathon" above — checked the plan's own work-package table again and they're actually
+  **P0**, just judged low-practical-risk given the local-only deploy. Only S14 (broad fuzz/red-team,
+  SBOM/CVE, multi-host) is genuinely P2 in the plan's own tiering.
+- **Rate limiting + global concurrency cap built (2026-09-19, same session, at Can's explicit
+  request to keep going on the P0 items):** new `orchestration/concurrency.py` —
+  `IdentityRateLimiter` (10 runs/60s per session) and `GlobalConcurrencyGuard` (4 concurrent,
+  process-wide), matching plan section 8.6's numbers exactly. Wired into `answer_question`
+  (`langgraph_adapter.py`, Emir's file): checked before any expensive work, replay/Q20 shortcuts
+  exempt since they're not new work, the concurrency slot released via `finally` on every exit
+  path. Found and fixed two real collisions while testing: the shared default singletons leaked
+  state across the ~1400-test suite (fixed with an autouse reset in new `tests/conftest.py`), and
+  `scripts/run_narrow_eval.py` deliberately reuses one `"eval_session"` identity across ~11
+  real questions in a single batch run, which is legitimate internal tooling, not abuse — it now
+  injects its own generous `IdentityRateLimiter`. 13 new tests
+  (`tests/test_orchestration_concurrency.py`), live-verified via CLI and a real 2-turn Q01→Q02
+  browser session (no false positives). Full suite: 1426 passed, 0 failed.
 - **Still genuinely missing (all named with reasoning in the plan doc, not left ambiguous):**
-  per-identity rate limiting, global concurrency cap (reasoned out above), broad session/principal
-  artifact-read authorization (low practical risk given local-only deploy), DuckDB-specific attack
-  tests (not applicable — DuckDB isn't used, per T18), Windows parser rlimit (POSIX-only), a formal
-  feature-flag/kill-switch mechanism (P2, post-hackathon per the plan's own tiering).
+  broad session/principal artifact-read authorization (P0, low practical risk given local-only
+  deploy), a formal feature-flag/kill-switch mechanism (also P0, same reasoning), DuckDB-specific
+  attack tests (not applicable — DuckDB isn't used, per T18), Windows parser rlimit (POSIX-only).
+  Genuinely P2/post-hackathon: S14 only.
 
 ## Handoff from Kadir, 19 Sept — independent verification line
 Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.

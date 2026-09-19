@@ -175,6 +175,11 @@ EXPLANATIONS: dict[str, str] = {
         "Çalışma bir kontrolde durdu ve bu durum için kayıtlı bir düzeltme yolum "
         "yok. Kural dışına çıkıp devam etmek yerine durdum."
     ),
+    "rate_limited": (
+        "Çok sık işlem başlatıldı, bu yüzden yeni hesaba başlamadım. Kısa bir "
+        "süre sonra tekrar deneyin; bekleyen bir hesap varsa önce onun "
+        "sonucunu görürsünüz."
+    ),
     "budget_exhausted": (
         "Bu soru için ayrılan çalıştırma bütçesi doldu ve kalan adımlar "
         "yürütülmedi. Soruyu daha dar bir kapsamda sorarsanız bütçe içinde "
