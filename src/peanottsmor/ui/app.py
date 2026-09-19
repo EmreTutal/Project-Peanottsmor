@@ -30,7 +30,7 @@ from peanottsmor.orchestration.trace import (
     redact_recorded_url,
 )
 from peanottsmor.scripts.registry import build_registry
-from peanottsmor.ui.trace_view import ABSENT_TR
+from peanottsmor.ui.trace_view import ABSENT_TR, medallion_lines
 
 
 #: The canonical Q01-Q21 set and the committed record of what each one does.
@@ -230,6 +230,13 @@ def _render_trace_panel(st, trace) -> None:
             identity.append(f"Context paketi: `{trace.context_package_id}`")
         identity.append(f"Veri seti sha256: `{trace.dataset_sha256 or ABSENT_TR}`")
         st.caption("  \n".join(identity))
+
+        # The data layers the answer's numbers came through, quoted from the
+        # Gold/Silver manifests of each cited snapshot (medallion slice, Faz 1).
+        for lineage in trace.medallion:
+            layers = medallion_lines(lineage)
+            st.markdown(f"**{layers[0]}**")
+            st.code("\n".join(layers[1:]), language=None)
 
         web_fields = [
             ("Fetch zamanı", trace.fetched_at),

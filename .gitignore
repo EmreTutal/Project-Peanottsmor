@@ -20,6 +20,14 @@
 !/data/catalog/datasets.csv
 !/data/catalog/series_bindings.csv
 !/data/catalog/series_registry_full_v1.csv
+# The reference medallion slice (TP.KTF12), all three layers: the catalog binds
+# `evds.housing_loan_rate` to its Gold, and with Bronze (raw response + ingestion
+# manifest, no credential: the key travels only as a request header) and Silver
+# in the repo a clean clone can rebuild Gold from the raw bytes and compare.
+!/data/raw/evds/20260915T130224Z_1d809b37/**
+!/data/manifests/ingestion/20260915T130224Z_1d809b37.json
+!/data/normalized/evds/20260915T130224Z_1d809b37/**
+!/data/curated/evds/housing_loan_rate_monthly/**
 # The locked Day 2 feature mart and its quality record are small reviewed analysis artifacts.
 !/data/features/day2_feature_matrix.csv
 !/data/quality/day2_feature_quality.json

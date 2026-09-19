@@ -93,6 +93,12 @@ CONTINUATION_FAMILIES: dict[str, str | None] = {
     "LAG": None,
     # T06 extends the Q02 table only; the recipe refuses any other producer.
     "KFE": "deflate_housing_credit",
+    # T02 generic operator continuation: once on Q01's table, once on Q02's,
+    # whose real column is the one level a second operator is most asked for.
+    "OP": None,
+    "OPR": "deflate_housing_credit",
+    # Faz 2a: catalog series appended to Q01's table.
+    "APP": None,
 }
 
 
@@ -203,6 +209,34 @@ def test_q05_descriptor_locks_the_denominator() -> None:
 
     assert "Payda toplam tüketici kredileridir" in descriptor.description_tr
     assert "toplam kredi stoku içindeki pay" in descriptor.description_tr
+
+
+@pytest.mark.parametrize(
+    ("script_id", "phrases"),
+    [
+        # CP11: "seviyesi ne zaman değişti" rebuilt Q01 instead of continuing the table.
+        ("change_point", ("seviyesi ne zaman değişti", "tabloyu yeniden üretmez")),
+        # N35: "aykırı ayları temizle" was taken by anomaly 3/3 on 19 Sept.
+        ("anomaly", ("düzeltmez veya temizlemez",)),
+        # N47: "İstanbul KFE" was taken by the national-only KFE recipe 3/3 on 19 Sept.
+        ("append_housing_price_index", ("Istanbul", "bu tarif secilmez")),
+        # N50 and N28, measured and fixed on 19 Sept.
+        ("apply_operator_to_active_table", ("yıllık (12 aylık) değişim",)),
+        ("analyze_nonperforming_loan_ratio", ("Payda yalnız toplam kredilerdir",)),
+        # N53.
+        ("append_catalog_series_to_active_table", ("günlük veya haftalık seriyi",)),
+    ],
+)
+def test_descriptors_keep_the_exclusions_the_live_probes_needed(script_id, phrases) -> None:
+    """Each sentence here closed a measured false accept; losing one reopens it silently."""
+
+    descriptor = next(
+        item
+        for item in build_registry().descriptors()
+        if item.script_ref.script_id == script_id
+    )
+    for phrase in phrases:
+        assert phrase in descriptor.description_tr, (script_id, phrase)
 
 
 def test_probe_mode_order_prefers_guided_json_before_prompt_only(probe):

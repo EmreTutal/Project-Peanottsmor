@@ -137,6 +137,18 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   wording and its live measurement still wait for KADIR. This is routing hardening and does not
   reopen the completed derived-column item.
 
+## Handoff from Kadir, 19 Sept — independent verification line
+Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.
+
+1. **Combined live MIA probe on the current 22-recipe menu** (the last attempt was killed by the
+   OS for low memory; close other apps first):
+   `python scripts/probe_mia_structured_output.py --mode json_prompt --family OP --family OPR --family APP --family NPL --family CDR --family KFE --family Q21 --family Q02 --family Q01 --family INDEX --family SHARE --family CP --family ANOM --family LAG --output runtime/logs/mia_selector_probe_faz0_v3.json`
+   then `python scripts/probe_mia_refusal_routing.py --output runtime/logs/mia_refusal_probe_faz0_v3.json`.
+   - Accept when: N47 and N35 refused 3/3; CP11 reaches `change_point`; OP, OPR, APP all correct;
+     no family below run 2 in the ticket (selector 125/132, negative arm 49/52).
+   - Write the counts into the ticket's "Live routing" section as run 3. A regression goes back to
+     Kadir with the failing case ids; do not change descriptors on this line.
+
 ## Not yours
 - Generic operator continuation and multi-step plans in the LangGraph adapter are cut before the freeze; do not start them. (Task T23 above sits right on top of this — read its ticket before assuming it reopens this line.)
 

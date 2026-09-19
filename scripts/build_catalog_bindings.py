@@ -31,6 +31,11 @@ REPO = Path(__file__).resolve().parents[1]
 CATALOG = REPO / "data" / "catalog"
 FULL = "data/handoff/agent_questions_full_v1"
 DAY1 = "data/handoff/day1"
+#: The reference medallion slice (`scripts/build_medallion_evds_rate.py`):
+#: Bronze TP.KTF12 → weekly Silver → `calendar_month_mean@1` Gold.
+GOLD_HOUSING_RATE = (
+    "data/curated/evds/housing_loan_rate_monthly/20260915T130224Z_1d809b37/observations.csv"
+)
 
 # dataset_id, relative_path, kind, period_encoding, period_columns, grain,
 # entity_column, aggregate_entities
@@ -48,6 +53,7 @@ DATASETS: tuple[tuple[str, ...], ...] = (
     ("full_v1.finturk_gold", f"{FULL}/finturk_gold.csv", "panel", "year_month_pair", "yil|ay", "quarterly", "sehir", "YURT DIŞI"),
     ("full_v1.finturk_sectoral_credits", f"{FULL}/finturk_sectoral_credits.csv", "panel", "year_month_pair", "yil|ay", "quarterly", "sehir", "YURT DIŞI"),
     ("full_v1.finturk_population_branches", f"{FULL}/finturk_population_branches.csv", "panel", "year_month_pair", "yil|ay", "quarterly", "sehir", ""),
+    ("gold.evds_housing_loan_rate", GOLD_HOUSING_RATE, "series", "iso_month", "month", "monthly", "", ""),
 )
 
 _BDDK_URL = "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir"
@@ -123,11 +129,18 @@ CURATION: tuple[tuple[str, ...], ...] = (
 DAY1_BINDINGS: tuple[tuple[str, str, str], ...] = (
     ("bddk.housing_loans.total", "day1.p0_monthly", "housing_loans_total_try_million"),
     ("bddk.consumer_loans.total", "day1.p0_monthly", "consumer_loans_total_try_million"),
-    ("evds.housing_loan_rate", "day1.p0_monthly", "housing_loan_rate_percent"),
     ("evds.cpi", "day1.p0_monthly", "cpi_2025_100"),
     ("evds.housing_price_index", "day1.p0_monthly", "housing_price_index"),
     ("evds.housing_sales.total", "day1.p0_monthly", "housing_sales_total_count"),
     ("evds.housing_sales.mortgaged", "day1.p0_monthly", "housing_sales_mortgaged_count"),
+)
+
+# Day-1-registered series whose values are read from a medallion Gold snapshot
+# instead of the day-1 package. The registration (unit, rule, coverage) stays
+# day 1's; only where the numbers come from moves. The Gold equals the day-1
+# column month for month (`tests/test_medallion_evds_rate.py`).
+GOLD_BINDINGS: tuple[tuple[str, str, str], ...] = (
+    ("evds.housing_loan_rate", "gold.evds_housing_loan_rate", "housing_loan_rate_percent"),
 )
 
 # Where a converted series can be recomputed from, at the frequency it was
@@ -250,6 +263,10 @@ def main() -> None:
     bindings += [
         _binding(sid, dsid, col, "day1 kaydina bagli")
         for sid, dsid, col in DAY1_BINDINGS
+    ]
+    bindings += [
+        _binding(sid, dsid, col, "medallion gold (calendar_month_mean@1)")
+        for sid, dsid, col in GOLD_BINDINGS
     ]
     _write(
         CATALOG / "series_bindings.csv",

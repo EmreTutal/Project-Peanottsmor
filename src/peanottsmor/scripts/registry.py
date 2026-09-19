@@ -55,6 +55,16 @@ from ..analytics.recipes.registered_series_table import (
     SCRIPT_REF as REGISTERED_SERIES_TABLE_SCRIPT_REF,
     build_registered_series_table,
 )
+from ..analytics.recipes.append_catalog_series import (
+    AppendCatalogSeriesParams,
+    SCRIPT_REF as APPEND_CATALOG_SCRIPT_REF,
+    append_catalog_series_to_active_table,
+)
+from ..analytics.recipes.operator_continuation import (
+    ApplyOperatorParams,
+    SCRIPT_REF as OPERATOR_CONTINUATION_SCRIPT_REF,
+    apply_operator_to_active_table,
+)
 from ..analytics.recipes.banking_ratios import (
     CreditDepositRatioParams,
     CREDIT_DEPOSIT_SCRIPT_REF,
@@ -314,6 +324,45 @@ def build_registry() -> ScriptRegistry:
             ),
             RegisteredScript(
                 spec=_spec(
+                    script_ref=OPERATOR_CONTINUATION_SCRIPT_REF,
+                    name_tr="Aktif tabloya hesaplanmış sütun ekleme",
+                    description_tr=(
+                        "Aktif tablodaki bir veya iki sütundan tek bir yeni sütun hesaplar: "
+                        "iki sütunun oranı (ratio), aylık fark (delta), aylık yüzde değişim "
+                        "(pct_change), bir baz ay = 100 endeks (rebase_index) veya tablodaki "
+                        "bir fiyat endeksiyle reel değer (deflate). Önceki sütunları korur, "
+                        "yeni veri getirmez. Aynı sütunu üreten daha dar bir tarif varsa o "
+                        "seçilir; kırılma, aykırı ay veya ilişki analizi yapmaz. Değişimi "
+                        "yalnız bir önceki aya göre hesaplar; yıllık (12 aylık) değişim, "
+                        "hareketli ortalama veya kümülatif toplam hesaplamaz."
+                    ),
+                    params_model=ApplyOperatorParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=ApplyOperatorParams,
+                handler=apply_operator_to_active_table,
+            ),
+            RegisteredScript(
+                spec=_spec(
+                    script_ref=APPEND_CATALOG_SCRIPT_REF,
+                    name_tr="Aktif tabloya katalogdan seri ekleme",
+                    description_tr=(
+                        "Katalogda kayıtlı bir ila üç aylık seriyi, aktif tablonun "
+                        "aylarıyla eşleştirerek yeni sütun olarak ekler; önceki sütunları "
+                        "korur ve dönemi aktif tablodan alır. Seri tablonun bütün aylarını "
+                        "kapsamalıdır. Hesap yapmaz; aynı seriyi ekleyen daha dar bir tarif "
+                        "varsa o seçilir, aktif tablo yoksa kullanılmaz. Yalnız aylık seri "
+                        "ekler; günlük veya haftalık seriyi aylığa çevirmez, il veya bölge "
+                        "kırılımı eklemez."
+                    ),
+                    params_model=AppendCatalogSeriesParams,
+                    requires_active_artifact=True,
+                ),
+                params_model=AppendCatalogSeriesParams,
+                handler=append_catalog_series_to_active_table,
+            ),
+            RegisteredScript(
+                spec=_spec(
                     script_ref=Q15_SCRIPT_REF,
                     name_tr="İllerde turizm ve tarım kredisi yoğunlaşması",
                     description_tr=(
@@ -455,7 +504,9 @@ def build_registry() -> ScriptRegistry:
                     description_tr=(
                         "BDDK aylık takipteki alacak ve toplam kredi stoklarından "
                         "takipteki alacak oranını hesaplar; aylık oran değişimini "
-                        "pay ve payda katkılarına tam uzlaştırarak ayırır."
+                        "pay ve payda katkılarına tam uzlaştırarak ayırır. Payda yalnız "
+                        "toplam kredilerdir; toplam aktif, menkul değer veya başka bir "
+                        "paydaya göre pay hesaplamaz."
                     ),
                     params_model=NonperformingLoanRatioParams,
                 ),
@@ -564,7 +615,10 @@ def build_registry() -> ScriptRegistry:
                         "Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun "
                         "hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat "
                         "endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif "
-                        "dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz."
+                        "dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz. "
+                        "Yalniz Turkiye geneli KFE'yi ekler. Soru bir il, sehir veya bolge "
+                        "adi iceriyorsa (or. Istanbul, Ankara, Izmir, Ege) bu tarif secilmez; "
+                        "il veya bolge bazli endeks katalogda yoktur."
                     ),
                     params_model=HousingPriceIndexParams,
                     requires_active_artifact=True,
@@ -595,7 +649,9 @@ def build_registry() -> ScriptRegistry:
                     name_tr="Kırılma noktası tespiti",
                     description_tr=(
                         "Aylık bir serinin ortalama seviyesinin veya büyüme hızının "
-                        "değiştiği tarihleri bulur. Neden belirtmez."
+                        "değiştiği tarihleri bulur. Neden belirtmez. Aktif tablodaki bir "
+                        "sütunun 'seviyesi ne zaman değişti', 'ne zaman kırıldı' veya "
+                        "'rejim değiştirdi' soruları bu tarife gider; tabloyu yeniden üretmez."
                     ),
                     params_model=ChangePointParams,
                     requires_active_artifact=True,
@@ -609,7 +665,8 @@ def build_registry() -> ScriptRegistry:
                     name_tr="Aykırı ay tespiti",
                     description_tr=(
                         "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. "
-                        "Hata veya neden belirtmez."
+                        "Hata veya neden belirtmez. Değerleri düzeltmez veya temizlemez; "
+                        "aykırı ayları çıkarılmış ya da düzeltilmiş yeni bir seri üretmez."
                     ),
                     params_model=AnomalyParams,
                     requires_active_artifact=True,

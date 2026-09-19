@@ -25,7 +25,7 @@ evds.bist_gold_close.try_per_gram,full_v1.evds_bist_gold_monthly,bist_gold_close
 evds.commercial_loan_rate,full_v1.evds_monthly,commercial_loan_rate_percent,,,
 evds.cpi,day1.p0_monthly,cpi_2025_100,,,day1 kaydina bagli
 evds.gram_gold.try,full_v1.evds_monthly,gram_gold_try,,,
-evds.housing_loan_rate,day1.p0_monthly,housing_loan_rate_percent,,,day1 kaydina bagli
+evds.housing_loan_rate,gold.evds_housing_loan_rate,housing_loan_rate_percent,,,medallion gold (calendar_month_mean@1)
 evds.housing_price_index,day1.p0_monthly,housing_price_index,,,day1 kaydina bagli
 evds.housing_sales.mortgaged,day1.p0_monthly,housing_sales_mortgaged_count,,,day1 kaydina bagli
 evds.housing_sales.total,day1.p0_monthly,housing_sales_total_count,,,day1 kaydina bagli

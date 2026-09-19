@@ -2196,6 +2196,191 @@
         ]
       },
       "note": "18 Eylül canlı smoke: bu ifade aktif tablo varken iki denemede de analyze_housing_credit_rate'e gitti (ANALYTICS_LIVE_SMOKE.md 1a). Descriptor önerisi MIA_ANALYTICS_ROUTING_PROBE.md'de."
+    },
+    {
+      "id": "OP01",
+      "family": "OP",
+      "question_tr": "Bu tablodaki konut kredisi bakiyesinin aylık yüzde değişimini yeni sütun olarak ekle.",
+      "active": true,
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "pct_change",
+        "column": "housing_loans_total_try_million"
+      }
+    },
+    {
+      "id": "OP02",
+      "family": "OP",
+      "question_tr": "Konut kredisi stokunu 2023 Ocak = 100 olacak şekilde endeksleyip tabloya ekle.",
+      "active": true,
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "rebase_index",
+        "column": "housing_loans_total_try_million",
+        "base_period": "2023-01"
+      }
+    },
+    {
+      "id": "OP03",
+      "family": "OP",
+      "question_tr": "Faiz oranının aydan aya kaç puan değiştiğini tabloya sütun olarak ekle.",
+      "active": true,
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "delta",
+        "column": "housing_loan_rate_percent"
+      }
+    },
+    {
+      "id": "OP04",
+      "family": "OP",
+      "question_tr": "Konut kredisi bakiyesinin bir önceki aya göre farkını hesaplayıp tabloya ekle.",
+      "active": true,
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "delta",
+        "column": "housing_loans_total_try_million"
+      }
+    },
+    {
+      "id": "OP05",
+      "family": "OP",
+      "question_tr": "Tablodaki kredi stokunun aylık büyüme oranını yüzde olarak yeni sütun yap.",
+      "active": true,
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "pct_change",
+        "column": "housing_loans_total_try_million"
+      }
+    },
+    {
+      "id": "OP06",
+      "family": "OP",
+      "question_tr": "Kredi bakiyesini 2021-01 baz alınarak 100'e endeksle ve sütun olarak ekle.",
+      "active": true,
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "rebase_index",
+        "column": "housing_loans_total_try_million",
+        "base_period": "2021-01"
+      }
+    },
+    {
+      "id": "OPR01",
+      "family": "OPR",
+      "question_tr": "Reel konut kredisi sütununun aylık yüzde değişimini tabloya ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "pct_change",
+        "column": "housing_loans_real_2025_12_try_million"
+      }
+    },
+    {
+      "id": "OPR02",
+      "family": "OPR",
+      "question_tr": "Tablodaki reel konut kredisi sütununu 2022 Haziran = 100 olacak şekilde endeksleyip yeni sütun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "rebase_index",
+        "column": "housing_loans_real_2025_12_try_million",
+        "base_period": "2022-06"
+      },
+      "note": "İlk ifade ('Reel konut kredisini ... endeksle') 19 Eylül probe'unda 3/3 real_housing_credit_index'e gitti; o tarif tam olarak bunu yaptığı için model seçimi savunulabilir. İfade aktif tablo sütununu hedefleyecek biçimde netleştirildi."
+    },
+    {
+      "id": "OPR03",
+      "family": "OPR",
+      "question_tr": "Reel konut kredisinin nominal konut kredisine oranını yüzde olarak yeni sütun ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "ratio",
+        "column": "housing_loans_real_2025_12_try_million",
+        "other_column": "housing_loans_total_try_million"
+      }
+    },
+    {
+      "id": "OPR04",
+      "family": "OPR",
+      "question_tr": "Reel kredi bakiyesinin aydan aya farkını tabloya ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "expected_script_id": "apply_operator_to_active_table",
+      "expected_arguments": {
+        "operation": "delta",
+        "column": "housing_loans_real_2025_12_try_million"
+      }
+    },
+    {
+      "id": "APP01",
+      "family": "APP",
+      "question_tr": "Bu tabloya TÜFE serisini de ekle.",
+      "active": true,
+      "expected_script_id": "append_catalog_series_to_active_table",
+      "expected_arguments": {},
+      "free_arguments": [
+        "series_queries"
+      ]
+    },
+    {
+      "id": "APP02",
+      "family": "APP",
+      "question_tr": "Aktif tabloya politika faizini yeni sütun olarak ekle.",
+      "active": true,
+      "expected_script_id": "append_catalog_series_to_active_table",
+      "expected_arguments": {},
+      "free_arguments": [
+        "series_queries"
+      ]
+    },
+    {
+      "id": "APP03",
+      "family": "APP",
+      "question_tr": "Tabloya konut fiyat endeksini ve TÜFE'yi aynı aylar için ekle.",
+      "active": true,
+      "expected_script_id": "append_catalog_series_to_active_table",
+      "expected_arguments": {},
+      "free_arguments": [
+        "series_queries"
+      ]
+    },
+    {
+      "id": "APP04",
+      "family": "APP",
+      "question_tr": "Mevcut tablonun yanına katalogdaki dolar kurunu ekle.",
+      "active": true,
+      "expected_script_id": "append_catalog_series_to_active_table",
+      "expected_arguments": {},
+      "free_arguments": [
+        "series_queries"
+      ]
+    },
+    {
+      "id": "APP05",
+      "family": "APP",
+      "question_tr": "Bu tablodaki aylara toplam kredileri de sütun olarak getir.",
+      "active": true,
+      "expected_script_id": "append_catalog_series_to_active_table",
+      "expected_arguments": {},
+      "free_arguments": [
+        "series_queries"
+      ]
+    },
+    {
+      "id": "APP06",
+      "family": "APP",
+      "question_tr": "Tabloya tüketici fiyat endeksini ekle ki sonra reel hesap yapabilelim.",
+      "active": true,
+      "expected_script_id": "append_catalog_series_to_active_table",
+      "expected_arguments": {},
+      "free_arguments": [
+        "series_queries"
+      ]
     }
   ]
 }

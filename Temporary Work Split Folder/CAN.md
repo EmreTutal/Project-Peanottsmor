@@ -116,6 +116,20 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   tests (today's fixtures cover validation/injection, not those), and §13's formal acceptance
   report. All noted explicitly in the plan doc rather than left ambiguous.
 
+## Handoff from Kadir, 19 Sept — independent verification line
+Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.
+
+1. **Clean clone, fresh venv, cold start** on the pushed commit, both install paths. Then the full
+   suite with plain `pytest` (it now collects `tests/` only) and record passed/skipped/subtests.
+2. **Medallion slice in the clean clone:** `python scripts/build_medallion_evds_rate.py` must print
+   Gold `05e4832c8032…` (66 months) and rewrite nothing; `pytest tests/test_medallion_evds_rate.py`
+   must run the Bronze-rebuild test (Bronze and Silver are in the repo now, so it is not skipped).
+3. **UI smoke:** ask the Q01 question, open "Bu cevap nasıl üretildi" and check the
+   "Veri katmanları: evds.housing_loan_rate" card shows Bronze → Silver → Gold with the excluded
+   `2026-07-03`. Keep a screenshot as demo evidence.
+4. **Demo rehearsal:** add the medallion card to `docs/DEMO_SCRIPT.md` as the opening beat
+   (plan §12 steps 1–4) and rehearse it with the rest of the script.
+
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.
 - Multi-step plans in the orchestrator are cut; the demo uses two- and three-turn conversations instead.

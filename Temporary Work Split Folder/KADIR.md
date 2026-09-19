@@ -186,8 +186,19 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
    three touched files are his). Still nobody's assigned as the plan's formal owner/reviewer per
    its own header — that's a team decision, not something this note settles.
 
+## Update 19 Sept (later): freeze cancelled, generic core started
+- **T02 (narrow) and Faz 2a done** — `apply_operator_to_active_table@1.0.0` and
+  `append_catalog_series_to_active_table@1.0.0`, offline suite 1398 passed, live routing measured.
+  Details and numbers: `analysis/tickets/TICKET-T02-operator-continuation.md`.
+- **Faz 1 (revised plan) medallion slice done:** EVDS TP.KTF12 Bronze → weekly Silver → `calendar_month_mean@1` Gold (66 months, equal to day 1), `evds.housing_loan_rate` bound to Gold, all three layers in the repo, trace card "Veri katmanları" in the UI. Clean clone, full suite and live probe handed to Can/Emir/Emre (their files, 19 Sept handoff).
+- Next, in order: routing hardening round (N47, N35, CP11 together, one probe) → Faz 2b (short
+  external series onto a longer active table, overlap trim) → Faz 3 (per-recipe registration
+  instead of the `claims.py` / `verification/registry.py` / `engine.py` chains; finance pack out of
+  the core; optional two-stage routing).
+
 ## Not yours, but you will be asked
-- Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them. (T23 above sits right on top of this — read its ticket before assuming it reopens this line.)
+- Multi-step plans (T04) remain cut. Generic operator continuation was cut before the freeze and
+  reopened on 19 Sept after the freeze was cancelled (T02 row above).
 - Q06, Q07, Q16 recipes are cut. Q10 belongs to EMIR only if time allows.
 
 ## Deadlines

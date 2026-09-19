@@ -11,10 +11,51 @@ so a value that is not in the record does not belong on the page either.
 
 from __future__ import annotations
 
+from ..lakehouse.medallion import MedallionLineage
 from ..orchestration.trace import RunTrace
 
 
 ABSENT_TR = "kayıt yok"
+
+
+def _short(sha: str | None) -> str:
+    """A hash as the eye compares it; the full value stays in the manifests."""
+
+    return sha[:12] if sha else ABSENT_TR
+
+
+def medallion_lines(lineage: MedallionLineage) -> tuple[str, ...]:
+    """Bronze → Silver → Gold for one cited snapshot, each value quoted."""
+
+    silver_bits = [f"sha256 {_short(lineage.silver_observations_sha256)}"]
+    if lineage.silver_row_count is not None:
+        frequency = f" {lineage.silver_frequency}" if lineage.silver_frequency else ""
+        silver_bits.append(f"{lineage.silver_row_count}{frequency} gözlem")
+    silver_bits.append(f"kalite {lineage.silver_quality or ABSENT_TR}")
+    gold_bits = [f"sha256 {_short(lineage.gold_observations_sha256)}"]
+    if lineage.gold_row_count is not None:
+        gold_bits.append(f"{lineage.gold_row_count} ay")
+    if lineage.window:
+        gold_bits.append(lineage.window)
+    gold_bits.append(f"kalite {lineage.gold_quality or ABSENT_TR}")
+    transform = lineage.transform or ABSENT_TR
+    if lineage.rounding:
+        transform += f" ({lineage.rounding})"
+    lines = [
+        f"Veri katmanları: {lineage.series_id or lineage.dataset_id}",
+        f"Bronze: {lineage.bronze_ingest_id or ABSENT_TR} · ham yanıt sha256 "
+        f"{_short(lineage.bronze_raw_sha256)}",
+        f"  ↓ {lineage.parser or ABSENT_TR}",
+        "Silver: " + " · ".join(silver_bits),
+        f"  ↓ {transform}",
+        "Gold: " + " · ".join(gold_bits),
+        f"  ↓ katalog binding: {lineage.snapshot_id}",
+    ]
+    if lineage.excluded_periods:
+        lines.append(
+            "Pencere dışı (Silver'da var, Gold'da yok): " + ", ".join(lineage.excluded_periods)
+        )
+    return tuple(lines)
 
 
 def trace_lines(trace: RunTrace) -> tuple[str, ...]:
@@ -57,6 +98,8 @@ def trace_lines(trace: RunTrace) -> tuple[str, ...]:
     lines.append(table)
 
     lines.append(f"Veri seti sha256: {trace.dataset_sha256 or ABSENT_TR}")
+    for lineage in trace.medallion:
+        lines.extend(medallion_lines(lineage))
 
     if trace.checks:
         lines.append(

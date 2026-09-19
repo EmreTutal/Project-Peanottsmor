@@ -150,7 +150,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "BDDK aylık takipteki alacak ve toplam kredi stoklarından takipteki alacak oranını hesaplar; aylık oran değişimini pay ve payda katkılarına tam uzlaştırarak ayırır.",
+      "description_tr": "BDDK aylık takipteki alacak ve toplam kredi stoklarından takipteki alacak oranını hesaplar; aylık oran değişimini pay ve payda katkılarına tam uzlaştırarak ayırır. Payda yalnız toplam kredilerdir; toplam aktif, menkul değer veya başka bir paydaya göre pay hesaplamaz.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Takipteki alacakların toplam kredilere oranı",
@@ -328,7 +328,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez.",
+      "description_tr": "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez. Değerleri düzeltmez veya temizlemez; aykırı ayları çıkarılmış ya da düzeltilmiş yeni bir seri üretmez.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Aykırı ay tespiti",
@@ -417,7 +417,44 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Yalnizca aktif Q02 reel konut kredisi tablosuna aylik Konut Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz.",
+      "description_tr": "Katalogda kayıtlı bir ila üç aylık seriyi, aktif tablonun aylarıyla eşleştirerek yeni sütun olarak ekler; önceki sütunları korur ve dönemi aktif tablodan alır. Seri tablonun bütün aylarını kapsamalıdır. Hesap yapmaz; aynı seriyi ekleyen daha dar bir tarif varsa o seçilir, aktif tablo yoksa kullanılmaz. Yalnız aylık seri ekler; günlük veya haftalık seriyi aylığa çevirmez, il veya bölge kırılımı eklemez.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Aktif tabloya katalogdan seri ekleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "The window is the active table's; only the series are chosen.",
+        "properties": {
+          "series_queries": {
+            "description": "Aktif tabloya eklenecek, katalogda kayıtlı aylık serilerin kullanıcının kullandığı adları; dönem aktif tablodan alınır.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Series Queries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "series_queries"
+        ],
+        "title": "AppendCatalogSeriesParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "append_catalog_series_to_active_table",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Yalnizca aktif Q02 reel konut kredisi tablosuna aylik Konut Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz. Yalniz Turkiye geneli KFE'yi ekler. Soru bir il, sehir veya bolge adi iceriyorsa (or. Istanbul, Ankara, Izmir, Ege) bu tarif secilmez; il veya bolge bazli endeks katalogda yoktur.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Konut Fiyat Endeksini aktif tabloya ekleme",
@@ -455,6 +492,80 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "append_mortgaged_sales_share",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Aktif tablodaki bir veya iki sütundan tek bir yeni sütun hesaplar: iki sütunun oranı (ratio), aylık fark (delta), aylık yüzde değişim (pct_change), bir baz ay = 100 endeks (rebase_index) veya tablodaki bir fiyat endeksiyle reel değer (deflate). Önceki sütunları korur, yeni veri getirmez. Aynı sütunu üreten daha dar bir tarif varsa o seçilir; kırılma, aykırı ay veya ilişki analizi yapmaz. Değişimi yalnız bir önceki aya göre hesaplar; yıllık (12 aylık) değişim, hareketli ortalama veya kümülatif toplam hesaplamaz.",
+      "kind": "recipe",
+      "lifecycle": "stable",
+      "name_tr": "Aktif tabloya hesaplanmış sütun ekleme",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "Flat on purpose: a small model fills named optional fields more reliably\nthan it picks a branch of a union.",
+        "properties": {
+          "base_period": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız rebase_index ve deflate için, kullanıcı bir baz ay söylediyse (YYYY-MM).",
+            "title": "Base Period"
+          },
+          "column": {
+            "description": "Aktif tablodaki ana sütunun adı (oranda pay, deflate'te nominal seri).",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "operation": {
+            "description": "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; delta: aylık fark; rebase_index: base_period = 100; deflate: other_column fiyat endeksiyle base_period fiyatlarına çevirme",
+            "enum": [
+              "ratio",
+              "pct_change",
+              "delta",
+              "rebase_index",
+              "deflate"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "other_column": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız ratio (payda) ve deflate (fiyat endeksi) için; diğerlerinde boş.",
+            "title": "Other Column"
+          }
+        },
+        "required": [
+          "operation",
+          "column"
+        ],
+        "title": "ApplyOperatorParams",
+        "type": "object"
+      },
+      "requires_active_artifact": true,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "apply_operator_to_active_table",
         "version": "1.0.0"
       }
     },
@@ -510,7 +621,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "description_tr": "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği tarihleri bulur. Neden belirtmez.",
+      "description_tr": "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği tarihleri bulur. Neden belirtmez. Aktif tablodaki bir sütunun 'seviyesi ne zaman değişti', 'ne zaman kırıldı' veya 'rejim değiştirdi' soruları bu tarife gider; tabloyu yeniden üretmez.",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Kırılma noktası tespiti",

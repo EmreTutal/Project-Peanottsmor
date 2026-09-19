@@ -372,7 +372,9 @@ def test_registry_entry_follows_the_existing_recipes() -> None:
     assert spec.requires_active_artifact is True
     assert spec.description_tr == (
         "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği "
-        "tarihleri bulur. Neden belirtmez."
+        "tarihleri bulur. Neden belirtmez. Aktif tablodaki bir sütunun 'seviyesi ne "
+        "zaman değişti', 'ne zaman kırıldı' veya 'rejim değiştirdi' soruları bu tarife "
+        "gider; tabloyu yeniden üretmez."
     )
     assert spec.allowed_phases == ("recipe_execution",)
     schema = spec.parameters_schema

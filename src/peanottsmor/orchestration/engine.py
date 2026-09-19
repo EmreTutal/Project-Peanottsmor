@@ -123,6 +123,48 @@ PLAN_TEMPLATES: dict[str, PlanTemplate] = {
             "common.series_binding",
         ),
     ),
+    # T02 (narrow): one operator on the active table. `operator.lineage_intact`
+    # is not bound -- the published rows are the parent's plus one column, not
+    # the operator table's -- and the three `continuation.*` checks carry its
+    # guarantees (`verification/operator_continuation.py`). All five
+    # recomputations are listed; the four the operation did not run report
+    # NOT_APPLICABLE, and the claim renderer requires the one it did to PASS.
+    "apply_operator_to_active_table": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="apply_operator_to_active_table", version="1.0.0"
+        ),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_operator_continuation_column",),
+        verifier_ids=(
+            "continuation.parent_preserved",
+            "continuation.inputs_match_parent",
+            "operator.ratio_recomputed",
+            "operator.pct_change_recomputed",
+            "operator.delta_recomputed",
+            "operator.rebase_index_recomputed",
+            "operator.deflate_recomputed",
+            "continuation.matches_operator",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
+    # Faz 2a: registered catalog series appended to the active table by month.
+    # The parent is checked by the same preservation rule as an operator
+    # continuation, reading the evidence's `added_columns`; the values by an
+    # independent lakehouse re-read.
+    "append_catalog_series_to_active_table": PlanTemplate(
+        script_ref=ScriptRef(
+            script_id="append_catalog_series_to_active_table", version="1.0.0"
+        ),
+        requires_active_artifact=True,
+        satisfies_requirement_ids=("R_appended_catalog_series",),
+        verifier_ids=(
+            "continuation.parent_preserved",
+            "append.catalog_values",
+            "common.evidence_binding",
+            "common.series_binding",
+        ),
+    ),
     "analyze_province_sector_concentration": PlanTemplate(
         script_ref=ScriptRef(
             script_id="analyze_province_sector_concentration", version="1.0.0"

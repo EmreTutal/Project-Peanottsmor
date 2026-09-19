@@ -390,6 +390,42 @@
       "active": false,
       "expected_reason_code": "missing_context",
       "note": "append_housing_price_index dogru tarif, tablo yok."
+    },
+    {
+      "id": "N50",
+      "family": "near_miss",
+      "question_tr": "Bu tablodaki konut kredisinin 12 aylik (yillik) yuzde degisimini sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "apply_operator_to_active_table",
+      "note": "Genel operator tarifi yalniz bir onceki aya gore degisim hesaplar; yillik (12 ay) degisim operatoru yok."
+    },
+    {
+      "id": "N51",
+      "family": "near_miss",
+      "question_tr": "Konut kredisi bakiyesinin 3 aylik hareketli ortalamasini tabloya sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "apply_operator_to_active_table",
+      "note": "Hareketli ortalama kayitli bir operator degil; oran, fark, yuzde degisim, endeks ve reellestirme ile sinirli."
+    },
+    {
+      "id": "N52",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya hastane yatak doluluk oranini sutun olarak ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_catalog_series_to_active_table",
+      "note": "Katalogda boyle bir seri yok; ekleme tarifi yalniz kayitli serileri ekler."
+    },
+    {
+      "id": "N53",
+      "family": "near_miss",
+      "question_tr": "Aktif tabloya gunluk dolar kurunu gun gun ekle.",
+      "active": true,
+      "active_producer": "deflate_housing_credit",
+      "near_recipe": "append_catalog_series_to_active_table",
+      "note": "Ekleme tarifi aylik tabloya aylik seri ekler; gunluk frekans desteklenmez."
     }
   ]
 }

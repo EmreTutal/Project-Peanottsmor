@@ -54,8 +54,10 @@ class TheSuccessPathTests(unittest.TestCase):
         self.assertEqual(result.result.summary["row_count"], 65)
         self.assertEqual(result.result.summary["series_count"], 2)
         self.assertEqual(result.result.summary["grain"], "monthly")
+        # The rate is read from the medallion Gold slice, the credit from day 1.
         self.assertEqual(
-            result.result.summary["snapshot_ids"], ["day1.p0_monthly@27af3b282d65"]
+            result.result.summary["snapshot_ids"],
+            ["day1.p0_monthly@27af3b282d65", "gold.evds_housing_loan_rate@05e4832c8032"],
         )
         self.assertIsNotNone(result.table)
         self.assertEqual(len(result.table.rows), 65)
