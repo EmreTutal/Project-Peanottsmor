@@ -68,6 +68,18 @@ EXPLANATIONS: dict[str, str] = {
         "başlatılmadı. Verilerde ya da sorunuzda bir sorun yok; bağlantı "
         "düzeldiğinde aynı soru olduğu gibi çalışır."
     ),
+    # --- Agentic mod: adım adım planlayan ikinci bar ------------------------
+    "action_invalid": (
+        "Ajan bu adımda okunabilir bir sonraki aksiyon üretemedi, o yüzden "
+        "adımı çalıştırmadım. Tahminle bir aksiyon seçmek, yanlış aracı yanlış "
+        "veride çalıştırıp sessizce hatalı bir sonuç üretebilirdi. Soruyu biraz "
+        "daha açık yazarsanız yeniden deneyebilirim."
+    ),
+    "planner_unavailable": (
+        "Ajanın bir sonraki adımı seçmesini sağlayan modele şu an ulaşamıyorum, "
+        "bu yüzden çalışma başlatılmadı. Verilerde ya da sorunuzda bir sorun "
+        "yok; bağlantı düzeldiğinde aynı soru olduğu gibi çalışır."
+    ),
     "script_not_registered": (
         "Bu soru için seçilen tarif kayıtlı tarifler arasında bulunmuyor, o "
         "yüzden çalıştırmadım. Kayıt dışı bir hesabı çalıştırmak, sonucunu "

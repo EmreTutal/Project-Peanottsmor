@@ -46,7 +46,7 @@ from ..orchestration.engine import PLAN_TEMPLATES
 from ..orchestration.execution import RunFailure, execute_recipe, publish_recipe_payload
 from ..scripts.registry import ScriptRegistry
 from ..verification import verify_recipe_payload
-from .boundary import ToolOutcome, call_tool
+from .boundary import ToolOutcome, call_tool, invalid_arguments_summary
 
 #: The status a failed independent verification reports. The recipe ran and
 #: its numbers did not survive recomputation: that is a defect to look at, not
@@ -93,7 +93,7 @@ def run_analytics_script(
             return ToolOutcome(
                 status=ExecutionStatus.INVALID,
                 error_code="arguments_invalid",
-                summary={"error_code": "arguments_invalid"},
+                summary={"error_code": "arguments_invalid", **invalid_arguments_summary(exc)},
                 warnings_tr=[f"{tool_name} parametreleri geçerli değil: {exc.error_count()} hata."],
             )
         selection = ExecuteSelection(

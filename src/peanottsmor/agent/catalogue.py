@@ -79,6 +79,7 @@ ACTIONS_TR: dict[str, dict[str, object]] = {
             "cause_column": "sebep olduğu düşünülen sütun",
             "effect_column": "etkilendiği düşünülen sütun",
             "hypothesis_tr": "kısa Türkçe hipotez cümlesi",
+            "claim_level": "association | causal (zorunlu); yalnız hüküm etiketini seçer",
         },
     },
     "answer": {

@@ -118,6 +118,22 @@ def _finish(
     )
 
 
+def _verified_sentences(observations: list[AgentObservation]) -> list[str]:
+    return [
+        observation.verified_answer_tr
+        for observation in observations
+        if observation.verified_answer_tr
+    ]
+
+
+def _join_sentences(sentences: list[str]) -> str:
+    return (
+        sentences[0]
+        if len(sentences) == 1
+        else "\n".join(f"{index}. {text}" for index, text in enumerate(sentences, start=1))
+    )
+
+
 def _finish_answer(
     run_id: str,
     observations: list[AgentObservation],
@@ -133,11 +149,7 @@ def _finish_answer(
     `inconclusive`, sources and all, never a confident guess dressed as one.
     """
 
-    verified = [
-        observation.verified_answer_tr
-        for observation in observations
-        if observation.verified_answer_tr
-    ]
+    verified = _verified_sentences(observations)
     if not verified:
         sources = tuple(
             dict.fromkeys(source for observation in observations for source in observation.sources)
@@ -150,14 +162,65 @@ def _finish_answer(
             status=ExecutionStatus.INCONCLUSIVE, answer_tr=answer_tr,
             error_code="data_limitation",
         )
-    answer_tr = (
-        verified[0]
-        if len(verified) == 1
-        else "\n".join(f"{index}. {text}" for index, text in enumerate(verified, start=1))
-    )
     return _finish(
         run_id, observations, published_tables, documents,
-        status=ExecutionStatus.OK, answer_tr=answer_tr, error_code=None,
+        status=ExecutionStatus.OK, answer_tr=_join_sentences(verified), error_code=None,
+    )
+
+
+#: Fixed, non-model text appended when a run stops before the model ever
+#: chose `answer`, but at least one step along the way already produced a
+#: verified sentence. Dropping that sentence just because the run ended
+#: early -- the step cap, or too many unproductive turns in a row -- would
+#: throw away exactly the material `_finish_answer` exists to preserve.
+_EARLY_STOP_NOTE_TR = (
+    " (Çalışma burada erken durdu; yukarıdakiler o ana kadar doğrulanmış sonuçlardır.)"
+)
+
+
+def _finish_incomplete(
+    run_id: str,
+    observations: list[AgentObservation],
+    published_tables: dict[str, ArtifactRef],
+    documents: list[ArtifactRef],
+    *,
+    fallback_code: str,
+) -> AgentRunResult:
+    """End a run the model never closed itself -- the step cap, or too many
+    unproductive turns in a row.
+
+    Two honesty rules the three call sites used to skip, all reporting
+    `budget_exhausted` regardless of what actually happened:
+
+    * The error code names the real cause. Only the step cap is actually a
+      budget question; a run stuck on an unparseable action or a repeated
+      refusal reports that step's own `error_code` (`action_invalid`,
+      `planner_unavailable`, `missing_context`, ...) so `explain_refusal`
+      tells the asker something they can act on instead of "try a narrower
+      question", which does nothing for a parser or connectivity fault.
+    * A verified sentence already earned this run does not get thrown away
+      just because the run ended before the model said `answer`.
+    """
+
+    verified = _verified_sentences(observations)
+    if verified:
+        answer_tr = _join_sentences(verified) + _EARLY_STOP_NOTE_TR
+        return _finish(
+            run_id, observations, published_tables, documents,
+            status=ExecutionStatus.OK, answer_tr=answer_tr, error_code=None,
+        )
+    error_code = fallback_code
+    if fallback_code != "budget_exhausted":
+        last_code = next(
+            (observation.error_code for observation in reversed(observations) if observation.error_code),
+            None,
+        )
+        error_code = last_code or fallback_code
+    return _finish(
+        run_id, observations, published_tables, documents,
+        status=ExecutionStatus.INCONCLUSIVE,
+        answer_tr=explain_refusal(error_code),
+        error_code=error_code,
     )
 
 
@@ -186,11 +249,9 @@ def run_agent(
 
     while True:
         if budget.agent_steps >= budget.max_agent_steps:
-            return _finish(
+            return _finish_incomplete(
                 run_id, observations, published_tables, documents,
-                status=ExecutionStatus.INCONCLUSIVE,
-                answer_tr=explain_refusal("budget_exhausted"),
-                error_code="budget_exhausted",
+                fallback_code="budget_exhausted",
             )
         step_index += 1
         budget.agent_steps += 1
@@ -207,11 +268,9 @@ def run_agent(
             observation = _parse_failure_observation(step_index, exc)
             observations.append(observation)
             if not _register_outcome(budget, observation):
-                return _finish(
+                return _finish_incomplete(
                     run_id, observations, published_tables, documents,
-                    status=ExecutionStatus.INCONCLUSIVE,
-                    answer_tr=explain_refusal("budget_exhausted"),
-                    error_code="budget_exhausted",
+                    fallback_code="action_invalid",
                 )
             continue
 
@@ -262,9 +321,7 @@ def run_agent(
         )
 
         if not _register_outcome(budget, outcome.observation):
-            return _finish(
+            return _finish_incomplete(
                 run_id, observations, published_tables, documents,
-                status=ExecutionStatus.INCONCLUSIVE,
-                answer_tr=explain_refusal("budget_exhausted"),
-                error_code="budget_exhausted",
+                fallback_code="execution_failed",
             )

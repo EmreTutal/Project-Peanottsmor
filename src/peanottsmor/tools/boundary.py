@@ -25,10 +25,44 @@ import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
+from pydantic import ValidationError
+
 from ..contracts import ExecutionStatus, ScriptResult, ToolName, ToolResult
 
 # Section 2: "Keep it under roughly 1 KB." Made exact so it can be tested.
 SUMMARY_BYTE_LIMIT = 1024
+
+#: How many of a `ValidationError`'s own errors `invalid_arguments_summary`
+#: keeps. A handful is always enough for a planner to act on the first one,
+#: and keeping the list short is what makes the digest safe to hand to
+#: `summary` -- a wide-open list could itself trip `SUMMARY_BYTE_LIMIT` and
+#: get dropped whole by `_checked_summary`, throwing away the one piece of
+#: feedback this function exists to preserve.
+_INVALID_FIELDS_LIMIT = 5
+
+
+def invalid_arguments_summary(exc: ValidationError) -> dict[str, object]:
+    """Turn a params model's `ValidationError` into a planner-actionable digest.
+
+    Before this, every call site collapsed a `ValidationError` into its own
+    count (`f"... geçerli değil: {exc.error_count()} hata."`) or, for the
+    three envelope-only checks in `agent/executor.py`, nothing at all. Both
+    told the planner a call failed without ever naming the field, so a model
+    stuck on a missing or malformed argument had no way to repair it -- it
+    could only vary something else and try again, blind, which is exactly
+    the loop that leaves a run stuck on the same refusal every turn.
+
+    Returned as `summary` (model-facing), never `warnings_tr` (user-facing):
+    a field name like `claim_level` is an internal identifier, and
+    `orchestration/refusal.py`'s whole premise is that those never reach the
+    person asking.
+    """
+
+    fields = [
+        {"field": ".".join(str(part) for part in error["loc"]) or "(kök)", "problem": error["msg"]}
+        for error in exc.errors()[:_INVALID_FIELDS_LIMIT]
+    ]
+    return {"invalid_fields": fields}
 
 CRASH_ERROR_CODE = "tool_crashed"
 SUMMARY_TOO_LARGE_ERROR_CODE = "summary_too_large"

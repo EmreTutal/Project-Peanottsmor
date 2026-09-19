@@ -18,6 +18,7 @@ from peanottsmor.agent.contracts import (
     AnswerAgentAction,
     StopAgentAction,
     ToolAgentAction,
+    action_output_schema,
     parse_agent_action,
 )
 
@@ -37,6 +38,26 @@ def test_a_well_formed_tool_action_parses() -> None:
             }
         )
     )
+    assert isinstance(action, ToolAgentAction)
+    assert action.action == "lakehouse"
+    assert action.arguments["series_ids"] == ["x"]
+
+
+def test_a_flat_tool_action_parses_the_same_as_the_wrapped_shape() -> None:
+    """MIA, measured live, never produces the `{"action": {...}}` wrapper --
+    it answers with the action object itself. Both shapes must parse to the
+    same result, since a run cannot tell MIA which one it will send."""
+
+    flat = json.dumps(
+        {
+            "action": "lakehouse",
+            "thought_tr": "İki seriyi tabloya getiriyorum",
+            "goal_tr": "Ham tablo",
+            "arguments": {"series_ids": ["x"], "start_month": "2021-01", "end_month": "2021-02"},
+        },
+        ensure_ascii=False,
+    )
+    action = parse_agent_action(flat)
     assert isinstance(action, ToolAgentAction)
     assert action.action == "lakehouse"
     assert action.arguments["series_ids"] == ["x"]
@@ -85,3 +106,19 @@ def test_bad_json_is_repairable() -> None:
     with pytest.raises(AgentActionError) as excinfo:
         parse_agent_action("this is not json")
     assert excinfo.value.repairable_format is True
+
+
+def test_action_output_schema_refs_resolve_in_the_same_document() -> None:
+    """The prior shape nested this schema under `properties.action`, which
+    left every `$ref: "#/$defs/..."` pointing at a document root that had no
+    `$defs` of its own -- a schema shown to the model on every turn that
+    could never actually resolve. It also described the wrapped shape MIA
+    never sends. This schema must describe the flat shape and carry its own
+    `$defs` at the root the `$ref`s point to."""
+
+    schema = action_output_schema()
+
+    assert "$defs" in schema
+    assert {"ToolAgentAction", "AnswerAgentAction", "StopAgentAction"} <= set(schema["$defs"])
+    assert "oneOf" in schema
+    assert schema.get("discriminator", {}).get("propertyName") == "action"

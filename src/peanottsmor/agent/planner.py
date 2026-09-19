@@ -52,8 +52,10 @@ class AgentPlanner(Protocol):
 
 _SYSTEM_PROMPT = (
     "Sen adım adım çalışan bir Türkçe analiz ajanısın. Her turda tam olarak bir "
-    "aksiyon seçer ve onu output_schema'ya uyan tek bir JSON nesnesi olarak "
-    "döndürürsün. Sayı hesaplama, SQL, Python veya dosya yolu üretme; yalnız "
+    "aksiyon seçer ve onu output_schema'ya uyan tek bir düz JSON nesnesi olarak "
+    "döndürürsün: {\"thought_tr\": ..., \"goal_tr\": ..., \"action\": \"lakehouse\", "
+    "\"arguments\": {...}} gibi -- aksiyonu başka bir nesnenin (\"action\" adlı bir "
+    "sarmalın) içine koyma. Sayı hesaplama, SQL, Python veya dosya yolu üretme; yalnız "
     "verilen aksiyonlardan birini, verilen alanlarla kullan. Seri seçerken "
     "yalnız series_catalogue içindeki id'leri kullan. Cevap vermeden (action="
     "answer) önce en az bir veri adımı çalıştırmış olmalısın. Bir adımın "

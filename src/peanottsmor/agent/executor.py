@@ -48,6 +48,7 @@ from ..tools import (
     run_web_search,
     run_web_url,
 )
+from ..tools.boundary import invalid_arguments_summary
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
 
@@ -145,11 +146,11 @@ def _missing_active_table_outcome(action: ToolAgentAction, *, step_index: int) -
 def _lakehouse_outcome(action: ToolAgentAction, *, step_index: int, runtime: ToolRuntime, run_id: str) -> ActionOutcome:
     try:
         request = LakehouseToolRequest.model_validate(action.arguments)
-    except ValidationError:
+    except ValidationError as exc:
         return ActionOutcome(
             observation=_observation(
                 action, step_index=step_index, status=ExecutionStatus.INVALID,
-                error_code="arguments_invalid",
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
                 warnings_tr=("lakehouse parametreleri geçerli değil.",),
             ),
             active=None,
@@ -195,11 +196,12 @@ def _web_search_outcome(action: ToolAgentAction, *, step_index: int, runtime: To
         )
     try:
         args = WebSearchArgs.model_validate(action.arguments)
-    except ValidationError:
+    except ValidationError as exc:
         return ActionOutcome(
             observation=_observation(
                 action, step_index=step_index, status=ExecutionStatus.INVALID,
-                error_code="arguments_invalid", warnings_tr=("web_search parametreleri geçerli değil.",),
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
+                warnings_tr=("web_search parametreleri geçerli değil.",),
             ),
             active=None,
         )
@@ -240,11 +242,12 @@ def _web_url_outcome(action: ToolAgentAction, *, step_index: int, runtime: ToolR
         )
     try:
         args = WebUrlArgs.model_validate(action.arguments)
-    except ValidationError:
+    except ValidationError as exc:
         return ActionOutcome(
             observation=_observation(
                 action, step_index=step_index, status=ExecutionStatus.INVALID,
-                error_code="arguments_invalid", warnings_tr=("web_url parametreleri geçerli değil.",),
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
+                warnings_tr=("web_url parametreleri geçerli değil.",),
             ),
             active=None,
         )

@@ -50,8 +50,12 @@ TOOL_ACTION_NAMES: frozenset[str] = frozenset(
     }
 )
 
-_THOUGHT_MAX = 200
-_GOAL_MAX = 120
+#: Measured against MIA live: a valid `lakehouse` call's own `thought_tr`
+#: reaches 182 characters describing which two series and why. The old caps
+#: (200/120) left almost no headroom -- a correct tool call could be refused
+#: purely for the length of its own explanation, a turn no repair fixes.
+_THOUGHT_MAX = 400
+_GOAL_MAX = 200
 
 
 class _BaseAction(BaseModel):
@@ -142,6 +146,14 @@ def parse_agent_action(raw: str) -> AgentAction:
     failure is reported as repairable (the one-shot format fix may still save
     it); a duplicate key or a schema mismatch is not, because both are
     semantic problems a format-only repair would paper over rather than fix.
+
+    Two envelope shapes are accepted for the same reason `tools/boundary.py`
+    already tolerates more than one call shape: MIA (measured live against
+    this endpoint) reliably answers with the action object itself --
+    `{"thought_tr": ..., "action": "lakehouse", ...}` -- never the
+    `{"action": {...}}` wrapper `action_output_schema()` used to describe.
+    Both are accepted here; nothing about the discriminator, `Literal` action
+    names or `extra="forbid"` loosens for either one.
     """
 
     try:
@@ -155,7 +167,8 @@ def parse_agent_action(raw: str) -> AgentAction:
             "action_invalid", "Agent action has duplicate JSON keys"
         ) from exc
     try:
-        action = payload["action"]
+        wrapped = payload["action"]
+        action = wrapped if isinstance(wrapped, dict) else payload
         return AgentActionEnvelope.model_validate(action).root
     except (KeyError, TypeError, ValidationError) as exc:
         raise AgentActionError(
@@ -167,14 +180,16 @@ def action_output_schema() -> dict[str, object]:
     """The schema shown to the model. Not used for guided decoding (MIA serves
     neither `json_schema` nor `tools` reliably, `config/settings.py:18-21`) --
     it is prompt text the model is asked to follow, then checked for real by
-    `parse_agent_action`."""
+    `parse_agent_action`.
 
-    return {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["action"],
-        "properties": {"action": AgentActionEnvelope.model_json_schema(mode="validation")},
-    }
+    Returned as-is from `model_json_schema()`: its `$ref`s point at `$defs` in
+    this same document's root. Nesting it under `properties.action` (the
+    prior shape) left those `$ref`s dangling against a root with no `$defs`
+    of its own -- a broken schema shown to the model on every turn -- and
+    described a wrapper shape MIA never actually produces.
+    """
+
+    return AgentActionEnvelope.model_json_schema(mode="validation")
 
 
 class AgentObservation(BaseModel):

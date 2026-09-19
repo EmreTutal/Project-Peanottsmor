@@ -81,6 +81,42 @@ def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
     assert action.arguments["series_ids"] == ["x"]
 
 
+def test_plan_accepts_the_flat_shape_mia_actually_returns() -> None:
+    """MIA, measured live against `MIA_MODEL`/`MIA_BASE_URL`, never wraps its
+    action in `{"action": {...}}` -- it answers with the action object itself.
+    Before `parse_agent_action` accepted this shape, every one of MIA's turns
+    failed with `action_invalid` and a run ended `inconclusive` /
+    `budget_exhausted` without a single tool ever running. This is the
+    verbatim shape of that live reply (series ids, field names, `null`
+    included) -- not a shape anyone here decided to write a test around."""
+
+    raw = (
+        '{\n  "thought_tr": "Soruyu cevaplamak için takipteki alacaklar ve '
+        'toplam krediler serilerini 2021-2024 aralığında '
+        'lakehouse\'a çekmem gerekiyor.",\n  "goal_tr": "İlgili iki '
+        'seriyi tek tablo halinde aktif tablo olarak oluşturmak.",\n  '
+        '"action": "lakehouse",\n  "arguments": {\n    "series_ids": [\n      '
+        '"bddk.nonperforming_loans.month_end",\n      '
+        '"bddk.total_credit.month_end"\n    ],\n    "start_month": "2021-01",\n'
+        '    "end_month": "2024-12",\n    "entity": null\n  }\n}'
+    )
+    client = FakeClient(raw)
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="Takipteki alacakların toplam kredilere oranı nasıl değişti?",
+        active_metadata=None, observations=(), step_index=1,
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.action == "lakehouse"
+    assert action.arguments["series_ids"] == [
+        "bddk.nonperforming_loans.month_end", "bddk.total_credit.month_end",
+    ]
+    assert action.arguments["start_month"] == "2021-01"
+    assert action.arguments["end_month"] == "2024-12"
+
+
 def test_plan_prompt_carries_the_series_catalogue_and_active_table() -> None:
     client = FakeClient(_answer_action_json())
     catalogue = ({"id": "evds.housing_loan_rate", "ad": "Konut kredisi faizi", "birim": "percent", "kapsam": "2021-01..2026-06"},)
