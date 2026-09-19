@@ -140,6 +140,11 @@ class TheLoaderRefusesToGuessTests(unittest.TestCase):
         (self.tmp / REGISTRY_RELATIVE).write_text(
             registry if registry is not None else source, encoding="utf-8"
         )
+        # The catalog is defined by its manifest and source registry, not by a
+        # path in code; a copied catalog carries both.
+        for relative in ("data/catalog/registries.json", "config/catalog/sources.json"):
+            (self.tmp / relative).parent.mkdir(parents=True, exist_ok=True)
+            (self.tmp / relative).write_bytes((ROOT / relative).read_bytes())
 
     def test_an_unknown_status_stops_the_load(self) -> None:
         source = (ROOT / REGISTRY_RELATIVE).read_text(encoding="utf-8-sig")

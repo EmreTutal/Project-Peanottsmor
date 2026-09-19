@@ -24,6 +24,7 @@ Three rules the check constructors enforce for free:
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -67,6 +68,10 @@ class VerificationInput(BaseModel):
     #: The reference month the user actually stated, when the extractor found
     #: exactly one. `None` means the question named no month.
     requested_reference_month: str | None = None
+    #: The data root the run read from. `None` means this repository's own; a
+    #: generic verifier that re-reads the catalog or the lakehouse must re-read
+    #: the root the run used, or it verifies a different lakehouse than it claims.
+    repo_root: Path | None = None
 
     @property
     def columns(self) -> tuple[str, ...]:

@@ -578,6 +578,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                     if step_active is not None
                     else None
                 ),
+                repo_root=deps.repo_root,
             )
             if completion_outcome(report) != "verified_answer":
                 raise RunFailure(
@@ -714,6 +715,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                     else None
                 ),
                 requested_reference_month=carrier.requested_reference_month,
+                repo_root=deps.repo_root,
             )
         except (VerifierRegistryError, UnsafeSynthesis) as exc:
             failure = RunFailure(

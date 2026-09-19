@@ -16,29 +16,85 @@ otherwise fails silently as a phrase that never matches.
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 from ..contracts import CatalogStatus, SeriesMeta
-from ..contracts.common import Frequency, MeasureType, Source, TrustLevel
+from ..contracts.common import Frequency, MeasureType, TrustLevel
 from ..validation.dataset import file_sha256
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
 FULL_V1_REGISTRY_RELATIVE = Path("data") / "catalog" / "series_registry_full_v1.csv"
 ALIASES_RELATIVE = Path("data") / "catalog" / "series_aliases.csv"
 
-_SOURCES = {
-    "TCMB EVDS": Source.EVDS,
-    "BDDK": Source.BDDK,
-    "bddk": Source.BDDK,
-    "evds": Source.EVDS,
-    "tcmb": Source.TCMB,
-    "web": Source.WEB,
-}
+#: Which registry files make up the catalog, in order, and how far each is
+#: trusted. Data, not code: a domain brings its own registries by listing them.
+MANIFEST_RELATIVE = Path("data") / "catalog" / "registries.json"
+#: Which sources exist and how registries spell them. Also data, not code.
+SOURCES_RELATIVE = Path("config") / "catalog" / "sources.json"
 _TRUST = {level.value: level for level in TrustLevel}
 
 
 class CatalogError(RuntimeError):
     """The registry could not be read as a catalog."""
+
+
+def _json(path: Path, what: str) -> dict:
+    if not path.is_file():
+        raise CatalogError(f"{what} bulunamadi: {path.as_posix()}")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise CatalogError(f"{what} okunamadi: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise CatalogError(f"{what} bir JSON nesnesi degil")
+    return payload
+
+
+def source_labels(repo_root: Path) -> dict[str, str]:
+    """Every spelling a registry may use for a source, mapped to its source id.
+
+    The ids come from `config/catalog/sources.json`; a registry row naming a
+    source that file does not declare stops the load instead of being guessed.
+    """
+
+    payload = _json(repo_root / SOURCES_RELATIVE, "Kaynak kaydi")
+    labels: dict[str, str] = {}
+    for item in payload.get("sources") or []:
+        source_id = str(item.get("source_id") or "").strip()
+        if not source_id:
+            raise CatalogError("Kaynak kaydinda source_id bos")
+        for label in (source_id, *(str(value).strip() for value in item.get("labels") or [])):
+            if label in labels and labels[label] != source_id:
+                raise CatalogError(f"Kaynak etiketi iki kaynaga isaret ediyor: {label!r}")
+            labels[label] = source_id
+    return labels
+
+
+def registry_sources(repo_root: Path) -> list[tuple[Path, str, TrustLevel]]:
+    """The registry files the manifest lists, as (path, label, default trust).
+
+    A `required` registry that is missing stops the load; an optional one is
+    skipped. Nothing about finance is known here -- which files make a catalog
+    is the manifest's to say.
+    """
+
+    payload = _json(repo_root / MANIFEST_RELATIVE, "Katalog manifesti")
+    found: list[tuple[Path, str, TrustLevel]] = []
+    for item in payload.get("registries") or []:
+        path = repo_root / str(item.get("path") or "")
+        label = str(item.get("label") or "").strip()
+        trust_label = str(item.get("default_trust") or "").strip()
+        if not label or trust_label not in _TRUST:
+            raise CatalogError(f"Manifest kaydi eksik veya gecersiz: {item!r}")
+        if not path.is_file():
+            if item.get("required"):
+                raise CatalogError(f"Seri kaydi bulunamadi: {item.get('path')}")
+            continue
+        found.append((path, label, _TRUST[trust_label]))
+    if not found:
+        raise CatalogError("Katalog manifesti hicbir seri kaydi listelemiyor")
+    return found
 
 
 def _rows(path: Path) -> list[dict[str, str]]:
@@ -75,10 +131,11 @@ def _series_meta(
     revision: str,
     aliases: dict[str, list[str]],
     default_trust: TrustLevel,
+    sources: dict[str, str],
 ) -> SeriesMeta:
     series_id = (row.get("series_id") or "").strip()
     source_label = (row.get("source") or "").strip()
-    if source_label not in _SOURCES:
+    if source_label not in sources:
         raise CatalogError(f"{series_id}: kaynak taninmiyor: {source_label!r}")
     trust_label = (row.get("trust") or "").strip()
     if trust_label and trust_label not in _TRUST:
@@ -86,7 +143,7 @@ def _series_meta(
     notes = (row.get("notes") or "").strip()
     return SeriesMeta(
         series_id=series_id,
-        source=_SOURCES[source_label],
+        source=sources[source_label],
         source_series_code=(row.get("official_series_code") or "").strip(),
         name_tr=(row.get("series_name") or "").strip(),
         aliases=aliases.get(series_id, []),
@@ -139,16 +196,8 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     be traced back to the exact bytes it was read from.
     """
 
-    registry_path = repo_root / REGISTRY_RELATIVE
-    if not registry_path.is_file():
-        raise CatalogError(f"Seri kaydi bulunamadi: {REGISTRY_RELATIVE.as_posix()}")
-    full_path = repo_root / FULL_V1_REGISTRY_RELATIVE
-
-    sources: list[tuple[Path, str, TrustLevel]] = [
-        (registry_path, "day1", TrustLevel.AUTHORITATIVE)
-    ]
-    if full_path.is_file():
-        sources.append((full_path, "full_v1", TrustLevel.VERIFIED))
+    sources = registry_sources(repo_root)
+    labels = source_labels(repo_root)
 
     all_rows: list[tuple[dict[str, str], str, TrustLevel]] = []
     revision_parts: list[str] = []
@@ -172,7 +221,9 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     aliases = _aliases(alias_path, set(seen)) if alias_path.is_file() else {}
 
     catalog = [
-        _series_meta(row, revision=revision, aliases=aliases, default_trust=trust)
+        _series_meta(
+            row, revision=revision, aliases=aliases, default_trust=trust, sources=labels
+        )
         for row, _label, trust in all_rows
     ]
     if not catalog:

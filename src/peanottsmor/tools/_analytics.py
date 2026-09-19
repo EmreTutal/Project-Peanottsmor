@@ -128,6 +128,7 @@ def run_analytics_script(
             verifier_ids=template.verifier_ids,
             requirement_ids=template.satisfies_requirement_ids,
             parent_rows=tuple(dict(row) for row in active.rows),
+            repo_root=repo_root,
         )
         held["report"] = report
         if not report.safe_to_synthesize:

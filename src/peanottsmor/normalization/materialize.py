@@ -193,7 +193,7 @@ def _observations_csv(observations: list[Observation]) -> bytes:
         writer.writerow(
             [
                 item.series_id,
-                item.source.value,
+                str(item.source),
                 item.period_start,
                 item.period_end,
                 item.frequency.value,

@@ -63,7 +63,7 @@ flowchart TB
     subgraph FIN["Finans paketi (çekirdeğin üstünde)"]
         FREC["Soruya özel finans tarifleri ✓<br/>(Q01, Q02, Q09, Q21, KFE …)"]
         FSEP["Fiziksel core/finance ayrımı ○<br/>(Faz 4)"]
-        CANARY["Finans-dışı canary testi ○<br/>(Faz 4)"]
+        CANARY["Finans-dışı canary ~<br/>veri/katalog ✓ · import grafiği ○"]
     end
 
     EXT["Kısa dış seriyi uzun tabloya hizalı ekleme ✓<br/>alignment_policy: tam kapsam / ortak dönem"]
@@ -85,8 +85,8 @@ flowchart TB
     GATE --> EXT --> EXEC
 
     class EVDS,BDDK,TCMB,URL,ING,BRONZE,HANDOFF,CATALOG,LH,SEL,PLAN,GATE,EXEC,OPS,VER,CLAIM,REF,T1,T2,T4,T5,T6,ART,TRACE,UI,FREC,WF,EXT done
-    class SILVER,GOLD,T3 partial
-    class FSEP,CANARY planned
+    class SILVER,GOLD,T3,CANARY partial
+    class FSEP planned
 ```
 
 **Okuma notları**
@@ -138,6 +138,6 @@ Bronze veya eksik haftalı bir ay Gold yayımlamaz, karantina kaydı bırakır
 | Altı public araç | ✓ (web_search ~) | `tools/` | araç testleri |
 | Kanıt + trace + UI kartı | ✓ | `evidence/`, `orchestration/trace.py`, `ui/` | trace ve medallion kart testleri |
 | Fiziksel core/finance ayrımı | ○ Faz 4 | — | — |
-| Finans-dışı canary | ○ Faz 4 | — | — |
+| Finans-dışı canary | ~ veri/katalog düzeyi | `data/catalog/registries.json`, `config/catalog/sources.json` | `tests/test_domain_canary.py` |
 
 Bu belge her faz kapanışında güncellenir; bir kutu ancak kodu ve testi commit'lendiğinde ✓ olur.

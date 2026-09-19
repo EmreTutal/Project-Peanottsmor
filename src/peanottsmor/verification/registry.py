@@ -6,6 +6,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 from decimal import Decimal
+from pathlib import Path
 
 from ..contracts import (
     AssertionStatus, RecipePayload, ScriptRef, VerificationReport, VerifiedValue,
@@ -376,6 +377,7 @@ def verify_recipe_payload(
     requirement_ids: tuple[str, ...],
     parent_rows: tuple[dict[str, object], ...] | None = None,
     requested_reference_month: str | None = None,
+    repo_root: Path | None = None,
 ) -> VerificationReport:
     """Run only the verifiers bound by the compiled plan.
 
@@ -396,6 +398,7 @@ def verify_recipe_payload(
         parent_rows=parent_rows,
         requested_reference_month=requested_reference_month,
         derived_table=payload.derived_table,
+        repo_root=repo_root,
     )
     checks = tuple(VERIFIERS[verifier_id](data) for verifier_id in verifier_ids)
     passed_ids = {

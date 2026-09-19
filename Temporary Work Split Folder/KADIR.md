@@ -264,6 +264,41 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
   instead of the `claims.py` / `verification/registry.py` / `engine.py` chains; finance pack out of
   the core; optional two-stage routing).
 
+## Handoff for the next session — Faz 4 (19 Sept, end of day)
+
+Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §7. Done and pushed: Faz 0–3 and **4.1**
+(`099a7c1`): catalog registries from `data/catalog/registries.json`, sources from
+`config/catalog/sources.json`, `SourceId` instead of the closed `Source` enum in contracts,
+verifiers take `VerificationInput.repo_root`, energy canary `tests/test_domain_canary.py`.
+Full suite on 4.1: 1485 passed, 6 skipped.
+
+Remaining, in order:
+1. **4.2 RecipeDefinition** — each recipe module declares spec, params, handler, plan
+   template, verifier ids, verified-value extractor and claim renderer in one record; a
+   loader rejects duplicates/missing parts at startup. Remove the per-script `if/elif` in
+   `evidence/claims.py` (`render_verified_payload`, `add_required_caveats` list),
+   `verification/registry.py` (`verify_recipe_payload` verified-values branches) and the
+   `PLAN_TEMPLATES` dict in `orchestration/engine.py`. Behaviour-preserving: the full suite
+   is the guard. Largest item; do it in slices (e.g. generic recipes first).
+2. **4.3 finance pack** — move `DATASET_COLUMN_SERIES`, `DERIVED_COLUMN_LINEAGE`,
+   `DERIVED_COLUMN_MEASURE`, `_DERIVED_UNITS` out of `analytics/column_semantics.py` and the
+   finance recipes/verifiers under `domains/finance/`; add an import-graph canary (core
+   modules must not import finance). `_common.handoff_sha256` still falls back to the day-1
+   package when an active table has no `dataset_sha256` — make that fallback generic.
+3. **4.4** refusal text from registry categories (`orchestration/refusal.py:53` hard-codes a
+   finance topic list).
+4. **4.5** KFE (`housing_price_index.py`) and Q21 (`mortgaged_sales_share.py`) reuse the
+   generic append primitive; outputs byte-identical (equivalence tests exist).
+
+Things a new session needs to know:
+- `publish(..., answer_status=)` exists only for the workflow finalizer: workflow completion
+  (OK) and finding grade (evidence) are separate axes.
+- A ratio's `pct_change` is refused by design; its monthly change is `delta` (percentage points).
+- Every selectable change needs fixtures (`tests/fixtures/mia_selector_*`) and a live probe on
+  Emir's line; the selector menu is `registry.selectable()` (recipes + workflows).
+- Medallion/catalog data files are byte-hashed; `.gitattributes` keeps them LF.
+- Commits carry no co-author line.
+
 ## Not yours, but you will be asked
 - Multi-step plans (T04) remain cut. Generic operator continuation was cut before the freeze and
   reopened on 19 Sept after the freeze was cancelled (T02 row above).

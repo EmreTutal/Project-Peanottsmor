@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Sources the catalog accepts and how registries spell them. A new domain adds its sources here; nothing in core code names them.",
+  "sources": [
+    {
+      "source_id": "bddk",
+      "labels": [
+        "BDDK"
+      ],
+      "name_tr": "Bankacılık Düzenleme ve Denetleme Kurumu",
+      "domain": "finance"
+    },
+    {
+      "source_id": "evds",
+      "labels": [
+        "TCMB EVDS"
+      ],
+      "name_tr": "TCMB Elektronik Veri Dağıtım Sistemi",
+      "domain": "finance"
+    },
+    {
+      "source_id": "tcmb",
+      "labels": [],
+      "name_tr": "Türkiye Cumhuriyet Merkez Bankası",
+      "domain": "finance"
+    },
+    {
+      "source_id": "web",
+      "labels": [],
+      "name_tr": "Kullanıcının onayladığı dış kaynak",
+      "domain": "core"
+    }
+  ]
+}

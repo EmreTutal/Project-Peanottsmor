@@ -18,6 +18,7 @@ from .common import (
     PriceBasis,
     Source,
     TrustLevel,
+    SourceId,
 )
 
 
@@ -50,7 +51,7 @@ class SeriesMeta(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     series_id: str = Field(description="Our stable internal id, safe for file paths")
-    source: Source
+    source: SourceId
     source_series_code: str = Field(description="The institution's own code, e.g. TP.KTF12")
     name_tr: str
     description_tr: str = ""
@@ -94,7 +95,7 @@ class SeriesCandidate(BaseModel):
 
     series_id: str
     name_tr: str
-    source: Source
+    source: SourceId
     frequency: Frequency
     measure_type: MeasureType
     unit: str

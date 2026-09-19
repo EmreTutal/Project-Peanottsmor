@@ -33,7 +33,7 @@ def verify_registered_table(data: VerificationInput):
         return not_testable(
             REGISTERED_ID, rule, failure_code=FAILURE_CODE, observed="argümanlar okunamadı"
         )
-    catalog = load_catalog(_REPO_ROOT)
+    catalog = load_catalog((data.repo_root or _REPO_ROOT))
     resolutions = [
         resolve_series(str(query), catalog=catalog, period=(start, end))
         for query in raw_queries
@@ -46,7 +46,7 @@ def verify_registered_table(data: VerificationInput):
     expected = build_series_table(
         series_ids,
         catalog=catalog,
-        repo_root=_REPO_ROOT,
+        repo_root=(data.repo_root or _REPO_ROOT),
         start_period=start,
         end_period=end,
     )
@@ -65,7 +65,7 @@ def verify_registered_table(data: VerificationInput):
         )
     except (InvalidOperation, TypeError, ValueError):
         same = False
-    snapshots = load_datasets(_REPO_ROOT)
+    snapshots = load_datasets((data.repo_root or _REPO_ROOT))
     bound = sorted(
         {
             f"{column.dataset_id}:{snapshots[column.dataset_id].sha256}"
@@ -139,7 +139,7 @@ def verify_external_table(data: VerificationInput):
     comparison_by_month: dict[str, dict[str, object]] = {}
     dataset_hash = str(record["source_sha256"])
     if raw_queries:
-        catalog = load_catalog(_REPO_ROOT)
+        catalog = load_catalog((data.repo_root or _REPO_ROOT))
         resolutions = [
             resolve_series(
                 str(query), catalog=catalog, period=(expected[0][0], expected[-1][0])
@@ -152,7 +152,7 @@ def verify_external_table(data: VerificationInput):
         table = build_series_table(
             comparison_ids,
             catalog=catalog,
-            repo_root=_REPO_ROOT,
+            repo_root=(data.repo_root or _REPO_ROOT),
             start_period=expected[0][0],
             end_period=expected[-1][0],
         )
@@ -163,7 +163,7 @@ def verify_external_table(data: VerificationInput):
             }
             for row in table.rows
         }
-        snapshots = load_datasets(_REPO_ROOT)
+        snapshots = load_datasets((data.repo_root or _REPO_ROOT))
         tokens = sorted(
             {
                 f"external:{record['source_sha256']}",

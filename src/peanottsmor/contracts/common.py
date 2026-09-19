@@ -7,6 +7,19 @@ here and tell the team; never invent a local spelling in a single module.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Annotated
+
+from pydantic import StringConstraints
+
+
+#: The id of a data source, as the source registry (`config/catalog/sources.json`)
+#: declares it. Deliberately not a closed enum -- a new domain adds a source by
+#: configuration -- and deliberately not a free string: the shape is fixed here and
+#: the catalog loader refuses any id the registry does not declare. `Source` below
+#: keeps the ids the finance pack's parsers name in code.
+SourceId = Annotated[
+    str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", min_length=2, max_length=48)
+]
 
 
 class Source(StrEnum):
