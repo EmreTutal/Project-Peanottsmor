@@ -1,6 +1,7 @@
 """Provider adapter, planner, narrator and context compiler."""
 """LLM provider adapter and constrained selector."""
 
+from .circuit_breaker import CircuitBreaker, CircuitOpenError
 from .selector import (
     MiaSelector,
     Selector,
@@ -11,6 +12,8 @@ from .selector import (
 )
 
 __all__ = [
+    "CircuitBreaker",
+    "CircuitOpenError",
     "MiaSelector",
     "Selector",
     "SelectorError",

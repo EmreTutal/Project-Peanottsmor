@@ -55,6 +55,14 @@ Owner profile: orchestration-runtime. Effort budget: about 11 points with the op
   Tests: `tests/test_mia_selector.py` (2 new), `tests/test_w3_pipeline.py` (extended one existing
   test with a redaction assertion). Full trail and the rest of the audit (what's done, what's
   genuinely still missing) in `docs/GUVENLIK_GUARDRAIL_PLANI.md`'s new top-of-file status note.
+- **Same day, next item done: circuit breaker (plan §8.7), also touches your file.** New
+  `llm/circuit_breaker.py` — single-process, sliding-window breaker (5 failures/60s → open, 30s
+  cooldown, one half-open trial), wired into `MiaSelector.select()`. Only genuine provider/network
+  failures count; a content rejection (bad JSON, multiple tool calls) resets it instead of opening
+  it, since the provider clearly responded. `MiaSelector.__init__` gained an optional
+  `circuit_breaker` keyword param, default-constructed if not passed — no change to any existing
+  call site. 9 new tests (7 unit, 2 integration through `select()`), full suite 1336 passed/0
+  failed, live CLI smoke confirmed the normal path is unaffected.
 
 ### 2. Live MIA routing for the analytics tools and the new recipes (task T07, Medium)
 - **Current status audit, 19 Sept:** the focused 37-call analytics-tool run is complete

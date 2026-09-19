@@ -17,6 +17,7 @@ from ..contracts import (
     UnsupportedSelection,
 )
 from ..scripts.spec import ScriptSpec
+from .circuit_breaker import CircuitBreaker, CircuitOpenError
 
 
 class SelectorError(RuntimeError):
@@ -115,7 +116,13 @@ def parse_selection(raw: str) -> SelectionDecision:
 
 
 class MiaSelector:
-    def __init__(self, settings: Settings, *, client: OpenAI | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        client: OpenAI | None = None,
+        circuit_breaker: CircuitBreaker | None = None,
+    ) -> None:
         self.settings = settings
         self.client = client or OpenAI(
             api_key=settings.require_mia_key(),
@@ -123,6 +130,7 @@ class MiaSelector:
             timeout=30.0,
             max_retries=0,
         )
+        self.circuit_breaker = circuit_breaker or CircuitBreaker()
 
     def select(
         self,
@@ -134,15 +142,22 @@ class MiaSelector:
         schema = selection_output_schema(has_active_context=has_active_context)
         messages = self._messages(request, descriptors, active_metadata, schema)
         try:
+            self.circuit_breaker.before_call()
+        except CircuitOpenError as exc:
+            raise SelectorError("selector_unavailable", str(exc)) from exc
+        try:
             raw = self._call(self.settings.selection_mode, messages, schema)
         except SelectorError:
-            # Already a well-formed, correctly-coded rejection (e.g. more
-            # than one tool call) -- rewrapping it as "selector_unavailable"
-            # would hide a validation failure behind a transient-looking
-            # provider error.
+            # The provider responded -- a rejected tool call or bad JSON is
+            # a content problem, not the provider being unreachable, so this
+            # still counts as "up" for the breaker (and resolves the
+            # half-open trial either way).
+            self.circuit_breaker.record_success()
             raise
         except Exception as exc:
+            self.circuit_breaker.record_failure()
             raise SelectorError("selector_unavailable", "MIA selector request failed") from exc
+        self.circuit_breaker.record_success()
         try:
             decision = parse_selection(raw)
             self._validate_context_decision(decision, has_active_context)

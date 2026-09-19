@@ -89,10 +89,17 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   `ui/app.py`. All TDD'd, full suite green (1327 passed, 0 failed). `llm/selector.py` and
   `langgraph_adapter.py` are Emir's (P2) files — disclosed in `EMIR.md` item 1b. Full trail in
   `docs/GUVENLIK_GUARDRAIL_PLANI.md`'s own new status note at the top.
-- **Still genuinely missing** (not done today, not claimed done): rate limiting/circuit breaker,
-  broad session/principal authorization (low practical risk given the local-only deploy decision),
-  the attack-fixture test suite the plan's own §12 asks for. Whether/how much more of this to build
-  before 23 Sept is an open scope question, not yet decided.
+- **Circuit breaker added (2026-09-19, same session, next item on the plan's own §8):**
+  `llm/circuit_breaker.py`, wired into `MiaSelector.select()` — protects the live demo from a
+  flaky/down MIA provider by failing fast (`selector_unavailable`) after 5 failures in 60s instead
+  of hanging on repeated timeouts; recovers via a single half-open trial after a 30s cooldown.
+  Content rejections (bad JSON, multiple tool calls) don't count as outages. TDD'd (9 new tests),
+  full suite green, live CLI-verified. Disclosed in `EMIR.md` (touches his `llm/selector.py`).
+- **Still genuinely missing** (not done today, not claimed done): per-identity rate limiting and
+  global concurrency cap (the breaker alone doesn't cover these), broad session/principal
+  authorization (low practical risk given the local-only deploy decision), the attack-fixture test
+  suite the plan's own §12 asks for. Whether/how much more of this to build before 23 Sept is an
+  open scope question, not yet decided.
 
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.

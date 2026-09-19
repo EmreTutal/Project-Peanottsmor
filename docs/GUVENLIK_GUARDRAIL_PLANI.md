@@ -31,11 +31,20 @@ denetlendi (kaynak: bağımsız bir kod araması, iddia değil):
      dışına çıkan hiçbir yolu açmıyor.
   Dördü de TDD ile (önce başarısız test), tam paket regresyonsuz: 1327 geçti, 0 hata (bilinen 41
   tmp_path izin hatası ortam kaynaklı, değişiklikten bağımsız).
-- **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu):** §8 rate limiting/circuit
-  breaker, §9'un geniş principal/session yetkilendirmesi (yerel tek-kullanıcı deploy kararıyla
-  şu an düşük risk), §12'nin saldırı fixture paketi. Bunlar S-numaralarıyla hâlâ bekliyor; bugün
-  yapılan iş bu belgenin tamamını bitirmiyor, sadece gerçek durumu netleştiriyor ve üç somut
-  boşluğu kapatıyor.
+- **§8 circuit breaker eklendi (2026-09-19, aynı gün, sıradaki iş olarak):** `llm/circuit_breaker.py`
+  — tek süreçli, kaydırmalı pencere tabanlı breaker (varsayılan: 60sn'de 5 başarısızlık → aç, 30sn
+  cooldown, tek half-open deneme — planın §8.7'deki önerisiyle birebir). `MiaSelector.select()`'e
+  bağlandı: yalnız gerçek sağlayıcı/ağ hataları (`selector_unavailable`) sayaca işliyor; içerik reddi
+  (kötü JSON, çoklu tool-call gibi `selection_invalid` durumları) sağlayıcının **ulaşılabilir**
+  olduğunu gösterdiği için breaker'ı sıfırlıyor, açmıyor — planın "4xx/validasyon retry edilmez"
+  ilkesinin breaker muhasebesine uygulanmış hali. 7 birim test (sahte saat, gerçek `sleep` yok) +
+  2 entegrasyon testi (`test_mia_selector.py`) TDD ile yazıldı; tam paket 1336 geçti, 0 hata, canlı
+  CLI ile de doğrulandı (`peanottsmor.cli ask`, normal akış değişmedi).
+- **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu):** §8'in geri kalanı (per-identity
+  rate limiting, global concurrency cap — breaker tek başına bunları karşılamaz), §9'un geniş
+  principal/session yetkilendirmesi (yerel tek-kullanıcı deploy kararıyla şu an düşük risk), §12'nin
+  saldırı fixture paketi. Bunlar S-numaralarıyla hâlâ bekliyor; bugün yapılan iş bu belgenin
+  tamamını bitirmiyor, sadece gerçek durumu netleştiriyor ve dört somut boşluğu kapatıyor.
 
 ## 1. Güvenlik hedefi ve ürünle ilişkisi
 
