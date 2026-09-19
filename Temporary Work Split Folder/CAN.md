@@ -2,7 +2,7 @@
 
 Before doing anything: read every file in this folder, especially `STATUS_AND_WORK_SPLIT.md`, then compare it with the current state of the repository and with what you have already done. Something listed here may already be solved, partly solved, or solved differently; say which before you start, and update this file as items close.
 
-Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00.
+Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00. **Update 2026-09-19: hackathon deadline extended to 23 September — the 18/19/20 Sept dates below are superseded, exact new freeze/submission hours to be confirmed.**
 
 ## Problems to solve
 
@@ -43,6 +43,15 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   19 Sept — every number and sentence matched the first pass exactly, no drift. `docs/DEMO_SCRIPT.md`
   updated accordingly; no "prova ile doğrulanacak" placeholders remain. Only the 19 Sept frozen-commit
   re-check is left, and that's a repeat of this same process, not new work.
+- **T15 third rehearsal done 2026-09-19 (today's frozen commit `2ccbbaa`, the calendar's actual
+  requirement):** all 7 turns re-run via `peanottsmor.cli ask` as the same clean chain. 6/7 matched
+  yesterday's numbers exactly. Tur 4b (Q03's causal test) changed: `transform_origin` for both
+  columns flipped from `derived` to `registry` because of Kadir's shared derived-column-semantics
+  merge that landed between yesterday and today (`f8159f1`) — the verdict is now `weak_association`
+  (was `inconclusive`), still honestly non-causal. Real numbers written into
+  `docs/DEMO_SCRIPT.md` Tur 4b. Not a regression from my T12-D006 work (that touches
+  `ui/app.py`/`orchestration/execution.py`, not this recipe's transform resolution). T15 is now
+  fully closed — nothing left to rehearse.
 
 ### 5. NEW 2026-09-18 ~16:50, task T23 — mentor wants a new data source demonstrated live (your P4 slice)
 - Context: live mentor feedback says the Lakehouse must be flexible enough to use a new,
@@ -77,5 +86,10 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
 - 16 Sept: item 1 started, hosting slot requested.
 - 17 Sept: item 1 reachable; item 2 merged.
 - 18 Sept: item 3 passed; first rehearsal done.
-- 19 Sept: second rehearsal on the frozen commit; script final.
-- 20 Sept morning: URL and outbound access re-checked before submission.
+- 19 Sept: second rehearsal on the frozen commit; script final. **Done** — see item 2/4 above.
+- 20 Sept morning: URL and outbound access re-checked before submission. **Superseded — deadline
+  extended to 23 Sept**, this no longer gates anything on the 20th.
+- **New, 2026-09-19: hackathon runs through 23 Sept.** No revised task calendar written yet; items
+  above marked Done stay Done (T15's rehearsal doesn't need redoing just because there's more time),
+  the extra runway goes to items that were previously out of scope for time reasons, e.g. the
+  security/guardrail plan (see `docs/GUVENLIK_GUARDRAIL_PLANI.md`, being picked up now).
