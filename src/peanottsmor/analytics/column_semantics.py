@@ -238,6 +238,27 @@ def _runtime_resolve(
     )
 
 
+def _runtime_inputs(
+    column: str, runtime: Mapping[str, object] | None
+) -> tuple[str, ...]:
+    """The columns a runtime-carried derived column was computed from, if any.
+
+    An operator continuation records `inputs` next to the semantics it carries,
+    so the next turn can reach the series behind a column that only a previous
+    turn produced. A confirmed external series has no `inputs`: it is a source.
+    """
+
+    if runtime is None:
+        return ()
+    raw = runtime.get(column)
+    if not isinstance(raw, Mapping):
+        return ()
+    inputs = raw.get("inputs")
+    if not isinstance(inputs, (list, tuple)):
+        return ()
+    return tuple(str(item) for item in inputs if str(item) and str(item) != column)
+
+
 def resolve(
     column: str,
     *,
@@ -319,8 +340,20 @@ def lineage(
 
     A registered column is its own lineage. A derived column expands through
     `DERIVED_COLUMN_LINEAGE` and the analytics prefixes; an unknown column has
-    an empty lineage, which the evidence-binding verifier will refuse.
+    an empty lineage, which the evidence-binding verifier will refuse. A column
+    an operator continuation produced expands through the `inputs` its runtime
+    semantics carry, so a ratio keeps both of its series and not only its anchor.
     """
+
+    inputs = _runtime_inputs(column, runtime)
+    if inputs:
+        return tuple(
+            dict.fromkeys(
+                item
+                for source in inputs
+                for item in lineage(source, repo_root=repo_root, runtime=runtime)
+            )
+        )
 
     direct = resolve(column, repo_root=repo_root, runtime=runtime)
     if direct is not None:

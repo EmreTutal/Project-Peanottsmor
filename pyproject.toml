@@ -49,6 +49,9 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.pytest.ini_options]
+# Only `tests/` is collected: runtime artifact folders at the repo root
+# (`runtime/pytest-*`) are not tests and some are not even readable.
+testpaths = ["tests"]
 markers = [
     "live_search: opt-in SearXNG live smoke; skipped unless PEANOTTSMOR_LIVE_SEARCH=1",
 ]

@@ -93,6 +93,8 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
         "append_mortgaged_sales_share",
         "build_registered_series_table",
         "onboard_external_monthly_series",
+        "apply_operator_to_active_table",
+        "append_catalog_series_to_active_table",
     } and script_id not in ANALYTICS_SCRIPT_IDS and script_id not in WEB_SCRIPT_IDS:
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
@@ -223,6 +225,46 @@ def _direction_tr(direction: str) -> str:
     if text is None:
         raise UnsafeSynthesis(f"Doğrulanmış yön geçersiz: {direction}")
     return text
+
+
+#: What each continuation operation computed, as the answer states it.
+_CONTINUATION_PHRASES: dict[str, str] = {
+    "ratio": "{column} sütununun {other_column} sütununa oranı (yüzde)",
+    "pct_change": "{column} sütununun aylık yüzde değişimi",
+    "delta": "{column} sütununun aylık farkı",
+    "rebase_index": "{column} sütununun {base_period} = 100 endeksi",
+    "deflate": (
+        "{column} sütununun {other_column} fiyat endeksiyle {base_period} "
+        "fiyatlarına çevrilmiş reel değeri"
+    ),
+}
+
+
+def _continuation_answer(values: dict[str, VerifiedValue]) -> tuple[str, tuple[str, ...]]:
+    """The continuation sentence, from verified names and counts only."""
+
+    operation = str(values["operation"].value)
+    fields = {
+        name: str(values[name].value)
+        for name in ("column", "other_column", "base_period")
+        if name in values
+    }
+    try:
+        computed = _CONTINUATION_PHRASES[operation].format(**fields)
+    except KeyError as exc:
+        raise UnsafeSynthesis(f"İşlem için doğrulanmış değer eksik: {exc}") from exc
+    start, end = _month(values, "start_month"), _month(values, "end_month")
+    rows, empty = _count(values, "row_count"), _count(values, "empty_cell_count")
+    new_column = values["new_column"].value
+    answer = (
+        f"{computed}, {new_column} sütunu olarak eklendi; {start}–{end} dönemindeki "
+        f"{rows} aylık satır ve önceki sütunlar korundu."
+    )
+    if empty:
+        answer += f" Tanımsız veya girdisi eksik {empty} hücre boş bırakıldı."
+    used = ["operation", "new_column", "start_month", "end_month", "row_count", "empty_cell_count"]
+    used.extend(fields)
+    return answer, tuple(used)
 
 
 def render_verified_payload(
@@ -855,6 +897,54 @@ def render_verified_payload(
         )
         caveats = [
             "Birim ve ölçü türü kullanıcı onayıyla kaydedildi; sistem tahmin etmedi.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "apply_operator_to_active_table":
+        requirement_id = "R_operator_continuation_column"
+        operation = str(payload.result.summary.get("operation", ""))
+        if operation not in _CONTINUATION_PHRASES:
+            raise UnsafeSynthesis(f"Bilinmeyen operatör işlemi: {operation!r}")
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "continuation.parent_preserved",
+                "continuation.inputs_match_parent",
+                "continuation.matches_operator",
+                f"operator.{operation}_recomputed",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        if values["operation"].value != operation:
+            raise UnsafeSynthesis("Doğrulanmış işlem özetle uyuşmuyor")
+        answer, used_names = _continuation_answer(values)
+        caveats = [
+            "Bu adım aktif tablodaki sütunlardan kayıtlı bir operatörle tek sütun "
+            "hesaplar; yeni veri getirmez, ilişki veya nedensellik sonucu üretmez.",
+            GRADE_CAVEATS[grade],
+        ]
+    elif script.script_id == "append_catalog_series_to_active_table":
+        requirement_id = "R_appended_catalog_series"
+        values = _verified_values(
+            payload, report, requirement_id=requirement_id,
+            required_verifiers={
+                "continuation.parent_preserved",
+                "append.catalog_values",
+                "common.evidence_binding",
+                "common.series_binding",
+            },
+        )
+        start, end = _month(values, "start_month"), _month(values, "end_month")
+        rows, added = _count(values, "row_count"), _count(values, "added_count")
+        columns = values["added_columns"].value
+        answer = (
+            f"Katalogdaki {added} kayıtlı seri ({columns}) aktif tablonun "
+            f"{start}–{end} dönemindeki {rows} ayına eklendi; önceki sütunlar korundu."
+        )
+        used_names = ("added_count", "added_columns", "start_month", "end_month", "row_count")
+        caveats = [
+            "Bu adım yalnız kayıtlı serileri aktif tabloya ekler; oran, reel dönüşüm, "
+            "ilişki veya nedensellik sonucu üretmez.",
             GRADE_CAVEATS[grade],
         ]
     elif script.script_id in ANALYTICS_SCRIPT_IDS:

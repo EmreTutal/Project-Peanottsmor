@@ -89,6 +89,18 @@ from .operators import (
     verify_ratio_recomputed,
     verify_rebase_index_recomputed,
 )
+from .append_series import (
+    CATALOG_VALUES_ID as APPEND_CATALOG_VALUES_ID,
+    verify_catalog_values as verify_append_catalog_values,
+)
+from .operator_continuation import (
+    INPUTS_MATCH_PARENT_ID as CONTINUATION_INPUTS_ID,
+    MATCHES_OPERATOR_ID as CONTINUATION_MATCHES_ID,
+    PARENT_PRESERVED_ID as CONTINUATION_PARENT_ID,
+    verify_inputs_match_parent as verify_continuation_inputs,
+    verify_matches_operator as verify_continuation_matches_operator,
+    verify_parent_preserved as verify_continuation_parent_preserved,
+)
 from .series import VERIFIER_ID as SERIES_ID, verify_series_binding
 from .lagged_association import (
     RECOMPUTE_ID as CAUSALITY_RECOMPUTE_ID,
@@ -246,6 +258,10 @@ VERIFIERS: dict[str, Verifier] = {
     OPERATOR_DEFLATE_ID: verify_deflate_recomputed,
     FILTER_MONTHS_ID: verify_filter_months_applied,
     LINEAGE_ID: verify_lineage_intact,
+    CONTINUATION_PARENT_ID: verify_continuation_parent_preserved,
+    CONTINUATION_INPUTS_ID: verify_continuation_inputs,
+    CONTINUATION_MATCHES_ID: verify_continuation_matches_operator,
+    APPEND_CATALOG_VALUES_ID: verify_append_catalog_values,
     MORTGAGE_SHARE_COLUMNS_ID: verify_mortgage_share_columns_preserved,
     MORTGAGE_SHARE_ROWS_ID: verify_mortgage_share_row_keys_preserved,
     MORTGAGE_SHARE_ARITHMETIC_ID: verify_share_arithmetic,
@@ -267,6 +283,16 @@ VERIFIERS: dict[str, Verifier] = {
     WEB_OCR_LAKEHOUSE_ID: verify_web_ocr_lakehouse,
     WEB_OCR_PERCENT_ID: verify_web_ocr_percent,
 }
+
+#: The recomputation that establishes each continuation operation's arithmetic.
+OPERATOR_RECOMPUTE_IDS: dict[str, str] = {
+    "ratio": RATIO_ID,
+    "pct_change": PCT_CHANGE_ID,
+    "delta": DELTA_ID,
+    "rebase_index": REBASE_INDEX_ID,
+    "deflate": OPERATOR_DEFLATE_ID,
+}
+
 
 #: The one operator verifier no plan runs yet, and why.
 _FILTER_PENDING_REASON = (
@@ -672,6 +698,41 @@ def verify_recipe_payload(
         units["unit"] = "unit"
         verified["measure_type"] = str(summary["measure_type"])
         units["measure_type"] = "measure_type"
+    elif script_ref.script_id == "apply_operator_to_active_table" and {
+        CONTINUATION_PARENT_ID, CONTINUATION_INPUTS_ID, CONTINUATION_MATCHES_ID,
+        OPERATOR_RECOMPUTE_IDS.get(str(data.summary.get("operation")), ""),
+        EVIDENCE_ID, SERIES_ID,
+    } <= passed_ids:
+        # Every name here is either counted by `continuation.matches_operator`
+        # from the published table or is an argument the recomputation used.
+        summary = data.summary
+        for name in ("start_month", "end_month"):
+            verified[name] = str(summary[name])
+        for name in ("row_count", "empty_cell_count"):
+            verified[name] = int(summary[name])
+            units[name] = "count"
+        for name in ("column", "other_column", "new_column"):
+            if name in summary:
+                verified[name] = str(summary[name])
+                units[name] = "column_id"
+        verified["operation"] = str(summary["operation"])
+        units["operation"] = "operator"
+        verified["unit"] = str(summary["unit"])
+        units["unit"] = "unit"
+        if "base_period" in summary:
+            verified["base_period"] = str(summary["base_period"])
+    elif script_ref.script_id == "append_catalog_series_to_active_table" and {
+        CONTINUATION_PARENT_ID, APPEND_CATALOG_VALUES_ID, EVIDENCE_ID, SERIES_ID,
+    } <= passed_ids:
+        # `append.catalog_values` recounted each of these from the table.
+        summary = data.summary
+        verified["start_month"] = str(summary["start_month"])
+        verified["end_month"] = str(summary["end_month"])
+        for name in ("row_count", "added_count"):
+            verified[name] = int(summary[name])
+            units[name] = "count"
+        verified["added_columns"] = ", ".join(str(item) for item in summary["added_columns"])
+        units["added_columns"] = "column_id"
 
     evidence_id = str(data.evidence.get("evidence_id", ""))
     values = tuple(
