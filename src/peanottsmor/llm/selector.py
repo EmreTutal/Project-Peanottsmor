@@ -71,14 +71,39 @@ def selection_output_schema(*, has_active_context: bool | None = None) -> dict[s
     return schema
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """`json.loads`'s default object hook silently keeps the last value for a
+    repeated key. A malformed or injected provider response could carry two
+    `"selection"` entries where only the first was ever inspected -- reject
+    the object outright instead of guessing which one was "real".
+    """
+
+    seen: set[str] = set()
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError(f"duplicate key: {key!r}")
+        seen.add(key)
+        result[key] = value
+    return result
+
+
 def parse_selection(raw: str) -> SelectionDecision:
     try:
-        payload = json.loads(raw)
+        payload = json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
     except json.JSONDecodeError as exc:
         raise SelectorError(
             "selection_invalid",
             "Model selection is not valid JSON",
             repairable_format=True,
+        ) from exc
+    except ValueError as exc:
+        # Syntactically valid JSON with an ambiguous duplicate key is a
+        # semantic problem, not a formatting one -- unlike the branch above,
+        # this is not eligible for the one-shot format repair, which would
+        # just silently pick one of the ambiguous values and move on.
+        raise SelectorError(
+            "selection_invalid", "Model selection has duplicate JSON keys"
         ) from exc
     try:
         selection = payload["selection"]
@@ -110,6 +135,12 @@ class MiaSelector:
         messages = self._messages(request, descriptors, active_metadata, schema)
         try:
             raw = self._call(self.settings.selection_mode, messages, schema)
+        except SelectorError:
+            # Already a well-formed, correctly-coded rejection (e.g. more
+            # than one tool call) -- rewrapping it as "selector_unavailable"
+            # would hide a validation failure behind a transient-looking
+            # provider error.
+            raise
         except Exception as exc:
             raise SelectorError("selector_unavailable", "MIA selector request failed") from exc
         try:
@@ -204,6 +235,13 @@ class MiaSelector:
             calls = response.choices[0].message.tool_calls or []
             if not calls:
                 raise SelectorError("selection_invalid", "MIA returned no tool call")
+            if len(calls) > 1:
+                # Silently taking calls[0] would accept whichever call happened
+                # to be listed first without ever inspecting the rest -- the
+                # provider must return exactly one call, not "at least one".
+                raise SelectorError(
+                    "selection_invalid", "MIA returned more than one tool call"
+                )
             return calls[0].function.arguments
         if mode == "guided_json":
             guided = dict(common)

@@ -174,6 +174,17 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 3. **T23 source-specific rehearsal:** no work is possible until the mentors provide the actual
    URL and labels. Once supplied, repeat the already-proven confirmation → verified table →
    analytics/chart flow with that source.
+4. **`GUVENLIK_GUARDRAIL_PLANI.md`, picked up 2026-09-19 (Can), per your message about it:**
+   audited every section against real code rather than starting from scratch. Good news: URL/SSRF
+   fetch (§7) and document-parser sandboxing (§7/§11) already substantially exist — `web/fetch.py`
+   and `web/isolation.py`/`worker.py` implement almost exactly what the plan asks for, just never
+   cross-referenced against its own S-numbers. Fixed three real, narrow gaps found in the audit
+   (duplicate-JSON-key rejection and multi-tool-call rejection in `llm/selector.py`, a redaction
+   bypass in `langgraph_adapter.py`, an artifact-path containment check in `ui/app.py`) — full
+   trail, and what's still genuinely missing (rate limiting, broad session authorization, attack
+   fixtures), in the plan doc's own new top-of-file status note and `EMIR.md` item 1b (two of the
+   three touched files are his). Still nobody's assigned as the plan's formal owner/reviewer per
+   its own header — that's a team decision, not something this note settles.
 
 ## Not yours, but you will be asked
 - Generic operator continuation (running any operator on a previous table as a plan step) and multi-step plans are cut before the freeze; do not build them. (T23 above sits right on top of this — read its ticket before assuming it reopens this line.)

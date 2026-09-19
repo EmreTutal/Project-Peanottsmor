@@ -13,6 +13,7 @@ from peanottsmor.contracts import ExecuteSelection, QuestionRequest, ScriptRef
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.llm import SelectorOutcome
 from peanottsmor.orchestration import answer_question
+from peanottsmor.orchestration.refusal import explain_refusal
 from peanottsmor.orchestration.state_store import OrchestratorStateStore
 from peanottsmor.scripts.registry import ScriptRegistry, build_registry
 
@@ -100,3 +101,9 @@ def test_causal_warning_is_blocked_before_publication(tmp_path) -> None:
     assert answer.error_code == "claim_rendering_blocked"
     assert answer.artifacts == [] and not store.root.exists()
     assert session.revision == 0
+    # GUVENLIK_GUARDRAIL_PLANI.md section 10: only the curated, redacted
+    # sentence reaches the user -- not the raw UnsafeSynthesis message
+    # (which would otherwise leak internal library wording, e.g. the
+    # evidence grade's enum value and the verifier's own phrasing).
+    assert answer.answer_tr == explain_refusal("claim_rendering_blocked")
+    assert "nedensellik iddiasına izin vermiyor" not in answer.answer_tr

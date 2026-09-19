@@ -409,6 +409,35 @@ def test_anomaly_marker_only_plots_rows_the_recipe_actually_flagged() -> None:
     )
 
 
+def test_table_path_resolution_refuses_to_escape_the_artifact_root() -> None:
+    """GUVENLIK_GUARDRAIL_PLANI.md section 9: a published `ArtifactRef.relative_path`
+    is an unconstrained `str` (no pattern), and the UI previously joined it
+    onto `repo_root` and opened the result with no containment check. It is
+    always server-generated today, but "always" is not a security boundary
+    -- a future artifact source (e.g. a tool-published table) or a bug could
+    set it to something like `../../../../etc/passwd` and the UI would open
+    whatever that resolves to. The resolved path must stay inside the
+    artifact root, or the read must be refused, not merely attempted-and-
+    hopefully-fail.
+    """
+
+    root = Path(__file__).resolve().parents[1]
+    inside = ui_app._resolve_contained_table_path(
+        root, "data/artifacts/artifact_x/v0001/table.csv"
+    )
+    assert inside is not None
+    assert inside == (root / "data" / "artifacts" / "artifact_x" / "v0001" / "table.csv")
+
+    for escape in (
+        "../outside.csv",
+        "../../../../../../etc/passwd",
+        "data/artifacts/../../README.md",
+    ):
+        assert ui_app._resolve_contained_table_path(root, escape) is None, (
+            f"expected {escape!r} to be refused as outside the artifact root"
+        )
+
+
 def test_live_web_smokes_remain_opt_in() -> None:
     marked = Path(__file__).resolve().parents[1] / "tests"
     search = (marked / "test_web_search_backend.py").read_text(encoding="utf-8")

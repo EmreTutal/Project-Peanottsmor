@@ -76,6 +76,24 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
      mentors' URL and labels when supplied.
 - Depends on: only the mentors naming the actual source for the final source-specific rehearsal.
 
+### 6. NEW 2026-09-19 — security/guardrail plan (Kadir's suggestion, picked up since the deadline extended to 23 Sept)
+- Context: Kadir wrote `docs/GUVENLIK_GUARDRAIL_PLANI.md` on day 1 (14 Sept) and it was never
+  touched again — no S-number ever entered `STATUS_AND_WORK_SPLIT.md`'s task table, no owner
+  assigned. With more runway now, Kadir suggested looking at it.
+- **Audit done 2026-09-19:** checked every section against real code before writing anything new.
+  Two whole sections (URL/SSRF fetch, document-parser sandboxing) turned out to already be
+  substantially implemented — nobody had cross-referenced `web/fetch.py`/`web/isolation.py`
+  against the plan's own checklist. Found and fixed 3 real, narrow gaps: duplicate-JSON-key and
+  multi-tool-call handling in `llm/selector.py`, a redaction bypass in
+  `orchestration/langgraph_adapter.py` (3 sites), and an artifact-path containment check in
+  `ui/app.py`. All TDD'd, full suite green (1327 passed, 0 failed). `llm/selector.py` and
+  `langgraph_adapter.py` are Emir's (P2) files — disclosed in `EMIR.md` item 1b. Full trail in
+  `docs/GUVENLIK_GUARDRAIL_PLANI.md`'s own new status note at the top.
+- **Still genuinely missing** (not done today, not claimed done): rate limiting/circuit breaker,
+  broad session/principal authorization (low practical risk given the local-only deploy decision),
+  the attack-fixture test suite the plan's own §12 asks for. Whether/how much more of this to build
+  before 23 Sept is an open scope question, not yet decided.
+
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.
 - Multi-step plans in the orchestrator are cut; the demo uses two- and three-turn conversations instead.

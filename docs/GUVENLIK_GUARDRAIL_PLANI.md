@@ -2,6 +2,41 @@
 
 Tarih: 14 Eylül 2026. Durum: kaynak kod incelemesine dayalı uygulama önerisi. Bu belge güvenlik kontrollerinin uygulanmış veya penetrasyon testlerinin geçmiş olduğunu söylemez. Sorumlu ve inceleyen atamalarını ekip yapar. Teslim sınırı 21 Eylül 2026 00.00 TSİ; işlerin sırası bağımlılıklara göre belirlenir.
 
+**Durum güncellemesi, 2026-09-19 (Can):** bu belge 14 Eylül'de yazıldıktan sonra hiç işlenmedi —
+`STATUS_AND_WORK_SPLIT.md`'nin T01-T24 görev tablosunda tek bir S-maddesi bile yok, sahibi/inceleyeni
+atanmamış. Hackathon süresi 23 Eylül'e uzatıldığı için Kadir'in önerisiyle bugün gerçek kod karşısında
+denetlendi (kaynak: bağımsız bir kod araması, iddia değil):
+
+- **Zaten büyük ölçüde yapılmış (kimse S-numarasıyla eşleştirmemiş):** URL/SSRF fetch (§7, "İki ayrı
+  URL politikası") — `web/fetch.py` pinned-IP bağlantı, `ipaddress.is_global` ile private/loopback/
+  link-local engeli, 2 redirect / 15sn / 10MB-25MB limitleri planla birebir eşleşiyor. Belge parser
+  sandbox'ı (§7, "Belge parser'ı") — `web/isolation.py` + `web/worker.py`: subprocess izolasyonu,
+  child'da ağ tamamen kapalı (`socket.socket` monkey-patch), POSIX rlimit (CPU/RAM/FD), zip-bomb/
+  pixel/sayfa limitleri `web/parsers.py`'de. Windows'ta rlimit kısmı çalışmıyor (POSIX-only) — tek
+  gerçek eksik.
+- **Kaynak bütçesi (§8):** `contracts/orchestration.py`'deki `RunBudget` gerçek sayısal sınırlar
+  uyguluyor (4 script, 45sn, vb). Rate limiting / concurrency cap / circuit breaker hâlâ tamamen yok.
+- **Bugün düzeltilen 3 gerçek boşluk** (`llm/selector.py`, `orchestration/langgraph_adapter.py`,
+  `ui/app.py` — ilk ikisi Emir'in (P2) dosyaları, `EMIR.md`'ye ayrıca not düşüldü):
+  1. §5.3 "duplicate JSON anahtarları reddedilir" hiç uygulanmamıştı — `json.loads` sessizce son
+     değeri tutuyordu. `parse_selection` artık `object_pairs_hook` ile reddediyor.
+  2. §5.4 "çoklu çağrının ilkini seçip devam etmek yasaktır" ihlal ediliyordu — tools modu
+     `calls[0]`'ı sessizce alıyordu. Artık birden fazla tool-call `selection_invalid` ile reddediliyor.
+  3. §10'un merkezi hata eşleyicisi (`refusal.py`, kendisi sağlam) üç yerde atlanıyordu —
+     `langgraph_adapter.py`'de `answer_tr=str(exc)` doğrudan `UnsafeSynthesis`/`VerifierRegistryError`
+     mesajlarını kullanıcıya veriyordu. Üçü de artık `explain_refusal(...)`'dan geçiyor.
+  4. §9 artifact path güvenliği — `ui/app.py` tabloyu `relative_path`'i hiç containment kontrolü
+     olmadan okuyordu (alan pattern'siz bir `str`, bugün her zaman güvenli üretiliyor ama tipin
+     kendisi bunu garanti etmiyordu). `_resolve_contained_table_path` artık `data/artifacts` kökü
+     dışına çıkan hiçbir yolu açmıyor.
+  Dördü de TDD ile (önce başarısız test), tam paket regresyonsuz: 1327 geçti, 0 hata (bilinen 41
+  tmp_path izin hatası ortam kaynaklı, değişiklikten bağımsız).
+- **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu):** §8 rate limiting/circuit
+  breaker, §9'un geniş principal/session yetkilendirmesi (yerel tek-kullanıcı deploy kararıyla
+  şu an düşük risk), §12'nin saldırı fixture paketi. Bunlar S-numaralarıyla hâlâ bekliyor; bugün
+  yapılan iş bu belgenin tamamını bitirmiyor, sadece gerçek durumu netleştiriyor ve üç somut
+  boşluğu kapatıyor.
+
 ## 1. Güvenlik hedefi ve ürünle ilişkisi
 
 Ürün, BDDK/EVDS verileriyle kaynakları izlenebilir finansal analiz üretir; devam sorusunda tabloyu korur ve hedef kapsamda yeni URL, PDF, Excel, görüntü ve web kanıtını işler. Güvenlik bu akışın her geçişinde uygulanır. Kötü niyetli soru, bozuk belge, model yanılması, servis kesintisi ve kaynak tüketimi aynı yürütme sınırlarına tabidir.

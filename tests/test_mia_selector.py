@@ -56,6 +56,59 @@ def test_parse_selection_requires_exact_object_envelope() -> None:
     assert invalid_schema.value.repairable_format is False
 
 
+def test_parse_selection_rejects_duplicate_json_keys() -> None:
+    """`json.loads` silently keeps the last value for a repeated key -- a
+    prompt-injected or malformed provider response could put a benign
+    `"selection"` first and a malicious one second (or vice versa) and the
+    plain parser would never notice. `GUVENLIK_GUARDRAIL_PLANI.md` section 5
+    explicitly requires duplicate root keys to be rejected, not silently
+    resolved.
+    """
+
+    duplicated = (
+        '{"selection":{"decision":"execute","script_ref":'
+        '{"script_id":"analyze_housing_credit_rate","version":"1.0.0"},'
+        '"arguments":{}},'
+        '"selection":{"decision":"execute","script_ref":'
+        '{"script_id":"analyze_housing_credit_rate","version":"1.0.0"},'
+        '"arguments":{"start_month":"2021-01","end_month":"2025-12"}}}'
+    )
+    with pytest.raises(SelectorError) as caught:
+        parse_selection(duplicated)
+    assert caught.value.error_code == "selection_invalid"
+
+
+def test_tools_mode_rejects_more_than_one_call_instead_of_taking_the_first() -> None:
+    """Silently accepting `calls[0]` when the provider returns several tool
+    calls is exactly the "take the first and continue" anti-pattern
+    `GUVENLIK_GUARDRAIL_PLANI.md` section 5 forbids -- a second, unvalidated
+    call could carry different arguments than the one actually inspected.
+    """
+
+    first = SimpleNamespace(function=SimpleNamespace(arguments=_valid_selection_json()))
+    second = SimpleNamespace(function=SimpleNamespace(arguments=_valid_selection_json()))
+
+    class MultiCallCompletions:
+        def create(self, **kwargs):
+            message = SimpleNamespace(content=None, tool_calls=[first, second])
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=MultiCallCompletions()))
+    settings = Settings(
+        repo_root=Path.cwd(),
+        mia_api_key="test-only",
+        selection_mode="tools",
+    )
+    selector = MiaSelector(settings, client=client)
+    with pytest.raises(SelectorError) as caught:
+        selector.select(
+            QuestionRequest(question_tr="2021-2025 konut kredisi ve faizini göster"),
+            build_registry().descriptors(),
+            None,
+        )
+    assert caught.value.error_code == "selection_invalid"
+
+
 def test_active_context_removes_the_impossible_missing_context_reason() -> None:
     default = selection_output_schema()
     active = selection_output_schema(has_active_context=True)
