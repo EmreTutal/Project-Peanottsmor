@@ -160,7 +160,7 @@ Status of each part (verified against the code on 19 Sept):
 | Catalog | works | `catalog/`, `data/catalog/`, `scripts/build_catalog_bindings.py` | `tests/test_lakehouse_binding.py` |
 | Lakehouse read and join | works | `lakehouse/` | `tests/test_lakehouse_*.py` |
 | MIA selector + circuit breaker | works | `llm/selector.py`, `llm/circuit_breaker.py` | probe records in `docs/analysis/MIA_*` |
-| Plan + LangGraph orchestration | works | `orchestration/` | `docs/analysis/W2_GRAPH_ACCEPTANCE.md` |
+| Plan + LangGraph orchestration | works | `orchestration/` | `docs/analysis/ORCHESTRATION_ACCEPTANCE.md` |
 | Generic operator continuation | works | `analytics/recipes/operator_continuation.py` | `tests/test_operator_continuation.py` |
 | Append catalog series | works | `analytics/recipes/append_catalog_series.py` | `tests/test_append_catalog_series.py` |
 | Bounded four-step workflow | works | `workflows/`, `orchestration/langgraph_adapter.py` | `tests/test_bounded_workflow.py` |
@@ -220,7 +220,7 @@ first result; a stale screen gets `revision_conflict`. The checkpoint holds ids 
 tables or prompt text. `LANGGRAPH_STRICT_MSGPACK=true` is forced before LangGraph is imported. A
 node containing `interrupt()` re-runs from the top on resume, so nothing with side effects may
 precede it; resume uses a one-time token (only its hash is stored) and never calls the model again.
-Details and pins: `docs/analysis/LANGGRAPH_Q20_SPIKE.md`.
+Details and pins: `docs/analysis/ORCHESTRATION_ACCEPTANCE.md`.
 
 **Admission control** (`orchestration/concurrency.py`, Can, `fcbe73f`): before any new work
 `answer_question` checks an `IdentityRateLimiter` (10 runs per 60 s per session, sliding window)
@@ -291,8 +291,7 @@ accept into a wrong refusal. Single-pass totals vary by about +-3 cases at tempe
 change is judged by repeating the affected case, and probes count a case correct only if it is
 correct in all repeats. Every selectable script needs positive and near-miss cases in
 `tests/fixtures/mia_selector_variants.json` / `mia_selector_negative_variants.json`, or an entry in
-`UNMEASURED_RECIPES` with a reason. Records: `docs/analysis/MIA_ROUTING_PROBE_V2.md`, `_V3.md`,
-`MIA_ROUTING_PROBE_T02.md`, `MIA_ANALYTICS_ROUTING_PROBE.md`, `MIA_REFUSAL_PROBE.md`.
+`UNMEASURED_RECIPES` with a reason. Records: `docs/analysis/MIA_ROUTING_LOG.md`.
 
 ## 7. Catalog and lakehouse
 
@@ -360,10 +359,10 @@ correct in all repeats. Every selectable script needs positive and near-miss cas
 
 | Decision | Reason | Record |
 |---|---|---|
-| Structured output is `json_prompt` | On MIA, `response_format=json_schema` returns HTTP 200 with empty `choices`, tool calling returns no tool call, vLLM `guided_json` does not enforce the schema | `docs/analysis/MIA_SELECTOR_PROBE.md`, `8946a66` |
+| Structured output is `json_prompt` | On MIA, `response_format=json_schema` returns HTTP 200 with empty `choices`, tool calling returns no tool call, vLLM `guided_json` does not enforce the schema | `docs/analysis/MIA_ROUTING_LOG.md`, `8946a66` |
 | Qwen thinking disabled | Reasoning tokens count against `max_tokens`; at 512 and at 4096 the answer was empty (`finish_reason=length`) | same |
 | Format repair off (`MIA_ENABLE_FORMAT_REPAIR=0`) | Parsing never failed (50/50); a semantic error must not be "repaired" | same |
-| LangGraph as control plane only, pinned `1.2.11` | Checkpoint, interrupt and resume were proven across a process restart; domain idempotency stays in project tables; removing LangGraph would cost only the adapter | `LANGGRAPH_Q20_SPIKE.md`, `9ad8384` |
+| LangGraph as control plane only, pinned `1.2.11` | Checkpoint, interrupt and resume were proven across a process restart; domain idempotency stays in project tables; removing LangGraph would cost only the adapter | `ORCHESTRATION_ACCEPTANCE.md`, `9ad8384` |
 | No free SQL, no query language, named versioned operators instead | An expression invented at run time has no reference oracle, so no verifier can exist for it | TOOL_CONTRACT §5d |
 | One registry for recipe/operator/workflow, exact semver, no `latest` | A silent version fallback would change published numbers | SCRIPT_REGISTRY_PLANI.md |
 | CSV snapshots, no DuckDB, no Parquet | See below | `68c6c18` |
@@ -371,10 +370,10 @@ correct in all repeats. Every selectable script needs positive and near-miss cas
 | Local `streamlit run` is the delivery target | See cut list | `deployment_decisions.md` T13-D005 |
 | change_point sensitivity band 0.5x-1.5x | Doubling dropped breaks that PELT keeps at every penalty up to 1.6x | `Reports/2026-09-16_analytics-tools.md` |
 | Derived-column semantics instead of a post-selection argument override | Validated arguments are executed exactly as validated; the orchestrator no longer imports a recipe module | `f8159f1`, `Reports/2026-09-18_derived-column-semantics.md` |
-| Registry growth is limited on purpose | Same Q21 fixture: 10/10 at 8 recipes, 9/10 at 9, 2/10 at 12 | `MIA_ROUTING_PROBE_V3.md` |
+| Registry growth is limited on purpose | Same Q21 fixture: 10/10 at 8 recipes, 9/10 at 9, 2/10 at 12 | `MIA_ROUTING_LOG.md` |
 | Bounded code-owned workflow instead of a free planner | The model never invents a composition; each step is verified and published | `ea9cfd2` |
 | Explicit `alignment_policy` for external series | No silent inner join; dropped months are evidence | `4f8ed95` |
-| Q15: data owner's implementation kept | Decisions locked one by one (D2-D050..D063); the parallel implementation diverged from two locked decisions | `8082a7d`, `Q15_ACCEPTANCE.md` |
+| Q15: data owner's implementation kept | Decisions locked one by one (D2-D050..D063); the parallel implementation diverged from two locked decisions | `8082a7d`, `467b97c`; old `Q15_ACCEPTANCE.md` *(removed)* |
 
 **DuckDB is out of scope (decided 17 Sept 2026, committed 18 Sept in `68c6c18`).** The DuckDB part
 of the original storage decision was not implemented. `lakehouse/` builds series tables from CSV
@@ -418,7 +417,7 @@ lists `duckdb>=1.0` (see OPEN_WORK).
 | `scripts/` | Builders, validators, live probes, narrow eval: [`scripts/README.md`](../scripts/README.md) |
 | `tests/` | Offline suite and fixtures: [`tests/README.md`](../tests/README.md) |
 | `docs/` | This file, contracts, demo script, security status, history |
-| `docs/analysis/` | Dated measurement, acceptance and decision records plus their JSON. Records are not edited after the fact |
+| `docs/analysis/` | Dated measurement, acceptance and decision records plus their JSON. New runs append to the combined logs (`MIA_ROUTING_LOG.md`, `W0_W3_ACCEPTANCE.md`, `W4_LIVE_ACTIVATION.md`, `ORCHESTRATION_ACCEPTANCE.md`); do not silently rewrite numbers |
 | `analysis/plans/`, `output/day2-analysis/` | Hash-pinned Day 2 scientific plan and its two materialized runs |
 | `analysis/tickets/` | Index plus the two tickets the capability matrix cites as evidence |
 | `Reports/` | Per-person milestone reports (convention in `Reports/report.md`) |

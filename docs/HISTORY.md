@@ -440,22 +440,28 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
   offline regression set passed 79 with 6 live cases skipped by default. This closes the missing
   live-search proof, not public hosting. After a machine restart the operator still runs
   `colima start` once (`Reports/2026-09-19_live-web-smokes.md`).
+- **Analysis-folder fold (19 Sept evening).** Live probes into `MIA_ROUTING_LOG.md`; W4 smokes
+  into `W4_LIVE_ACTIVATION.md`; LangGraph spike + W2 into `ORCHESTRATION_ACCEPTANCE.md`;
+  Q01/Q02/Q20 product proof into `W0_W3_ACCEPTANCE.md`; W0–W5 map into
+  `DAY2_CURRENT_STATUS.md`. `Q15_ACCEPTANCE.md` removed (superseded recipe). Web URL plan and
+  `W3_Q09_ACTIVATION.md` trimmed. Decision index added to `DAY2_DESIGN_DECISIONS.md`. Dated
+  `Reports/` files still name the old paths.
 
 ## Decisions and reversals at a glance
 
 | Date | Decision or reversal | Reason | Source |
 |---|---|---|---|
-| 13 Sept | LangGraph adopted; 14 Sept checkpoint/resume made mandatory | Spike proved resume across a process restart | `9ad8384`, `LANGGRAPH_Q20_SPIKE.md` |
-| 13 Sept | D2-D020 superseded by D2-D026 | Sum of log coefficients is not a percentage change of three-month sales | `DAY2_PRELOCK_COMBINATION_REVIEW.md` |
-| 13 Sept | `json_prompt`; thinking off; format repair off | `json_schema` and tool calling return empty on MIA; reasoning tokens starved the answer; parse was 50/50 | `8946a66`, `MIA_SELECTOR_PROBE.md` |
+| 13 Sept | LangGraph adopted; 14 Sept checkpoint/resume made mandatory | Spike proved resume across a process restart | `9ad8384`, `ORCHESTRATION_ACCEPTANCE.md` |
+| 13 Sept | D2-D020 superseded by D2-D026 | Sum of log coefficients is not a percentage change of three-month sales | `DAY2_DESIGN_DECISIONS.md` D2-D026 |
+| 13 Sept | `json_prompt`; thinking off; format repair off | `json_schema` and tool calling return empty on MIA; reasoning tokens starved the answer; parse was 50/50 | `8946a66`, `MIA_ROUTING_LOG.md` |
 | 13 Sept | Derive the phase table from the registry: planned, never built | Hand-written table kept and documented | `46232e8`, TOOL_CONTRACT §5c |
 | 15 Sept | Two BDDK housing-loan series kept separate | They differ in all 66 months and answer different questions | `1b06c55`, D2-D039 |
 | 15 Sept | No query language; named versioned operators | No reference oracle for a run-time expression | `fee047e`, TOOL_CONTRACT §5d |
 | 16 Sept | change_point band 0.5x-1.5x | Doubling dropped breaks PELT keeps up to 1.6x | `Reports/2026-09-16_analytics-tools.md` |
 | 16 Sept | Judge routing changes by repeated cases, three repeats per probe case | Identical runs gave 106-110 of 110 | `5a5be31`, `5264420` |
 | 17 Sept | DuckDB out of scope | CSV serves the registered data; DuckDB adds a security boundary and a dependency for no delivered question | `68c6c18` |
-| 17 Sept | Q15: Can's implementation kept over Emre's | Decisions locked one by one; the other diverged from two locked decisions | `8082a7d`, `467b97c`, `Q15_ACCEPTANCE.md` |
-| 17 Sept | Q17 reversed from cut to `guardrail` | Live Excel works; the bulletin is stock, the question asks for flow | `bd42930`, `W4_Q17_ACTIVATION.md` |
+| 17 Sept | Q15: Can's implementation kept over Emre's | Decisions locked one by one; the other diverged from two locked decisions | `8082a7d`, `467b97c`; `Q15_ACCEPTANCE.md` *(removed)* |
+| 17 Sept | Q17 reversed from cut to `guardrail` | Live Excel works; the bulletin is stock, the question asks for flow | `bd42930`, `W4_LIVE_ACTIVATION.md` |
 | 17 Sept | Hugging Face -> Streamlit Cloud | Free Docker Spaces removed | `fbab0d2`, T13-D003/D004 |
 | 18 Sept | Public deployment dropped | No admin access; organizer accepts local runs | `8291fb3`, T13-D005 |
 | 18 Sept | Q10 declared out | Registry growth measured to hurt Q21 routing (10/10 -> 2/10) | `Reports/2026-09-18_runtime-payload-closeout.md` |
@@ -475,8 +481,8 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
    Sept: 1365 (Kadir, `2ccbbaa`), 1327 -> 1336 -> 1353 -> 1411 (Can, with 41-53 Windows
    `tmp_path` environment errors counted separately), 1398 (Kadir, `a1182eb`), 1391 (Can,
    `6e75013`).
-2. **109/110 vs 110/110.** `MIA_ROUTING_PROBE_V2.md` reports the first pass as 109/110 and, in its
-   correction banner, the three-repeat run as 110/110 over 330 calls. Both are true for different
+2. **109/110 vs 110/110.** `MIA_ROUTING_LOG.md` (V2 section) reports the first pass as 109/110 and, in the
+   same section, the three-repeat run as 110/110 over 330 calls. Both are true for different
    runs.
 3. **README vs probes.** `README.md` still says live routing for Q05, Q13, Q14, Q15, Q21 "has not
    been measured separately". V2 measured Q05, Q13, Q14, Q21 at 10/10; V3 measured Q15 at 6/10 and

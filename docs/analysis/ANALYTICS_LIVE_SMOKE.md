@@ -5,9 +5,9 @@ ağacı (tool tablosu yükleyici, Q19 fixture, Granger stdout düzeltmesi). Sonu
 **PASS — üç araç da gerçek MIA seçimiyle koştu, doğrulayıcılar geçti, artifact'ler hash'iyle
 okundu. Bir yönlendirme bulgusu ve bir CLI çıktı hatası kayıt altında.**
 
-Bu kayıt `MIA_ANALYTICS_ROUTING_PROBE.md`'nin yerine geçmez; probe seçimi ölçer, buradaki koşular
-artifact yazımını, lineage'ı ve doğrulamayı gerçek MIA çağrısıyla kanıtlar. `MVP_LIVE_SMOKE.md`
-(14 Eylül) ile aynı biçimdedir.
+Bu kayıt `MIA_ROUTING_LOG.md` içindeki 18 Eylül analitik probe'unun yerine geçmez; probe seçimi
+ölçer, buradaki koşular artifact yazımını, lineage'ı ve doğrulamayı gerçek MIA çağrısıyla kanıtlar.
+`W0_W3_ACCEPTANCE.md` (14 Eylül Q01/Q02) ile aynı biçimdedir.
 
 ## Ortam
 
@@ -34,7 +34,7 @@ Canlı çağrı bütçesi: 3 planlı tur + 2 yeniden deneme = 5 seçici çağrı
 Q01  run_id   : run_smoke_q01_fixture
      artifact : artifact_e4a272b285574b5d89cd1d639e997b47 v1
      table.csv: 8b855621f3ebb3a793ee550527c8a9f932e2b23a1479ede53787595f69514a51
-               = 14 Eylül MVP_LIVE_SMOKE kaydındaki Q01 table.csv ile bayt bayt aynı
+               = 14 Eylül W0_W3_ACCEPTANCE kaydındaki Q01 table.csv ile bayt bayt aynı
 Sales run_id   : run_smoke_lakehouse_sales   (Lakehouse tool, evds.housing_sales.total, 2021-01..2025-12)
      artifact : artifact_a061f0ff16a84944b6c6b2bef2cede50 v1   producer tool/lakehouse
      table.csv: 9fc9536dcbd3997fbcf2d4c0c2feefde6915881c026ab06236ee93d5fe0c3e74
@@ -61,7 +61,8 @@ deneme 2  run_b3eafd2429c944318943ba56ad4b0734  aynı soru, aynı seçim
 Model aktif tablo dururken Q01'i seçti; devam etmedi, tabloyu yeniden üretti (her ikisi de
 `8b855621…` ile aynı içerik). Bu ifade probe fixture'ında yok; "faizinin seviyesi değişti" Q01
 descriptor'ındaki "faiz düşüşlerini işaretler"e çekiliyor. Descriptor önerisi
-`MIA_ANALYTICS_ROUTING_PROBE.md` "Eşik ve descriptor önerisi" 1'de; uygulanmadı.
+`MIA_ROUTING_LOG.md` "Unapplied descriptor proposals" 1'de; 18 Eylül'de uygulanmadı
+(CP11 dışlama cümlesi T02 sonrası pinlendi; canlı yeniden ölçüm OPEN_WORK'te).
 
 ### 1b. Fixture tarzı ifade: doğru yönlendirme
 

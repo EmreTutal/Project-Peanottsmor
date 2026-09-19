@@ -28,14 +28,14 @@
       "status": "supported",
       "wave": "W1",
       "decision_refs": ["D2-D039"],
-      "evidence_refs": ["docs/analysis/D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json", "docs/analysis/MVP_LIVE_SMOKE.md", "docs/analysis/W3_ACCEPTANCE.md"]
+      "evidence_refs": ["docs/analysis/D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json", "docs/analysis/W0_W3_ACCEPTANCE.md"]
     },
     {
       "id": "Q02",
       "status": "supported",
       "wave": "W1",
       "decision_refs": ["D2-D011"],
-      "evidence_refs": ["docs/analysis/MVP_LIVE_SMOKE.md", "docs/analysis/W3_ACCEPTANCE.md"]
+      "evidence_refs": ["docs/analysis/W0_W3_ACCEPTANCE.md"]
     },
     {
       "id": "Q03",
@@ -130,7 +130,7 @@
       "status": "guardrail",
       "wave": "W4",
       "evidence_refs": [
-        "docs/analysis/W4_Q17_ACTIVATION.md",
+        "docs/analysis/W4_LIVE_ACTIVATION.md",
         "Reports/2026-09-17_web-url-tools.md",
         "tests/test_q17_web_excel.py"
       ]
@@ -140,7 +140,7 @@
       "status": "supported",
       "wave": "W4",
       "evidence_refs": [
-        "docs/analysis/W4_Q18_ACTIVATION.md",
+        "docs/analysis/W4_LIVE_ACTIVATION.md",
         "Reports/2026-09-17_web-url-tools.md",
         "Reports/2026-09-17_q18-q19-close.md",
         "tests/test_q18_web_pdf.py"
@@ -151,7 +151,7 @@
       "status": "supported",
       "wave": "W4",
       "evidence_refs": [
-        "docs/analysis/W4_Q19_ACTIVATION.md",
+        "docs/analysis/W4_LIVE_ACTIVATION.md",
         "Reports/2026-09-17_web-url-tools.md",
         "Reports/2026-09-17_q18-q19-close.md",
         "tests/test_q19_web_ocr.py"
@@ -162,7 +162,7 @@
       "status": "guardrail",
       "wave": "W1",
       "decision_refs": ["D2-D028"],
-      "evidence_refs": ["docs/analysis/LANGGRAPH_Q20_SPIKE.md", "docs/analysis/MVP_NARROW_ACCEPTANCE.md", "tests/test_clarification_resume.py", "tests/test_w4_question_dispositions.py"]
+      "evidence_refs": ["docs/analysis/ORCHESTRATION_ACCEPTANCE.md", "docs/analysis/W0_W3_ACCEPTANCE.md", "tests/test_clarification_resume.py", "tests/test_w4_question_dispositions.py"]
     },
     {
       "id": "Q21",

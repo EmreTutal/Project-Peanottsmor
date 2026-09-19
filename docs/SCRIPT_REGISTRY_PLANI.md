@@ -76,7 +76,7 @@ All of these go in one commit (script id, verifier closure and registry export t
 7. Positive and near-miss cases in `tests/fixtures/mia_selector_variants.json` and
    `mia_selector_negative_variants.json` (or an `UNMEASURED_RECIPES` entry with a reason), then a
    live measurement. Registry growth itself costs routing accuracy
-   (`docs/analysis/MIA_ROUTING_PROBE_V3.md`), so prefer extending a generic recipe to adding one.
+   (`docs/analysis/MIA_ROUTING_LOG.md`), so prefer extending a generic recipe to adding one.
 
 These central edit points are what the planned core/finance split (Faz 4) wants to replace with a
 single `RecipeDefinition` registration; see [OPEN_WORK.md](OPEN_WORK.md).

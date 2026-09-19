@@ -99,8 +99,8 @@ açar; ürünün kapanma anahtarları değildir.
 İkinci soru birincinin, üçüncü soru da ikincinin ürettiği aktif tabloyu genişletir;
 sıra Q01→Q02→Q21'dir. Q05 ise bağımsız çalışır. Gerekli aktif tablo yokken devam
 soruları `missing_context` döner. Q05, Q13, Q14 ve Q15 bağımsız çalışır. Ölçüm
-ayrıntıları: [MIA selector deneyi](docs/analysis/MIA_SELECTOR_PROBE.md) ve
-[Q01→Q02 canlı smoke kaydı](docs/analysis/MVP_LIVE_SMOKE.md).
+ayrıntıları: [MIA routing kaydı](docs/analysis/MIA_ROUTING_LOG.md) ve
+[Q01→Q02 canlı kabul](docs/analysis/W0_W3_ACCEPTANCE.md).
 
 ## Genel erişilebilir dağıtım (T13) — opsiyonel, submission için gerekmiyor
 
@@ -128,7 +128,7 @@ Soğuk kurulumdan çalışan sayfaya:
 # 4. Deploy'a bas; build birkaç dakika sürer, canlı log akışı gösterilir.
 # 5. Bitince URL (https://<uygulama-adi>.streamlit.app) tarayıcıda açılır. Bu proje için
 #    hiç yapılmadığından outbound erişim kaydı da yok; yaparsanız
-#    `W3_Q09_ACTIVATION.md` formatında kendi kaydınızı oluşturun.
+#    `docs/analysis/` altında kendi kabul kaydınızı oluşturun.
 ```
 
 Ücretsiz katman 12 saat ziyaretçisiz kalırsa uyar; bu risk `docs/deployment_decisions.md`
@@ -232,5 +232,5 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 - Ölçüm, kabul ve karar kayıtları: [`docs/analysis/`](docs/analysis/); kişi bazlı raporlar: [`Reports/`](Reports/)
 
 17 Eylül bazının 21-soru aktivasyon dalgaları
-[`docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`](docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md)
+[`docs/analysis/DAY2_CURRENT_STATUS.md`](docs/analysis/DAY2_CURRENT_STATUS.md)
 içinde, kapanmış tiketlerin son durumu [`analysis/tickets/`](analysis/tickets/) indeksindedir.

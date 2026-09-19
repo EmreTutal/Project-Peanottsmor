@@ -18,9 +18,9 @@ canlı smoke testlerini açar.
 
 Bazı testler belge metnine bağlıdır; bu dosyaları düzenlerken dikkat edin:
 
-- `test_capability_matrix.py`: `README.md`, `docs/analysis/DAY2_CURRENT_STATUS.md`,
-  `docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md` ve `analysis/tickets/README.md` içinde
-  sabit dizgiler arar; matristeki her `evidence_refs` yolunun var olmasını ister.
+- `test_capability_matrix.py`: `README.md`, `docs/analysis/DAY2_CURRENT_STATUS.md`
+  ve `analysis/tickets/README.md` içinde sabit dizgiler arar; matristeki her
+  `evidence_refs` yolunun var olmasını ister.
 - `test_day2_feature_mart.py`, `test_day2_descriptives.py`:
   `analysis/plans/day2_analysis_plan.md` dosyasını okur ve hash'ler.
 - `test_mvp_recipes.py`: `config/scripts/registry.v1.json` dosyasını bayt bayt karşılaştırır.

@@ -31,6 +31,6 @@ CR10/HHI, stok/birim, geniş-maruziyet ve harita sınırlamalarıyla geçmiştir
 sorular kendi kapıları tamamlanana kadar ürün tarafından desteklenmiş sayılmaz.
 Q05, Q13, Q14 ve Q21'in canlı MIA yönlendirmesi 16 Eylül'de ölçüldü ve dördü de 10/10 doğru geldi;
 aynı koşuda 110 varyantta 109 doğru, 25 cevaplanamaz soruda sıfır yanlış kabul kaydedildi
-(`docs/analysis/MIA_ROUTING_PROBE_V2.md`). Tek hata Q01'de, `housing_credit_share` tarifiyle
+(`docs/analysis/MIA_ROUTING_LOG.md`). Tek hata Q01'de, `housing_credit_share` tarifiyle
 çakışan bir ifadede. Q15'in canlı MIA yönlendirme başarımı bu ölçüme dahil değildi ve ayrıca
 ölçülmelidir.

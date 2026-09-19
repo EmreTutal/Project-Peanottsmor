@@ -21,6 +21,44 @@ Version 1.7 locks the Q15 sector-concentration design in D2-D050 through D2-D063
 Version 1.8 locks the bounded Q03 demo claim contract in D2-D064. Any further substantive
 change requires a preserved amendment and a user-approved new version.
 
+| ID | Title | In lock |
+|---|---|---|
+| D2-D001 | Primary goal and evidence level | 1.0 |
+| D2-D002 | Primary accuracy metric | 1.0 |
+| D2-D003 | Agent control architecture | 1.0 |
+| D2-D004 | Benchmark task-family scope | 1.0 |
+| D2-D005 | Generalization test split | 1.0 |
+| D2-D006 | Analytical tool interface | 1.0 |
+| D2-D007 | Verification architecture | 1.0 |
+| D2-D008 | LLM candidate-selection policy | 1.0 |
+| D2-D009 | Recovery and failure policy | 1.0 |
+| D2-D010 | Causal-claim guardrail | 1.0 |
+| D2-D011 | Per-task latency and quota ceiling | 1.0 |
+| D2-D012 | User-facing reporting contract | 1.0 |
+| D2-D013 | Numerical correctness tolerances | 1.0 |
+| D2-D014 | Release and global-readiness threshold | 1.0 |
+| D2-D015 | Primary housing benchmark question | 1.0 |
+| D2-D016 | Primary response horizon | 1.0 |
+| D2-D017 | Outcome transformation and seasonal handling | 1.0 |
+| D2-D018 | Target pathway and housing-credit role | 1.0 |
+| D2-D019 | Primary adjustment set | 1.0 |
+| D2-D020 | Primary model family | superseded by D2-D026 |
+| D2-D021 | Inference and diagnostic-failure policy | 1.0 |
+| D2-D022 | Bounded robustness and falsification grid | 1.0 |
+| D2-D023 | Practical-importance and uncertainty threshold | 1.0 |
+| D2-D024 | Claim ceiling and result-dependent wording | 1.0 |
+| D2-D025 | Expected direction and contradiction rule | 1.0 |
+| D2-D026 | Direct cumulative estimand repair | 1.0 |
+| D2-D027 | Design version 1.0 lock | 1.0 |
+| D2-D028 | Staged activation of the 21-question acceptance scope | 1.1 |
+| D2-D029 | Q05 consumer-loan denominator | 1.2 |
+| D2-D030–D2-D037 | Q13 province-ranking contract | 1.3 |
+| D2-D038 | Integrate operator-backed baseline before Q14 | 1.4 |
+| D2-D039 | Preserve Q01 weekly source | 1.5 |
+| D2-D040–D2-D049 | Q14 design | 1.6 |
+| D2-D050–D2-D063 | Q15 sector-concentration design | 1.7 |
+| D2-D064 | Q03 causal-question contract without a causal claim | 1.8 |
+
 ## D2-D001 — Primary goal and evidence level
 
 - **Status:** approved
@@ -1031,6 +1069,16 @@ dependencies, not silent design choices and not reasons to alter the scientific 
   portions of D2-D016, D2-D021, D2-D023, and D2-D024
 - **Approval timestamp:** 2026-09-13T21:07:35.7227106+03:00
 - **Approval evidence:** User message: "evet yeni tasarımı onaylıyorum"
+
+Result-blind combination review (same evening, no fitted result inspected): the
+typed-planner + guarded-tools + deterministic-verifier bundle remains the first
+release; summing three local-projection log coefficients is an integrated
+log-response index, not a percentage change in arithmetic three-month total
+sales — that is the error this decision repairs. Maximum leakage-free primary
+sample under the current transformations is 61 rows. Standalone review file
+folded here on 19 September; original
+`docs/analysis/DAY2_PRELOCK_COMBINATION_REVIEW.md` remains in git history.
+
 ## D2-D027 — Design version 1.0 lock
 
 - **Status:** approved

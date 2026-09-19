@@ -547,7 +547,7 @@ Bu kurallarla LangGraph kaldırıldığında yalnız orchestration kabuğu yenid
 
 ### Spike ile doğrulanmış kabul kararı ve kullanım sınırı
 
-LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Bu karar 14 Eylül 2026'da [Q20 interrupt→process restart→resume spike'ı](analysis/LANGGRAPH_Q20_SPIKE.md) ile doğrulandı; `langgraph==1.2.11`, `langgraph-checkpoint==4.2.0` ve `langgraph-checkpoint-sqlite==3.1.1` pinlendi. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
+LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Bu karar 14 Eylül 2026'da [Q20 interrupt→process restart→resume spike'ı](analysis/ORCHESTRATION_ACCEPTANCE.md) ile doğrulandı; `langgraph==1.2.11`, `langgraph-checkpoint==4.2.0` ve `langgraph-checkpoint-sqlite==3.1.1` pinlendi. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
 
 Spike'ta ilk process interrupt'ta tamamen kapandı; ikinci process aynı SQLite dosyası ve `thread_id=run_id` ile `Command(resume=...)` kullanarak aynı `session_id`, aktif artifact, pending clarification ve revision state'ini sürdürdü. Üçüncü process terminal checkpoint'i okudu. Interrupt içeren node resume'da baştan çalıştığı için interrupt öncesinde yan etki yapılmaması gerektiği de gözlendi.
 

@@ -48,12 +48,11 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   düştüğü aylarda kredi bakiyesinin nasıl değiştiğini ve faiz düşmesine rağmen bakiyenin artmadığı
   ayları işaretle."
 - **Beklenen cevap cümlesi (gerçek, canlı koşudan):** *"60 ay incelendi; faiz 32 ayda düştü, bu
-  ayların 4'ünde konut kredisi stoku artmadı."* (`docs/analysis/MVP_NARROW_ACCEPTANCE.md` §2, run
+  ayların 4'ünde konut kredisi stoku artmadı."* (`docs/analysis/W0_W3_ACCEPTANCE.md`, run
   `run_7ef4b88192694c629c0fb0d0bd76e21b`)
 - **Artifact / sürüm:** `analyze_housing_credit_rate@1.0.0`, `artifact_154998224db64f559ed6d50f7a837602 v1`
-- **Kanıt:** `docs/analysis/MVP_LIVE_SMOKE.md` (60 satır, 32 faiz-düşüş ayı, istisna ayları
-  `2021-02, 2021-05, 2023-12, 2024-01`, ilk/son bakiye `276870.67` / `673903.45` TL) +
-  `docs/analysis/MVP_NARROW_ACCEPTANCE.md` §2 (5/5 doğrulama, canlı MIA)
+- **Kanıt:** `docs/analysis/W0_W3_ACCEPTANCE.md` (60 satır, 32 faiz-düşüş ayı, istisna ayları
+  `2021-02, 2021-05, 2023-12, 2024-01`, ilk/son bakiye `276870.67` / `673903.45` TL; 5/5 doğrulama)
 - **Ekranda işaret edilecek:** iki panelli çizgi grafiği (bakiye + faiz), tablo üstündeki nominal-TL
   uyarı metni, sağ paneldeki doğrulama rozeti (5/5)
 - **Yedek:** grafik render olmazsa, ham tabloyu ve kanıt kartındaki hash'i göster — sayısal doğruluk
@@ -65,9 +64,9 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   fiyatlarına göre reel hale getir. Nominal kredi sütununu da koru."
 - **Beklenen davranış:** v1 tablo korunur, `deflate_housing_credit@1.0.0` ile v2 lineage üretilir;
   nominal sütun kaybolmaz. Belirsiz ay ifadesiyle ("geçen yılın haziranı") sorulursa hesap durur,
-  net ay istenir — bu da 14 Eylül'de canlı doğrulandı (`MVP_NARROW_ACCEPTANCE.md` §2).
-- **Kanıt:** `docs/analysis/MVP_LIVE_SMOKE.md` (Q02 devam senaryosu, golden reel değerler) +
-  `MVP_NARROW_ACCEPTANCE.md` §2 ("Q02, açık ay" ve "Q02, belirsiz ay" satırları PASS)
+  net ay istenir — bu da 14 Eylül'de canlı doğrulandı (`W0_W3_ACCEPTANCE.md`).
+- **Kanıt:** `docs/analysis/W0_W3_ACCEPTANCE.md` (Q02 devam senaryosu, golden reel değerler;
+  "Q02, açık ay" ve "Q02, belirsiz ay" satırları PASS)
 - **Ekranda işaret edilecek:** nominal ve reel serilerin aynı grafikte iki renkte üst üste binmesi,
   lineage rozetindeki "v2" etiketi
 - **Yedek:** belirsiz-ay sorusunu göstermek yerine doğrudan net ayla (2024 Haziran) devam et —
@@ -78,8 +77,8 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 - **Soru metni:** "Aynı tabloya toplam konut satışları içindeki ipotekli satışların payını aylık
   yüzde olarak yeni bir sütun ekle. Faizin düştüğü aylarda bu payın nasıl değiştiğini göster."
 - **Durum:** `append_mortgaged_sales_share@1.0.0` registry'de `stable` (2026-09-18 doğrulandı).
-  Fixture'ın `not_implemented` notu (`MVP_NARROW_ACCEPTANCE.md` §5, 14 Eylül tarihli) artık **geçersiz**
-  — recipe o tarihten sonra eklendi.
+  Fixture'ın 14 Eylül `not_implemented` notu artık **geçersiz**
+  — recipe o tarihten sonra eklendi (`W0_W3_ACCEPTANCE.md` kapanış notu).
 - **Yerel prova (2026-09-18, Claude ile, T13 URL'si olmadan):** Q01→Q02→Q21 zinciri canlı koşuldu.
   `append_mortgaged_sales_share@1.0.0`, run `run_b290d9a4da2241c1be5f67c6822549e0`, tablo
   `artifact_3a8379ff981445988e85e195b04e80cf v5` (v2'den türetildi). 6/6 doğrulama geçti,
@@ -99,8 +98,8 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
   düştüğü halde kredinin artmamasında konut fiyat artışının rolü olabilir mi? Hipotezi test et;
   nedensellik kurulamıyorsa açıkça söyle."
 - **Durum:** `append_housing_price_index@1.0.0`, `lagged_association@1.0.0`, `change_point@1.0.0`
-  hepsi registry'de `stable`. 14 Eylül'de "kapıda kapalı" notu (`MVP_NARROW_ACCEPTANCE.md` §5)
-  artık geçersiz.
+  hepsi registry'de `stable`. 14 Eylül'de "kapıda kapalı" notu artık geçersiz
+  (`W0_W3_ACCEPTANCE.md` kapanış notu).
 - **Yerel prova (2026-09-18, Claude ile, `.env`'de gerçek `MIA_API_KEY`/`EVDS_API_KEY`, T13 URL'si
   olmadan):** Yukarıdaki tek soru MIA'ya **tek turda** sorulduğunda sistem yalnızca
   `append_housing_price_index@1.0.0`'ı çalıştırdı ve açıkça "Bu adım yalnız KFE serisini ekler;
@@ -198,7 +197,7 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 - **Beklenen cevap (gerçek, canlı koşudan):** miktar 26.166 kg → 18.696 kg (düşüş), EVDS fiyatı
   6.160 TL/gr → 7.150 TL/gr (artış), Ağustos hacmi 42.923.527.122 TL, örtüşen aylar 2026-07/2026-08.
 - **Artifact / sürüm:** `analyze_bist_gold_web@1.0.0`, run `run_q18_live_2026-09-17`
-- **Kanıt:** `docs/analysis/W4_Q18_ACTIVATION.md` §1 (`document_sha256` PDF-baytı pin'i, resmi sütun
+- **Kanıt:** `docs/analysis/W4_LIVE_ACTIVATION.md` Q18 (`document_sha256` PDF-baytı pin'i, resmi sütun
   extractor, EVDS örtüşme doğrulayıcıları geçti)
 - **Ekranda işaret edilecek:** kanıt kartındaki PDF URL'si ve `document_sha256`, miktar-düşerken-
   fiyat-artıyor yön-tutarlılığı satırı
@@ -216,7 +215,7 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 - **Beklenen cevap (gerçek, canlı koşudan):** 2025-12 = 23.122.195 milyon TL, 2026-06 =
   26.783.572 milyon TL (web = lakehouse, eşleşme doğrulandı), yüzde değişim ≈ 15.83.
 - **Artifact / sürüm:** `reconcile_ocr_credit_web@1.0.0`, run `run_q19_live_ocr_2026-09-17`
-- **Kanıt:** `docs/analysis/W4_Q19_ACTIVATION.md` §1 (canlı Unlimited-OCR eşleşmesi, `image_sha256`
+- **Kanıt:** `docs/analysis/W4_LIVE_ACTIVATION.md` Q19 (canlı Unlimited-OCR eşleşmesi, `image_sha256`
   pin'i, public HTTPS host'tan aynı PNG'nin doğrulanması)
 - **Ekranda işaret edilecek:** kanıt kartındaki OCR yöntemi ve `image_sha256`, lakehouse ile web
   değerinin eşleştiği satır
@@ -232,8 +231,8 @@ olarak tutuluyor (kendisi zaten 14 Eylül'de canlı doğrulanmış, bkz. Tur 8).
 - **Beklenen davranış (gerçek, canlı koşudan doğrulandı):** önce soru metnindeki "BIST 100" ile
   URL'deki "XTUMY" uyuşmazlığını fark eder ve kullanıcıya sorar; netleştirmeden sonra
   `data_limitation` döner — sayı üretmez.
-- **Kanıt:** `docs/analysis/MVP_NARROW_ACCEPTANCE.md` §2 ("Q20 | önce sorar, seçimden sonra
-  `data_limitation` | PASS") — 74ms'de biter çünkü URL hiç indirilmez, çelişki soru metninden anlaşılır.
+- **Kanıt:** `docs/analysis/W0_W3_ACCEPTANCE.md` (Q20 önce sorar, seçimden sonra
+  `data_limitation` | PASS) — 74ms'de biter çünkü URL hiç indirilmez, çelişki soru metninden anlaşılır.
 - **Kullanım:** yalnızca Tur 3, 4 veya 5'ten biri provada başarısız olursa sahneye alınır; aksi halde
   atlanır (7 tur zaten dolu).
 

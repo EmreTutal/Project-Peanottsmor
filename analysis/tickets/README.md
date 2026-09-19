@@ -38,7 +38,7 @@ D2-D063 (`docs/analysis/DAY2_DESIGN_DECISIONS.md`). D2-D020 is preserved as supe
 | D2-013 | Analytical-operator wave (Q03/Q04/Q06-Q12/Q16) | Partly: Q03, Q04, Q09 built; Q08 open; rest cut | removed |
 | D2-014 | URL/file-boundary wave (Q17-Q20) | Q17 guardrail, Q18/Q19 supported, Q20 guardrail; live search not done | removed |
 | D2-015 | Sealed 21-question release gate | Never run | removed |
-| T02 | Generic operator continuation + catalog append | Done 19 Sept (`a1182eb`); live numbers kept in `docs/analysis/MIA_ROUTING_PROBE_T02.md` | removed |
+| T02 | Generic operator continuation + catalog append | Done 19 Sept (`a1182eb`); live numbers kept in `docs/analysis/MIA_ROUTING_LOG.md` | removed |
 | T12 | Generic chart and visual theme | Done; decisions in `docs/deployment_decisions.md` T12-D001..D006 | removed |
 | T13 | Public deployment | Dropped 18 Sept (T13-D005) | removed |
 | T23 | New-source flexibility (design C+) | Done 18-19 Sept (`61ca32a`, `1650e8a`); contract in `docs/ARCHITECTURE.md` §5, §8 | [TICKET-T23](TICKET-T23-new-source-flexibility.md) |

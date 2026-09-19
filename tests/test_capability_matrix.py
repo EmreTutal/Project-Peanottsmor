@@ -99,13 +99,6 @@ def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
             "1,048/1,048",
             "10 blocked",
         ),
-        "docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md": (
-            "plan_version: 1.7",
-            "repository_baseline: main@8082a7d",
-            "phase_0_status: pass",
-            "1,048/1,048",
-            "10 blocked",
-        ),
         "analysis/tickets/README.md": (
             "main@8082a7d",
             "1.7 (locked)",

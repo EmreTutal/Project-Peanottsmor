@@ -3,8 +3,8 @@
 State: 15 September 2026 measurements; gate status **`waiting_external`** in
 `docs/analysis/D_GATE_STATUS.json` (provider limits unknown). This is the single entry point for
 D03. It merges the organizer's retained MIA guide (`MIA_Hackathon_Rehberi.md`) with the
-project's own measurements. Details: [`analysis/MIA_SELECTOR_PROBE.md`](analysis/MIA_SELECTOR_PROBE.md)
-and [`analysis/D03_MIA_CAPABILITIES.json`](analysis/D03_MIA_CAPABILITIES.json). Raw model answers,
+project's own measurements. Details: [`docs/analysis/MIA_ROUTING_LOG.md`](analysis/MIA_ROUTING_LOG.md)
+and [`docs/analysis/D03_MIA_CAPABILITIES.json`](analysis/D03_MIA_CAPABILITIES.json). Raw model answers,
 user questions and the API key are never written to these records.
 
 ## API facts (organizer's guide)
@@ -58,8 +58,7 @@ here with source and date.
 - The selector uses `json_prompt` with thinking disabled (`llm/selector.py`; regression test
   `tests/test_mia_selector.py::test_selection_request_disables_qwen_thinking`).
 - An invalid semantic selection is never hidden by format repair (`MIA_ENABLE_FORMAT_REPAIR=0`).
-- Later routing measurements: `analysis/MIA_ROUTING_PROBE_V2.md`, `_V3.md`, `_T02.md`,
-  `analysis/MIA_ANALYTICS_ROUTING_PROBE.md`, `analysis/MIA_REFUSAL_PROBE.md`.
+- Later routing measurements: `docs/analysis/MIA_ROUTING_LOG.md`.
 
 ## Reproduce
 
