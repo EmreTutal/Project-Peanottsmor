@@ -95,11 +95,26 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   of hanging on repeated timeouts; recovers via a single half-open trial after a 30s cooldown.
   Content rejections (bad JSON, multiple tool calls) don't count as outages. TDD'd (9 new tests),
   full suite green, live CLI-verified. Disclosed in `EMIR.md` (touches his `llm/selector.py`).
-- **Still genuinely missing** (not done today, not claimed done): per-identity rate limiting and
-  global concurrency cap (the breaker alone doesn't cover these), broad session/principal
-  authorization (low practical risk given the local-only deploy decision), the attack-fixture test
-  suite the plan's own §12 asks for. Whether/how much more of this to build before 23 Sept is an
-  open scope question, not yet decided.
+- **§5.1 question validation + §12 attack fixtures done (2026-09-19, same session, "finishing the
+  security section" as asked):** `contracts/mvp.py::QuestionRequest` now refuses a
+  whitespace-only question and any NUL/control character while keeping Turkish text and normal
+  whitespace intact (5 new tests). A UTF-8 byte cap was deliberately **not** added — the existing
+  4000-character cap already bounds UTF-8 at 16000 bytes, so a separate 16 KiB check the plan
+  proposes would be unreachable dead code; noted in both the code and the plan doc rather than
+  built anyway. New `tests/test_security_validation.py` (12 tests) pins the registry/parameter
+  whitelist against a "successfully injected" model response (unregistered script, smuggled
+  arguments, wrong types, closed-enum violations) and confirms 5 different prompt-injection
+  phrasings stay plain user-role data that never touches the system instruction — all 12 passed on
+  the first run, since the underlying architecture was already safe; these are regression pins,
+  not bug fixes. Full suite: 1353 passed, 0 failed.
+- **Deliberately not built — global concurrency cap:** Streamlit's `st.form` + synchronous
+  `st.spinner` already serialize script execution per session, so the "concurrent double-submit"
+  race the plan worries about doesn't actually occur in this single-operator local architecture.
+  Revisit only if a multi-tab/multi-user mode is ever added.
+- **Still genuinely missing:** per-identity rate limiting, broad session/principal artifact-read
+  authorization (low practical risk given local-only deploy), SSRF/parser/DuckDB-specific attack
+  tests (today's fixtures cover validation/injection, not those), and §13's formal acceptance
+  report. All noted explicitly in the plan doc rather than left ambiguous.
 
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.

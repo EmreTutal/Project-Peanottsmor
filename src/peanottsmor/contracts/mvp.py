@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 from .common import ExecutionStatus
 from .operators import DerivedTable
 from .script import ScriptRef, ScriptResult
+
+#: Whitespace allowed inside a question despite being a Unicode control
+#: character -- everything else in category "Cc" (NUL, ESC, other C0/C1
+#: controls) is refused. GUVENLIK_GUARDRAIL_PLANI.md section 5.1.
+_ALLOWED_CONTROL_WHITESPACE = frozenset({"\n", "\r", "\t"})
 
 
 class ActiveArtifactRef(BaseModel):
@@ -27,6 +33,18 @@ class QuestionRequest(BaseModel):
 
     question_tr: str = Field(min_length=5, max_length=4000)
     active_artifact: ActiveArtifactRef | None = None
+
+    @model_validator(mode="after")
+    def validate_question_text(self) -> "QuestionRequest":
+        if not self.question_tr.strip():
+            raise ValueError("question_tr boşluktan ibaret olamaz")
+        for character in self.question_tr:
+            if (
+                unicodedata.category(character) == "Cc"
+                and character not in _ALLOWED_CONTROL_WHITESPACE
+            ):
+                raise ValueError("question_tr kontrol karakteri içeremez")
+        return self
 
 
 class ExecuteSelection(BaseModel):

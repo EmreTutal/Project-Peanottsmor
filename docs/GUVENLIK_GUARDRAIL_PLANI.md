@@ -40,11 +40,35 @@ denetlendi (kaynak: bağımsız bir kod araması, iddia değil):
   ilkesinin breaker muhasebesine uygulanmış hali. 7 birim test (sahte saat, gerçek `sleep` yok) +
   2 entegrasyon testi (`test_mia_selector.py`) TDD ile yazıldı; tam paket 1336 geçti, 0 hata, canlı
   CLI ile de doğrulandı (`peanottsmor.cli ask`, normal akış değişmedi).
+- **§5.1 soru validasyonu tamamlandı (2026-09-19, aynı gün):** `contracts/mvp.py::QuestionRequest`
+  iki gerçek boşluğu kapattı — trim sonrası boş/yalnızca boşluk olan soru artık reddediliyor (5
+  karakterlik `min_length` bunu yakalamıyordu, `"     "` geçerliydi), ve NUL dahil her Unicode
+  "Cc" (control) karakteri reddediliyor (normal `\n`/`\r`/`\t` korunuyor, Türkçe karakterler
+  etkilenmiyor). **UTF-8 byte limiti bilinçli olarak eklenmedi:** UTF-8'de bir kod noktası en çok 4
+  bayt olduğu için mevcut 4000 karakter sınırı zaten en fazla 16000 bayta izin veriyor — plan'ın
+  önerdiği 16 KiB (16384 bayt) sınırı bu alanda hiçbir zaman tetiklenemeyecek ölü kod olurdu.
+  Plandaki "transport byte sınırı JSON parse öncesinde" ifadesi gelecekteki bir HTTP API katmanını
+  tarif ediyor; bugünkü mimaride (CLI/Streamlit doğrudan fonksiyon çağırıyor, JSON-over-HTTP sınırı
+  yok) karşılığı yok. 5 yeni test, `tests/test_question_request_validation.py`.
+- **§12 saldırı fixture paketi başladı (2026-09-19, aynı gün):** `tests/test_security_validation.py`
+  — kayıtsız script ID, kayıtsız sürüm, bilinmeyen argüman alanları, yanlış tip (bool→int), kapalı
+  enum dışı `decision`, sunucunun bildiği `missing_context` çelişkisi, ve 5 farklı prompt-injection
+  denemesinin (rol taklidi, "sistemi unut", sıfır genişlikli Unicode) `question_tr` içinde düz veri
+  olarak kaldığını ve sistem talimatını hiç etkilemediğini doğrulayan testler. Hepsi **ilk seferde
+  geçti** — bunlar bug fix değil, zaten güvenli olan mimariyi (denetimde bulunan: ham belge/web
+  metni selector'a hiç gitmiyor) regresyona karşı sabitleyen testler.
+- **Bilinçli olarak yapılmadı — global concurrency cap:** Streamlit'in `st.form` +
+  senkron `st.spinner` yürütme modeli oturum başına script çalıştırmayı zaten sıralıyor; bugünkü
+  tek-operatörlü yerel demo mimarisinde planın endişe ettiği "aynı anda çift gönderim" yarışı
+  pratikte oluşmuyor. Gelecekte çoklu-sekme/çoklu-kullanıcı senaryosu açılırsa yeniden
+  değerlendirilmeli — bugün spekülatif bir semafor eklemek yerine bu gerekçe kayda geçirildi.
 - **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu):** §8'in geri kalanı (per-identity
-  rate limiting, global concurrency cap — breaker tek başına bunları karşılamaz), §9'un geniş
-  principal/session yetkilendirmesi (yerel tek-kullanıcı deploy kararıyla şu an düşük risk), §12'nin
-  saldırı fixture paketi. Bunlar S-numaralarıyla hâlâ bekliyor; bugün yapılan iş bu belgenin
-  tamamını bitirmiyor, sadece gerçek durumu netleştiriyor ve dört somut boşluğu kapatıyor.
+  rate limiting, global concurrency cap — breaker tek başına bunları karşılamaz, yukarıdaki not),
+  §9'un geniş principal/session yetkilendirmesi (yerel tek-kullanıcı deploy kararıyla şu an düşük
+  risk — okuma yolu hâlâ session'a bağlı değil ama pratik sömürü yüzeyi yok), §12'nin geri kalanı
+  (SSRF/parser/DuckDB'ye özel saldırı testleri — mevcut olanlar §12'nin yalnız validasyon/injection
+  dilimini kapsıyor), §13'ün resmi kabul raporu. Bunlar S-numaralarıyla hâlâ bekliyor; bugün yapılan
+  iş bu belgenin tamamını bitirmiyor, gerçek durumu netleştirip toplam altı somut boşluğu kapatıyor.
 
 ## 1. Güvenlik hedefi ve ürünle ilişkisi
 
