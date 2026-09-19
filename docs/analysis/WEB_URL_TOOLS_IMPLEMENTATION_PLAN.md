@@ -263,4 +263,4 @@ _19 Eylül 2026 belge temizliğinde çıkarıldı: plan uygulandı. Özgün meti
 
 ## 20. Nihai bitti koşulu
 
-_19 Eylül 2026 belge temizliğinde çıkarıldı: Q17 guardrail, Q18 ve Q19 supported, Q20 guardrail olarak kapandı (`CAPABILITY_MATRIX.json`); canlı Search açık kaldı. Özgün metin: `git show 4f8ed95:docs/analysis/WEB_URL_TOOLS_IMPLEMENTATION_PLAN.md`._
+_19 Eylül 2026 belge temizliğinde çıkarıldı: Q17 guardrail, Q18 ve Q19 supported, Q20 guardrail olarak kapandı (`CAPABILITY_MATRIX.json`). Aynı gün daha sonra özel yerel SearXNG etkinleştirildi; iki canlı resmi-kaynak araması ile BDDK Excel, Borsa İstanbul PDF ve OCR kontrolleri birlikte 6/6 geçti (`Reports/2026-09-19_live-web-smokes.md`). Böylece canlı Search kanıtı da kapandı; public hosting yapılmadı. Özgün metin: `git show 4f8ed95:docs/analysis/WEB_URL_TOOLS_IMPLEMENTATION_PLAN.md`._

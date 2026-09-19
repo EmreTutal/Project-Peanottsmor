@@ -34,6 +34,28 @@ Bu `.[web,orchestration,ui]` kurulumu arayüz, CLI ve web araçları için zorun
 Tarayıcıda `http://localhost:8501` açılır. Arama çubuğuna soru Türkçe yazılır; soruyu
 hangi scriptin karşılayacağına MIA modeli karar verir, hesabı Python recipe'si yapar.
 
+### Canlı kaynak aramasını açma
+
+Canlı arama, herkese açık ortak bir arama servisine değil, bu bilgisayarda çalışan özel
+SearXNG örneğine bağlanır. SearXNG açık kaynaklı bir üçüncü taraf bileşendir; ücretli bir servis
+veya projeye veri sağlayan bir otorite değildir. Arama yalnız aday kaynakları bulur; bir sonuç,
+belgesi ayrıca indirilip doğrulanmadıkça kanıt sayılmaz.
+
+macOS'ta Docker/Colima kuruluysa yeniden başlatma sonrasında şu iki komut yeterlidir:
+
+```bash
+colima start
+docker-compose -f deploy/searxng/compose.yaml up -d
+```
+
+Temiz bir kurulumda `.env` içinde `WEB_SEARCH_BACKEND=searxng`,
+`SEARXNG_BASE_URL=http://127.0.0.1:8080`, `WEB_SEARCH_ENABLED=1` ve
+`WEB_URL_ENABLED=1` ayarlanır. BDDK bağlantısı için ayrıca
+`WEB_CA_BUNDLE=config/web/globalsign-rsa-ov-ssl-ca-2018.pem` kullanılır. Servis yalnız bu
+bilgisayardan erişilebilen adrese açılır; arama metinlerine sır veya kişisel veri yazılmamalıdır.
+19 Eylül canlı kabulünde arama, BDDK Excel, Borsa İstanbul PDF ve OCR kontrollerinin tamamı
+6/6 geçti. Ayrıntılı kayıt: [`Reports/2026-09-19_live-web-smokes.md`](Reports/2026-09-19_live-web-smokes.md).
+
 **Uyarı — şu an çalışan arayüzde dokuz hesaplı soru ve iki guardrail akışı
 desteklenir.** Q01, Q02, Q05, Q13, Q14, Q15, Q18, Q19 ve Q21 için kayıtlı recipe;
 Q17 ve Q20 için hesap değil, doğrulanmış veri sınırı veya netleştirme döner.

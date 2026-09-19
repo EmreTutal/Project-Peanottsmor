@@ -434,6 +434,12 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
   went from 99 files (1.16 MB) to 60 (0.66 MB): 43 planning documents, work-split files and closed
   tickets removed, 20 files corrected or trimmed, and `ARCHITECTURE.md`, `OPEN_WORK.md`, this file
   and `docs/analysis/MIA_ROUTING_PROBE_T02.md` added. No non-markdown file changed.
+- **Codex, local live-web acceptance.** The private SearXNG backend was brought up on loopback and
+  its session secret was made ephemeral. Two official-source searches plus the live BDDK Excel,
+  Borsa Istanbul PDF, Kloudeks OCR and public-image integrity checks passed 6/6; the related
+  offline regression set passed 79 with 6 live cases skipped by default. This closes the missing
+  live-search proof, not public hosting. After a machine restart the operator still runs
+  `colima start` once (`Reports/2026-09-19_live-web-smokes.md`).
 
 ## Decisions and reversals at a glance
 
@@ -458,6 +464,7 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
 | 19 Sept | Deadline extended to 23 Sept; freeze cancelled; T02 reopened | Organizer extension | `464ddae`, `a1182eb` |
 | 19 Sept | Medallion slice pulled forward; bounded workflow instead of a planner | Make the mandatory lakehouse layers and multi-step ability visible to the jury | `6b95e14`, `ea9cfd2` |
 | 19 Sept | Workflow step 3 is `delta`, not `pct_change` | A ratio's percent change is refused by design | `9c0c6b8` |
+| 19 Sept | Private loopback SearXNG activated; no shared public instance | Keep query handling under operator control while proving live source discovery | `Reports/2026-09-19_live-web-smokes.md` |
 
 ## Where the records disagree
 
@@ -499,7 +506,8 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
 ## State at the end (19 September 2026, `main@88eed00` plus the documentation cleanup)
 
 **Registered:** 23 recipes, 6 operators, 1 workflow, all `1.0.0`
-(`config/scripts/registry.v1.json`). Six public tools; `web_search` has no live backend by default.
+(`config/scripts/registry.v1.json`). Six public tools; `web_search` remains closed by default for a
+clean clone, while the opt-in local SearXNG backend passed live acceptance on 19 Sept.
 
 **Capability by question.** "Matrix" is `docs/analysis/CAPABILITY_MATRIX.json` (17 Sept 18:00,
 pinned by `tests/test_capability_matrix.py`: 9 supported, 2 guardrail, 10 blocked, 0 unsupported,
@@ -517,7 +525,7 @@ pinned by `tests/test_capability_matrix.py`: 9 supported, 2 guardrail, 10 blocke
 | Q08 | Credit-card balance, inflation, policy rate | blocked | open (Kadir) |
 | Q09 | Non-performing loans | blocked | live 7/7 verifiers; change_point continuation `inconclusive` |
 | Q10 | Securities vs rate regime | blocked | declared out 18 Sept |
-| Q11, Q12 | Weekly anomalies; FX position | blocked | out: weekly grain; Q11 also needs live search |
+| Q11, Q12 | Weekly anomalies; FX position | blocked | out: weekly grain; the search gate is closed, but no Q11/Q12 pipeline recipe exists |
 | Q13 | Province credit/deposit balance | supported | V3 routing 9/10 |
 | Q14 | Province real per-capita growth | supported | TÜİK branch `not_testable` by design |
 | Q15 | Province sector concentration | supported | V3 routing 6/10 |

@@ -8,6 +8,16 @@
 services:
   searxng:
     image: docker.io/searxng/searxng:2026.8.22-9fea41204
+    # SearXNG refuses the insecure upstream default. Generate an ephemeral
+    # session-signing key inside this localhost-only container instead of
+    # committing a secret or passing the application's .env into it.
+    entrypoint:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        export SEARXNG_SECRET="$$(head -c 32 /dev/urandom | base64)"
+        exec /usr/local/searxng/entrypoint.sh
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

@@ -166,7 +166,7 @@ Status of each part (verified against the code on 19 Sept):
 | Bounded four-step workflow | works | `workflows/`, `orchestration/langgraph_adapter.py` | `tests/test_bounded_workflow.py` |
 | Append short external series | works | `analytics/recipes/append_external_series.py`, `verification/append_series.py` | `tests/test_append_external_series.py` |
 | Verifiers + claim renderer | works | `verification/`, `evidence/claims.py` | verifier tests |
-| Six public tools | works; `web_search` fixture-only by default | `tools/` | tool tests |
+| Six public tools | works; `web_search` defaults closed but has a recorded local SearXNG live pass | `tools/` | tool tests and `Reports/2026-09-19_live-web-smokes.md` |
 | Evidence, trace, UI | works | `evidence/`, `orchestration/trace.py`, `ui/` | trace and UI tests |
 | Physical core/finance split | started: Faz 4.1 done (`ee505f8`), 4.2-4.5 open | `data/catalog/registries.json`, `config/catalog/sources.json` | plan: `GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §7; remaining steps in OPEN_WORK §4 |
 | Non-finance canary | partial: data and catalog level works, import-graph check missing | synthetic energy domain in a temporary repo | `tests/test_domain_canary.py` |
@@ -338,7 +338,8 @@ correct in all repeats. Every selectable script needs positive and near-miss cas
   bytes and binds columns to header positions.
 - Web recipes call `SafeFetcher` inside the recipe. Graph tool steps are record-only; nothing in
   `src/` calls `run_web_search` / `run_web_url` live. `WEB_SEARCH_BACKEND` defaults to
-  `unavailable`; a private SearXNG (`deploy/searxng/`) is opt-in and has no recorded live pass.
+  `unavailable`; the opt-in private SearXNG (`deploy/searxng/`) passed the local live acceptance
+  on 19 Sept. It is bound to `127.0.0.1`, not deployed as a shared public service.
 - External onboarding verifies internal consistency against the stored source hash, extracted
   observations and confirmed semantics. It does not re-fetch and re-parse the upstream document.
 - `WEB_URL_ENABLED` / `WEB_SEARCH_ENABLED` close the tools fail-closed. `PEANOTTSMOR_LIVE_*`
@@ -391,8 +392,7 @@ lists `duckdb>=1.0` (see OPEN_WORK).
 | Day 2 housing causal model (D2-004) and robustness report (D2-005) | Never started; only plan, feature mart and descriptives exist (`analysis/plans/`, `output/day2-analysis/`). Claim ceiling would have been adjusted association |
 | Sealed cross-domain benchmark (D2-008), model bake-off (D2-009), sealed 21-question release (D2-015) | No benchmark steward, no Kloudeks model/quota list. Design kept in `DAY2_DESIGN_DECISIONS.md` D2-D005, D2-D013, D2-D014 (3 domains, 6 datasets, 15 cases, tolerance `max(1e-8, 1e-6*abs(gold))`) |
 | Q10 (securities share vs rate regime) | Declared out 18 Sept on the measured routing cost of registry growth |
-| Q06, Q07, Q16; weekly questions Q11, Q12 | No pipeline recipe; Q16 lacks a panel deflate operator; analytics tools are monthly; Q11 also needs live search |
-| Live web search backend (T21) | Adapter and compose file exist; no hosted instance, no live smoke |
+| Q06, Q07, Q16; weekly questions Q11, Q12 | No pipeline recipe; Q16 lacks a panel deflate operator; analytics tools are monthly |
 | Bulk "all EVDS series" ingestion, retry/backoff ingestion | D04 acceptance definition never received from mentors |
 | Medallion for every source | One real vertical slice instead of cosmetic renaming |
 | Session/principal authorization on artifact reads, feature-flag kill switch | Both are P0 in the security plan's own table, not P2; not built, accepted for a single local user. Rate limit and concurrency cap were on this list until 19 Sept and are now built (§5). Only S14 (broad fuzz/red-team, SBOM/CVE tracking, multi-host quota) is genuinely post-hackathon |
@@ -413,7 +413,7 @@ lists `duckdb>=1.0` (see OPEN_WORK).
 | `analysis/plans/`, `output/day2-analysis/` | Hash-pinned Day 2 scientific plan and its two materialized runs |
 | `analysis/tickets/` | Index plus the two tickets the capability matrix cites as evidence |
 | `Reports/` | Per-person milestone reports (convention in `Reports/report.md`) |
-| `deploy/searxng/` | Opt-in private search backend |
+| `deploy/searxng/` | Opt-in private search backend; local live acceptance passed 19 Sept |
 
 ## 12. Ownership
 

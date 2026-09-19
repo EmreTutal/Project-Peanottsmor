@@ -453,7 +453,7 @@ Ancak bir faz **release-ready** ilan edilmeden önce kendi release evidence gate
 - İlk medallion turunda bütün veri kaynaklarını taşımak.
 - DuckDB/Parquet geçişini medallion için zorunlu saymak.
 - Haftalık analitik kapsamını genişletmek.
-- Canlı web search backend'i.
+- Canlı web search backend'i (bu fazın dışındaydı; 19 Eylül'de ayrı kabul koşusuyla kapandı).
 - Her küçük değişiklikten sonra ana geliştiricinin tam suite beklemesi.
 - Yalnız klasör isimlerini değiştirerek genel amaçlılık veya medallion iddiasında bulunmak.
 
