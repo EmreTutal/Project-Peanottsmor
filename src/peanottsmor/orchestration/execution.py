@@ -120,7 +120,7 @@ def run_selection(
     """Ask the model for one registered recipe, or fail with a reason code."""
     try:
         outcome = selector.select(
-            request, registry.descriptors(), active_metadata(active)
+            request, registry.selectable(), active_metadata(active)
         )
     except SelectorError as exc:
         raise RunFailure(

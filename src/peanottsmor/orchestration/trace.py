@@ -86,6 +86,12 @@ class RunTrace(BaseModel):
     #: Bronze → Silver → Gold for each cited snapshot that came through the
     #: medallion pipeline, quoted from its manifests (`lakehouse/medallion.py`).
     medallion: tuple[MedallionLineage, ...] = ()
+    #: Set when this version is a step of a bounded workflow (Faz 2): the
+    #: workflow id, this step's position, and the verified versions before it,
+    #: exactly as the step recorded them in its evidence before verification.
+    workflow_id: str | None = None
+    workflow_step: str | None = None
+    workflow_steps: tuple[str, ...] = ()
 
     @property
     def passed_check_count(self) -> int:
@@ -294,4 +300,28 @@ def build_run_trace(
         medallion=medallion_lineage(
             artifact_store.repo_root, evidence.get("snapshot_ids")
         ),
+        **_workflow_fields(evidence.get("workflow"), int(table_ref["version"])),
     )
+
+
+def _workflow_fields(record: object, version: int) -> dict[str, object]:
+    """The workflow record as display fields, quoted, or nothing at all."""
+
+    if not isinstance(record, Mapping):
+        return {}
+    previous = record.get("previous_steps")
+    steps = [
+        f"{item.get('step_id')} → v{item.get('version')}"
+        for item in (previous if isinstance(previous, list) else [])
+        if isinstance(item, Mapping)
+    ]
+    steps.append(f"{record.get('step_id')} → v{version}")
+    return {
+        "workflow_id": _optional_str(record.get("workflow")),
+        "workflow_step": (
+            f"{record.get('step_index')}/{record.get('step_count')}"
+            if record.get("step_index") and record.get("step_count")
+            else None
+        ),
+        "workflow_steps": tuple(steps),
+    }

@@ -426,6 +426,22 @@
       "active_producer": "deflate_housing_credit",
       "near_recipe": "append_catalog_series_to_active_table",
       "note": "Ekleme tarifi aylik tabloya aylik seri ekler; gunluk frekans desteklenmez."
+    },
+    {
+      "id": "N54",
+      "family": "near_miss",
+      "question_tr": "Takipteki alacaklarin toplam aktife oranini kur, aylik degisimini hesapla ve sira disi aylari goster.",
+      "active": false,
+      "near_recipe": "workflow_ratio_change_anomaly",
+      "note": "Is akisi paydasi toplam kredilerdir; toplam aktif paydali zincir kayitli degil."
+    },
+    {
+      "id": "N55",
+      "family": "near_miss",
+      "question_tr": "Kredi/mevduat oraninin aylik degisiminde sira disi aylari tek soruda goster.",
+      "active": false,
+      "near_recipe": "workflow_ratio_change_anomaly",
+      "note": "Kayitli is akisi yalniz takipteki alacak oranini zincirler; kredi/mevduat icin zincir yok."
     }
   ]
 }

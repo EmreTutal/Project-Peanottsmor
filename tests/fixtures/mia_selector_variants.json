@@ -2381,6 +2381,124 @@
       "free_arguments": [
         "series_queries"
       ]
+    },
+    {
+      "id": "WF01",
+      "family": "WF",
+      "question_tr": "2021-01–2026-06 arasında takipteki alacakların toplam kredilere oranını kur, aylık değişimini hesapla ve sıra dışı ayları göster.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      }
+    },
+    {
+      "id": "WF02",
+      "family": "WF",
+      "question_tr": "Takipteki alacak oranını hesapla, oranın aydan aya değişimini çıkar ve bu değişimde anormal ayları işaretle.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {},
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2026-06"
+        ]
+      }
+    },
+    {
+      "id": "WF03",
+      "family": "WF",
+      "question_tr": "Takipteki alacakların kredilere oranının aylık farkında olağandışı aylar hangileri?",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {},
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2026-06"
+        ]
+      }
+    },
+    {
+      "id": "WF04",
+      "family": "WF",
+      "question_tr": "Sorunlu kredi oranını kur, aylık değişimini bul ve aykırı ayları göster.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {},
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2026-06"
+        ]
+      }
+    },
+    {
+      "id": "WF05",
+      "family": "WF",
+      "question_tr": "2023 Ocak ile 2025 Aralık arasında takipteki alacak/toplam kredi oranının aylık değişiminde sıra dışı ayları bul.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {
+        "start_month": "2023-01",
+        "end_month": "2025-12"
+      }
+    },
+    {
+      "id": "WF06",
+      "family": "WF",
+      "question_tr": "NPL oranını tabloya dök, aylık değişimini hesapla ve sıra dışı ayları raporla.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {},
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2026-06"
+        ]
+      }
+    },
+    {
+      "id": "WF07",
+      "family": "WF",
+      "question_tr": "Takipteki alacakların toplam kredi içindeki payının her ay ne kadar değiştiğini hesapla ve beklenmedik ayları işaretle.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {},
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2026-06"
+        ]
+      }
+    },
+    {
+      "id": "WF08",
+      "family": "WF",
+      "question_tr": "Tek adımda: takipteki alacak oranı, aylık değişimi ve aykırı aylar.",
+      "active": false,
+      "expected_script_id": "workflow_ratio_change_anomaly",
+      "expected_arguments": {},
+      "optional_arguments": {
+        "start_month": [
+          "2021-01"
+        ],
+        "end_month": [
+          "2026-06"
+        ]
+      }
     }
   ]
 }

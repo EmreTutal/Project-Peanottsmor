@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         replace(settings, selection_mode=SELECTION_MODE, enable_format_repair=False),
         client=client,
     )
-    descriptors = build_registry().descriptors()
+    descriptors = build_registry().selectable()
 
     accept_cases = [
         case

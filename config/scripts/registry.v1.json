@@ -1351,6 +1351,44 @@
         "script_id": "reconcile_ocr_credit_web",
         "version": "1.0.0"
       }
+    },
+    {
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "audience": "planner",
+      "description_tr": "Tek soruda dört doğrulanmış adımı sırayla çalıştırır: takipteki alacaklar ile toplam kredileri tek tabloya getirir, takipteki alacakların toplam kredilere oranını kurar, oranın aylık değişimini (yüzde puan) hesaplar ve bu değişimde sıra dışı ayları işaretler. Soru oran, değişim ve sıra dışı ayların üçünü birlikte istiyorsa seçilir; yalnız oran veya yalnız oran değişimi isteniyorsa ilgili tarif seçilir.",
+      "kind": "workflow",
+      "lifecycle": "stable",
+      "name_tr": "Oran, aylık değişim ve sıra dışı aylar (4 adımlı iş akışı)",
+      "parameters_schema": {
+        "additionalProperties": false,
+        "description": "The only choice left to the model: the window, when the user states one.",
+        "properties": {
+          "end_month": {
+            "default": "2026-06",
+            "description": "Kullanıcı bir bitiş ayı söylediyse (YYYY-MM); yoksa boş bırak.",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "End Month",
+            "type": "string"
+          },
+          "start_month": {
+            "default": "2021-01",
+            "description": "Kullanıcı bir başlangıç ayı söylediyse (YYYY-MM); yoksa boş bırak.",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "title": "RatioChangeAnomalyParams",
+        "type": "object"
+      },
+      "requires_active_artifact": false,
+      "result_contract": "ScriptResult",
+      "script_ref": {
+        "script_id": "workflow_ratio_change_anomaly",
+        "version": "1.0.0"
+      }
     }
   ]
 }

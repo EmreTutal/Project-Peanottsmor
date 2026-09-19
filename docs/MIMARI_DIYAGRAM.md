@@ -39,7 +39,7 @@ flowchart TB
         GATE["Kullanıcı onay kapısı<br/>(dış seri) ✓"]
         EXEC["Tarif / operatör yürütme ✓"]
         OPS["Genel operatör devamı + katalog serisi ekleme ✓"]
-        WF["Sınırlı çok-adımlı workflow ○<br/>(Faz 2)"]
+        WF["Sınırlı çok-adımlı workflow ✓<br/>tablo → oran → aylık değişim → anomaly"]
         VER["Bağımsız doğrulayıcılar ✓"]
         CLAIM["Claim renderer<br/>yalnız doğrulanmış değer ✓"]
         REF["Gerekçeli ret ✓"]
@@ -77,16 +77,16 @@ flowchart TB
     GATE --> EXEC
     EXEC --> LH
     EXEC --> OPS
-    PLAN -.-> WF
+    PLAN --> WF --> EXEC
     EXEC --> VER --> CLAIM --> ART --> TRACE --> UI
     SEL --> REF
     T1 & T4 & T5 & T6 --> EXEC
     FREC --> EXEC
     OPS -.-> EXT
 
-    class EVDS,BDDK,TCMB,URL,ING,BRONZE,HANDOFF,CATALOG,LH,SEL,PLAN,GATE,EXEC,OPS,VER,CLAIM,REF,T1,T2,T4,T5,T6,ART,TRACE,UI,FREC done
+    class EVDS,BDDK,TCMB,URL,ING,BRONZE,HANDOFF,CATALOG,LH,SEL,PLAN,GATE,EXEC,OPS,VER,CLAIM,REF,T1,T2,T4,T5,T6,ART,TRACE,UI,FREC,WF done
     class SILVER,GOLD,T3 partial
-    class WF,FSEP,CANARY,EXT planned
+    class FSEP,CANARY,EXT planned
 ```
 
 **Okuma notları**
@@ -132,7 +132,7 @@ Bronze veya eksik haftalı bir ay Gold yayımlamaz, karantina kaydı bırakır
 | Plan + LangGraph orkestrasyonu | ✓ | `orchestration/` | `tests/test_run_trace.py` vb. |
 | Genel operatör devamı | ✓ | `analytics/recipes/operator_continuation.py` | `tests/test_operator_continuation.py` |
 | Aktif tabloya katalog serisi ekleme | ✓ | `analytics/recipes/append_catalog_series.py` | `tests/test_append_catalog_series.py` |
-| Sınırlı çok-adımlı workflow | ○ Faz 2 | — | — |
+| Sınırlı çok-adımlı workflow | ✓ | `workflows/`, `orchestration/langgraph_adapter.py` | `tests/test_bounded_workflow.py` |
 | Kısa dış seri hizalı ekleme | ○ Faz 3 | — | — |
 | Bağımsız doğrulayıcılar + claim renderer | ✓ | `verification/`, `evidence/claims.py` | verifier testleri |
 | Altı public araç | ✓ (web_search ~) | `tools/` | araç testleri |

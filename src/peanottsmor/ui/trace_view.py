@@ -24,6 +24,18 @@ def _short(sha: str | None) -> str:
     return sha[:12] if sha else ABSENT_TR
 
 
+def workflow_lines(trace: RunTrace) -> tuple[str, ...]:
+    """The bounded-workflow chain this version belongs to, as recorded."""
+
+    if not trace.workflow_id:
+        return ()
+    lines = [f"İş akışı: {trace.workflow_id} · adım {trace.workflow_step or ABSENT_TR}"]
+    lines.extend(
+        f"  {number}. {step}" for number, step in enumerate(trace.workflow_steps, start=1)
+    )
+    return tuple(lines)
+
+
 def medallion_lines(lineage: MedallionLineage) -> tuple[str, ...]:
     """Bronze → Silver → Gold for one cited snapshot, each value quoted."""
 
@@ -100,6 +112,7 @@ def trace_lines(trace: RunTrace) -> tuple[str, ...]:
     lines.append(f"Veri seti sha256: {trace.dataset_sha256 or ABSENT_TR}")
     for lineage in trace.medallion:
         lines.extend(medallion_lines(lineage))
+    lines.extend(workflow_lines(trace))
 
     if trace.checks:
         lines.append(

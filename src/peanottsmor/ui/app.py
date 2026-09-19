@@ -30,7 +30,7 @@ from peanottsmor.orchestration.trace import (
     redact_recorded_url,
 )
 from peanottsmor.scripts.registry import build_registry
-from peanottsmor.ui.trace_view import ABSENT_TR, medallion_lines
+from peanottsmor.ui.trace_view import ABSENT_TR, medallion_lines, workflow_lines
 
 
 #: The canonical Q01-Q21 set and the committed record of what each one does.
@@ -237,6 +237,13 @@ def _render_trace_panel(st, trace) -> None:
             layers = medallion_lines(lineage)
             st.markdown(f"**{layers[0]}**")
             st.code("\n".join(layers[1:]), language=None)
+
+        # One question, several verified steps: each step is its own artifact
+        # version, and this lists the chain the shown version sits on (Faz 2).
+        chain = workflow_lines(trace)
+        if chain:
+            st.markdown(f"**{chain[0]}**")
+            st.code("\n".join(chain[1:]), language=None)
 
         web_fields = [
             ("Fetch zamanı", trace.fetched_at),
