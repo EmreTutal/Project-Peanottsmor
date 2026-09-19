@@ -4,6 +4,34 @@ Before doing anything: read every file in this folder, especially `STATUS_AND_WO
 
 Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (Easy 1, Medium 3). Work in the order given. Feature work stops 18 Sept 18:00; freeze 19 Sept; submission 20 Sept 20:00. **Update 2026-09-19 (Can): hackathon deadline extended to 23 September — see `STATUS_AND_WORK_SPLIT.md`.**
 
+## 🚨 Urgent, found and fixed 2026-09-19 (Can) — your medallion commit broke Q01 on `main` for every Windows checkout
+- Your `feat(medallion): EVDS TP.KTF12 Bronze -> Silver -> Gold slice, catalog binding and trace
+  card` (`6b95e14`) rebound `evds.housing_loan_rate` in `data/catalog/series_bindings.csv` from
+  `day1.p0_monthly` to the new `gold.evds_housing_loan_rate` dataset. That part is fine — the
+  problem is the new file it points at,
+  `data/curated/evds/housing_loan_rate_monthly/20260915T130224Z_1d809b37/observations.csv`, was
+  never added to `.gitattributes`. On a fresh clone/pull with the default
+  `core.autocrlf=true` (any Windows machine that hasn't hand-configured git), checkout silently
+  converts its LF line endings to CRLF. That changes the file's bytes, which no longer match its
+  own `CHECKSUMS.sha256` — the lakehouse loader refuses it with `paket checksum'i tutmuyor`, and
+  since `evds.housing_loan_rate` feeds `analyze_housing_credit_rate` (Q01 itself, and everything
+  built on it), this broke **222 tests** on a clean pull of `main` right now, not something I
+  introduced — confirmed via `git diff` against the exact commit you pushed, before any merge on
+  my side touched it.
+- **Root cause, not a data or logic bug:** your data and checksums are correct; only the
+  git-attributes protection was missing. `data/handoff/**`, `data/catalog/**` and a few others
+  already carry `-text` for exactly this reason (see `.gitattributes`'s existing comments) — the
+  new medallion directories (`data/raw/evds/`, `data/normalized/evds/`, `data/curated/evds/`,
+  `data/manifests/ingestion/`) just weren't added to that list yet.
+- **Fixed:** added the same `-text whitespace=-blank-at-eol` rule for those four new paths in
+  `.gitattributes`, then restored the actual correct (LF) bytes for the 10 files that had already
+  been corrupted in my local checkout (`git cat-file -p <commit>:<path>` from your original
+  commit, re-staged). Verified: checksum matches again, `build_series_table` succeeds, full suite
+  back to 1391 passed / 0 failed (was 222 failed). This will also protect every other teammate's
+  next `git pull` on Windows from hitting the same thing.
+- **Nothing about your medallion logic itself was touched or reviewed here** — this is purely a
+  git line-ending/attributes gap, not a comment on the Bronze/Silver/Gold pipeline's correctness.
+
 ## Problems to solve
 
 ### 1. Q03 has no agreed scope (task T05, Easy) — do this first, today

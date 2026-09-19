@@ -21,3 +21,16 @@ config/scripts/*.schema.json text eol=lf
 # CA pin tests hash PEM file bytes. A Windows CRLF checkout would change the
 # digest and fail `test_reviewed_globalsign_intermediate_is_pinned`.
 config/web/*.pem -text
+
+# Medallion (Bronze/Silver/Gold) raw, normalized and curated snapshots each
+# carry a CHECKSUMS.sha256 computed against their committed (LF) bytes -- same
+# reason as the handoff packages above. Found 2026-09-19: a Windows checkout
+# with the default core.autocrlf=true silently converted
+# data/curated/evds/housing_loan_rate_monthly/.../observations.csv to CRLF,
+# which no longer matched its recorded checksum and made every consumer of
+# evds.housing_loan_rate (Q01 and everything built on it) fail with
+# data_precondition_failed / "paket checksum'i tutmuyor".
+data/raw/evds/** -text whitespace=-blank-at-eol
+data/normalized/evds/** -text whitespace=-blank-at-eol
+data/curated/evds/** -text whitespace=-blank-at-eol
+data/manifests/ingestion/** -text whitespace=-blank-at-eol
