@@ -12,15 +12,23 @@ the operator library: the arithmetic is in one versioned place per rule, and
 `operator.ratio_recomputed` and `operator.delta_recomputed` redo both from the
 columns' own records.
 
-The two series are deliberately from different packages -- `bddk.housing_loans.total`
-is day1's weekly-aggregated series and `bddk.total_credit.month_end` is the
-monthly bulletin -- so the produced table carries two snapshot ids. A share whose
-numerator and denominator came from differently-dated files is a real risk in
-this data, and naming both files is how a reader can see it rather than assume
-it away.
+Both series are the BDDK Monthly Bulletin's own month-end stock
+(`bddk.housing_loans.month_end`, `bddk.total_credit.month_end`), so numerator
+and denominator are genuinely comparable snapshots of the same reporting
+convention. **Until 2026-09-19 this recipe used `bddk.housing_loans.total`
+instead** -- day1's weekly-aggregated series, which the catalog's own metadata
+records disagrees with `bddk.housing_loans.month_end` in every one of 66
+overlapping months (avg 315M TRY, max 5,067M TRY;
+`data/catalog/series_registry_full_v1.csv`). That was framed as a disclosed,
+deliberate risk (two snapshot ids on the table, a mixed-source warning), but a
+disclosed mismatch is not the same as an avoided one, and the matching
+month-end series was already registered and ready. Switched to it instead of
+just widening the warning.
 """
 
 from __future__ import annotations
+
+import hashlib
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,7 +42,20 @@ from .pipeline import lakehouse_table, published_rows, step
 
 SCRIPT_REF = ScriptRef(script_id="housing_credit_share", version="1.0.0")
 
-HOUSING_SERIES = "bddk.housing_loans.total"
+
+def _dataset_sha256(snapshot_ids: tuple[str, ...]) -> str:
+    """`common.evidence_binding`'s required dataset identity, from the exact
+    snapshots the table was built from -- same pattern as
+    `consumer_loan_composition.py`/`province_credit_deposit.py`. Found
+    missing here 2026-09-19: every other recipe in the codebase sets
+    `dataset_sha256`, this one didn't, so `common.evidence_binding` failed
+    on every real run (`evidence_binding_incomplete`, "eksik:
+    dataset_sha256") even though the recipe's own arithmetic was correct.
+    """
+
+    return hashlib.sha256("|".join(sorted(snapshot_ids)).encode("utf-8")).hexdigest()
+
+HOUSING_SERIES = "bddk.housing_loans.month_end"
 TOTAL_SERIES = "bddk.total_credit.month_end"
 SERIES_IDS = (HOUSING_SERIES, TOTAL_SERIES)
 
@@ -42,12 +63,6 @@ HOUSING_COLUMN = column_name(HOUSING_SERIES)
 TOTAL_COLUMN = column_name(TOTAL_SERIES)
 SHARE_COLUMN = f"{HOUSING_COLUMN}_{share_suffix(TOTAL_COLUMN)}"
 SHARE_DELTA_COLUMN = f"{SHARE_COLUMN}_{DELTA_SUFFIX}"
-
-MIXED_SOURCE_WARNING_TR = (
-    "Pay ve payda farklı BDDK bültenlerinden geliyor: konut kredisi haftalık "
-    "bültenin ay sonu gözlemi, toplam kredi aylık bülten. İki dosyanın "
-    "snapshot'ı da kayıtlıdır."
-)
 
 
 class HousingCreditShareParams(BaseModel):
@@ -87,7 +102,7 @@ def analyze_housing_credit_share(
     if not isinstance(params, HousingCreditShareParams):
         raise TypeError("HousingCreditShareParams is required")
 
-    warnings: list[str] = [MIXED_SOURCE_WARNING_TR]
+    warnings: list[str] = []
     table = lakehouse_table(context, SERIES_IDS, params.start_month, params.end_month)
     with_share = step(
         lambda: apply_ratio(
@@ -115,7 +130,6 @@ def analyze_housing_credit_share(
             warnings_tr=warnings,
             evidence_ids=[evidence_id],
             sources=[
-                "https://www.bddk.gov.tr/BultenHaftalik/tr/Gelismis",
                 "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir",
             ],
         ),
@@ -124,6 +138,7 @@ def analyze_housing_credit_share(
         derived_table=with_delta,
         evidence={
             "evidence_id": evidence_id,
+            "dataset_sha256": _dataset_sha256(with_delta.snapshot_ids),
             "series_ids": list(SERIES_IDS),
             "snapshot_ids": list(with_delta.snapshot_ids),
             "period": {"start": params.start_month, "end": params.end_month},

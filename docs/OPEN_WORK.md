@@ -1,6 +1,6 @@
 # Open work
 
-State: 19 September 2026, `main@88eed00`. Only items that are still open. Finished and dropped work
+State: 19 September 2026, `main@71a3bcd`. Only items that are still open. Finished and dropped work
 is in [HISTORY.md](HISTORY.md); what was cut on purpose is in
 [ARCHITECTURE.md](ARCHITECTURE.md#10-deliberately-not-built). This file replaces the five
 work-split files and the ticket folder. Old task ids (T01-T24, D2-0xx) are kept so commits and
@@ -34,6 +34,8 @@ hour has been written down, and no release tag exists. Decide and record them fi
 | Item | Owner | Notes |
 |---|---|---|
 | Q08: deflated credit-card balance, then anomaly (old T08) | Kadir | The only `blocked` question that is planned and unbuilt. `bddk.individual_credit_cards.month_end` is `ready`. Untested alternative with no new recipe: `build_registered_series_table` -> `append_catalog_series_to_active_table` (CPI) -> `apply_operator_to_active_table` (deflate) -> `anomaly` |
+| Claim renderers for `housing_credit_share` and `real_housing_credit_index` | Kadir (handed over by Can, 19 Sept, `d41bb02`) | Both recipes route correctly and now pass their own verification, but a live question still ends `verifier_not_registered` / `UnsafeSynthesis`: `evidence/claims.py` has a hand-written renderer for 16 scripts and none for these two. Needs a `requirement_id`, a `required_verifiers` set, and probably dedicated verifiers, because the generic `operator.*_recomputed` verifiers emit no named `VerifiedValue` records. Sized Medium, 2-3 h. Do not redo what Can already fixed: `dataset_sha256` added to both evidence dicts, and the share's numerator switched to `bddk.housing_loans.month_end`. Becomes moot for these two if Faz 4.2 lands first |
+| Q20 guardrail is a literal-string regex for BIST100/XTUMY | unassigned, deliberately not changed | A differently phrased equivalent mismatch would not be caught. Left alone because Q20 is asked verbatim in the demo script and the fix touches orchestration. Recorded so it is not rediscovered as a surprise |
 | Refusal bypass in the operator path | Emir | `orchestration/operators.py:116` sets `answer_tr=str(exc)` and `execution.py:56` passes it through, bypassing `explain_refusal`. Missed by the 19 Sept audit |
 | Ingestion HTTP hardening (security plan S09) | unassigned | `ingestion/http.py` uses bare `urlopen`, unbounded `response.read()`, automatic redirects; the EVDS key header has no cross-origin guard. `web/fetch.py` already has the right pattern |
 | `duckdb>=1.0` in `requirements.txt` line 9 | Can or Emir | Contradicts the 17 Sept decision; `pyproject.toml` is clean. `contracts/run.py:77` mentions DuckDB in a docstring |

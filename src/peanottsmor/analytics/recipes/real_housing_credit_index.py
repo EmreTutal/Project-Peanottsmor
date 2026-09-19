@@ -25,6 +25,8 @@ invites reading the result as "percent of the base", which it is not.
 
 from __future__ import annotations
 
+import hashlib
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...contracts import ExecutionStatus, RecipePayload, ScriptRef, ScriptResult
@@ -44,6 +46,19 @@ from ..operators.rebase_index import suffix_for as index_suffix
 from .pipeline import lakehouse_table, published_rows, step
 
 SCRIPT_REF = ScriptRef(script_id="real_housing_credit_index", version="1.0.0")
+
+
+def _dataset_sha256(snapshot_ids: tuple[str, ...]) -> str:
+    """`common.evidence_binding`'s required dataset identity, from the exact
+    snapshots the table was built from -- same pattern as
+    `consumer_loan_composition.py`/`province_credit_deposit.py`. Found
+    missing here 2026-09-19: `common.evidence_binding` failed on every real
+    run (`evidence_binding_incomplete`, "eksik: dataset_sha256"), which is
+    also why this recipe -- otherwise sound and tested -- was unreachable
+    through the live product path (T08 wiring investigation).
+    """
+
+    return hashlib.sha256("|".join(sorted(snapshot_ids)).encode("utf-8")).hexdigest()
 
 HOUSING_SERIES = "bddk.housing_loans.total"
 CPI_SERIES = "evds.cpi"
@@ -160,6 +175,7 @@ def analyze_real_housing_credit_index(
         derived_table=final,
         evidence={
             "evidence_id": evidence_id,
+            "dataset_sha256": _dataset_sha256(final.snapshot_ids),
             "series_ids": list(SERIES_IDS),
             "snapshot_ids": list(final.snapshot_ids),
             "period": {"start": params.start_month, "end": params.end_month},

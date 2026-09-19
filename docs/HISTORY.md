@@ -418,6 +418,18 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
   and anomaly with the real recipes, verifiers and renderer; an unregistered source label is
   refused. Full suite 1485 passed, 6 skipped. Handoff for 4.2-4.5 written in `88eed00`
   (now OPEN_WORK §4).
+- **Can, recipe audit**, `d41bb02`: a methodology-first review of every recipe he did not write
+  (Q01-Q05, Q09, Q13-Q15, Q17-Q21 and the Faz 2/3 capabilities). No methodology errors found; nearly
+  every recipe has a verifier that recomputes from source. Three fixes: `housing_credit_share` used
+  the weekly-derived `bddk.housing_loans.total` as numerator against a monthly-bulletin denominator,
+  two series the catalog itself says differ in all 66 months (average 315M TRY), now
+  `bddk.housing_loans.month_end`; `anomaly` (Emir's tool) scored regimes of any size, and a tiny
+  regime's zero MAD silently scored everything 0.0, now regimes under `MIN_REGIME_GROUP_SIZE=6` are
+  left unscored with a warning, with the same guard in its independent verifier; both pipeline
+  recipes lacked `dataset_sha256` in evidence, so `common.evidence_binding` failed on every real run,
+  unnoticed because their tests skipped `common.*` verifiers. One finding left open and handed to
+  Kadir: those two recipes have no claim renderer and still fail live (OPEN_WORK §3). One left
+  alone on purpose: Q20's literal-string guardrail. Full suite 1439 passed.
 - **Documentation cleanup (Emir, on top of `88eed00`).** Markdown outside `Reports/`
   went from 99 files (1.16 MB) to 60 (0.66 MB): 43 planning documents, work-split files and closed
   tickets removed, 20 files corrected or trimmed, and `ARCHITECTURE.md`, `OPEN_WORK.md`, this file
