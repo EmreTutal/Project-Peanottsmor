@@ -73,9 +73,11 @@ Uygulama Streamlit Community Cloud'da çalışacak şekilde hazırlandı ama **h
 (karar kaydı: [`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D004, tiket:
 [`analysis/tickets/TICKET-T13-deployment.md`](analysis/tickets/TICKET-T13-deployment.md) —
 GitHub Admin erişimi bekleniyordu, artık aranmıyor). Hugging Face Spaces (T13-D003) denenmişti
-ama Temmuz 2026'da ücretsiz Docker/Gradio Space'leri kaldırdıkları için vazgeçildi;
-`Dockerfile`/`.dockerignore` yine de Render Starter (`$7/ay`) yedek planı için repoda tutuluyor.
-Soğuk kurulumdan çalışan sayfaya:
+ama Temmuz 2026'da ücretsiz Docker/Gradio Space'leri kaldırdıkları için vazgeçildi. **2026-09-19
+(Can):** `Dockerfile`/`.dockerignore` repodan kaldırıldı — Render Starter yedek planı, T13-D005
+public-URL gereksinimini tamamen kaldırdığından artık geçersiz; birinin gerçekten Render'a deploy
+etmesi gerekirse, o an yeniden yazmak (Python 3.12-slim, `pip install -e ".[web,orchestration,ui]"`,
+`streamlit run ... --server.port=$PORT`) birkaç dakika iş. Soğuk kurulumdan çalışan sayfaya:
 
 ```bash
 # 1. share.streamlit.io -> GitHub hesabını bağla -> "New app"
@@ -92,8 +94,8 @@ Soğuk kurulumdan çalışan sayfaya:
 ```
 
 Ücretsiz katman 12 saat ziyaretçisiz kalırsa uyar; bu risk `docs/deployment_decisions.md`
-T13-D004'te bilinçli kabul edilmiştir (deploy gerçekleşseydi geçerli olacaktı). Sorun çıkarsa
-yedek plan Render Starter (`$7/ay`, aynı `Dockerfile`) — bkz.
+T13-D004'te bilinçli kabul edilmiştir (deploy gerçekleşseydi geçerli olacaktı). T13-D005 public-URL
+gereksinimini tamamen kaldırdığından bir yedek plana artık gerek yok — bkz.
 `analysis/tickets/TICKET-T13-deployment.md`.
 
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz

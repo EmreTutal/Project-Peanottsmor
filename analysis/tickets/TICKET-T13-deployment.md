@@ -7,6 +7,13 @@ counts as a valid rehearsal, and `docs/DEMO_SCRIPT.md`'s two required rehearsal 
 done this way. The Blockers section below (GitHub Admin access) is now moot — left in place as a
 historical record, not something to chase further. See `docs/deployment_decisions.md` T13-D005.
 
+**2026-09-19 (Can):** every `Dockerfile`/`Render Starter fallback` mention below (Inputs and
+dependencies, Implementation contract step 5, Risks and edge cases) describes a fallback plan that
+T13-D005 also makes moot, since it isn't just Streamlit Community Cloud that's unneeded — no
+deployment at all is required anymore. `Dockerfile` and `.dockerignore` were removed from the repo
+root for this reason. Left the rest of this ticket's body untouched as the historical record it
+already says it is.
+
 ## Context
 `Temporary Work Split Folder/CAN.md` item 1 (task T13, payload P4): "the app runs only as
 `streamlit run` on a laptop... nobody has checked that a server can reach the MIA endpoint, BDDK
