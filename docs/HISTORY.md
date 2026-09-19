@@ -39,7 +39,7 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
   graph, not free ReAct (`docs/analysis/DAY2_DESIGN_DECISIONS.md`). Benchmark proposal D2-D005-H1:
   3 domains, 6 datasets, 15 cases, sealed Track A of 11
   (`docs/analysis/DAY2_HYBRID_BENCHMARK.md` *(removed)*). It was never built.
-- **12 Sept, Kadir.** `docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md` *(removed, 76 KB)*: a study of
+- **12 Sept, Kadir.** `docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md` *(retained as a research record, 76 KB)*: a study of
   DeepAgents, DB-GPT and DataFoundry. What survived into the code: narrow the model's decision
   space to one selection; a prompt is not a security boundary (a local `deepagents==0.6.12` test
   ran `CREATE TABLE` through a "SELECT only" tool); no open-ended tool loop; phase-level action

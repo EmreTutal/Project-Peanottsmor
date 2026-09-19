@@ -218,9 +218,15 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 - [Açık işler](docs/OPEN_WORK.md) · [Kronoloji](docs/HISTORY.md)
 - [Tool sözleşmesi](docs/TOOL_CONTRACT.md) · [Sözleşme indeksi](docs/SOZLESMELER.md) ·
   [Script registry (kurulu hâli)](docs/SCRIPT_REGISTRY_PLANI.md)
-- [MIA API bilgileri ve ölçülen sınırlar](docs/MIA_YETENEK.md)
+- [MIA API bilgileri ve ölçülen sınırlar](docs/MIA_YETENEK.md) ·
+  [organizatörün MIA rehberi](MIA_Hackathon_Rehberi.md)
 - [Güvenlik ve guardrail planı, 19 Eylül denetim notuyla](docs/GUVENLIK_GUARDRAIL_PLANI.md)
-- [Genel çekirdek + finans paketi faz planı](docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md) (Faz 0-3 yapıldı, Faz 4-5 açık)
+- [Genel çekirdek + finans paketi faz planı](docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md) (Faz 0-4 tamamlandı, Faz 5 açık)
+- Korunan ayrıntılı referanslar: [Lakehouse closure planı](docs/LAKEHOUSE_CLOSURE_PLANI.md),
+  [veri-agent araştırma notu](docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md),
+  [21 agent sorusu](docs/ORNEK_AGENT_SORULARI.md),
+  [soru–veri matrisi](docs/data/AGENT_QUESTION_DATA_MATRIX.md) ve
+  [yeni kaynak esnekliği kararı](analysis/tickets/TICKET-T23-new-source-flexibility.md)
 - [Demo script'i](docs/DEMO_SCRIPT.md) · [Demo günü test soruları](docs/TEST_SORULARI.md)
 - [UI ve dağıtım kararları](docs/deployment_decisions.md) · [Katkı ve inceleme kuralları](CONTRIBUTING.md)
 - Ölçüm, kabul ve karar kayıtları: [`docs/analysis/`](docs/analysis/); kişi bazlı raporlar: [`Reports/`](Reports/)

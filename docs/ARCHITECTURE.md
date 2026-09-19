@@ -1,6 +1,6 @@
 # Architecture
 
-State: 19 September 2026, `main@4f8ed95`. This file replaces the planning documents of
+State: 19 September 2026, after core/finance Phase 4 closure. This file replaces the stale planning documents of
 11-19 September (see [HISTORY.md](HISTORY.md) for what they said and when). It states only what
 the code does today, the decisions behind it with their reasons, the project rules, and what was
 deliberately not built. Open work is in [OPEN_WORK.md](OPEN_WORK.md). The tool contract is
@@ -168,8 +168,8 @@ Status of each part (verified against the code on 19 Sept):
 | Verifiers + claim renderer | works | `verification/`, `evidence/claims.py` | verifier tests |
 | Six public tools | works; `web_search` defaults closed but has a recorded local SearXNG live pass | `tools/` | tool tests and `Reports/2026-09-19_live-web-smokes.md` |
 | Evidence, trace, UI | works | `evidence/`, `orchestration/trace.py`, `ui/` | trace and UI tests |
-| Physical core/finance split | started: Faz 4.1 done (`ee505f8`), 4.2-4.5 open | `data/catalog/registries.json`, `config/catalog/sources.json` | plan: `GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §7; remaining steps in OPEN_WORK §4 |
-| Non-finance canary | partial: data and catalog level works, import-graph check missing | synthetic energy domain in a temporary repo | `tests/test_domain_canary.py` |
+| Physical core/finance split | works; Faz 4.1-4.5 complete | `domains/finance/`, `scripts/spec.py`, `config/domains/finance/` | `Reports/2026-09-19_core-finance-phase-4.md`, `tests/test_recipe_definitions.py` |
+| Non-finance canary | works through recipe, verification and claim publication; import direction enforced | synthetic energy domain in a temporary repo | `tests/test_domain_canary.py` |
 
 `handoff`, `catalog` and `artifacts` are not medallion layers: `handoff` is a reviewed
 distribution package, `catalog` is metadata, `artifacts` are run results with evidence. Most series
@@ -192,8 +192,9 @@ Rebuild: `python scripts/build_medallion_evds_rate.py` (must rewrite nothing).
    `max_tokens=512`, 30 s timeout, no retry). The parser is strict: `extra="forbid"`, duplicate
    JSON keys rejected, more than one tool call rejected. `registry.selectable()` = recipes +
    workflows; operators are never on the menu.
-3. **Plan.** `orchestration/engine.py::PLAN_TEMPLATES[script_id]` supplies the steps, verifier ids
-   and requirement ids. The model writes no step list. `orchestration/constraints.py` checks the
+3. **Plan.** Each registered `RecipeDefinition` supplies the steps, verifier ids and requirement
+   ids; the engine projects its plan from that definition. The model writes no step list.
+   `orchestration/constraints.py` checks the
    reference month: a month the user stated must be bound (`explicit_constraint_unbound`); a month
    the user did not state must not be invented (`unexpected_constraint`).
 4. **Confirm (external data only).** Scripts in `CONFIRMATION_SCRIPT_IDS` stop at a confirmation
@@ -202,9 +203,10 @@ Rebuild: `python scripts/build_medallion_evds_rate.py` (must rewrite nothing).
 5. **Execute.** Graph: `select_recipe -> validate_plan -> execute_step (loops per plan step) ->
    finish`, with exits to END on `INCONCLUSIVE`, `COMPLETED` or `WAITING_FOR_USER`. Separate small
    graphs handle the Q20 clarification and a declined confirmation.
-6. **Verify, render, publish.** `verification/registry.py::verify_recipe_payload` runs before
-   publish. `evidence/claims.py::render_verified_payload` builds the answer from `VerifiedValue`
-   records. `evidence/artifacts.py` writes `data/artifacts/<artifact_id>/vNNNN/` atomically via
+6. **Verify, render, publish.** The registered definition selects the verifier ids, verified-value
+   extractor, claim renderer, caveats and allowed result statuses. Publication still builds the
+   answer only from `VerifiedValue` records. `evidence/artifacts.py` writes
+   `data/artifacts/<artifact_id>/vNNNN/` atomically via
    `runtime/tmp/`: recipes write `table.csv`, `result.json`, `selection.json`, `evidence.json`;
    tool and operator steps write `table.csv` + `metadata.json`.
 7. **Continue.** A follow-up keeps the `artifact_id`, takes the next free version and records
@@ -293,6 +295,13 @@ correct in all repeats. Every selectable script needs positive and near-miss cas
 `MIA_ROUTING_PROBE_T02.md`, `MIA_ANALYTICS_ROUTING_PROBE.md`, `MIA_REFUSAL_PROBE.md`.
 
 ## 7. Catalog and lakehouse
+
+- Faz 4 is complete: the generic registry and engine no longer branch centrally on finance recipe
+  ids. Finance recipes, verifier implementations, claim renderers, value extractors and column
+  semantics live under `domains/finance/`; compatibility aliases keep historical import paths
+  working. The shared append primitive backs catalog append, KFE and Q21. Registry capability
+  categories generate refusal guidance without a hard-coded finance menu. An AST canary prevents
+  reusable core modules from importing the finance package.
 
 - Since Faz 4.1 (`ee505f8`) the catalog is defined by data: which registry files exist comes from
   `data/catalog/registries.json` and which sources are legal from `config/catalog/sources.json`.

@@ -2,7 +2,7 @@
 
 State: 15 September 2026 measurements; gate status **`waiting_external`** in
 `docs/analysis/D_GATE_STATUS.json` (provider limits unknown). This is the single entry point for
-D03. It merges the organizer's MIA guide (`MIA_Hackathon_Rehberi.md`, removed 19 Sept) with the
+D03. It merges the organizer's retained MIA guide (`MIA_Hackathon_Rehberi.md`) with the
 project's own measurements. Details: [`analysis/MIA_SELECTOR_PROBE.md`](analysis/MIA_SELECTOR_PROBE.md)
 and [`analysis/D03_MIA_CAPABILITIES.json`](analysis/D03_MIA_CAPABILITIES.json). Raw model answers,
 user questions and the API key are never written to these records.

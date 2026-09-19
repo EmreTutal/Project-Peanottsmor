@@ -13,7 +13,8 @@ Verified tests: **1,269/1,269 passed; 361 subtests passed**
 > `docs/analysis/CAPABILITY_MATRIX.json` cites as evidence (a test asserts they exist). Removed
 > tickets: `git show 4f8ed95:analysis/tickets/<file>`. Open work is tracked in
 > [`docs/OPEN_WORK.md`](../../docs/OPEN_WORK.md); the story of each ticket is in
-> [`docs/HISTORY.md`](../../docs/HISTORY.md).
+> [`docs/HISTORY.md`](../../docs/HISTORY.md). T23 is also retained because it is the detailed
+> design and acceptance record for the still demo-relevant unknown third-party source scenario.
 
 Tickets were local implementation drafts derived from approved decisions D2-D001 through
 D2-D063 (`docs/analysis/DAY2_DESIGN_DECISIONS.md`). D2-D020 is preserved as superseded by D2-D026.
@@ -40,7 +41,7 @@ D2-D063 (`docs/analysis/DAY2_DESIGN_DECISIONS.md`). D2-D020 is preserved as supe
 | T02 | Generic operator continuation + catalog append | Done 19 Sept (`a1182eb`); live numbers kept in `docs/analysis/MIA_ROUTING_PROBE_T02.md` | removed |
 | T12 | Generic chart and visual theme | Done; decisions in `docs/deployment_decisions.md` T12-D001..D006 | removed |
 | T13 | Public deployment | Dropped 18 Sept (T13-D005) | removed |
-| T23 | New-source flexibility (design C+) | Done 18-19 Sept (`61ca32a`, `1650e8a`); contract in `docs/ARCHITECTURE.md` §5, §8 | removed |
+| T23 | New-source flexibility (design C+) | Done 18-19 Sept (`61ca32a`, `1650e8a`); contract in `docs/ARCHITECTURE.md` §5, §8 | [TICKET-T23](TICKET-T23-new-source-flexibility.md) |
 | T24 | Data-docs reconciliation | Done 18 Sept; superseded by `data/README.md` | removed |
 
 ## Gate 0 result

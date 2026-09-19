@@ -34,7 +34,6 @@ hour has been written down, and no release tag exists. Decide and record them fi
 | Item | Owner | Notes |
 |---|---|---|
 | Q08: deflated credit-card balance, then anomaly (old T08) | Kadir | The only `blocked` question that is planned and unbuilt. `bddk.individual_credit_cards.month_end` is `ready`. Untested alternative with no new recipe: `build_registered_series_table` -> `append_catalog_series_to_active_table` (CPI) -> `apply_operator_to_active_table` (deflate) -> `anomaly` |
-| Claim renderers for `housing_credit_share` and `real_housing_credit_index` | Kadir (handed over by Can, 19 Sept, `d41bb02`) | Both recipes route correctly and now pass their own verification, but a live question still ends `verifier_not_registered` / `UnsafeSynthesis`: `evidence/claims.py` has a hand-written renderer for 16 scripts and none for these two. Needs a `requirement_id`, a `required_verifiers` set, and probably dedicated verifiers, because the generic `operator.*_recomputed` verifiers emit no named `VerifiedValue` records. Sized Medium, 2-3 h. Do not redo what Can already fixed: `dataset_sha256` added to both evidence dicts, and the share's numerator switched to `bddk.housing_loans.month_end`. Becomes moot for these two if Faz 4.2 lands first |
 | Q20 guardrail is a literal-string regex for BIST100/XTUMY | unassigned, deliberately not changed | A differently phrased equivalent mismatch would not be caught. Left alone because Q20 is asked verbatim in the demo script and the fix touches orchestration. Recorded so it is not rediscovered as a surprise |
 | Decide the `change_point` descriptor wording for "seviyesi ne zaman değişti" | Kadir decides, Emir measures | The phrase routed to Q01 twice on 18 Sept and rebuilt the table instead of continuing it (`docs/analysis/ANALYTICS_LIVE_SMOKE.md` 1a). Fixture case `CP11` exists; the proposed wording is in `docs/analysis/MIA_ANALYTICS_ROUTING_PROBE.md` and is not applied. Kadir's plan: one hardening round for N47, N35 and CP11 together, then one probe |
 | Owner review of changes made in Emir's modules by others | Emir | Not yet reviewed by the module owner: Can's three security fixes (duplicate JSON keys and multiple tool calls rejected in `llm/selector.py`; three refusal paths in `orchestration/langgraph_adapter.py` routed through `explain_refusal`), his circuit breaker (`llm/circuit_breaker.py`) and admission control (`orchestration/concurrency.py`); Kadir's confirmation gate, resume path and `build_orchestrator_graph` entry point in the adapter (`61ca32a`). All are tested and merged; the review is for design, not for a known defect |
@@ -52,37 +51,9 @@ hour has been written down, and no release tag exists. Decide and record them fi
 
 Plan text: [GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md](GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md) §7-§8. Owner: Kadir.
 
-- **Faz 4, core/finance split.** The answer to the organizer's "must work for another domain"
-  criterion. **4.1 is done** (`ee505f8`, full suite 1485 passed, 6 skipped): data-defined catalog,
-  `SourceId`, verifiers bound to the run's root, energy canary (ARCHITECTURE §7). Remaining, in
-  Kadir's order (handoff `88eed00`):
-  1. **4.2 `RecipeDefinition`**: each recipe module declares spec, params, handler, plan template,
-     verifier ids, verified-value extractor and claim renderer in one record; a loader rejects
-     duplicates and missing parts at startup. Removes the per-script `if/elif` in
-     `evidence/claims.py` (`render_verified_payload`, `add_required_caveats`),
-     `verification/registry.py` (`verify_recipe_payload`) and `PLAN_TEMPLATES` in
-     `orchestration/engine.py`. Behaviour-preserving, the full suite is the guard; largest item,
-     do it in slices, generic recipes first.
-  2. **4.3 finance pack**: move `DATASET_COLUMN_SERIES`, `DERIVED_COLUMN_LINEAGE`,
-     `DERIVED_COLUMN_MEASURE`, `_DERIVED_UNITS` out of `analytics/column_semantics.py`, and the
-     finance recipes and verifiers under `domains/finance/`; add an import-graph canary (core must
-     not import finance). `_common.handoff_sha256` still falls back to the day-1 package when an
-     active table has no `dataset_sha256`; make that fallback generic.
-  3. **4.4** refusal text from registry categories (`orchestration/refusal.py:53` hard-codes a
-     finance topic list).
-  4. **4.5** KFE (`housing_price_index.py`) and Q21 (`mortgaged_sales_share.py`) reuse the generic
-     append primitive; outputs byte-identical (equivalence tests exist).
-
-  What a new session must know (Kadir): `publish(..., answer_status=)` exists only for the
-  workflow finalizer, because workflow completion and the finding's evidence grade are separate
-  axes; a ratio's `pct_change` is refused by design, its monthly change is `delta` in percentage
-  points; every selectable change needs fixtures in `tests/fixtures/mia_selector_*` and a live
-  probe (Emir); the selector menu is `registry.selectable()` (recipes plus workflows); medallion
-  and catalog data files are byte-hashed and kept LF by `.gitattributes`; commits carry no
-  co-author line.
 - **Faz 5, routing scale.** Routing metadata, deterministic candidate narrowing, a two-stage
   selector only if measured better.
-- **Lakehouse closure (removed plan of 19 Sept, `9c0c6b8`), unbuilt parts:** a `SourceAdapter`
+- **Lakehouse closure ([detailed retained plan](LAKEHOUSE_CLOSURE_PLANI.md)), unbuilt parts:** a `SourceAdapter`
   protocol with a second adapter (BDDK) and a schema-snapshot token; a public `discover_series`
   capability returning candidates with match basis; join candidates with a deterministic validator
   (keys exist in both schemas, observed cardinality equals expected, duplicate keys and
