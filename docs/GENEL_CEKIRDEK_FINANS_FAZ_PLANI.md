@@ -3,6 +3,19 @@
 **Durum tarihi:** 19 Eylül 2026  
 **Amaç:** Genel amaçlı analitik çekirdeği, finans paketini ve veri katmanlarını jürinin kodda ve çalışan üründe doğrudan görebileceği hale getirmek.
 
+**Faz durumu (19 Eylül 2026, `main@4f8ed95`; bölüm numaraları test docstring'lerinde anıldığı için değiştirilmez):**
+
+| Faz | Bölüm | Durum | Commit |
+|---|---|---|---|
+| Faz 0: genel operatör devamı + katalog serisi ekleme | §3 | Implementation gate geçti; canlı probe "run 3" açık | `a1182eb` |
+| Faz 1: EVDS `TP.KTF12` medallion dilimi | §4 | Implementation gate geçti (`tests/test_medallion_evds_rate.py`) | `6b95e14`, `31b5f7e`, `6e75013` |
+| Faz 2: tek promptta bounded dört adımlı workflow | §5 | Implementation gate geçti (`tests/test_bounded_workflow.py`) | `ea9cfd2`, `24bf452` |
+| Faz 3: uzun tabloya kısa dış seri ekleme | §6 | Implementation gate geçti (`tests/test_append_external_series.py`); `left_join` politikası bilinçli olarak yok | `4f8ed95` |
+| Faz 4: çekirdek/finans ayrımı + finans-dışı canary | §7 | Başlanmadı | - |
+| Faz 5: routing ölçekleme | §8 | Başlanmadı; yalnız ölçüm gerektirirse açılır | - |
+
+Bütün fazların release evidence gate'leri (canlı MIA probe, temiz klon, UI smoke, iki prova) açıktır; sahipleri ve kabul koşulları [`OPEN_WORK.md`](OPEN_WORK.md) içindedir.
+
 Bu belge, eski sıralamadaki iki kararı değiştirir:
 
 1. Gerçek ve görünür bir medallion dikey dilimi Faz 4'ten öne alınır.

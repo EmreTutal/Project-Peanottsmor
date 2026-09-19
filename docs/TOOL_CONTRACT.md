@@ -84,7 +84,7 @@ class ColumnSpec(BaseModel):
     transform: str | None = None            # e.g. "deflate(base=2021-01, cpi=<series_id>)"
 ```
 
-On disk (matches `docs/VERI_DOSYA_YAPISI.md`):
+On disk (matches `data/README.md`):
 
 ```text
 data/artifacts/<analysis_id>/

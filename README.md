@@ -1,5 +1,24 @@
 # Project-Peanottsmor
 
+KKB Hackathon 2026 için BDDK, EVDS/TCMB, BIST ve FinTürk verileri üzerinde Türkçe soru-cevap
+agent'ı. Model (MIA) yalnız kayıtlı bir tarifi ve tipli argümanlarını seçer; hesabı Python yapar,
+bağımsız doğrulayıcılar yeniden hesaplar, cevap yalnız doğrulanmış değerlerden üretilir.
+
+**Documentation map (start here):** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture,
+rules, decisions, what was cut) · [`docs/OPEN_WORK.md`](docs/OPEN_WORK.md) (what is still open) ·
+[`docs/HISTORY.md`](docs/HISTORY.md) (what was done, in order) ·
+[`docs/TOOL_CONTRACT.md`](docs/TOOL_CONTRACT.md) · [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
+Bu README'nin soru-durum paragrafları 17 Eylül bazını anlatır ve bir test tarafından sabitlenmiştir;
+17-19 Eylül'de eklenenler (Q03/Q04/Q09 tarifleri, genel devam tarifleri, dört adımlı workflow,
+medallion dilimi) için `docs/HISTORY.md` "State at the end" bölümüne bakın.
+
+```powershell
+python -m pip install -e ".[dev,web,orchestration,ui]"   # kurulum (test dahil)
+streamlit run src/peanottsmor/ui/app.py                  # arayüz; MIA_API_KEY ortamda veya .env içinde
+python -m peanottsmor.cli ask --question "..."            # CLI
+python -m pytest -q -p no:cacheprovider                  # çevrimdışı test süiti
+```
+
 ## Arayüzü çalıştırma ve şu an yanıtlanabilen sorular
 
 Mini arayüz `peanøttsmør` adıyla yerel makinede çalışır:
@@ -70,8 +89,7 @@ veya `python -m peanottsmor.cli ask` demo provası için geçerli ve yeterli —
 istisna olarak kurmak isterse repoda tutuluyor; hiçbir teslim kriteri buna bağlı değil.
 
 Uygulama Streamlit Community Cloud'da çalışacak şekilde hazırlandı ama **hiç deploy edilmedi**
-(karar kaydı: [`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D004, tiket:
-[`analysis/tickets/TICKET-T13-deployment.md`](analysis/tickets/TICKET-T13-deployment.md) —
+(karar kaydı: [`docs/deployment_decisions.md`](docs/deployment_decisions.md) T13-D004 —
 GitHub Admin erişimi bekleniyordu, artık aranmıyor). Hugging Face Spaces (T13-D003) denenmişti
 ama Temmuz 2026'da ücretsiz Docker/Gradio Space'leri kaldırdıkları için vazgeçildi;
 `Dockerfile`/`.dockerignore` yine de Render Starter (`$7/ay`) yedek planı için repoda tutuluyor.
@@ -93,8 +111,7 @@ Soğuk kurulumdan çalışan sayfaya:
 
 Ücretsiz katman 12 saat ziyaretçisiz kalırsa uyar; bu risk `docs/deployment_decisions.md`
 T13-D004'te bilinçli kabul edilmiştir (deploy gerçekleşseydi geçerli olacaktı). Sorun çıkarsa
-yedek plan Render Starter (`$7/ay`, aynı `Dockerfile`) — bkz.
-`analysis/tickets/TICKET-T13-deployment.md`.
+yedek plan Render Starter (`$7/ay`, aynı `Dockerfile`) — bkz. `docs/deployment_decisions.md`.
 
 BDDK, EVDS, TCMB, BIST ve FinTürk verileri üzerinde kaynakları izlenebilir finansal analiz
 geliştirmek için proje. SHA-256 manifestli veri teslimleri, incelenmiş seri kataloğu,
@@ -102,7 +119,8 @@ seri–sütun bağları, lakehouse erişimi, sürümlü recipe/operator registry
 doğrulama ve artifact zinciri, LangGraph resume akışı ile Q01/Q02/Q05/Q13/Q14/Q15/Q18/Q21 ürün
 akışları bulunur. Q17 doğrulanmış stok/akım sınırıdır. Genel 21-soru runtime'ı ve güvenli URL/dosya sınırı kademeli
 aktivasyon planına göre tamamlanmaktadır. Güncel kapsam ve açık kapılar
-[`docs/D_GATE_STATUS.md`](docs/D_GATE_STATUS.md) dosyasında izlenir.
+[`docs/analysis/D_GATE_STATUS.json`](docs/analysis/D_GATE_STATUS.json) ve
+[`docs/OPEN_WORK.md`](docs/OPEN_WORK.md) dosyalarında izlenir.
 
 ## Güncel ekip devri — 17 Eylül 2026
 
@@ -114,14 +132,10 @@ bağladığı capability matrix'ten okunur: 9 `supported`, 2 `guardrail`, 10 `bl
 0 `unsupported`. Q17 canlı stok/akım sınırı (`guardrail`), Q18 canlı BIST PDF
 (`supported`); Q19 OCR ve tarihli public HTTPS görsel hostu birlikte `supported`.
 
-- [Üç günlük çalışma planı](docs/UC_GUNLUK_PLAN.md)
-- [Önerilen ekip görevleri](docs/EKIP_GOREVLERI.md)
 - [Gün 1 temiz veri paketi](data/handoff/day1/README.md) — Kadir ve diğer veri tüketicileri için ana dosya: `p0_monthly_dataset.csv`
 - [Gün 2 tasarım kararları](docs/analysis/DAY2_DESIGN_DECISIONS.md)
 - [Güncel Day 2 durumu ve kritik yol](docs/analysis/DAY2_CURRENT_STATUS.md)
 - [Tek capability matrix](docs/analysis/CAPABILITY_MATRIX.json)
-- [Hibrit genelleme benchmark tasarımı](docs/analysis/DAY2_HYBRID_BENCHMARK.md)
-- [Yükleme kapsamı ve açık işler](docs/YUKLEME_MANIFESTOSU.md)
 
 ## Dosya yapısı
 
@@ -132,7 +146,7 @@ bağladığı capability matrix'ten okunur: 9 `supported`, 2 `guardrail`, 10 `bl
 - [`scripts/`](scripts/README.md): uygulanacak komut girişleri.
 - [`tests/`](tests/README.md): kritik doğruluk kontrolleri ve küçük test örnekleri.
 
-İlk veri çekiminin seri seçimleri, güvenli anahtar kullanımı ve komutları: [EVDS ve BDDK ilk ham veri çekimi](docs/ILK_VERI_CEKIMI.md).
+İlk veri çekiminin seri seçimleri, güvenli anahtar kullanımı ve komutları: [`data/README.md`](data/README.md).
 
 ```powershell
 python -m pip install -e .
@@ -141,7 +155,7 @@ peanottsmor-ingest bddk-monthly --start 2021-01 --end 2026-06
 peanottsmor-ingest first-slice --start 2021-01 --end 2026-06
 ```
 
-Ayrıntılı klasör ağacı, dosya isimleri ve veri sürümü kuralları: [Veri ve dosya yapısı](docs/VERI_DOSYA_YAPISI.md).
+Klasör düzeni, hangi katmanın gerçekten kullanıldığı ve veri sürümü kuralları: [`data/README.md`](data/README.md).
 
 ## Q01→Q02→Q21 zinciri ve bağımsız Q05/Q13/Q14/Q15 akışları
 
@@ -176,20 +190,19 @@ Probe, 25 farklı Q01 ve 25 farklı Q02 ifadesini dener. Ürün runner'ında anl
 
 İndirilen büyük/ham veri ve çalışma dosyaları `.gitignore` ile repo dışında tutulur. Ekip devri için gözden geçirilmiş küçük CSV/JSON paketi `data/handoff/` altında sürümlenir; EVDS anahtarı, ham indirmeler ve geçici dosyalar hiçbir zaman Git'e girmez.
 
-## Proje planları
+## Belgeler
 
-- [D01–D05 güncel kapanış durumu](docs/D_GATE_STATUS.md)
-- [Sözleşme indeksi](docs/SOZLESMELER.md)
-- [Katkı ve inceleme kuralları](CONTRIBUTING.md)
-- [Mimari karar taslağı](docs/MIMARI_KARARLAR.md)
-- [Koordinasyon planı](HACKATHON_KOORDINASYON_PLANI.md)
-- [21 soruluk agent test seti ve v1 kapsam kilidi](docs/ORNEK_AGENT_SORULARI.md)
-- [Script registry ve JSON Schema planı](docs/SCRIPT_REGISTRY_PLANI.md)
-- [Tek script seçen uçtan uca MVP planı](docs/TEK_SCRIPT_MVP_PLANI.md)
-- [L3 çok adımlı orkestrasyon ve state/hafıza planı](docs/L3_COK_ADIMLI_ORKESTRASYON_PLANI.md)
-- [Güvenlik ve guardrail katmanı uygulama planı](docs/GUVENLIK_GUARDRAIL_PLANI.md) — validasyon, whitelist, prompt injection, kaynak bütçeleri, oturum izolasyonu ve güvenli hata yönetimi için iş paketleri ve kabul kapıları.
+- [Mimari, kurallar, kararlar ve bilinçli olarak yapılmayanlar](docs/ARCHITECTURE.md)
+- [Açık işler](docs/OPEN_WORK.md) · [Kronoloji](docs/HISTORY.md)
+- [Tool sözleşmesi](docs/TOOL_CONTRACT.md) · [Sözleşme indeksi](docs/SOZLESMELER.md) ·
+  [Script registry (kurulu hâli)](docs/SCRIPT_REGISTRY_PLANI.md)
+- [MIA API bilgileri ve ölçülen sınırlar](docs/MIA_YETENEK.md)
+- [Güvenlik ve guardrail planı, 19 Eylül denetim notuyla](docs/GUVENLIK_GUARDRAIL_PLANI.md)
+- [Genel çekirdek + finans paketi faz planı](docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md) (Faz 0-3 yapıldı, Faz 4-5 açık)
+- [Demo script'i](docs/DEMO_SCRIPT.md) · [Demo günü test soruları](docs/TEST_SORULARI.md)
+- [UI ve dağıtım kararları](docs/deployment_decisions.md) · [Katkı ve inceleme kuralları](CONTRIBUTING.md)
+- Ölçüm, kabul ve karar kayıtları: [`docs/analysis/`](docs/analysis/); kişi bazlı raporlar: [`Reports/`](Reports/)
 
-Ayrıntılı 21-soru aktivasyon planı
-[`docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`](docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md),
-uygulanabilir yerel görevler ise [`analysis/tickets/`](analysis/tickets/) altındadır. Görev
-sorumlularını ve bağımsız gözden geçirenleri ekip belirler.
+17 Eylül bazının 21-soru aktivasyon dalgaları
+[`docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md`](docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md)
+içinde, kapanmış tiketlerin son durumu [`analysis/tickets/`](analysis/tickets/) indeksindedir.

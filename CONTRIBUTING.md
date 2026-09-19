@@ -32,10 +32,14 @@ Değişikliğin türüne göre şu kanıtlar bulunmalıdır:
 Repo için temel çevrimdışı kontrol:
 
 ```powershell
-python -m pip install -e ".[dev,ui,orchestration]"
+python -m pip install -e ".[dev,web,orchestration,ui]"
 python scripts/validate_day1_handoff.py
-python -m pytest tests -q -p no:cacheprovider
+python -m pytest -q -p no:cacheprovider
 ```
+
+Proje kuralları ve mimari: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Açık işler:
+[`docs/OPEN_WORK.md`](docs/OPEN_WORK.md). Başkasının sahip olduğu bir dosyaya dokunursanız bunu
+commit mesajında belirtin.
 
 MIA ve kurum kaynaklarına giden canlı testler normal test süitine dahil değildir.
 PR açıklaması bunların çalıştırılıp çalıştırılmadığını, tarihini ve redakte edilmiş

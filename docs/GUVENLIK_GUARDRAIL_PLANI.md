@@ -2,6 +2,8 @@
 
 Tarih: 14 Eylül 2026. Durum: kaynak kod incelemesine dayalı uygulama önerisi. Bu belge güvenlik kontrollerinin uygulanmış veya penetrasyon testlerinin geçmiş olduğunu söylemez. Sorumlu ve inceleyen atamalarını ekip yapar. Teslim sınırı 21 Eylül 2026 00.00 TSİ; işlerin sırası bağımlılıklara göre belirlenir.
 
+**Okuma notu (19 Eylül 2026 belge temizliği):** bölüm numaraları ve §5 ile §8'deki numaralı listeler kod ve test docstring'lerinde anıldığı için korunmuştur; §2, §4, §7'nin DuckDB alt bölümü, §3'teki şema ve §14 çıkarılmıştır. Plandaki limit sayıları ile kod ayrışırsa kod geçerlidir (ör. `MAX_PDF_PAGES=200`). Aşağıda anılan `STATUS_AND_WORK_SPLIT.md` ve `EMIR.md` kaldırılmıştır; özetleri `docs/HISTORY.md` içindedir.
+
 **Durum güncellemesi, 2026-09-19 (Can):** bu belge 14 Eylül'de yazıldıktan sonra hiç işlenmedi —
 `STATUS_AND_WORK_SPLIT.md`'nin T01-T24 görev tablosunda tek bir S-maddesi bile yok, sahibi/inceleyeni
 atanmamış. Hackathon süresi 23 Eylül'e uzatıldığı için Kadir'in önerisiyle bugün gerçek kod karşısında
@@ -135,25 +137,7 @@ Değişmez kurallar:
 
 ## 2. İncelenen mevcut durum
 
-Kod, çalışma ağacındaki güncel haliyle incelendi; canlı altyapı ve sağlayıcı kotası doğrulanmadı. README ve eski yol haritasındaki bazı durum ifadeleri kodun gerisinde; aşağıdaki tespitler dosyalara dayanır.
-
-| Alan | Mevcut temel | Açık iş / doğrulama ihtiyacı |
-|---|---|---|
-| İstek sözleşmesi | `contracts/mvp.py`: soru 5–4000 karakter; fazla alanlar yasak; artifact kimliği desenle sınırlı | UTF-8 byte sınırı, kontrol karakterleri, ID uzunluğu ve katı tip politikası; UI dışındaki çağrılarda aynı kapı |
-| Registry | `scripts/registry.py`: iki recipe doğrudan handler'a bağlı; script ID + sürüm tam eşleşiyor | Faz + principal + veri + tool kabiliyet politikası; tüm dispatcher yollarında yürütme öncesi denetim |
-| Plan | `orchestration/engine.py`: plan kod şablonundan derleniyor; kapalı next-action tipleri; en çok dört adım | Gelecek bileşik işlemler için veri/kolon/operatör whitelist'i ve adım öncesi tekrar kontrol |
-| Model adapter'ı | `llm/selector.py`: system/user ayrımı, JSON parse, 30 sn timeout, SDK retry kapalı, 512 çıktı token'ı | Yerel root-envelope denetimi; duplicate JSON anahtarları; tam tek tool çağrısı ve adı; format onarımının fiziksel bütçesi |
-| Model modu | `config/settings.py`: varsayılan `json_prompt`; sağlayıcı şema/tool desteği varsayılmıyor | Şema desteği olmasa da yerel validasyon zorunlu; sağlayıcı modu güvenlik sınırı sayılmaz |
-| Kaynak bütçesi | `contracts/orchestration.py`: script, plan revizyonu, selector, netleştirme ve runtime sayaçları | Duvar saatiyle iptal, token/byte/maliyet, kullanıcı/global eşzamanlılık ve atomik rezervasyon |
-| State | `orchestration/state_store.py`: SQLite, parametreli değerler, revision, command rezervasyonu ve payload hash'i | Command replay sırasında session/principal sahipliğinin açık doğrulanması; ID global anahtarına güvenilmemesi |
-| Resume | `langgraph_adapter.py`: rastgele token, hash saklama, sabit zamanlı karşılaştırma, kayıtlı choice kontrolü | Principal/session/run bağlama, TTL, tek kullanımlık atomik tüketim ve brute-force bütçesi |
-| Artifact | `evidence/artifacts.py`: tablo SHA-256 kontrolü; geçici dizinden yayımlama | Sahiplik, kanonik yol/ACL, symlink/reparse-point, boyut sınırı, metadata bütünlüğü ve eşzamanlı yayımlama |
-| UI okuması | `ui/app.py`: tablo `repo_root / relative_path` üzerinden okunuyor | Store'un kontrollü okuma API'si; yayımlanan yola doğrudan güvenilmemesi |
-| Hata çıkışı | Bazı yollar sabit mesaj kullanıyor | `single_pass.py` ve `langgraph_adapter.py` içinde `answer_tr=str(exc)`; UI'da `st.error(str(exc))` yolları merkezi güvenli eşlemeye taşınmalı |
-| HTTP ingestion | `ingestion/http.py`: timeout'lu `urlopen`; EVDS anahtarı header'da, manifest'e eklenmiyor | `response.read()` sınırsız; otomatik redirect var. Mevcut sabit ingestion hedefleri için limit; kullanıcı URL yolu için ayrıca SSRF sınırı |
-| Hedef modüller | `lakehouse/`, `web/`, `tools/` başlangıç iskeleti | URL parser izolasyonu ve DuckDB güvenlik politikası açılış koşulu; bugünkü ürün özelliği sayılmaz |
-
-Bu açıklar çalışma ağacı gözlemidir; saldırıyla sömürüldükleri iddia edilmez. Mevcut testlerin varlığı, bu belgeye ait güvenlik kabulünün geçtiği anlamına gelmez.
+_19 Eylül 2026 belge temizliğinde çıkarıldı: 14 Eylül'deki kod durumunun anlık görüntüsüydü (iki recipe, iskelet `web/` ve `tools/`); güncel durum bu belgenin başındaki 19 Eylül denetim notundadır. Özgün metin: `git show 4f8ed95:docs/GUVENLIK_GUARDRAIL_PLANI.md`._
 
 ## 3. Tehdit modeli ve güven sınırları
 
@@ -163,21 +147,7 @@ Saldırganın yapabilecekleri: art arda soru göndermek; metin ve sahte kimlik/a
 
 Sunucu/bağımlılık ele geçirilmesi ayrı işletim tehdididir; yamalama ve en az yetkiyle etkisi azaltılır. Uygulama filtresi ele geçirilmiş host'u güvenilir hale getiremez.
 
-```mermaid
-flowchart TD
-    U[Tarayıcı veya CLI] --> E[Erişim, kimlik, istek boyutu ve hız sınırı]
-    E --> R[Şema, sahiplik ve çalışma bütçesi]
-    R --> L[LLM önerisi]
-    L --> P[Yerel validasyon ve kabiliyet politikası]
-    P --> D[Kontrollü dispatcher]
-    D --> W[Anahtarsız izole analiz worker]
-    D --> F[Kontrollü URL fetch ve izole parser]
-    F --> X[Güvenilmeyen belge verisi ve kaynak izi]
-    X --> P
-    W --> V[Bağımsız hesap ve kaynak doğrulaması]
-    V --> A[Sahiplik ve revision kontrollü artifact commit]
-    A --> O[Güvenli yanıt ve çıktı sunumu]
-```
+_Buradaki akış şeması 19 Eylül 2026'da çıkarıldı: kimlik/hız sınırı ve izole analiz worker'ı gibi kurulmamış kutular gösteriyordu. Güncel katman şeması: `docs/ARCHITECTURE.md` §4._
 
 Tek Python reposu korunur. Bu diyagramdaki kutuların her biri ayrı servis değildir. İzolasyon gereken parser/analiz işlemleri kısıtlı süreç veya container olur; kimlik, politika ve çıktı yönetimi ortak uygulama katmanında kalır.
 
@@ -193,18 +163,7 @@ Tek Python reposu korunur. Bu diyagramdaki kutuların her biri ayrı servis değ
 
 ## 4. Ortak kontrol katmanının tasarımı
 
-Önerilen dosyalar `src/peanottsmor/security/` altında: `policy.py`, `validation.py`, `authorization.py`, `budgets.py`, `rate_limit.py`, `errors.py`, `redaction.py`, `url_policy.py`, `paths.py`, `audit.py`. İlk dilimde gereken modüller açılır; hepsi için peşinen framework yazılmaz.
-
-Yeni ortak tipler `contracts/security.py` içinde mevcut sözleşmelerle uyumlu tanımlanır:
-
-- `SecurityContext`: sunucunun doğruladığı principal, session, rol, request/run kimlikleri ve policy sürümü. Kullanıcı ve model payload'ından oluşturulmaz.
-- `ExecutionPermit`: script ID+sürüm, faz, izinli kaynak referansları, snapshot/hash, çıktı alanı ve bütçe rezervasyonu. Yalnız policy katmanı oluşturur; ilgili adım dışında kullanılamaz.
-- `SecurityDecision`: allow/deny, sabit reason code ve audit referansı. Ham girdi veya exception metni public alan değildir.
-- `PublicError`: onaylı kod, Türkçe mesaj, request ID; gerekirse güvenli alan hata kodları ve bekleme süresi. İç detay ayrı log kaydındadır.
-
-Yürütme sırası: sınır boyutu/hız → kimlik ve session → request şeması → kaynak sahipliği → bütçe rezervasyonu → model önerisi → çıktı şeması → parametre/semantik → faz/kabiliyet → kaynakları güvenli açma → izole yürütme → doğrulama → sahiplik/revision/permit tekrar kontrolü → artifact commit → çıktı filtresi.
-
-Kontrol UI'ya bırakılmaz: CLI, single-pass helper, graph node, resume, replay ve gelecek API aynı politika fonksiyonlarını çağırır. Handler doğrudan çağrılabilir olsa bile güvenilmeyen girdiyle ulaşılabilen uygulama yolu dispatcher'ı atlayamaz. `model_copy(update=...)`, önceden doğrulanmış nesne veya trusted context varsayımı yeni sınırda doğrulamanın yerini tutmaz.
+_19 Eylül 2026 belge temizliğinde çıkarıldı: önerilen `security/` paketi ve `contracts/security.py` kurulmadı. Gerçek karşılıkları: `orchestration/refusal.py`, `orchestration/phases.py`, `web/fetch.py`, `web/source_policy.py`, `contracts/orchestration.py::RunBudget`, `llm/circuit_breaker.py`. Özgün metin: `git show 4f8ed95:docs/GUVENLIK_GUARDRAIL_PLANI.md`._
 
 ## 5. Parametre validasyonu ve whitelist zorlaması
 
@@ -281,11 +240,7 @@ Kabul edilen belge sayısal doğruluk bakımından otomatik onaylı değildir; b
 
 ### DuckDB ve analitik
 
-DuckDB güvenilmeyen SQL/dosya için tek başına sandbox sayılmaz; işletim sistemi izolasyonu gerekir. [DuckDB güvenlik açıklaması](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview).
-
-Proje uygulaması: model SQL üretmez; kayıtlı işlemlerden kodun derlediği sorgu çalışır. Değerler bind parametre, identifier'lar katalog whitelist'i üzerinden gelir. Salt okunur onaylı snapshot mount edilir; başka dosya/ağ erişimi, extension install/load, ATTACH/COPY/PRAGMA ve serbest table function yolu kullanıcı planına açılmaz. Gerekli extension varsa build sırasında sabitlenir.
-
-Worker belleği/thread/sorgu süresi/çıktı satırları ve spill disk kotası belirlenir; limit dolunca süreç iptal edilir. `SELECT` kontrolü yeterli değildir. DuckDB ayarları kullanılan sabit sürümde smoke test ile doğrulanır; dış erişimi tamamen kapatmak onaylı Parquet okumasını etkiliyorsa kontrollü dataset kaydı ve mount politikası birlikte test edilir. Güvenlik için gereken ayar uygulanamıyorsa daha gevşek modla devam edilmez.
+_19 Eylül 2026 belge temizliğinde çıkarıldı: DuckDB kapsam dışıdır (17 Eylül kararı, `docs/ARCHITECTURE.md` §9); serbest SQL yolu yoktur. Özgün metin: `git show 4f8ed95:docs/GUVENLIK_GUARDRAIL_PLANI.md`._
 
 ## 8. Rate limiting ve kaynak bütçesi
 
@@ -440,11 +395,4 @@ Global/tool kill switch yalnız yönetici konfigürasyonundan çalışır. Relea
 
 ## 14. Açık kararlar ve planın sınırı
 
-- Public mi private demo mu; principal sağlayıcısı, trusted proxy ve erişim kapsamı S00'da kilitlenecek.
-- Kloudeks gerçek concurrent/token/para kotası ve kapasitesi doğrulanacak; önerilen limitler buna göre düşürülecek/ölçülecek.
-- Kullanıcı URL'si için public HTTPS profili mi daha dar kaynak profili mi açılacağı ürün kabul örnekleriyle seçilecek; her iki durumda SSRF/egress zorunlu.
-- Worker işletim sistemi/container imkânı ve network/disk limitlerinin gerçekten uygulanabilirliği küçük smoke ile doğrulanacak.
-- Retention ve günlük maliyet tavanı ekip kararıyla sürümlenecek; kullanıcı soruları için gereksiz hassas veri toplamayacak.
-- Test sonuçları, sahibi/inceleyeni ve kalan bulgular ayrı uygulama kabul raporunda tutulacak. Bu belge planı tamamlar; uygulama ve güvenlik sertifikasyonu değildir.
-
-İlgili proje kararları: [mimari](MIMARI_KARARLAR.md), [registry](SCRIPT_REGISTRY_PLANI.md), [MVP](TEK_SCRIPT_MVP_PLANI.md), [L3 state ve orkestrasyon](L3_COK_ADIMLI_ORKESTRASYON_PLANI.md), [tool sözleşmesi](TOOL_CONTRACT.md).
+_19 Eylül 2026 belge temizliğinde çıkarıldı: public dağıtım T13-D005 ile düştüğü için geçersiz; açık güvenlik maddeleri baştaki durum notunda ve `docs/OPEN_WORK.md` içindedir. Özgün metin: `git show 4f8ed95:docs/GUVENLIK_GUARDRAIL_PLANI.md`._
