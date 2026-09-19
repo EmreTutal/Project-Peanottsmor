@@ -23,8 +23,8 @@ Current architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Open items: [OPEN_WORK
   tools; BDDK + EVDS data for 2021-01..2026-06; live demo with inputs given on the day; only
   Kloudeks-hosted open models through the MIA API; no fine-tuning; local installation acceptable;
   code is read and scored, including for security. Calendar announced: online work 7-20 Sept,
-  top ten on 5 Oct, final on 17 Oct; 60 teams. Source: `Acilis_Konusmasi.md` *(removed;
-  transcript committed by Emre on 16 Sept)*.
+  top ten on 5 Oct, final on 17 Oct; 60 teams. Source: [`Acilis_Konusmasi.md`](../Acilis_Konusmasi.md)
+  (transcript committed by Emre on 16 Sept; the primary source for the jury requirements).
 - **8 Sept.** Emre creates the repository (`3645ee1`).
 - **11 Sept, Kadir.** Coordination plan and architecture decisions A01-A10 written as proposals
   for "four average CS students, capacity unknown": Parquet + DuckDB + Python, SQLite for

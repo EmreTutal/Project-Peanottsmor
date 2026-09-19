@@ -21,8 +21,8 @@ The user's question may be hard (lagged association, change points). The model's
 
 ## 2. Organizer requirements that shaped the design
 
-From the kickoff speech of 7 September 2026 (transcript removed from the repo; summarized in
-HISTORY.md) and the organizer's MIA guide:
+From the kickoff speech of 7 September 2026 (full transcript: [`Acilis_Konusmasi.md`](../Acilis_Konusmasi.md),
+the primary source; read it when a requirement is disputed) and the organizer's MIA guide:
 
 - End to end: understand the question, plan, pick data and tool, run multi-step analysis, verify,
   produce a table/chart/report. A trust layer (sources, traceability, accuracy checks) spans all
