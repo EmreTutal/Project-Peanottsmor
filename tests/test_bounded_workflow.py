@@ -42,7 +42,7 @@ from peanottsmor.workflows.ratio_change_anomaly import (  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 QUESTION = (
     "2021-01–2026-06 arasında takipteki alacakların toplam kredilere oranını kur, "
-    "aylık değişimini hesapla ve sıra dışı ayları göster."
+    "aylık yüzde-puan farkını hesapla ve sıra dışı ay olup olmadığını tara; varsa göster."
 )
 
 
@@ -117,11 +117,11 @@ def test_one_prompt_runs_four_verified_steps_as_a_version_chain(tmp_path) -> Non
     selector = _Selector()
     answer, store = _ask(tmp_path, selector)
 
-    # The run completes: no error, four versions. Its status is the last step's
-    # own evidence grade -- on these 65 months the anomaly tool finds no month
-    # past its threshold and says so as an `inconclusive` finding, not a failure.
+    # Two axes: the workflow completed (OK, four verified versions) and its
+    # finding keeps its own grade -- on these 65 months no month passes the
+    # registered threshold, which stays an `inconclusive` finding in evidence.
     assert answer.error_code is None, answer.answer_tr
-    assert answer.status in {ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}
+    assert answer.status is ExecutionStatus.OK
     assert SCRIPT_REF.script_id in selector.menus[0]
     versions = _versions(store)
     assert len(versions) == 4
@@ -143,6 +143,13 @@ def test_one_prompt_runs_four_verified_steps_as_a_version_chain(tmp_path) -> Non
     assert any(column.startswith("anomaly") for column in final.columns)
     assert final.parent is not None and final.parent.version == 3
     assert answer.answer_tr.startswith("4 adımlı iş akışı tamamlandı")
+    last = json.loads((versions[-1] / "evidence.json").read_text(encoding="utf-8"))
+    assert last["grade"] == "inconclusive"
+    assert {claim["grade"] for claim in last["claims"]} == {"inconclusive"}
+    assert any("aykırı ay bulunamadı" in line for line in answer.answer_tr.splitlines())
+    # The replayed answer (read back from result.json) says the same.
+    result = json.loads((versions[-1] / "result.json").read_text(encoding="utf-8"))
+    assert result["status"] == "ok"
 
 
 def test_a_failing_middle_step_publishes_nothing_after_it(tmp_path, monkeypatch) -> None:
@@ -177,8 +184,7 @@ def test_the_same_prompt_gives_the_same_schema_and_lineage(tmp_path) -> None:
             rows.append((meta["selected_script"]["script_id"], header))
         return rows
 
-    assert first.error_code is None and second.error_code is None
-    assert first.status is second.status
+    assert first.status is second.status is ExecutionStatus.OK
     assert shape(first_store) == shape(second_store)
 
 
@@ -208,6 +214,8 @@ def test_the_trace_of_the_final_version_shows_the_four_step_chain(tmp_path) -> N
     )
     lines = trace_lines(trace)
     assert f"İş akışı: {trace.workflow_id} · adım 4/4" in lines
+    assert "İş akışı tamamlandı · 4/4 adım doğrulandı" in lines
+    assert "Bulgu: inconclusive" in lines
     assert "  4. s4_anomaly → v4" in lines
     # The medallion card shows too: step 1 read no Gold, but the chain is intact.
     assert trace.parent_version == 3

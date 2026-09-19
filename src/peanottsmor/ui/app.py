@@ -30,7 +30,12 @@ from peanottsmor.orchestration.trace import (
     redact_recorded_url,
 )
 from peanottsmor.scripts.registry import build_registry
-from peanottsmor.ui.trace_view import ABSENT_TR, medallion_lines, workflow_lines
+from peanottsmor.ui.trace_view import (
+    ABSENT_TR,
+    medallion_lines,
+    workflow_lines,
+    workflow_status,
+)
 
 
 #: The canonical Q01-Q21 set and the committed record of what each one does.
@@ -213,7 +218,14 @@ def _render_trace_panel(st, trace) -> None:
             )
         else:
             header[1].badge("Doğrulama yok", color="gray")
-        if trace.grade:
+        workflow = workflow_status(trace)
+        if workflow is not None:
+            # Two axes, two badges: the run completed (green), and its finding
+            # carries its own grade, shown neutral rather than as a warning.
+            completion, finding = workflow
+            st.badge(completion, color="green" if "tamamlandı" in completion else "orange")
+            header[2].badge(finding, color="gray")
+        elif trace.grade:
             header[2].badge(trace.grade, color=_GRADE_BADGE_COLOR.get(trace.grade, "gray"))
 
         if trace.phases:

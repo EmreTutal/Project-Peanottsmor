@@ -2385,7 +2385,7 @@
     {
       "id": "WF01",
       "family": "WF",
-      "question_tr": "2021-01–2026-06 arasında takipteki alacakların toplam kredilere oranını kur, aylık değişimini hesapla ve sıra dışı ayları göster.",
+      "question_tr": "2021-01–2026-06 arasında takipteki alacakların toplam kredilere oranını kur, aylık yüzde-puan farkını hesapla ve sıra dışı ay olup olmadığını tara; varsa göster.",
       "active": false,
       "expected_script_id": "workflow_ratio_change_anomaly",
       "expected_arguments": {

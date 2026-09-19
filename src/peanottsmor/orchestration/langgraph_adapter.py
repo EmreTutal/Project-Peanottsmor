@@ -578,6 +578,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                         )
                     }
                 )
+            last = index == len(plan.steps) - 1
             answer = publish_recipe_payload(
                 run_id=current.run_id,
                 selection=step_selection,
@@ -585,6 +586,11 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 request=request,
                 registry=deps.registry,
                 artifact_store=deps.artifact_store,
+                # Every step before this one verified and published, and this one
+                # just did: the workflow completed. Its finding's strength stays
+                # in the evidence grade (e.g. an `inconclusive` "no unusual
+                # month"), so a run that worked is not reported as one that failed.
+                answer_status=ExecutionStatus.OK if last else None,
             )
         except PlanCompilationError as exc:
             failure = RunFailure(

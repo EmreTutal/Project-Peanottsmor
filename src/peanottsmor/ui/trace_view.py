@@ -24,6 +24,26 @@ def _short(sha: str | None) -> str:
     return sha[:12] if sha else ABSENT_TR
 
 
+def workflow_status(trace: RunTrace) -> tuple[str, str] | None:
+    """Two separate statements for a bounded workflow: did it run, what did it find.
+
+    A workflow whose every step verified and published has completed, whatever
+    its last step found. Its finding keeps its own grade -- an `inconclusive`
+    "no unusual month" is a result, not a failure -- so the two are never merged
+    into one badge. Returns None for anything that is not a workflow step.
+    """
+
+    if not trace.workflow_id or not trace.workflow_step:
+        return None
+    index, _, total = trace.workflow_step.partition("/")
+    clean = not any(check.status in {"failed", "not_testable"} for check in trace.checks)
+    if index != total or not clean:
+        completion = f"İş akışı adım {trace.workflow_step}"
+    else:
+        completion = f"İş akışı tamamlandı · {total}/{total} adım doğrulandı"
+    return completion, f"Bulgu: {trace.grade or ABSENT_TR}"
+
+
 def workflow_lines(trace: RunTrace) -> tuple[str, ...]:
     """The bounded-workflow chain this version belongs to, as recorded."""
 
@@ -113,6 +133,9 @@ def trace_lines(trace: RunTrace) -> tuple[str, ...]:
     for lineage in trace.medallion:
         lines.extend(medallion_lines(lineage))
     lines.extend(workflow_lines(trace))
+    status = workflow_status(trace)
+    if status is not None:
+        lines.extend(status)
 
     if trace.checks:
         lines.append(
