@@ -137,12 +137,17 @@ Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the ch
 3. **UI smoke:** ask the Q01 question, open "Bu cevap nasıl üretildi" and check the
    "Veri katmanları: evds.housing_loan_rate" card shows Bronze → Silver → Gold with the excluded
    `2026-07-03`. Keep a screenshot as demo evidence.
-4. **Demo rehearsal:** add the medallion card to `docs/DEMO_SCRIPT.md` as the opening beat
-   (plan §12 steps 1–4) and rehearse it with the rest of the script.
+4. **Demo rehearsal — shared, not Can-only (decided 19 Sept):** anyone on the team may run a
+   rehearsal and record it in `docs/DEMO_SCRIPT.md` (who, commit, deviations). Content to cover:
+   the medallion card as the opening beat (plan §12 steps 1–4) and the Faz 2 one-question
+   workflow ("…aylık yüzde-puan farkını hesapla ve sıra dışı ay olup olmadığını tara; varsa
+   göster."), which must show the green "İş akışı tamamlandı · 4/4" badge and the neutral
+   "Bulgu: inconclusive" badge separately.
 
 ## Not yours
 - Weekly support for Q11 and Q12 is cut.
-- Multi-step plans in the orchestrator are cut; the demo uses two- and three-turn conversations instead.
+- General multi-step planning stays cut. One bounded, code-owned workflow exists since 19 Sept
+  (`workflow_ratio_change_anomaly`, Faz 2); other demo turns remain two- and three-turn conversations.
 - The T23 architecture decision itself (KADIR + EMIR's call, see item 5 above) — your job is the
   demo-facing consequence, not the implementation.
 
