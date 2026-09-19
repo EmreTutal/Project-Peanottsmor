@@ -332,7 +332,9 @@ def test_registry_entry_follows_the_existing_recipes() -> None:
     spec = registered.spec
     assert spec.requires_active_artifact is True
     assert spec.description_tr == (
-        "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez."
+        "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez. "
+        "Değerleri düzeltmez veya temizlemez; aykırı ayları çıkarılmış ya da düzeltilmiş yeni "
+        "bir seri üretmez."
     )
     schema = spec.parameters_schema
     assert schema["additionalProperties"] is False

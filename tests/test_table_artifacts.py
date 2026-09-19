@@ -167,7 +167,11 @@ class TheTableStoreTests(ArtifactStoreTestCase):
     def test_the_metadata_describes_the_columns_the_catalog_resolved(self) -> None:
         meta = self.publish(a_table())
         self.assertEqual(meta.series_ids, (CREDIT, RATE))
-        self.assertEqual(meta.snapshot_ids, ("day1.p0_monthly@27af3b282d65",))
+        # Credit from day 1, the rate from the medallion Gold slice.
+        self.assertEqual(
+            meta.snapshot_ids,
+            ("day1.p0_monthly@27af3b282d65", "gold.evds_housing_loan_rate@05e4832c8032"),
+        )
         self.assertEqual(meta.start_period, "2021-02")
         self.assertEqual(meta.end_period, "2021-06")
         rules = {column.series_id: column.aggregation_rule for column in meta.columns}
