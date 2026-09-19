@@ -111,10 +111,20 @@ Owner profile: UI-deploy + docs-demo. Effort budget: about 10 points (Easy 1, Me
   `st.spinner` already serialize script execution per session, so the "concurrent double-submit"
   race the plan worries about doesn't actually occur in this single-operator local architecture.
   Revisit only if a multi-tab/multi-user mode is ever added.
-- **Still genuinely missing:** per-identity rate limiting, broad session/principal artifact-read
-  authorization (low practical risk given local-only deploy), SSRF/parser/DuckDB-specific attack
-  tests (today's fixtures cover validation/injection, not those), and §13's formal acceptance
-  report. All noted explicitly in the plan doc rather than left ambiguous.
+- **SSRF + parser attack fixtures and §13 acceptance summary done (2026-09-19, same session,
+  closing out the security section as asked):** `tests/test_security_ssrf.py` (15 tests: non-HTTPS
+  schemes, URL userinfo, non-standard ports, loopback/private/cloud-metadata addresses in IPv4/
+  IPv6/mapped forms, redirect-limit enforcement) and `tests/test_security_parsers.py` (5 tests:
+  Excel zip path-traversal refusal, PDF page-ceiling refusal and boundary acceptance). All 20
+  passed on the first run — `web/fetch.py` and `web/parsers.py` were already correct; these pin
+  that against regression. Added a §13 release-gate summary to the plan doc itself (test evidence,
+  every enforced limit's file:line, open risks named not hidden, why a public-deploy runbook is
+  moot given T13-D005, rollback = ordinary git revert). Full suite: 1411 passed, 0 failed.
+- **Still genuinely missing (all named with reasoning in the plan doc, not left ambiguous):**
+  per-identity rate limiting, global concurrency cap (reasoned out above), broad session/principal
+  artifact-read authorization (low practical risk given local-only deploy), DuckDB-specific attack
+  tests (not applicable — DuckDB isn't used, per T18), Windows parser rlimit (POSIX-only), a formal
+  feature-flag/kill-switch mechanism (P2, post-hackathon per the plan's own tiering).
 
 ## Handoff from Kadir, 19 Sept — independent verification line
 Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.

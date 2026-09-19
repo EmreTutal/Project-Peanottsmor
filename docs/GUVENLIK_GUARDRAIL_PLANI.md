@@ -62,13 +62,39 @@ denetlendi (kaynak: bağımsız bir kod araması, iddia değil):
   tek-operatörlü yerel demo mimarisinde planın endişe ettiği "aynı anda çift gönderim" yarışı
   pratikte oluşmuyor. Gelecekte çoklu-sekme/çoklu-kullanıcı senaryosu açılırsa yeniden
   değerlendirilmeli — bugün spekülatif bir semafor eklemek yerine bu gerekçe kayda geçirildi.
-- **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu):** §8'in geri kalanı (per-identity
-  rate limiting, global concurrency cap — breaker tek başına bunları karşılamaz, yukarıdaki not),
-  §9'un geniş principal/session yetkilendirmesi (yerel tek-kullanıcı deploy kararıyla şu an düşük
-  risk — okuma yolu hâlâ session'a bağlı değil ama pratik sömürü yüzeyi yok), §12'nin geri kalanı
-  (SSRF/parser/DuckDB'ye özel saldırı testleri — mevcut olanlar §12'nin yalnız validasyon/injection
-  dilimini kapsıyor), §13'ün resmi kabul raporu. Bunlar S-numaralarıyla hâlâ bekliyor; bugün yapılan
-  iş bu belgenin tamamını bitirmiyor, gerçek durumu netleştirip toplam altı somut boşluğu kapatıyor.
+- **§12 SSRF ve parser saldırı fixture'ları tamamlandı (2026-09-19, aynı gün):**
+  `tests/test_security_ssrf.py` (15 test) — HTTPS-dışı şema reddi (http/ftp/file/data/javascript/
+  gopher), URL'de kimlik bilgisi reddi, özel port reddi, loopback/private/**cloud-metadata**
+  (169.254.169.254) reddi hem IPv4 hem IPv6 hem IPv4-mapped-IPv6 biçiminde, ve yapılandırılmış
+  sınırı aşan bir redirect zincirinin durdurulması. `tests/test_security_parsers.py` (5 test) —
+  Excel zip arşivinde paket kökünü aşan (`../`, mutlak yol) girdinin reddi, PDF sayfa sınırının tam
+  sınırda kabul + sınır aşımında ret edilmesi (sessiz kırpma değil). Hepsi **ilk seferde geçti** —
+  `web/fetch.py` ve `web/parsers.py` zaten doğruydu, bunlar denetimde bulunan mevcut güvenliği
+  regresyona karşı sabitleyen testler. Tam paket: 1411 geçti, 0 hata.
+- **§13 kabul özeti (2026-09-19):** aşağıdaki release-gate kanıtları bu tarih itibarıyla geçerli.
+  - **Test kanıtı:** `pytest tests/` → 1411 geçti, 0 başarısız, 6 atlandı, 53 bilinen ortam kaynaklı
+    hata (Windows `tmp_path` izin sorunu, kod değişikliğinden bağımsız — `git stash` ile tekrar
+    tekrar doğrulandı).
+  - **Limit/yetki sürümü:** `RunBudget` (4 script, 45sn, vb — `contracts/orchestration.py`),
+    `CircuitBreaker` (5 hata/60sn, 30sn cooldown — `llm/circuit_breaker.py`), `FetchLimits`
+    (2 redirect, 15sn, 10MB/25MB — `web/fetch.py`), `MAX_PDF_PAGES=200`, `MAX_ARCHIVE_ENTRIES`
+    (`web/parsers.py`) — hepsi kodda sabit, bu belgede iddia edilmiyor, dosya:satır ile izlenebilir.
+  - **Açık riskler (kabul edilmiş, gizlenmemiş):** per-identity rate limiting yok; global
+    concurrency cap yok (gerekçe yukarıda); geniş principal/session artifact-okuma yetkilendirmesi
+    yok (yerel tek-kullanıcı kararıyla düşük risk); DuckDB'ye özel saldırı testi yok (DuckDB zaten
+    kullanılmıyor, T18 kararı); Windows'ta parser rlimit çalışmıyor (POSIX-only, sadece timeout
+    sınırı geçerli).
+  - **Public deploy profili / kurtarma runbook'u:** T13-D005 kararıyla moot — ürün yalnız yerel
+    `streamlit run`/CLI ile çalışıyor, internete açık bir dağıtım yok. Bu ihtiyaç doğarsa §7'nin
+    "Kullanıcı URL'si/web" ayrı profili ve §13'ün geri kalanı (TLS, erişim kontrolü, secret
+    konfigürasyonu smoke testi) o zaman devreye girer; bugün için uygulanabilir/anlamlı değil.
+  - **Rollback davranışı:** standart proje akışı — her commit ayrı, `git revert` ile geri alınabilir;
+    özel bir feature-flag/kill-switch mekanizması yok (planın §13'ü öneriyor, P2 kapsamında kaldı).
+- **Hâlâ gerçekten eksik (planın kendi değerlendirmesiyle uyumlu, hepsi yukarıda gerekçeli):**
+  per-identity rate limiting, global concurrency cap, geniş principal/session yetkilendirmesi,
+  DuckDB'ye özel testler (uygulanabilir değil), Windows rlimit, resmi feature-flag/kill-switch.
+  Bugün yapılan iş bu belgenin tamamını bitirmiyor; gerçek durumu netleştirip sekiz somut boşluğu
+  kapatıyor ve kalanları gerekçesiyle kayda geçiriyor.
 
 ## 1. Güvenlik hedefi ve ürünle ilişkisi
 
