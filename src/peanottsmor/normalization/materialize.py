@@ -1,0 +1,308 @@
+"""Bronze → Silver: one ingested raw response becomes typed observations on disk.
+
+Bronze is what `ingestion/` already writes: the raw response byte for byte,
+under `data/raw/`, and an ingestion manifest carrying its SHA-256 and size. It is
+identified by its ingest id, never by a path someone typed, and it is never
+rewritten -- a new fetch is a new id.
+
+Silver is the parser's output made durable. The native frequency is kept (a
+weekly rate stays weekly), a missing value stays missing, and nothing is
+aggregated: turning weeks into months is a Gold decision with its own recorded
+rule (`curation/monthly.py`). Silver exists so that decision can be replayed and
+checked from typed rows rather than from the raw JSON again.
+
+Every file written here is deterministic -- no wall-clock time, sorted JSON -- so
+the same Bronze through the same parser gives the same bytes, and a Silver
+directory that already exists with different bytes is refused rather than
+overwritten. A failure writes a quarantine record instead of a partial Silver.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..contracts import Frequency, Observation
+from ..validation.dataset import file_sha256
+from .parsers.common import ParseError
+from .parsers.evds import parse_series_response
+
+#: The parser this Silver was produced by. Bumped when its output would change.
+EVDS_PARSER_ID = "evds.parse_series_response@1"
+
+MANIFESTS_DIR = Path("data") / "manifests" / "ingestion"
+SILVER_ROOT = Path("data") / "normalized"
+QUARANTINE_ROOT = Path("data") / "quarantine"
+
+SILVER_COLUMNS = (
+    "series_id",
+    "source",
+    "period_start",
+    "period_end",
+    "frequency",
+    "value",
+    "unit",
+    "quality_status",
+    "source_ref",
+)
+
+
+class MedallionError(RuntimeError):
+    """A layer refusing to publish, with the stage and a routable code."""
+
+    def __init__(self, stage: str, error_code: str, message: str) -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.error_code = error_code
+
+
+@dataclass(frozen=True)
+class Bronze:
+    ingest_id: str
+    source: str
+    manifest: dict[str, object]
+    manifest_sha256: str
+    raw_relative_path: str
+    raw_sha256: str
+    content: bytes
+
+
+@dataclass(frozen=True)
+class SilverSnapshot:
+    ingest_id: str
+    directory: Path
+    observations_sha256: str
+    row_count: int
+    manifest: dict[str, object]
+
+
+def sha256_bytes(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def canonical_json(payload: object) -> bytes:
+    """The one JSON spelling every medallion file uses: sorted, stable, LF-ended."""
+
+    return (
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    ).encode("utf-8")
+
+
+def checksums_text(directory: Path, files: dict[str, bytes], repo_root: Path) -> bytes:
+    """A `CHECKSUMS.sha256` in the format the lakehouse integrity check reads."""
+
+    lines = [
+        f"{sha256_bytes(content)}  {(directory / name).relative_to(repo_root).as_posix()}"
+        for name, content in files.items()
+    ]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def write_immutable(directory: Path, files: dict[str, bytes], *, stage: str) -> None:
+    """Write a layer directory once. Same bytes again is a no-op; different bytes refuse."""
+
+    if directory.exists():
+        for name, content in files.items():
+            existing = directory / name
+            if not existing.is_file() or existing.read_bytes() != content:
+                raise MedallionError(
+                    stage,
+                    f"{stage}_immutable",
+                    f"{directory.as_posix()} zaten var ve içeriği farklı; katman yeniden yazılmaz",
+                )
+        return
+    staging = directory.with_name(directory.name + ".partial")
+    staging.mkdir(parents=True, exist_ok=False)
+    for name, content in files.items():
+        (staging / name).write_bytes(content)
+    staging.rename(directory)
+
+
+def quarantine(
+    repo_root: Path,
+    *,
+    source: str,
+    ingest_id: str,
+    stage: str,
+    error: Exception,
+    evidence: dict[str, object],
+) -> Path:
+    """Record why a layer was not published, apart from every published layer."""
+
+    record = {
+        "stage": stage,
+        "error_code": getattr(error, "error_code", "parse_failed"),
+        "reason": str(error),
+        "ingest_id": ingest_id,
+        **evidence,
+    }
+    path = repo_root / QUARANTINE_ROOT / source / ingest_id / f"{stage}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(canonical_json(record))
+    return path
+
+
+def read_bronze(repo_root: Path, ingest_id: str) -> Bronze:
+    """The raw bytes of one completed ingestion, checked against their manifest."""
+
+    manifest_path = repo_root / MANIFESTS_DIR / f"{ingest_id}.json"
+    if not manifest_path.is_file():
+        raise MedallionError("bronze", "bronze_manifest_missing", f"{ingest_id} manifesti yok")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("ingest_id") != ingest_id or manifest.get("status") != "complete":
+        raise MedallionError("bronze", "bronze_incomplete", f"{ingest_id} tamamlanmış bir çekim değil")
+    files = manifest.get("files")
+    if not isinstance(files, list) or len(files) != 1 or files[0].get("role") != "raw_response":
+        raise MedallionError("bronze", "bronze_shape", "manifest tek bir raw_response dosyası göstermeli")
+    relative = str(files[0]["path"])
+    raw_path = repo_root / relative
+    if not raw_path.is_file():
+        raise MedallionError("bronze", "bronze_payload_missing", f"{relative} yok")
+    content = raw_path.read_bytes()
+    raw_sha256 = sha256_bytes(content)
+    response = manifest.get("response") or {}
+    if (
+        raw_sha256 != files[0].get("sha256")
+        or raw_sha256 != response.get("sha256")
+        or len(content) != files[0].get("size_bytes")
+    ):
+        raise MedallionError(
+            "bronze", "bronze_hash_mismatch",
+            f"{relative} baytları manifestteki hash/boyutla uyuşmuyor",
+        )
+    return Bronze(
+        ingest_id=ingest_id,
+        source=str(manifest.get("source", "")),
+        manifest=manifest,
+        manifest_sha256=file_sha256(manifest_path),
+        raw_relative_path=relative,
+        raw_sha256=raw_sha256,
+        content=content,
+    )
+
+
+def _observations_csv(observations: list[Observation]) -> bytes:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(SILVER_COLUMNS)
+    for item in observations:
+        writer.writerow(
+            [
+                item.series_id,
+                item.source.value,
+                item.period_start,
+                item.period_end,
+                item.frequency.value,
+                "" if item.value is None else repr(item.value),
+                item.unit,
+                item.quality_status.value,
+                item.source_ref,
+            ]
+        )
+    return buffer.getvalue().encode("utf-8")
+
+
+def materialize_evds_silver(
+    repo_root: Path,
+    ingest_id: str,
+    *,
+    series_id: str,
+    series_code: str,
+    unit: str,
+    frequency: Frequency,
+    week_anchor: str = "end",
+) -> SilverSnapshot:
+    """Parse one Bronze EVDS response into a Silver directory, or quarantine it."""
+
+    repo_root = repo_root.resolve()
+    bronze_evidence: dict[str, object] = {}
+    try:
+        bronze = read_bronze(repo_root, ingest_id)
+        bronze_evidence = {"bronze_sha256": bronze.raw_sha256}
+        if bronze.source != "evds":
+            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir EVDS çekimi değil")
+        observations = parse_series_response(
+            content=bronze.content,
+            ingest_id=ingest_id,
+            snapshot_id=f"bronze:{bronze.raw_sha256}",
+            series_id=series_id,
+            series_code=series_code,
+            frequency=frequency,
+            unit=unit,
+            week_anchor=week_anchor,
+        )
+    except (MedallionError, ParseError) as exc:
+        stage = exc.stage if isinstance(exc, MedallionError) else "silver"
+        quarantine(
+            repo_root, source="evds", ingest_id=ingest_id, stage=stage, error=exc,
+            evidence=bronze_evidence,
+        )
+        if isinstance(exc, MedallionError):
+            raise
+        raise MedallionError("silver", "parse_failed", str(exc)) from exc
+
+    observations_bytes = _observations_csv(observations)
+    periods = [item.period_end for item in observations]
+    quality = {
+        "layer": "silver",
+        "status": "pass",
+        "row_count": len(observations),
+        "missing_value_count": sum(1 for item in observations if item.value is None),
+        "duplicate_period_count": 0,
+        "first_period_end": min(periods),
+        "last_period_end": max(periods),
+        "native_frequency": frequency.value,
+        "checks": [
+            "bronze_hash_matches_manifest",
+            "parser_schema_and_dates",
+            "unique_periods",
+            "missing_values_kept_not_zero_filled",
+        ],
+    }
+    quality_bytes = canonical_json(quality)
+    manifest = {
+        "layer": "silver",
+        "series_id": series_id,
+        "series_code": series_code,
+        "unit": unit,
+        "native_frequency": frequency.value,
+        "week_anchor": week_anchor,
+        "parser": EVDS_PARSER_ID,
+        "bronze": {
+            "ingest_id": ingest_id,
+            "source": bronze.source,
+            "raw_path": bronze.raw_relative_path,
+            "raw_sha256": bronze.raw_sha256,
+            "manifest_sha256": bronze.manifest_sha256,
+            "request_url": (bronze.manifest.get("request") or {}).get("url"),
+        },
+        "outputs": {
+            "observations.csv": {
+                "sha256": sha256_bytes(observations_bytes),
+                "row_count": len(observations),
+            },
+            "quality.json": {"sha256": sha256_bytes(quality_bytes)},
+        },
+    }
+    directory = repo_root / SILVER_ROOT / "evds" / ingest_id
+    checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
+    write_immutable(
+        directory,
+        {
+            **checked,
+            "normalization_manifest.json": canonical_json(manifest),
+            "CHECKSUMS.sha256": checksums_text(directory, checked, repo_root),
+        },
+        stage="silver",
+    )
+    return SilverSnapshot(
+        ingest_id=ingest_id,
+        directory=directory,
+        observations_sha256=sha256_bytes(observations_bytes),
+        row_count=len(observations),
+        manifest=manifest,
+    )

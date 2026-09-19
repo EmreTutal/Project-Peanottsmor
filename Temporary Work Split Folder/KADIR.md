@@ -179,6 +179,7 @@ Owner profile: lakehouse-operators + analytics. Effort budget: about 10 points (
 - **T02 (narrow) and Faz 2a done** — `apply_operator_to_active_table@1.0.0` and
   `append_catalog_series_to_active_table@1.0.0`, offline suite 1398 passed, live routing measured.
   Details and numbers: `analysis/tickets/TICKET-T02-operator-continuation.md`.
+- **Faz 1 (revised plan) medallion slice done:** EVDS TP.KTF12 Bronze → weekly Silver → `calendar_month_mean@1` Gold (66 months, equal to day 1), `evds.housing_loan_rate` bound to Gold, all three layers in the repo, trace card "Veri katmanları" in the UI. Clean clone, full suite and live probe handed to Can/Emir/Emre (their files, 19 Sept handoff).
 - Next, in order: routing hardening round (N47, N35, CP11 together, one probe) → Faz 2b (short
   external series onto a longer active table, overlap trim) → Faz 3 (per-recipe registration
   instead of the `claims.py` / `verification/registry.py` / `engine.py` chains; finance pack out of

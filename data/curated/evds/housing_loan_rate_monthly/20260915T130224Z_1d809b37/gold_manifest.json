@@ -1,0 +1,42 @@
+{
+  "bronze": {
+    "ingest_id": "20260915T130224Z_1d809b37",
+    "manifest_sha256": "f12774686ab0df6c8d485a3e2b7d8c0356ba2601e17f3f2372fd356deafe56c2",
+    "raw_path": "data/raw/evds/20260915T130224Z_1d809b37/part-0001.json",
+    "raw_sha256": "2ddb753325868b8db6253aacb9a6c015f3bc529c93838d0782624c231c9b9a35",
+    "request_url": "https://evds3.tcmb.gov.tr/igmevdsms-dis/series=TP.KTF12&startDate=01-01-2021&endDate=30-06-2026&type=json",
+    "source": "evds"
+  },
+  "excluded_observations": [
+    {
+      "period_end": "2026-07-03",
+      "source_ref": "20260915T130224Z_1d809b37:items[287].TP_KTF12"
+    }
+  ],
+  "gold": {
+    "observations_sha256": "05e4832c8032f85c562538c6a782a6f0c63a27ad99425f23b3ebea6a523e9bf0",
+    "quality_sha256": "eb42005846f55c084d8b3417404e739ebf2c7abbbe9fd53ee15d3ac62eb9dc5c",
+    "row_count": 66
+  },
+  "layer": "gold",
+  "month_assignment": "observation date (period_end, week_anchor=end)",
+  "rounding": {
+    "arithmetic": "decimal",
+    "mode": "ROUND_HALF_UP",
+    "places": "0.01"
+  },
+  "series_id": "evds.housing_loan_rate",
+  "silver": {
+    "observations_sha256": "45307706a9b23ea126d77220dcaf89501a90bd7a2fba5f27fe2ef75fd2c27f7e",
+    "parser": "evds.parse_series_response@1",
+    "path": "data/normalized/evds/20260915T130224Z_1d809b37",
+    "row_count": 288
+  },
+  "transform": "calendar_month_mean@1",
+  "unit": "percent",
+  "value_column": "housing_loan_rate_percent",
+  "window": {
+    "end": "2026-06",
+    "start": "2021-01"
+  }
+}

@@ -37,6 +37,16 @@ Owner profile: web + docs-demo. Effort budget: about 10 points (Easy 1, Medium 3
 #### Status as of 2026-09-17 (`main@bd42930`)
 **NOT STARTED** (scheduled 19 Sept). No top-level deliverable index, no six-tool architecture diagram. README was updated 17 Sept for current capabilities; freeze commit not tagged yet. Remaining close criteria: the original "Solved when" above, after the 19 Sept rehearsal.
 
+## Handoff from Kadir, 19 Sept — independent verification line
+Plan: `docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` §2.2 (the builder passes the cheap, deterministic gates; this line produces the expensive, repeated, network-dependent release evidence). Work under review: commit `a1182eb` (T02 operator continuation, Faz 2a catalog append, Faz 0 descriptor fixes) and the medallion commit after it (EVDS TP.KTF12 Bronze → Silver → Gold, catalog binding, trace card). Record: `analysis/tickets/TICKET-T02-operator-continuation.md`.
+
+1. **Alignment after Can's full suite:** capability matrix, status document, test count and the
+   frozen commit must describe the same commit (T02 row, medallion slice).
+2. **`docs/VERI_DOSYA_YAPISI.md` is now stale for two folders:** `data/normalized/` and
+   `data/curated/` are marked [KULLANILMIYOR] but hold the TP.KTF12 Silver and Gold. Mark them as
+   used for this one slice (not for every source), and keep `handoff`/`artifacts` described as what
+   they are — the plan explicitly rejects calling them Silver/Gold.
+
 ## Not yours
 - A live web search backend is still cut; the fixture path's honest `inconclusive` is the demonstration (T21).
 - Q17 through the BDDK Excel host was cut on the 16 Sept sheet as a TLS failure. That cut was reversed: live Excel is a verified stock/flow guardrail with reviewed GlobalSign CA (`WEB_CA_BUNDLE`). Record: `docs/analysis/W4_Q17_ACTIVATION.md`. Matrix: guardrail, not supported. Live web search remains cut.

@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "bronze_hash_matches_manifest",
+    "parser_schema_and_dates",
+    "unique_periods",
+    "missing_values_kept_not_zero_filled"
+  ],
+  "duplicate_period_count": 0,
+  "first_period_end": "2021-01-01",
+  "last_period_end": "2026-07-03",
+  "layer": "silver",
+  "missing_value_count": 0,
+  "native_frequency": "weekly",
+  "row_count": 288,
+  "status": "pass"
+}

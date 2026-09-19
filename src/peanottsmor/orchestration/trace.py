@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..contracts import ActiveArtifactRef
 from ..evidence import ArtifactStore
+from ..lakehouse.medallion import MedallionLineage, medallion_lineage
 from ..web.fetch import redact_url_for_storage
 
 _PUBLIC_TOOL_NAMES = frozenset(
@@ -82,6 +83,9 @@ class RunTrace(BaseModel):
     fetched_at: str | None = None
     extraction_method: str | None = None
     ocr_model: str | None = None
+    #: Bronze → Silver → Gold for each cited snapshot that came through the
+    #: medallion pipeline, quoted from its manifests (`lakehouse/medallion.py`).
+    medallion: tuple[MedallionLineage, ...] = ()
 
     @property
     def passed_check_count(self) -> int:
@@ -287,4 +291,7 @@ def build_run_trace(
         extraction_method=_optional_str(evidence.get("extraction_method")),
         ocr_model=_optional_str(evidence.get("ocr_model_id"))
         or _optional_str(evidence.get("ocr_model")),
+        medallion=medallion_lineage(
+            artifact_store.repo_root, evidence.get("snapshot_ids")
+        ),
     )

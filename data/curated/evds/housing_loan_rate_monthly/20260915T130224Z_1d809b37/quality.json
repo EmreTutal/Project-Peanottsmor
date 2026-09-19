@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "silver_hash_matches_manifest",
+    "window_applied_before_grouping",
+    "every_month_has_observations",
+    "no_missing_value_in_any_month",
+    "decimal_round_half_up"
+  ],
+  "excluded_outside_window": 1,
+  "layer": "gold",
+  "observations_per_month": {
+    "max": 5,
+    "min": 4
+  },
+  "row_count": 66,
+  "status": "pass",
+  "window": {
+    "end": "2026-06",
+    "start": "2021-01"
+  }
+}

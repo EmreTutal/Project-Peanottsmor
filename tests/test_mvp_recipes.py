@@ -201,7 +201,12 @@ def test_q01_evidence_names_the_snapshot_and_keeps_the_pinned_dataset_hash() -> 
         ROOT, required_series=("bddk.housing_loans.total", "evds.housing_loan_rate")
     )
     assert payload.evidence["dataset_sha256"] == dataset.dataset_sha256
-    assert payload.evidence["snapshot_ids"] == ["day1.p0_monthly@27af3b282d65"]
+    # Credit still comes from day 1; the rate now comes from the medallion Gold
+    # slice (`tests/test_medallion_evds_rate.py`), whose values equal day 1's.
+    assert payload.evidence["snapshot_ids"] == [
+        "day1.p0_monthly@27af3b282d65",
+        "gold.evds_housing_loan_rate@05e4832c8032",
+    ]
 
 
 def test_a_lakehouse_refusal_reaches_the_run_as_its_catalog_code() -> None:
