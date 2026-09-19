@@ -1,4 +1,13 @@
-# Day 2 Scope Expansion Workplan
+# Day 2 Scope Expansion Workplan: frozen phase-0 baseline (17 September 2026)
+
+> **Frozen record.** This file is the phase-0 baseline of 17 September 2026 and is kept because
+> `tests/test_capability_matrix.py::test_matrix_pins_the_phase_zero_repository_baseline` asserts
+> strings in the block below. It is not the current state. The narrative sections (position,
+> critical paths, team needs, next actions) were removed on 19 September; they are summarized in
+> [`docs/HISTORY.md`](../HISTORY.md), and what is still open is in
+> [`docs/OPEN_WORK.md`](../OPEN_WORK.md). Per-question status is read only from
+> [`CAPABILITY_MATRIX.json`](CAPABILITY_MATRIX.json). Do not edit the block without changing the
+> test in the same commit.
 
 ```text
 plan_version: 1.7
@@ -16,29 +25,6 @@ baseline_test_result: 1,048/1,048 passed; 360 subtests passed
 current_worktree_test_result: 1,310 passed, 6 skipped, 2 failed; 361 subtests passed (measured 2026-09-18 on main@c9c09ce plus Emir's uncommitted P2 work; the 2 failures are the known Q19 narrow-eval fixture-wiring gap recorded in Reports/2026-09-18_t14-clean-install-verification.md; live Search/Q17/Q18/OCR/Q19 public URL opt-in)
 ```
 
-## Outcome
-
-The product will be evaluated against all 21 reviewed questions. Data readiness is not a
-support claim: each question stays unsupported until its complete execution and independent
-verification path passes. Existing Q01/Q02 outputs and the version 1.0 housing-analysis
-specification remain regression baselines.
-
-## Repository baseline
-
-- `main@8082a7d` contains the complete 21-question handoff: 19 questions are
-  data-ready and Q17/Q20 are guardrail-ready.
-- The catalog/series-binding and operator work is integrated on `main`. The baseline includes
-  typed series/panel readers, six registered column operators, immutable operator lineage,
-  independent operator verification, the safe web-document boundary, and verified
-  change-point/anomaly/lagged-association tools, alongside the Day 2 scientific-analysis
-  feature mart (D2-002) and descriptive-diagnostics package (D2-003).
-- The public runtime at the pinned baseline has executable deterministic recipes for Q01, Q02,
-  Q05, Q13, Q14, Q15, and Q21. Q20 has a tested clarification-then-limitation path; the four
-  locked baseline cases plus all four W2 cases pass.
-- Baseline test result: 1,048/1,048 passed; 360 subtests passed.
-- D2-006 through D2-009 remain the governing runtime, verification, benchmark, and release
-  chain; this plan adds activation waves rather than replacing those contracts.
-
 ## Execution map
 
 | Wave | Scope | Entry condition | Exit gate | Primary owner |
@@ -52,6 +38,10 @@ specification remain regression baselines.
 
 W3 and W4 may run in parallel after their entry conditions. W5 — sealed release is the only point at which the
 repository may claim full 21-question support.
+
+Status after 19 September: W0, W1, W2 and W4 passed. Of W3, Q03, Q04 and Q09 have recipes and
+rehearsal records but are still `blocked` in the matrix; Q08 is open; Q06, Q07, Q10-Q12 and Q16
+were cut. The W5 sealed release was never run (no benchmark steward).
 
 ## Cross-cutting rules
 
@@ -75,26 +65,3 @@ repository may claim full 21-question support.
 - Q01/Q02 parity changes.
 - A mandatory numerical, lineage, method, permission, or claim-language gate fails.
 - A sealed benchmark answer or hidden split becomes visible to the component being tuned.
-
-## Team coordination points
-
-- **Now:** the Day 2 scientific branch merged into `main`; W2 is complete under D2-D063, and
-  D2-002/D2-003 have passed. Backend/QA should stabilize D2-007 so W3 can begin, while safe-fetch
-  owners may prepare W4; Kadir/QA should use the merged operator-backed baseline for further
-  recipe work.
-- **After W0:** Kadir and QA receive the capability matrix and run the four locked cases before
-  broader activation.
-- **Before W5 — sealed release:** an independent benchmark steward freezes gold answers, tolerances, and split
-  custody; Kloudeks/infra confirms the exact model endpoint, limits, and quotas.
-- Secrets, tokens, and private endpoint credentials must never enter the repository.
-
-## Immediate next action
-
-The remaining D01 scope decision is closed by D2-D039 without changing Q01. Q05 passed under
-D2-D029; Q13 passed under D2-D030–D2-D037; Q14 passed under D2-D040–D2-D049; the integration
-order is locked by D2-D038. Q15 is locked under D2-D050–D2-D063 and its panel entity, joins,
-thousand/million-TL, endpoint-union ranking, frequency-alignment, typed-limitation,
-fault-injection, and full regression gates pass; live MIA routing has not yet been measured for
-it separately. W2 is closed. D2-002 and D2-003 are materialized; continue with W3 only after
-D2-007 supplies the shared analytical verification/evidence contract, and W4 in parallel once
-safe fetch, OCR, PDF, and Excel boundary contracts exist.

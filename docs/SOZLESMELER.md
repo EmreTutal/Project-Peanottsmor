@@ -1,7 +1,7 @@
 # Sözleşme indeksi
 
 Durum: **uygulanan sınırlar için bağlayıcı**
-Güncelleme: 15 Eylül 2026
+Güncelleme: 15 Eylül 2026; registry bölümü 19 Eylül 2026'da koda göre düzeltildi
 
 Modüller arası taşınan veri `src/peanottsmor/contracts/` içindeki Pydantic
 tiplerinden biri olmalıdır. Yeni bir dict/JSON biçimi eklemek yerine uygun tip
@@ -18,8 +18,9 @@ okunabilir sözleşmeyle aynı PR'da güncellenir.
 | Kullanıcı cevabı | `QuestionRequest`, `AnswerResponse` (`mvp.py`) | Yalnız doğrulanmış ve renderer tarafından üretilmiş iddialar yayımlanır; devam isteği aktif artifact ve session revision taşır. |
 
 Public tool ile iç script ayrımının ayrıntılı kaynağı
-[`TOOL_CONTRACT.md`](TOOL_CONTRACT.md), registry ve şema üretim kararlarının
-kaynağı [`SCRIPT_REGISTRY_PLANI.md`](SCRIPT_REGISTRY_PLANI.md) dosyasıdır.
+[`TOOL_CONTRACT.md`](TOOL_CONTRACT.md), registry ve şema üretim kurallarının
+kaynağı [`SCRIPT_REGISTRY_PLANI.md`](SCRIPT_REGISTRY_PLANI.md) dosyasıdır. Web sınırının
+tipleri (`ExtractedValue`, `WebDataset`, `SearchCandidateRecord`) `contracts/web.py` içindedir.
 
 ## Veri, tablo ve artifact
 
@@ -47,7 +48,8 @@ sözleşmelerinde kalır.
 
 ## Registry ve JSON Schema
 
-Çalışan registry bugün `ScriptSpec(kind="recipe" | "operator")` kullanır ve her
+Çalışan registry bugün `ScriptSpec(kind="recipe" | "operator" | "workflow")` kullanır
+(19 Eylül: 23 recipe, 6 operator, 1 workflow) ve her
 kayıtta şunları zorunlu tutar: `script_ref`, Türkçe ad/açıklama, lifecycle,
 audience, sonuç sözleşmesi, en az bir izinli faz ve Pydantic modelinden üretilen
 `parameters_schema`. Parametre şeması elle kopyalanmaz;
@@ -57,9 +59,8 @@ audience, sonuç sözleşmesi, en az bir izinli faz ve Pydantic modelinden üret
 LF ile üretilir. Kayıt ekleyen veya değiştiren PR, exportun çalışma ağacında diff
 üretmediğini `tests/test_mvp_recipes.py` ile kanıtlar.
 
-`SCRIPT_REGISTRY_PLANI.md` içindeki ayrıştırılmış `primitive/recipe/command/tool`
-union'ı daha geniş hedef sözleşmedir; bugünkü uygulamada yalnız `recipe/operator`
-vardır. Uygulama genişlemeden bu türler varmış gibi descriptor yayımlanmaz.
+13 Eylül planındaki `primitive/command/tool` spec türleri kurulmadı; uygulama genişlemeden bu
+türler varmış gibi descriptor yayımlanmaz (bkz. `SCRIPT_REGISTRY_PLANI.md` §6).
 
 ## Değişiklik kontrolü
 

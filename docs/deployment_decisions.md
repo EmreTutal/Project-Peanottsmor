@@ -1,5 +1,13 @@
 # Deployment & UI Design Decisions (P4)
 
+> **Note (documentation cleanup, 19 Sept 2026).** Files cited below that no longer exist were
+> removed: `Temporary Work Split Folder/*.md` (`CAN.md`, `EMIR.md`, `STATUS_AND_WORK_SPLIT.md`),
+> `analysis/tickets/TICKET-T12-ui-redesign.md`, `analysis/tickets/TICKET-T13-deployment.md` and
+> `Acilis_Konusmasi.md`. Read them with `git show 4f8ed95:"<path>"`; summaries are in
+> [`HISTORY.md`](HISTORY.md). The decisions themselves are unchanged. One later correction:
+> the post-selection override described under T12-D006 Bug 1 (`_apply_known_transform_default`)
+> was replaced the same night by derived-column semantics (`f8159f1`) and no longer exists.
+
 ```text
 status: locked
 locked_at: 2026-09-18

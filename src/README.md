@@ -1,56 +1,49 @@
-# Uygulama kodu
+# Application code
 
-`peanottsmor/` tek Python uygulamasının paket iskeletidir. Modül sınırları
-[çıkarılan derslerin](../docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md) talep ettiği
-sorumluluk ayrımlarını birebir yansıtır: **kararı model verir, yürütmeyi ve
-doğrulamayı Python yapar.**
+`peanottsmor/` is one modular Python application. The modules are logical boundaries, not
+services. The rule behind the split: **the model decides which registered script to run; Python
+executes and verifies.** Architecture, rules and decisions: [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
 
-| Modül | Sorumluluk | Durum |
-|---|---|---|
-| `contracts/` | Modül sınırını geçen her nesnenin şeması. Ekibin ortak dili. | **Yazıldı** |
-| `config/` | Ayar ve yol çözümü; mutlak yol başka hiçbir yerde bulunmaz | **MVP ayarları yazıldı** |
-| `ingestion/` | BDDK/EVDS erişimi, ham dosya saklama, çekim manifestleri | **Çalışıyor** |
-| `normalization/` | Ham bayt → `Observation`; tip, tarih, birim ve kalite | **Kaynak parser'ları yazıldı** |
-| `catalog/` | İki kayıt defterini okuma, ifadeyi seriye deterministik bağlama | 52 seri; `exact/ambiguous/blocked/none` |
-| `lakehouse/` | `series_id` → dosya/sütun/snapshot bağlama, seri ve panel tablosu üretme | 13 veri kümesi; DuckDB kapsam dışı (17 Eylül kararı) |
-| `analytics/primitives/` | `filter_period`, `resample`, `align`, `deflate`, `growth` | Boş |
-| `analytics/recipes/` | Sürümlü recipe paketleri; model seçer, yazmaz | **Q01/Q02/Q21 yazıldı** |
-| `validation/` | Semantik, plan, yöntem ve sonuç doğrulayıcıları | **Dar MVP veri kapısı yazıldı** |
-| `evidence/` | Kanıt defteri; her bulguyu veri/dönüşüm/yönteme bağlar | **MVP artifact store yazıldı** |
-| `orchestration/` | Faz durum makinesi, izinli aksiyonlar, completion politikası | **Faz muhafızı + single-pass runner yazıldı** |
-| `llm/` | Sağlayıcı adapter'ı (MIA), planner, narrator, context compiler | **MIA selector yazıldı; canlı probe anahtar bekliyor** |
-| `tools/` | Tipli tool registry; modelin görebildiği tek yüzey | **Lakehouse + Web Search/Web URL handler'ları yazıldı** |
-| `web/` | URL indirme, format çıkarımı, OCR/vision, web araması | **Güvenli fetch, dört parser ailesi, fixture search ve MIA OCR adapter'ı yazıldı; canlı search backend'i bekliyor** |
-| `ui/` | Soru, tablo, grafik, kanıt paneli | **Mini Streamlit ekranı yazıldı** |
+| Module | Responsibility |
+|---|---|
+| `contracts/` | Pydantic schema of every object that crosses a module boundary. Index: [`docs/SOZLESMELER.md`](../docs/SOZLESMELER.md) |
+| `config/` | `Settings.from_env()` (reads a repo-root `.env`) and path resolution; no absolute path lives anywhere else |
+| `ingestion/` | BDDK/EVDS fetch, immutable raw bytes, SHA-256 manifests (Bronze). CLI `peanottsmor-ingest` |
+| `normalization/` | Source parsers (`parsers/`) and the Silver materializer (`materialize.py`; one series today) |
+| `curation/` | Gold materializer `monthly.py` (`calendar_month_mean@1`; one series today) |
+| `catalog/` | Loads both series registries and aliases; `resolve.py` binds a Turkish phrase to a series deterministically (`exact / ambiguous / blocked / none`) |
+| `lakehouse/` | `series_id` -> dataset, column, snapshot; builds series and panel tables; `medallion.py` quotes the Gold/Silver manifests for the trace card. CSV only; DuckDB is out of scope |
+| `analytics/recipes/` | Versioned recipes: question recipes, the three analytics recipes, the generic continuation/append/onboarding recipes |
+| `analytics/operators/` | `delta`, `pct_change`, `rebase_index`, `ratio`, `deflate`, `filter_months`; `measures.py` holds the unit and measure-type rules |
+| `analytics/primitives/` | Series transforms used by the analytics recipes |
+| `analytics/column_semantics.py` | Stock/flow/rate/index/ratio/change meaning of a column: registry for catalog columns, name + lineage for derived ones, runtime semantics for external ones |
+| `workflows/` | Code-owned multi-step workflows (`ratio_change_anomaly.py`) |
+| `scripts/` | The script registry and its spec (`registry.py`, `spec.py`); exports `config/scripts/registry.v1.json` |
+| `validation/` | `dataset.py`: the reviewed day-1 package gate (checksums, quality files, window) |
+| `verification/` | Independent verifiers, one module per recipe family, and `registry.py` (verifier closure, `PENDING_VERIFIERS`). Imports nothing from the producers |
+| `evidence/` | Artifact store (`artifacts.py`), claim renderers (`claims.py`, `analytics_claims.py`), table projections |
+| `orchestration/` | Plan templates and decision core (`engine.py`), phase guard (`phases.py`), execution, LangGraph adapter (the only importer of LangGraph), SQLite state store, constraints, refusal wording, trace |
+| `llm/` | MIA selector (`selector.py`) and its circuit breaker. There is no planner or narrator model |
+| `tools/` | The six public tools and the result envelope boundary (`boundary.py`) |
+| `web/` | Safe HTTPS fetch, TLS pinning, source policy, isolated parser worker, parsers, OCR adapter, search adapters, source-specific extractors |
+| `ui/` | Streamlit screen (`app.py`) and trace presenter (`trace_view.py`). The UI computes nothing |
+| `cli.py` | `peanottsmor ask --question "..."` |
 
-Eski `agent/` paketi kaldırıldı; sorumlulukları bilinçli olarak üçe bölündü:
-akış kontrolü `orchestration/`, model erişimi `llm/`, araç yüzeyi `tools/`.
-Bunların tek pakette toplanması, derslerde tekrar tekrar görülen "modele geniş
-yetki verme" hatasının kod düzeyindeki kaynağıydı.
+## Invariants
 
-## Değişmez kurallar
+1. The model produces no SQL, Python, file path or physical table name. It returns a selection
+   (`execute` with a registered `script_id` and typed arguments, or `unsupported`).
+2. A tool existing does not mean it may run now. Permission is enforced in
+   `orchestration/phases.py`, not in the prompt.
+3. The model cannot decide a run is finished; `completion_blockers()` must return an empty list.
+4. Big tables never enter model context. The model sees column names and the window of the active
+   table, never rows or artifact ids.
+5. Every module stays unit-testable without the graph framework.
+6. `tools/` never takes a file path. Web tools fetch public HTTPS only; HTML runs no JavaScript,
+   Excel runs no formulas, macros or external links; the parser subprocess carries no key and opens
+   no socket. PDF and legacy `.xls` readers are in the `web` extra; without it the tool returns
+   `parser_unavailable` instead of a silently partial result.
 
-1. LLM; SQL, Python, dosya yolu veya fiziksel tablo adı üretmez. Yalnız
-   `AnalysisPlan` doldurur ve doğrulanmış bulguyu anlatır.
-2. Bir tool'un var olması, o anda kullanılabileceği anlamına gelmez. İzin
-   `orchestration/phases.py` içinde, prompt'ta değil, Python'da uygulanır.
-3. Bir çalıştırmanın bittiğine model karar veremez; `completion_blockers()`
-   boş liste dönmeden hiçbir sonuç "tamamlandı" sayılmaz.
-4. Büyük tablolar model bağlamına girmez; model şema, kısa özet ve opak
-   `artifact_id` görür.
-5. Her modül graph/framework olmadan birim test edilebilir kalır.
-
-Web sınırında `web_search` yalnız en fazla beş kaynak adayı üretir; snippet ve aday
-listesi kanıt değildir. Seçilen URL, doğrulanmış plan sonrasında `web_url` ile yeniden
-okunur. Üretim fetch yolu yalnız public HTTPS'e gider; local HTTP fixture yalnız exact
-URL ve enjekte test transport'u ile çalışabilir. HTML JavaScript çalıştırmaz, Excel
-formül/makro/external link çalıştırmaz. Parser alt süreci anahtar taşımaz ve soket
-açamaz. PDF ve eski `.xls` okuyucuları `pip install -e '.[web]'` grubundadır; bunlar
-kurulu değilse araç sessizce eksik sonuç vermek yerine `parser_unavailable` döndürür.
-
-Bu kodun varlığı W4 desteği anlamına gelmez. Q18 ve Q19 `supported` ancak kendi tarihli
-canlı kapılarından sonra; Q17 `guardrail` (stok/akım). Canlı Search bir sürüm backend'i
-değildir.
-
-Bunlar ayrı servis değildir; tek modüler Python uygulamasının mantıksal
-sınırlarıdır. UI hesap yapmaz, `tools/` doğrudan dosya yolu almaz.
+Whether a question is supported is recorded only in
+[`docs/analysis/CAPABILITY_MATRIX.json`](../docs/analysis/CAPABILITY_MATRIX.json); the presence of
+code here is not a support claim.

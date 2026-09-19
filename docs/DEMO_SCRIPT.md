@@ -1,5 +1,11 @@
 # Demo Script (T15)
 
+> **Not (19 Eylül 2026 belge temizliği):** bu belgede anılan `CAN.md`, `KADIR.md`, `EMIR.md`,
+> `STATUS_AND_WORK_SPLIT.md` (eski `Temporary Work Split Folder/`) dosyaları kaldırıldı. Özetleri
+> [`HISTORY.md`](HISTORY.md), açık kalan işler [`OPEN_WORK.md`](OPEN_WORK.md) içindedir; özgün
+> metin `git show 4f8ed95:"Temporary Work Split Folder/<dosya>"` ile okunur. Senaryonun kendisi
+> değiştirilmedi.
+
 **Owner:** Can Yüzbey · **Status:** tüm 7 tur **üç kez** canlı doğrulandı — ilk iki geçiş
 2026-09-18, üçüncüsü **2026-09-19'da bugünün dondurulmuş commit'i (`2ccbbaa`) üzerinde**, T15'in
 takvimdeki asıl "19 Eylül'de dondurulmuş commit üzerinde ikinci prova" gereksinimini karşılamak
