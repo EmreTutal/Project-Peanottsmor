@@ -18,6 +18,7 @@
 # column holds which series: without them a clean clone loads a catalog whose
 # every entry refuses with "not stored here", and nothing says why.
 !/data/catalog/datasets.csv
+!/data/catalog/registries.json
 !/data/catalog/series_bindings.csv
 !/data/catalog/series_registry_full_v1.csv
 # The reference medallion slice (TP.KTF12), all three layers: the catalog binds

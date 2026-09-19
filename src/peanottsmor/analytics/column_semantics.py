@@ -160,14 +160,14 @@ def _read_rows(path: Path) -> list[dict[str, str]]:
 @lru_cache(maxsize=4)
 def _registry(repo_root: Path) -> dict[str, dict[str, str]]:
     """Every registered series row, keyed by id, from the catalog's registry files."""
-    day1 = repo_root / REGISTRY_RELATIVE_PATHS[0]
-    if not day1.is_file():
-        raise ColumnSemanticsError(f"Series registry is missing: {day1}")
+    from ..catalog.loader import CatalogError, registry_sources
+
+    try:
+        paths = [path for path, _label, _trust in registry_sources(repo_root)]
+    except CatalogError as exc:
+        raise ColumnSemanticsError(f"Series registry is missing: {exc}") from exc
     rows: dict[str, dict[str, str]] = {}
-    for relative in REGISTRY_RELATIVE_PATHS:
-        path = repo_root / relative
-        if not path.is_file():
-            continue
+    for path in paths:
         for row in _read_rows(path):
             series_id = (row.get("series_id") or "").strip()
             if series_id and series_id not in rows:

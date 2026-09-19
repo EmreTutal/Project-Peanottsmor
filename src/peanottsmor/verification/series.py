@@ -143,4 +143,8 @@ def build_series_binding(catalog: tuple[SeriesMeta, ...]) -> Verifier:
 def verify_series_binding(data: VerificationInput) -> VerificationCheck:
     """The registered verifier, bound to the repository's own catalog."""
 
+    if data.repo_root is not None and data.repo_root.resolve() != _REPO_ROOT:
+        from ..catalog import load_catalog
+
+        return build_series_binding(load_catalog(data.repo_root))(data)
     return build_series_binding(default_catalog())(data)

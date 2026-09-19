@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .common import Frequency, QualityStatus, Source
+from .common import Frequency, QualityStatus, Source, SourceId
 
 
 class Observation(BaseModel):
@@ -21,7 +21,7 @@ class Observation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     series_id: str
-    source: Source
+    source: SourceId
     period_start: str = Field(description="ISO date of the period start, e.g. 2021-08-01")
     period_end: str = Field(description="ISO date of the period end, e.g. 2021-08-31")
     frequency: Frequency

@@ -50,7 +50,7 @@ def verify_catalog_values(data: VerificationInput):
         return not_testable(
             CATALOG_VALUES_ID, rule, failure_code=FAILURE_CODE, observed=str(exc)
         )
-    catalog = load_catalog(_REPO_ROOT)
+    catalog = load_catalog((data.repo_root or _REPO_ROOT))
     resolutions = [
         resolve_series(str(query), catalog=catalog, period=(months[0], months[-1]))
         for query in queries
@@ -65,7 +65,7 @@ def verify_catalog_values(data: VerificationInput):
         expected = build_series_table(
             series_ids,
             catalog=catalog,
-            repo_root=_REPO_ROOT,
+            repo_root=(data.repo_root or _REPO_ROOT),
             start_period=months[0],
             end_period=months[-1],
         )
