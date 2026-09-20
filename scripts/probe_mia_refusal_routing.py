@@ -57,7 +57,8 @@ from peanottsmor.contracts import (
     QuestionRequest,
     UnsupportedSelection,
 )
-from peanottsmor.llm import MiaSelector
+from peanottsmor.llm import MiaSelector, TwoStageSelector
+from peanottsmor.llm.routing import RoutingCandidateSet, narrow_routing_candidates
 from peanottsmor.scripts.registry import build_registry, canonical_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +118,19 @@ def _active_metadata(case: dict[str, object]) -> dict[str, object] | None:
         "start_month": "2021-01",
         "end_month": "2025-12",
     }
+
+
+def _routing_candidates(
+    case: dict[str, object], descriptors, candidate_mode: str
+) -> RoutingCandidateSet:
+    if candidate_mode in ("full", "two_stage"):
+        return RoutingCandidateSet(
+            descriptors=descriptors,
+            original_count=len(descriptors),
+        )
+    return narrow_routing_candidates(
+        _request(case), descriptors, _active_metadata(case)
+    )
 
 
 def _classify(case: dict[str, object], decision: object) -> dict[str, object]:
@@ -190,6 +204,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Run only this fixture case; repeat for more than one case.",
     )
     parser.add_argument(
+        "--candidate-mode",
+        choices=("full", "narrow", "two_stage"),
+        default="narrow",
+        help="Compare the legacy full menu with Faz 5 deterministic narrowing or two-stage routing.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "runtime" / "logs" / "mia_refusal_probe.json",
@@ -210,7 +230,10 @@ def main(argv: list[str] | None = None) -> int:
     client = OpenAI(
         api_key=key, base_url=settings.mia_base_url, timeout=30.0, max_retries=0
     )
-    selector = MiaSelector(
+    selector_cls = (
+        TwoStageSelector if args.candidate_mode == "two_stage" else MiaSelector
+    )
+    selector = selector_cls(
         replace(settings, selection_mode=SELECTION_MODE, enable_format_repair=False),
         client=client,
     )
@@ -230,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict[str, object]] = []
     latencies: list[float] = []
     for case in cases:
+        routing = _routing_candidates(case, descriptors, args.candidate_mode)
         attempts: list[dict[str, object]] = []
         for _ in range(args.repeats):
             started = time.perf_counter()
@@ -242,10 +266,13 @@ def main(argv: list[str] | None = None) -> int:
                 "reason_code": None,
                 "reason_code_correct": None,
             }
+            outcome = None
             try:
                 outcome = call_with_probe_backoff(
                     lambda current=case: selector.select(
-                        _request(current), descriptors, _active_metadata(current)
+                        _request(current),
+                        routing.descriptors,
+                        _active_metadata(current),
                     ),
                     max_429_retries=args.max_429_retries,
                     base_delay=args.backoff_base_seconds,
@@ -259,8 +286,14 @@ def main(argv: list[str] | None = None) -> int:
             elapsed = time.perf_counter() - started
             latencies.append(elapsed)
             attempts.append(
-                {"parsed": parsed, "error_type": error_type,
-                 "elapsed_seconds": round(elapsed, 3), **scored}
+                {
+                    "parsed": parsed,
+                    "error_type": error_type,
+                    "elapsed_seconds": round(elapsed, 3),
+                    "model_calls": outcome.model_calls if outcome else None,
+                    "stage1_tool": outcome.stage1_tool if outcome else None,
+                    **scored,
+                }
             )
             time.sleep(args.delay_seconds)
 
@@ -277,6 +310,9 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "case_id": case["id"],
                 "family": case["family"],
+                "candidate_count": len(routing.descriptors),
+                "original_candidate_count": routing.original_count,
+                "candidate_filters": list(routing.applied_filters),
                 "question_sha256": hashlib.sha256(
                     str(case["question_tr"]).encode("utf-8")
                 ).hexdigest(),
@@ -297,6 +333,10 @@ def main(argv: list[str] | None = None) -> int:
                 "error_types": sorted(
                     {str(a["error_type"]) for a in attempts if a["error_type"]}
                 ),
+                "model_calls": [a.get("model_calls") for a in attempts],
+                "stage1_tools": sorted(
+                    {str(a["stage1_tool"]) for a in attempts if a.get("stage1_tool")}
+                ),
             }
         )
 
@@ -308,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         "schema_version": "1.0",
         "created_at_utc": datetime.now(UTC).isoformat(),
         "model": settings.mia_model,
+        "candidate_mode": args.candidate_mode,
         "selection_mode": SELECTION_MODE,
         "arm": "negative",
         "sample_count": len(rows),
@@ -318,6 +359,13 @@ def main(argv: list[str] | None = None) -> int:
         "parse_success_count": parsed_count,
         "refused_count": refused_count,
         "false_accept_count": false_accept_count,
+        "candidate_counts": {
+            "mean": round(
+                statistics.fmean(float(row["candidate_count"]) for row in rows), 3
+            ),
+            "min": min(int(row["candidate_count"]) for row in rows),
+            "max": max(int(row["candidate_count"]) for row in rows),
+        },
         "refused_by_family": _by_family(rows, "refused"),
         "false_accept_by_family": _by_family(rows, "false_accept"),
         "false_accept_attractors": dict(
@@ -341,7 +389,8 @@ def main(argv: list[str] | None = None) -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(canonical_json(report), encoding="utf-8", newline="\n")
     print(
-        f"mode={SELECTION_MODE} parsed={parsed_count}/{len(rows)} "
+        f"mode={SELECTION_MODE} candidates={args.candidate_mode} "
+        f"parsed={parsed_count}/{len(rows)} "
         f"refused={refused_count}/{len(rows)} false_accept={false_accept_count} "
         f"repeats={args.repeats} unstable={len(report['unstable_case_ids'])} "
         f"p95={report['latency_seconds']['p95']}s"

@@ -140,5 +140,8 @@ DEFINITION = recipe_definition(
     verified_value_extractor=registered_series_table_values,
     claim_renderer=registered_series_table_claim,
     caveat_provider=descriptive_caveats,
+    public_tool="lakehouse",
+    domain="core",
+    input_kind="catalog",
     capability_categories=("katalog serilerinden genel tablolar",),
 )

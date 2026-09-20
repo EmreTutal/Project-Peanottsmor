@@ -201,3 +201,10 @@ def test_the_probe_does_not_re_probe_selection_modes(probe):
     """The positive run already settled this; re-probing would spend quota."""
 
     assert probe.SELECTION_MODE == "json_prompt"
+
+
+def test_two_stage_candidate_mode_preserves_full_descriptors(probe, cases):
+    descriptors = build_registry().selectable()
+    routing = probe._routing_candidates(cases[0], descriptors, "two_stage")
+    assert len(routing.descriptors) == len(descriptors)
+    assert routing.original_count == len(descriptors)

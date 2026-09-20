@@ -33,6 +33,8 @@ class SelectorError(RuntimeError):
 class SelectorOutcome:
     decision: SelectionDecision
     warnings_tr: tuple[str, ...] = ()
+    model_calls: int = 1
+    stage1_tool: str | None = None
 
 
 class Selector(Protocol):
@@ -72,7 +74,7 @@ def selection_output_schema(*, has_active_context: bool | None = None) -> dict[s
     return schema
 
 
-def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+def reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """`json.loads`'s default object hook silently keeps the last value for a
     repeated key. A malformed or injected provider response could carry two
     `"selection"` entries where only the first was ever inspected -- reject
@@ -87,6 +89,9 @@ def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
         seen.add(key)
         result[key] = value
     return result
+
+
+_reject_duplicate_keys = reject_duplicate_keys
 
 
 def parse_selection(raw: str) -> SelectionDecision:

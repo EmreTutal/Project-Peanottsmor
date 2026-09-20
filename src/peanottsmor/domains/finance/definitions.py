@@ -76,7 +76,9 @@ def promote_finance_recipes(entries: tuple[object, ...]) -> tuple[object, ...]:
             continue
         promoted.append(
             RecipeDefinition(
-                spec=entry.spec,
+                spec=entry.spec.model_copy(
+                    update={"capability_categories": contract.capability_categories}
+                ),
                 params_model=entry.params_model,
                 handler=entry.handler,
                 requirement_ids=contract.requirement_ids,

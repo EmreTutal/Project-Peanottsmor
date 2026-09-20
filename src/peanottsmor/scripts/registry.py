@@ -110,9 +110,11 @@ from ..analytics.recipes.change_point import (
 from ..analytics.recipes.lagged_association import (
     DEFINITION as LAGGED_ASSOCIATION_DEFINITION,
 )
-from ..contracts import ScriptRef
+from ..contracts import ScriptRef, ToolName
 from ..domains.finance.definitions import promote_finance_recipes
 from .spec import (
+    DomainId,
+    InputKind,
     RecipeDefinition,
     RegisteredOperator,
     RegisteredScript,
@@ -138,6 +140,23 @@ class ScriptRegistry:
             if key in by_key:
                 raise RegistryError(f"Duplicate script registration: {key}")
             by_key[key] = entry
+            if entry.spec.kind in ("recipe", "workflow"):
+                if entry.spec.public_tool is None:
+                    raise RegistryError(f"Selectable script lacks public_tool metadata: {key}")
+                if not entry.spec.capability_categories:
+                    raise RegistryError(
+                        f"Selectable script lacks capability metadata: {key}"
+                    )
+            elif entry.spec.public_tool is not None:
+                raise RegistryError(f"Operator cannot expose a public tool: {key}")
+            active_input = entry.spec.input_kind in {
+                "active_artifact",
+                "active_external_source",
+            }
+            if entry.spec.requires_active_artifact != active_input:
+                raise RegistryError(
+                    f"Active-artifact routing metadata disagrees for script: {key}"
+                )
         self._by_key = by_key
 
     def lookup(self, ref: ScriptRef) -> RegisteredScript:
@@ -265,13 +284,23 @@ def _spec(
     description_tr: str,
     params_model: type,
     requires_active_artifact: bool = False,
+    public_tool: ToolName = "lakehouse",
+    domain: DomainId = "finance",
+    input_kind: InputKind | None = None,
 ) -> ScriptSpec:
+    routed_input_kind: InputKind = input_kind or (
+        "active_artifact" if requires_active_artifact else "catalog"
+    )
     return ScriptSpec(
         script_ref=script_ref,
         name_tr=name_tr,
         description_tr=description_tr,
         allowed_phases=("recipe_execution",),
         parameters_schema=params_model.model_json_schema(mode="validation"),
+        public_tool=public_tool,
+        domain=domain,
+        input_kind=routed_input_kind,
+        capability_categories=(),
         requires_active_artifact=requires_active_artifact,
     )
 
@@ -298,6 +327,10 @@ def _operator_spec(
         description_tr=description_tr,
         allowed_phases=("recipe_execution",),
         parameters_schema=params_model.model_json_schema(mode="validation"),
+        public_tool=None,
+        domain="core",
+        input_kind="step_table",
+        capability_categories=(),
     )
 
 
@@ -331,6 +364,10 @@ def _ratio_change_anomaly_workflow() -> RegisteredWorkflow:
             ),
             allowed_phases=("recipe_execution",),
             parameters_schema=RatioChangeAnomalyParams.model_json_schema(mode="validation"),
+            public_tool="anomaly",
+            domain="finance",
+            input_kind="catalog",
+            capability_categories=("bankacılık oranları", "zaman serisi tanılama"),
         ),
         params_model=RatioChangeAnomalyParams,
         build_steps=build_steps,
@@ -642,6 +679,8 @@ def build_registry() -> ScriptRegistry:
                         "yayımlar."
                     ),
                     params_model=ExtractBddkMonthlyWebParams,
+                    public_tool="web_url",
+                    input_kind="web_document",
                 ),
                 params_model=ExtractBddkMonthlyWebParams,
                 handler=extract_bddk_monthly_web,
@@ -656,6 +695,8 @@ def build_registry() -> ScriptRegistry:
                         "karşılaştırması yapar; nedensellik iddiası yoktur."
                     ),
                     params_model=AnalyzeBistGoldWebParams,
+                    public_tool="web_url",
+                    input_kind="web_document",
                 ),
                 params_model=AnalyzeBistGoldWebParams,
                 handler=analyze_bist_gold_web,
@@ -670,6 +711,8 @@ def build_registry() -> ScriptRegistry:
                         "bağımsız hesaplar."
                     ),
                     params_model=ReconcileOcrCreditWebParams,
+                    public_tool="web_url",
+                    input_kind="web_document",
                 ),
                 params_model=ReconcileOcrCreditWebParams,
                 handler=reconcile_ocr_credit_web,

@@ -353,3 +353,10 @@ def test_a_free_argument_must_arrive_carrying_something(probe):
     assert probe._correct(case, carried) is True
     assert probe._correct(case, blank) is False
     assert probe._correct(case, reversed_direction) is False
+
+
+def test_two_stage_candidate_mode_preserves_full_descriptors(probe, cases):
+    descriptors = build_registry().selectable()
+    routing = probe._routing_candidates(cases[0], descriptors, "two_stage")
+    assert len(routing.descriptors) == len(descriptors)
+    assert routing.original_count == len(descriptors)

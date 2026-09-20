@@ -21,7 +21,7 @@ from peanottsmor.contracts import (
     QuestionRequest,
 )
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.llm import MiaSelector
+from peanottsmor.llm import build_default_selector
 from peanottsmor.orchestration import answer_clarification, answer_question
 from peanottsmor.orchestration.langgraph_adapter import DATABASE_RELATIVE_PATH
 from peanottsmor.orchestration.trace import (
@@ -535,7 +535,7 @@ def main() -> None:
     try:
         _bridge_streamlit_secrets_into_env(st)
         settings = Settings.from_env()
-        selector = MiaSelector(settings)
+        selector = build_default_selector(settings)
     except SettingsError as exc:
         st.error(str(exc))
         return

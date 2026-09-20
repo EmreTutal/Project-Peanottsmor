@@ -9,7 +9,7 @@ import sys
 from .config import Settings, SettingsError
 from .contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus, QuestionRequest
 from .evidence import ArtifactStore
-from .llm import MiaSelector
+from .llm import build_default_selector
 from .orchestration import answer_question
 from .orchestration.trace import redact_recorded_url
 from .scripts.registry import build_registry
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         settings = Settings.from_env()
-        selector = MiaSelector(settings)
+        selector = build_default_selector(settings)
     except SettingsError as exc:
         print(str(exc), file=sys.stderr)
         return 2

@@ -64,6 +64,9 @@ def test_every_selectable_recipe_is_a_complete_definition() -> None:
         assert callable(definition.claim_renderer)
         assert callable(definition.caveat_provider)
         assert definition.capability_categories
+        assert spec.capability_categories == definition.capability_categories
+        assert spec.public_tool is not None
+        assert spec.domain in {"core", "finance"}
         assert definition.claimable_statuses
         template = PLAN_TEMPLATES[spec.script_ref.script_id]
         assert template.script_ref == definition.spec.script_ref
@@ -92,6 +95,11 @@ def test_definition_rejects_missing_or_duplicate_plan_contracts() -> None:
         replace(REGISTERED_TABLE, caveat_provider=None)
     with pytest.raises(ValueError, match="claimable statuses"):
         replace(REGISTERED_TABLE, claimable_statuses=frozenset())
+    drifted_spec = REGISTERED_TABLE.spec.model_copy(
+        update={"capability_categories": ("different",)}
+    )
+    with pytest.raises(ValueError, match="selector spec"):
+        replace(REGISTERED_TABLE, spec=drifted_spec)
 
 
 def test_definition_rejects_a_schema_that_drifted_from_its_params_model() -> None:

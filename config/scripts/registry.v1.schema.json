@@ -49,16 +49,44 @@
             "title": "Audience",
             "type": "string"
           },
+          "capability_categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capability Categories",
+            "type": "array"
+          },
           "description_tr": {
             "minLength": 20,
             "title": "Description Tr",
+            "type": "string"
+          },
+          "domain": {
+            "enum": [
+              "core",
+              "finance"
+            ],
+            "title": "Domain",
+            "type": "string"
+          },
+          "input_kind": {
+            "enum": [
+              "catalog",
+              "active_artifact",
+              "external_source",
+              "active_external_source",
+              "web_document",
+              "step_table"
+            ],
+            "title": "Input Kind",
             "type": "string"
           },
           "kind": {
             "default": "recipe",
             "enum": [
               "recipe",
-              "operator"
+              "operator",
+              "workflow"
             ],
             "title": "Kind",
             "type": "string"
@@ -78,6 +106,25 @@
             "additionalProperties": true,
             "title": "Parameters Schema",
             "type": "object"
+          },
+          "public_tool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "lakehouse",
+                  "web_search",
+                  "web_url",
+                  "anomaly",
+                  "causality",
+                  "change_detection"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Tool"
           },
           "requires_active_artifact": {
             "default": false,
@@ -99,7 +146,11 @@
           "name_tr",
           "description_tr",
           "allowed_phases",
-          "parameters_schema"
+          "parameters_schema",
+          "public_tool",
+          "domain",
+          "input_kind",
+          "capability_categories"
         ],
         "title": "ScriptSpec",
         "type": "object"
