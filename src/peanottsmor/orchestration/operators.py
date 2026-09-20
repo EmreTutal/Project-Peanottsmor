@@ -41,6 +41,7 @@ from ..scripts.registry import RegistryError, ScriptRegistry
 from ..scripts.spec import ScriptExecutionError
 from .execution import RunFailure
 from .phases import require_action_allowed
+from .refusal import explain_refusal
 
 ACTION_NAME = "apply_operator"
 
@@ -91,7 +92,7 @@ def apply_operator(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="script_not_registered",
-            answer_tr="Seçilen operatör kayıtlı değil.",
+            answer_tr=explain_refusal("script_not_registered"),
         ) from exc
 
     try:
@@ -100,7 +101,7 @@ def apply_operator(
         raise RunFailure(
             status=ExecutionStatus.INVALID,
             error_code="arguments_invalid",
-            answer_tr="Operatör parametreleri geçerli değil.",
+            answer_tr=explain_refusal("arguments_invalid"),
         ) from exc
 
     try:
@@ -113,14 +114,14 @@ def apply_operator(
                 else ExecutionStatus.INVALID
             ),
             error_code=exc.error_code,
-            answer_tr=str(exc),
+            answer_tr=explain_refusal(exc.error_code, str(exc)),
         ) from exc
 
     if not isinstance(outcome, OperatorOutcome):  # pragma: no cover - registry bug
         raise RunFailure(
             status=ExecutionStatus.ERROR,
             error_code="execution_failed",
-            answer_tr="Operatör beklenen sonucu döndürmedi.",
+            answer_tr=explain_refusal("execution_failed"),
         )
 
     if artifact_store is None:
@@ -139,7 +140,7 @@ def apply_operator(
         raise RunFailure(
             status=ExecutionStatus.ERROR,
             error_code=exc.error_code,
-            answer_tr=str(exc),
+            answer_tr=explain_refusal("active_artifact_unavailable"),
         ) from exc
 
     return OperatorCall(

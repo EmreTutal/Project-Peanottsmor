@@ -74,7 +74,8 @@ class ExecutionAttempt(BaseModel):
 class AnalysisRunState(BaseModel):
     """Small, typed process state. Never a message log or a table store.
 
-    Big tables live in Parquet/DuckDB; this holds identifiers only.
+    Big tables live under `data/artifacts/<id>/vNNNN/table.csv`; this holds
+    identifiers only.
     """
 
     model_config = ConfigDict(extra="forbid")
