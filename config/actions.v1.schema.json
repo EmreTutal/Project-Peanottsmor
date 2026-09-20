@@ -1,0 +1,455 @@
+{
+  "$defs": {
+    "ActionInput": {
+      "additionalProperties": false,
+      "description": "One argument an action accepts, and the artifact kind it must carry.",
+      "properties": {
+        "argument": {
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Argument",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "candidate_id",
+            "document_artifact_ref",
+            "extraction_artifact_ref",
+            "table_artifact_ref",
+            "series_ref_list",
+            "verified_dataset_ref",
+            "analysis_artifact_ref",
+            "verified_fact_bundle",
+            "published_answer"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "argument",
+        "kind"
+      ],
+      "title": "ActionInput",
+      "type": "object"
+    },
+    "ActionRecovery": {
+      "additionalProperties": false,
+      "description": "At most one bounded move per failure code. No code, no recovery.",
+      "properties": {
+        "failure_code": {
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_.]*$",
+          "title": "Failure Code",
+          "type": "string"
+        },
+        "insert_action": {
+          "anyOf": [
+            {
+              "enum": [
+                "acquire_from_adapter",
+                "fetch_url",
+                "extract_dataset",
+                "resolve_catalog",
+                "build_table",
+                "append_series",
+                "apply_analysis",
+                "verify_result",
+                "render_answer"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Insert Action"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScriptRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "strategy": {
+          "enum": [
+            "stop",
+            "ask_user",
+            "insert_action",
+            "single_remediation"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "failure_code",
+        "strategy"
+      ],
+      "title": "ActionRecovery",
+      "type": "object"
+    },
+    "DecisionKind": {
+      "description": "Types of actions requiring evaluation against approval policy.",
+      "enum": [
+        "external_fetch",
+        "inferred_series",
+        "dropped_periods",
+        "low_coverage",
+        "costly_fetch",
+        "final_publish"
+      ],
+      "title": "DecisionKind",
+      "type": "string"
+    },
+    "InternalBackend": {
+      "additionalProperties": false,
+      "description": "The action runs as one internal orchestrator action, never as a tool.",
+      "properties": {
+        "action_name": {
+          "enum": [
+            "resolve_series",
+            "run_recipe",
+            "apply_operator",
+            "inspect_artifact",
+            "build_chart",
+            "verify"
+          ],
+          "title": "Action Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "internal",
+          "default": "internal",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_name"
+      ],
+      "title": "InternalBackend",
+      "type": "object"
+    },
+    "Phase": {
+      "description": "Phases of one run. Each one allows a fixed set of actions.\n\nThe first eight advance the analysis. The last four were added for L3: a run\nmay pause for the user, apply one registered remediation, or stop without a\nclaim. Ordering alone can no longer express the graph, so allowed moves live\nin `orchestration.phases.ALLOWED_TRANSITIONS`.",
+      "enum": [
+        "classify",
+        "series_grounding",
+        "data_acquisition",
+        "method_grounding",
+        "plan_validation",
+        "recipe_execution",
+        "result_verification",
+        "evidence_binding",
+        "synthesis",
+        "waiting_for_user",
+        "apply_remediation",
+        "completed",
+        "inconclusive"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "RecipeBackend": {
+      "additionalProperties": false,
+      "description": "The action runs as one registered recipe, dispatched via `run_recipe`.",
+      "properties": {
+        "kind": {
+          "const": "recipe",
+          "default": "recipe",
+          "title": "Kind",
+          "type": "string"
+        },
+        "script_id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Script Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "script_id"
+      ],
+      "title": "RecipeBackend",
+      "type": "object"
+    },
+    "RuntimeBackend": {
+      "additionalProperties": false,
+      "description": "The action is the runtime's own work: no tool, no recipe, no model.\n\nVerification and answer publication are decided by code that already runs\nbetween steps. They are listed as actions anyway, because a plan that could\nnot name them would have no way to say a step must be verified before the\nnext one reads it.",
+      "properties": {
+        "kind": {
+          "const": "runtime",
+          "default": "runtime",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "verification",
+            "synthesis"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage"
+      ],
+      "title": "RuntimeBackend",
+      "type": "object"
+    },
+    "ScriptRef": {
+      "additionalProperties": false,
+      "description": "Exact internal script identity used by plans and replay.",
+      "properties": {
+        "script_id": {
+          "description": "Stable internal script id, for example 'resample'.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Script Id",
+          "type": "string"
+        },
+        "version": {
+          "description": "Exact semantic version, for example '1.0.0'.",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "script_id",
+        "version"
+      ],
+      "title": "ScriptRef",
+      "type": "object"
+    },
+    "ToolBackend": {
+      "additionalProperties": false,
+      "description": "The action runs as one public tool at the agent-visible boundary.",
+      "properties": {
+        "kind": {
+          "const": "tool",
+          "default": "tool",
+          "title": "Kind",
+          "type": "string"
+        },
+        "tool_name": {
+          "enum": [
+            "lakehouse",
+            "acquire_source_series",
+            "web_search",
+            "web_url",
+            "anomaly",
+            "causality",
+            "change_detection"
+          ],
+          "title": "Tool Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_name"
+      ],
+      "title": "ToolBackend",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "items": {
+        "additionalProperties": false,
+        "description": "One action's full contract: types, cost, approval, postconditions, recovery.",
+        "properties": {
+          "action_name": {
+            "enum": [
+              "acquire_from_adapter",
+              "fetch_url",
+              "extract_dataset",
+              "resolve_catalog",
+              "build_table",
+              "append_series",
+              "apply_analysis",
+              "verify_result",
+              "render_answer"
+            ],
+            "title": "Action Name",
+            "type": "string"
+          },
+          "allowed_phases": {
+            "items": {
+              "$ref": "#/$defs/Phase"
+            },
+            "minItems": 1,
+            "title": "Allowed Phases",
+            "type": "array"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecisionKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "backends": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "internal": "#/$defs/InternalBackend",
+                  "recipe": "#/$defs/RecipeBackend",
+                  "runtime": "#/$defs/RuntimeBackend",
+                  "tool": "#/$defs/ToolBackend"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/ToolBackend"
+                },
+                {
+                  "$ref": "#/$defs/InternalBackend"
+                },
+                {
+                  "$ref": "#/$defs/RecipeBackend"
+                },
+                {
+                  "$ref": "#/$defs/RuntimeBackend"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Backends",
+            "type": "array"
+          },
+          "cost_class": {
+            "enum": [
+              "free",
+              "local_compute",
+              "external_call",
+              "external_heavy"
+            ],
+            "title": "Cost Class",
+            "type": "string"
+          },
+          "description_tr": {
+            "minLength": 20,
+            "title": "Description Tr",
+            "type": "string"
+          },
+          "inputs": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/ActionInput"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "max_external_calls": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Max External Calls",
+            "type": "integer"
+          },
+          "max_rows": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Rows"
+          },
+          "output": {
+            "enum": [
+              "candidate_id",
+              "document_artifact_ref",
+              "extraction_artifact_ref",
+              "table_artifact_ref",
+              "series_ref_list",
+              "verified_dataset_ref",
+              "analysis_artifact_ref",
+              "verified_fact_bundle",
+              "published_answer"
+            ],
+            "title": "Output",
+            "type": "string"
+          },
+          "postconditions": {
+            "items": {
+              "enum": [
+                "output_pointer_present",
+                "row_limit_respected",
+                "source_policy_allowed",
+                "quality_status_pass",
+                "catalog_status_ready",
+                "grain_matches_target",
+                "parent_columns_preserved",
+                "verification_report_clean",
+                "claims_bound_to_verified_values"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Postconditions",
+            "type": "array"
+          },
+          "recoveries": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/ActionRecovery"
+            },
+            "title": "Recoveries",
+            "type": "array"
+          },
+          "verifier_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Verifier Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action_name",
+          "description_tr",
+          "backends",
+          "output",
+          "allowed_phases",
+          "cost_class",
+          "postconditions"
+        ],
+        "title": "ActionSpec",
+        "type": "object"
+      },
+      "minItems": 9,
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1.0"
+    }
+  },
+  "required": [
+    "schema_version",
+    "actions"
+  ],
+  "type": "object"
+}

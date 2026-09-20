@@ -25,6 +25,7 @@ class Phase(StrEnum):
 
     CLASSIFY = "classify"
     SERIES_GROUNDING = "series_grounding"
+    DATA_ACQUISITION = "data_acquisition"
     METHOD_GROUNDING = "method_grounding"
     PLAN_VALIDATION = "plan_validation"
     RECIPE_EXECUTION = "recipe_execution"

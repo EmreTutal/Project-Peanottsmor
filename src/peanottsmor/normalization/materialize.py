@@ -247,41 +247,50 @@ def materialize_evds_silver(
             raise
         raise MedallionError("silver", "parse_failed", str(exc)) from exc
 
+def materialize_observations(
+    repo_root: Path,
+    *,
+    directory: Path,
+    ingest_id: str,
+    observations: list[Observation],
+    frequency: Frequency,
+    manifest_metadata: dict[str, object],
+    quality_status: str = "pass",
+    extra_quality: dict[str, object] | None = None,
+    checks: list[str] | None = None,
+) -> SilverSnapshot:
+    """Materialize a list of Observation models into standard Silver files.
+
+    Writes observations.csv, quality.json, normalization_manifest.json, and CHECKSUMS.sha256.
+    """
+    repo_root = repo_root.resolve()
     observations_bytes = _observations_csv(observations)
     periods = [item.period_end for item in observations]
+    duplicate_count = len(periods) - len(set(periods))
+    effective_quality_status = (
+        "quarantine" if duplicate_count > 0 and quality_status == "pass" else quality_status
+    )
     quality = {
         "layer": "silver",
-        "status": "pass",
+        "status": effective_quality_status,
         "row_count": len(observations),
         "missing_value_count": sum(1 for item in observations if item.value is None),
-        "duplicate_period_count": 0,
-        "first_period_end": min(periods),
-        "last_period_end": max(periods),
+        "duplicate_period_count": duplicate_count,
+        "first_period_end": min(periods) if periods else "",
+        "last_period_end": max(periods) if periods else "",
         "native_frequency": frequency.value,
-        "checks": [
+        "checks": checks or [
             "bronze_hash_matches_manifest",
             "parser_schema_and_dates",
             "unique_periods",
-            "missing_values_kept_not_zero_filled",
         ],
+        **(extra_quality or {}),
     }
     quality_bytes = canonical_json(quality)
     manifest = {
+        **manifest_metadata,
         "layer": "silver",
-        "series_id": series_id,
-        "series_code": series_code,
-        "unit": unit,
         "native_frequency": frequency.value,
-        "week_anchor": week_anchor,
-        "parser": EVDS_PARSER_ID,
-        "bronze": {
-            "ingest_id": ingest_id,
-            "source": bronze.source,
-            "raw_path": bronze.raw_relative_path,
-            "raw_sha256": bronze.raw_sha256,
-            "manifest_sha256": bronze.manifest_sha256,
-            "request_url": (bronze.manifest.get("request") or {}).get("url"),
-        },
         "outputs": {
             "observations.csv": {
                 "sha256": sha256_bytes(observations_bytes),
@@ -290,7 +299,6 @@ def materialize_evds_silver(
             "quality.json": {"sha256": sha256_bytes(quality_bytes)},
         },
     }
-    directory = repo_root / SILVER_ROOT / "evds" / ingest_id
     checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
     write_immutable(
         directory,
@@ -307,6 +315,78 @@ def materialize_evds_silver(
         observations_sha256=sha256_bytes(observations_bytes),
         row_count=len(observations),
         manifest=manifest,
+    )
+
+
+def materialize_evds_silver(
+    repo_root: Path,
+    ingest_id: str,
+    *,
+    series_id: str,
+    series_code: str,
+    unit: str,
+    frequency: Frequency,
+    week_anchor: str = "end",
+) -> SilverSnapshot:
+    """Parse one Bronze EVDS response into a Silver directory, or quarantine it."""
+
+    repo_root = repo_root.resolve()
+    bronze_evidence: dict[str, object] = {}
+    try:
+        bronze = read_bronze(repo_root, ingest_id)
+        bronze_evidence = {"bronze_sha256": bronze.raw_sha256}
+        if bronze.source != "evds":
+            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir EVDS çekimi değil")
+        observations = parse_series_response(
+            content=bronze.content,
+            ingest_id=ingest_id,
+            snapshot_id=f"bronze:{bronze.raw_sha256}",
+            series_id=series_id,
+            series_code=series_code,
+            frequency=frequency,
+            unit=unit,
+            week_anchor=week_anchor,
+        )
+    except (MedallionError, ParseError) as exc:
+        stage = exc.stage if isinstance(exc, MedallionError) else "silver"
+        quarantine(
+            repo_root, source="evds", ingest_id=ingest_id, stage=stage, error=exc,
+            evidence=bronze_evidence,
+        )
+        if isinstance(exc, MedallionError):
+            raise
+        raise MedallionError("silver", "parse_failed", str(exc)) from exc
+
+    manifest_metadata = {
+        "series_id": series_id,
+        "series_code": series_code,
+        "unit": unit,
+        "week_anchor": week_anchor,
+        "parser": EVDS_PARSER_ID,
+        "bronze": {
+            "ingest_id": ingest_id,
+            "source": bronze.source,
+            "raw_path": bronze.raw_relative_path,
+            "raw_sha256": bronze.raw_sha256,
+            "manifest_sha256": bronze.manifest_sha256,
+            "request_url": (bronze.manifest.get("request") or {}).get("url"),
+        },
+    }
+    directory = repo_root / SILVER_ROOT / "evds" / ingest_id
+    return materialize_observations(
+        repo_root,
+        directory=directory,
+        ingest_id=ingest_id,
+        observations=observations,
+        frequency=frequency,
+        manifest_metadata=manifest_metadata,
+        quality_status="pass",
+        checks=[
+            "bronze_hash_matches_manifest",
+            "parser_schema_and_dates",
+            "unique_periods",
+            "missing_values_kept_not_zero_filled",
+        ],
     )
 
 
@@ -347,33 +427,9 @@ def materialize_bddk_silver(
             raise
         raise MedallionError("silver", "parse_failed", str(exc)) from exc
 
-    observations_bytes = _observations_csv(observations)
-    periods = [item.period_end for item in observations]
-    duplicate_count = len(periods) - len(set(periods))
-    quality_status = "quarantine" if duplicate_count > 0 else "pass"
-    quality = {
-        "layer": "silver",
-        "status": quality_status,
-        "row_count": len(observations),
-        "missing_value_count": sum(1 for item in observations if item.value is None),
-        "duplicate_period_count": duplicate_count,
-        "first_period_end": min(periods) if periods else "",
-        "last_period_end": max(periods) if periods else "",
-        "native_frequency": Frequency.MONTHLY.value,
-        "currency_dimension": currency,
-        "checks": [
-            "bronze_hash_matches_manifest",
-            "parser_schema_and_dates",
-            "unique_periods",
-            "cell_layout_validated",
-        ],
-    }
-    quality_bytes = canonical_json(quality)
-    manifest = {
-        "layer": "silver",
+    manifest_metadata = {
         "series_id": series_id,
         "unit": unit,
-        "native_frequency": Frequency.MONTHLY.value,
         "party": party,
         "parser": BDDK_PARSER_ID,
         "bronze": {
@@ -384,29 +440,21 @@ def materialize_bddk_silver(
             "manifest_sha256": bronze.manifest_sha256,
             "request_url": (bronze.manifest.get("request") or {}).get("url"),
         },
-        "outputs": {
-            "observations.csv": {
-                "sha256": sha256_bytes(observations_bytes),
-                "row_count": len(observations),
-            },
-            "quality.json": {"sha256": sha256_bytes(quality_bytes)},
-        },
     }
     directory = repo_root / SILVER_ROOT / "bddk" / ingest_id
-    checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
-    write_immutable(
-        directory,
-        {
-            **checked,
-            "normalization_manifest.json": canonical_json(manifest),
-            "CHECKSUMS.sha256": checksums_text(directory, checked, repo_root),
-        },
-        stage="silver",
-    )
-    return SilverSnapshot(
-        ingest_id=ingest_id,
+    return materialize_observations(
+        repo_root,
         directory=directory,
-        observations_sha256=sha256_bytes(observations_bytes),
-        row_count=len(observations),
-        manifest=manifest,
+        ingest_id=ingest_id,
+        observations=observations,
+        frequency=Frequency.MONTHLY,
+        manifest_metadata=manifest_metadata,
+        quality_status="pass",
+        extra_quality={"currency_dimension": currency},
+        checks=[
+            "bronze_hash_matches_manifest",
+            "parser_schema_and_dates",
+            "unique_periods",
+            "cell_layout_validated",
+        ],
     )

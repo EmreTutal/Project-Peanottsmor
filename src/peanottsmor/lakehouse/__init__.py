@@ -20,6 +20,16 @@ from .adapters import (
     build_default_adapter_registry,
     get_source_adapter,
 )
+from .acquisition import (
+    AcquisitionResult,
+    acquire_series,
+)
+from .source_config import (
+    fetch_date_format,
+    format_fetch_window,
+    load_source_config,
+    policy_overrides,
+)
 from .approval import (
     ApprovalPolicy,
     ApprovalRequest,
@@ -27,7 +37,13 @@ from .approval import (
     UserDecision,
     evaluate_approval,
 )
-from .binding import BoundSeries, bind_series, column_name, load_bindings
+from .binding import (
+    BoundSeries,
+    bind_series,
+    column_name,
+    load_bindings,
+    table_freshness_caveats,
+)
 from .datasets import LakehouseError, load_datasets, read_dataset
 from .discovery import (
     DiscoveryCandidate,
@@ -46,12 +62,34 @@ from .join import (
     verify_join_capability,
 )
 from .schema_snapshot import (
+    SCHEMA_MANIFESTS_RELATIVE,
     build_schema_snapshot,
     canonical_schema_hash,
     issue_schema_capability,
+    load_baseline_schema_snapshot,
     require_schema_capability,
+    save_baseline_schema_snapshot,
+    verify_dataset_drift,
     verify_schema_capability,
     verify_schema_snapshot,
+)
+from .promotion import (
+    PromoteExternalSeriesRequest,
+    PromotionResult,
+    build_web_series_id,
+    promote_external_series,
+)
+from .freshness import (
+    REFRESH_POLICY_RELATIVE,
+    DatasetRefreshPolicy,
+    FreshnessAssessment,
+    assess_freshness,
+    current_as_of,
+    freshness_context,
+    observed_stale_caveats,
+    record_assessment,
+    load_refresh_policies,
+    match_refresh_policy,
 )
 from .tables import (
     PERIOD_COLUMN,
@@ -61,6 +99,7 @@ from .tables import (
 )
 
 __all__ = [
+    "AcquisitionResult",
     "AlignmentPolicy",
     "ApprovalPolicy",
     "ApprovalRequest",
@@ -83,6 +122,7 @@ __all__ = [
     "SourceDescriptor",
     "SourceFetchRequest",
     "SourcePolicy",
+    "acquire_series",
     "bind_series",
     "build_default_adapter_registry",
     "build_panel_table",
@@ -97,13 +137,35 @@ __all__ = [
     "issue_schema_capability",
     "load_bindings",
     "load_datasets",
+    "fetch_date_format",
+    "format_fetch_window",
+    "load_source_config",
+    "policy_overrides",
+    "promote_external_series",
+    "PromoteExternalSeriesRequest",
+    "PromotionResult",
+    "build_web_series_id",
     "read_dataset",
     "reduce_panel_to_series",
     "require_schema_capability",
     "resolve_catalog_series",
+    "assess_freshness",
+    "current_as_of",
+    "freshness_context",
+    "observed_stale_caveats",
+    "record_assessment",
+    "DatasetRefreshPolicy",
+    "FreshnessAssessment",
+    "load_refresh_policies",
+    "match_refresh_policy",
+    "REFRESH_POLICY_RELATIVE",
+    "save_baseline_schema_snapshot",
+    "SCHEMA_MANIFESTS_RELATIVE",
     "series_table_from_validated_join",
+    "table_freshness_caveats",
     "UserDecision",
     "validate_join",
+    "verify_dataset_drift",
     "verify_join_capability",
     "verify_schema_capability",
     "verify_schema_snapshot",

@@ -229,6 +229,8 @@ def test_d05_typed_contracts_expose_machine_readable_json_schemas() -> None:
     tool_name_schema = TypeAdapter(ToolName).json_schema()
     assert set(tool_name_schema["enum"]) == {
         "lakehouse",
+        "acquire_source_series",
+        "promote_external_series",
         "web_search",
         "web_url",
         "anomaly",

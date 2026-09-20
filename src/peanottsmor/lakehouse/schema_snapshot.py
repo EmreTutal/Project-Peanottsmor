@@ -17,7 +17,7 @@ from ..contracts import (
     SchemaCapabilityRef,
 )
 from ..validation.dataset import file_sha256
-from .binding import load_bindings
+from .binding import load_bindings_if_any
 from .datasets import LakehouseError, load_datasets, read_dataset
 
 
@@ -56,16 +56,18 @@ def build_schema_snapshot(
     dataset_id: str,
     *,
     catalog_revision: str = "1.0",
+    snapshot: DatasetSnapshot | None = None,
 ) -> DatasetSchemaSnapshotRef:
     """Build a tamper-evident schema snapshot for a registered dataset."""
     repo_root = repo_root.resolve()
-    datasets = load_datasets(repo_root)
-    snapshot = datasets.get(dataset_id)
     if snapshot is None:
-        raise LakehouseError(
-            "dataset_not_found",
-            f"Kayıtlı veri kümesi bulunamadı: {dataset_id!r}",
-        )
+        datasets = load_datasets(repo_root)
+        snapshot = datasets.get(dataset_id)
+        if snapshot is None:
+            raise LakehouseError(
+                "dataset_not_found",
+                f"Kayıtlı veri kümesi bulunamadı: {dataset_id!r}",
+            )
 
     data_rows = read_dataset(repo_root, snapshot)
     columns = tuple(data_rows.columns)
@@ -83,8 +85,12 @@ def build_schema_snapshot(
         else:
             dtypes[col] = "float"
 
-    # Gather bindings for this dataset
-    all_bindings = load_bindings(repo_root)
+    # Gather bindings for this dataset. `series_bindings` is part of what this
+    # snapshot attests to, so a bindings file that exists but cannot be read is
+    # not "no bindings": swallowing it would produce a snapshot that quietly
+    # attests to less than the dataset has. A repository with no bindings file
+    # yet is the one honest empty case, and it is tested for rather than caught.
+    all_bindings = load_bindings_if_any(repo_root)
     dataset_bindings = sorted(
         f"{b.series_id}:{b.column}"
         for b in all_bindings.values()
@@ -109,6 +115,11 @@ def build_schema_snapshot(
     if quality_file.is_file():
         try:
             q_payload = json.loads(quality_file.read_text(encoding="utf-8"))
+            # No checksum manifest is not a reason to believe the file. A
+            # quality report that nothing vouches for is exactly the report an
+            # attacker or a half-written directory would leave behind, so a
+            # dataset without integrity evidence is reported as corrupted
+            # rather than by its own self-declared status.
             if not checksum_valid or quality_file.resolve() not in verified_paths:
                 quality_status = "corrupted"
             else:
@@ -244,4 +255,132 @@ def require_schema_capability(
         raise LakehouseError(
             "schema_tampered_or_drifted",
             f"{capability.dataset_id}: Şema yetki belirteci geçersiz veya veri/şema manipüle edilmiş",
+        )
+
+SCHEMA_MANIFESTS_RELATIVE = Path("data") / "manifests" / "schema"
+
+
+def compute_structural_schema_hash(
+    *,
+    columns: tuple[str, ...],
+    dtypes: dict[str, str],
+    grain: Frequency | str,
+    time_keys: tuple[str, ...],
+    entity_keys: tuple[str, ...],
+) -> str:
+    """Deterministic hash of dataset structure alone (excluding data bytes and timestamps)."""
+    grain_str = grain.value if hasattr(grain, "value") else str(grain)
+    raw = json.dumps(
+        {
+            "columns": list(columns),
+            "dtypes": dict(sorted(dtypes.items())),
+            "entity_keys": list(entity_keys),
+            "grain": grain_str,
+            "time_keys": list(time_keys),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def save_baseline_schema_snapshot(
+    repo_root: Path,
+    snapshot_ref: DatasetSchemaSnapshotRef,
+) -> Path:
+    """Save baseline structural schema definition for drift detection."""
+    manifest_dir = repo_root / SCHEMA_MANIFESTS_RELATIVE
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = manifest_dir / f"{snapshot_ref.dataset_id}.json"
+    manifest = {
+        "dataset_id": snapshot_ref.dataset_id,
+        "columns": list(snapshot_ref.columns),
+        "dtypes": dict(sorted(snapshot_ref.dtypes.items())),
+        "grain": snapshot_ref.grain.value,
+        "time_keys": list(snapshot_ref.time_keys),
+        "entity_keys": list(snapshot_ref.entity_keys),
+        "structural_sha256": compute_structural_schema_hash(
+            columns=snapshot_ref.columns,
+            dtypes=snapshot_ref.dtypes,
+            grain=snapshot_ref.grain,
+            time_keys=snapshot_ref.time_keys,
+            entity_keys=snapshot_ref.entity_keys,
+        ),
+    }
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
+def load_baseline_schema_snapshot(
+    repo_root: Path,
+    dataset_id: str,
+) -> dict[str, object] | None:
+    """Load stored baseline structural schema, or None if not registered."""
+    manifest_path = repo_root / SCHEMA_MANIFESTS_RELATIVE / f"{dataset_id}.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) else None
+    except Exception as exc:
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"Temel şema manifestosu okunamadı: {manifest_path.as_posix()}",
+        ) from exc
+
+
+def verify_dataset_drift(
+    repo_root: Path,
+    new_schema_ref: DatasetSchemaSnapshotRef,
+) -> None:
+    """Check whether a newly acquired dataset structurally drifted from its stored baseline.
+
+    Fails closed on schema drift (columns, dtypes, grain, time keys, entity keys).
+    Explicitly ignores `data_sha256`: new observations / months are normal refresh, not drift!
+    """
+    baseline = load_baseline_schema_snapshot(repo_root, new_schema_ref.dataset_id)
+    if baseline is None:
+        save_baseline_schema_snapshot(repo_root, new_schema_ref)
+        return
+
+    discrepancies: list[str] = []
+    if list(new_schema_ref.columns) != baseline.get("columns"):
+        discrepancies.append(
+            f"sütunlar (beklenen: {baseline.get('columns')}, gelen: {list(new_schema_ref.columns)})"
+        )
+    if dict(sorted(new_schema_ref.dtypes.items())) != baseline.get("dtypes"):
+        discrepancies.append(
+            f"tipler (beklenen: {baseline.get('dtypes')}, gelen: {dict(sorted(new_schema_ref.dtypes.items()))})"
+        )
+    if new_schema_ref.grain.value != baseline.get("grain"):
+        discrepancies.append(
+            f"periyot sıklığı (beklenen: {baseline.get('grain')}, gelen: {new_schema_ref.grain.value})"
+        )
+    if list(new_schema_ref.time_keys) != baseline.get("time_keys"):
+        discrepancies.append(
+            f"zaman anahtarları (beklenen: {baseline.get('time_keys')}, gelen: {list(new_schema_ref.time_keys)})"
+        )
+    if list(new_schema_ref.entity_keys) != baseline.get("entity_keys"):
+        discrepancies.append(
+            f"varlık anahtarları (beklenen: {baseline.get('entity_keys')}, gelen: {list(new_schema_ref.entity_keys)})"
+        )
+
+    expected_hash = baseline.get("structural_sha256")
+    new_hash = compute_structural_schema_hash(
+        columns=new_schema_ref.columns,
+        dtypes=new_schema_ref.dtypes,
+        grain=new_schema_ref.grain,
+        time_keys=new_schema_ref.time_keys,
+        entity_keys=new_schema_ref.entity_keys,
+    )
+    if expected_hash and new_hash != expected_hash and not discrepancies:
+        discrepancies.append("yapısal şema özeti uyuşmuyor")
+
+    if discrepancies:
+        raise LakehouseError(
+            "schema_drift_detected",
+            f"{new_schema_ref.dataset_id} için şema kayması tespit edildi: {'; '.join(discrepancies)}",
         )

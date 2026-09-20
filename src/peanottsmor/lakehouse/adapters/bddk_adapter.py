@@ -6,6 +6,7 @@ Bridges BDDK raw ingestion, Bronze manifest, and Silver normalization.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -81,6 +82,19 @@ class BddkSourceAdapter(SourceAdapter):
         self._validate_host(report_url)
         if request.source_id != self.descriptor.source_id:
             raise LakehouseError("source_policy_violation", "BDDK adaptörüne farklı source_id verildi")
+        if self._policy.allowed_datasets and request.dataset_id not in self._policy.allowed_datasets:
+            raise LakehouseError(
+                "source_policy_violation",
+                f"BDDK veri kümesi {request.dataset_id!r} izin verilenler listesinde yok",
+            )
+        if self._policy.series_code_pattern:
+            pat = re.compile(self._policy.series_code_pattern)
+            for code in request.series_codes:
+                if not pat.match(code):
+                    raise LakehouseError(
+                        "source_policy_violation",
+                        f"BDDK seri kodu {code!r} izin verilen desene ({self._policy.series_code_pattern}) uymuyor",
+                    )
 
         start_year, start_month = _parse_year_month(request.start_date)
         end_year, end_month = _parse_year_month(request.end_date)

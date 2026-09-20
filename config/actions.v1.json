@@ -1,0 +1,415 @@
+{
+  "actions": [
+    {
+      "action_name": "acquire_from_adapter",
+      "allowed_phases": [
+        "data_acquisition"
+      ],
+      "approval": "external_fetch",
+      "backends": [
+        {
+          "kind": "tool",
+          "tool_name": "acquire_source_series"
+        }
+      ],
+      "cost_class": "external_call",
+      "description_tr": "Kayıtlı bir kaynak adaptöründen seri çeker ve doğrulanmış bir veri kümesi referansı üretir.",
+      "inputs": [],
+      "max_external_calls": 1,
+      "max_rows": 10000,
+      "output": "verified_dataset_ref",
+      "postconditions": [
+        "output_pointer_present",
+        "row_limit_respected",
+        "quality_status_pass",
+        "source_policy_allowed"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "approval_required",
+          "strategy": "ask_user"
+        },
+        {
+          "failure_code": "acquisition_unavailable",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "acquisition_quality_failed",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "policy_denied",
+          "strategy": "stop"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "fetch_url",
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "approval": "external_fetch",
+      "backends": [
+        {
+          "kind": "tool",
+          "tool_name": "web_url"
+        }
+      ],
+      "cost_class": "external_call",
+      "description_tr": "Politikaya uygun tek bir belgeyi indirir ve belge artefaktı referansı üretir; ayrıştırma yapmaz.",
+      "inputs": [
+        {
+          "argument": "candidate_id",
+          "kind": "candidate_id",
+          "required": false
+        }
+      ],
+      "max_external_calls": 1,
+      "output": "document_artifact_ref",
+      "postconditions": [
+        "output_pointer_present",
+        "source_policy_allowed"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "clarification_required",
+          "strategy": "ask_user"
+        },
+        {
+          "failure_code": "url_policy_denied",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "unsafe_redirect",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "tls_unverified",
+          "strategy": "stop"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "extract_dataset",
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "backends": [
+        {
+          "kind": "recipe",
+          "script_id": "extract_bddk_monthly_web"
+        }
+      ],
+      "cost_class": "local_compute",
+      "description_tr": "İndirilmiş bir belgeden kayıtlı bir çıkarıcıyla tabloyu okur ve doğrulanmış veri kümesi referansı üretir.",
+      "inputs": [
+        {
+          "argument": "document",
+          "kind": "document_artifact_ref",
+          "required": true
+        }
+      ],
+      "max_external_calls": 0,
+      "max_rows": 10000,
+      "output": "verified_dataset_ref",
+      "postconditions": [
+        "output_pointer_present",
+        "row_limit_respected",
+        "quality_status_pass"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "extraction_schema_mismatch",
+          "strategy": "ask_user"
+        },
+        {
+          "failure_code": "ocr_required",
+          "strategy": "ask_user"
+        },
+        {
+          "failure_code": "malformed_document",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "parser_failed",
+          "strategy": "stop"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "resolve_catalog",
+      "allowed_phases": [
+        "series_grounding",
+        "data_acquisition",
+        "method_grounding"
+      ],
+      "backends": [
+        {
+          "action_name": "resolve_series",
+          "kind": "internal"
+        }
+      ],
+      "cost_class": "free",
+      "description_tr": "Soruyu katalogdaki kayıtlı serilere bağlar ve anlamsal kontrolden geçmiş seri referansları üretir.",
+      "inputs": [
+        {
+          "argument": "acquired_dataset",
+          "kind": "verified_dataset_ref",
+          "required": false
+        }
+      ],
+      "max_external_calls": 0,
+      "output": "series_ref_list",
+      "postconditions": [
+        "output_pointer_present",
+        "catalog_status_ready"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "series_not_registered",
+          "insert_action": "acquire_from_adapter",
+          "strategy": "insert_action"
+        },
+        {
+          "failure_code": "series_not_ready",
+          "strategy": "ask_user"
+        },
+        {
+          "failure_code": "series_not_materialised",
+          "strategy": "stop"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "build_table",
+      "allowed_phases": [
+        "series_grounding",
+        "data_acquisition",
+        "recipe_execution"
+      ],
+      "backends": [
+        {
+          "kind": "tool",
+          "tool_name": "lakehouse"
+        }
+      ],
+      "cost_class": "local_compute",
+      "description_tr": "Çözümlenmiş serilerden tek bir dönem ızgarasında materyalize tablo üretir ve sürümünü yayımlar.",
+      "inputs": [
+        {
+          "argument": "series",
+          "kind": "series_ref_list",
+          "required": true
+        }
+      ],
+      "max_external_calls": 0,
+      "max_rows": 10000,
+      "output": "table_artifact_ref",
+      "postconditions": [
+        "output_pointer_present",
+        "row_limit_respected",
+        "grain_matches_target"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "mixed_grain_unsupported",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "join_cardinality_violation",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "join_key_missing",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "data_out_of_range",
+          "strategy": "ask_user"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "append_series",
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "backends": [
+        {
+          "kind": "recipe",
+          "script_id": "append_catalog_series_to_active_table"
+        },
+        {
+          "kind": "recipe",
+          "script_id": "append_external_series_to_active_table"
+        }
+      ],
+      "cost_class": "local_compute",
+      "description_tr": "Var olan aktif tabloya yeni bir seri sütunu ekler; önceki sütunları ve satır anahtarlarını korur.",
+      "inputs": [
+        {
+          "argument": "active_artifact",
+          "kind": "table_artifact_ref",
+          "required": true
+        },
+        {
+          "argument": "series",
+          "kind": "series_ref_list",
+          "required": false
+        }
+      ],
+      "max_external_calls": 0,
+      "max_rows": 10000,
+      "output": "table_artifact_ref",
+      "postconditions": [
+        "output_pointer_present",
+        "row_limit_respected",
+        "parent_columns_preserved"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "series_binding_mismatch",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "unit_mismatch",
+          "strategy": "ask_user"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "apply_analysis",
+      "allowed_phases": [
+        "recipe_execution"
+      ],
+      "backends": [
+        {
+          "action_name": "apply_operator",
+          "kind": "internal"
+        },
+        {
+          "kind": "tool",
+          "tool_name": "anomaly"
+        },
+        {
+          "kind": "tool",
+          "tool_name": "causality"
+        },
+        {
+          "kind": "tool",
+          "tool_name": "change_detection"
+        }
+      ],
+      "cost_class": "local_compute",
+      "description_tr": "Kayıtlı bir analiz aracını veya operatörünü aktif tabloya uygular ve türetilmiş analiz artefaktı üretir.",
+      "inputs": [
+        {
+          "argument": "active_artifact",
+          "kind": "table_artifact_ref",
+          "required": true
+        }
+      ],
+      "max_external_calls": 0,
+      "max_rows": 10000,
+      "output": "analysis_artifact_ref",
+      "postconditions": [
+        "output_pointer_present",
+        "row_limit_respected",
+        "parent_columns_preserved"
+      ],
+      "recoveries": [
+        {
+          "failure_code": "column_not_found",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "measure_type_unsupported",
+          "strategy": "stop"
+        },
+        {
+          "failure_code": "division_by_zero",
+          "strategy": "stop"
+        }
+      ],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "verify_result",
+      "allowed_phases": [
+        "result_verification"
+      ],
+      "backends": [
+        {
+          "kind": "runtime",
+          "stage": "verification"
+        },
+        {
+          "action_name": "verify",
+          "kind": "internal"
+        }
+      ],
+      "cost_class": "local_compute",
+      "description_tr": "Bir adımın çıktısını kayıtlı doğrulayıcılardan geçirir ve yalnızca temiz rapordan doğrulanmış olgu paketi üretir.",
+      "inputs": [
+        {
+          "argument": "analysis_artifact",
+          "kind": "analysis_artifact_ref",
+          "required": false
+        },
+        {
+          "argument": "table_artifact",
+          "kind": "table_artifact_ref",
+          "required": false
+        }
+      ],
+      "max_external_calls": 0,
+      "output": "verified_fact_bundle",
+      "postconditions": [
+        "output_pointer_present",
+        "verification_report_clean"
+      ],
+      "recoveries": [],
+      "verifier_ids": []
+    },
+    {
+      "action_name": "render_answer",
+      "allowed_phases": [
+        "synthesis"
+      ],
+      "backends": [
+        {
+          "kind": "runtime",
+          "stage": "synthesis"
+        },
+        {
+          "action_name": "build_chart",
+          "kind": "internal"
+        }
+      ],
+      "cost_class": "free",
+      "description_tr": "Yalnızca doğrulanmış değerlerden yanıtı üretir; doğrulanmamış hiçbir sayı yayımlanmaz.",
+      "inputs": [
+        {
+          "argument": "facts",
+          "kind": "verified_fact_bundle",
+          "required": true
+        }
+      ],
+      "max_external_calls": 0,
+      "output": "published_answer",
+      "postconditions": [
+        "output_pointer_present",
+        "claims_bound_to_verified_values"
+      ],
+      "recoveries": [],
+      "verifier_ids": []
+    }
+  ],
+  "schema_version": "1.0"
+}

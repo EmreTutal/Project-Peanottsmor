@@ -22,6 +22,7 @@ from ..contracts import DatasetKind, DatasetSnapshot, Frequency, PeriodEncoding
 from ..validation.dataset import file_sha256
 
 DATASETS_RELATIVE = Path("data") / "catalog" / "datasets.csv"
+DATASETS_ACQUIRED_RELATIVE = Path("data") / "catalog" / "datasets_acquired.csv"
 
 #: Checksum manifests ship with different spellings per package; both are the
 #: package's own reviewed artefact, so both are honoured where they sit.
@@ -122,6 +123,56 @@ def _coverage(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[str | None, s
     return (periods[0], periods[-1]) if periods else (None, None)
 
 
+def _parse_dataset_row(repo_root: Path, row: dict[str, str]) -> DatasetSnapshot:
+    dataset_id = (row.get("dataset_id") or "").strip()
+    relative = (row.get("relative_path") or "").strip()
+    if not (repo_root / relative).is_file():
+        raise LakehouseError(
+            "data_precondition_failed", f"{dataset_id}: dosya yok ({relative})"
+        )
+    _verify_integrity(repo_root, relative)
+
+    try:
+        kind = DatasetKind((row.get("kind") or "").strip())
+        encoding = PeriodEncoding((row.get("period_encoding") or "").strip())
+        grain = Frequency((row.get("period_grain") or "").strip())
+    except ValueError as exc:
+        raise LakehouseError(
+            "data_precondition_failed", f"{dataset_id}: kayit alani taninmiyor ({exc})"
+        ) from exc
+
+    entity_column = (row.get("entity_column") or "").strip() or None
+    if kind is DatasetKind.PANEL and entity_column is None:
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"{dataset_id}: panel olarak kayitli ama entity_column bos",
+        )
+
+    snapshot = DatasetSnapshot(
+        dataset_id=dataset_id,
+        relative_path=relative,
+        kind=kind,
+        period_encoding=encoding,
+        period_columns=tuple(
+            part.strip()
+            for part in (row.get("period_columns") or "").split("|")
+            if part.strip()
+        ),
+        period_grain=grain,
+        entity_column=entity_column,
+        aggregate_entities=tuple(
+            part.strip()
+            for part in (row.get("aggregate_entities") or "").split("|")
+            if part.strip()
+        ),
+        sha256=file_sha256(repo_root / relative),
+    )
+    start, end = _coverage(repo_root, snapshot)
+    return snapshot.model_copy(
+        update={"coverage_start": start, "coverage_end": end}
+    )
+
+
 @lru_cache(maxsize=8)
 def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
     """Every registered dataset, hashed at load time.
@@ -143,52 +194,20 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
         dataset_id = (row.get("dataset_id") or "").strip()
         if not dataset_id:
             continue
-        relative = (row.get("relative_path") or "").strip()
-        if not (repo_root / relative).is_file():
-            raise LakehouseError(
-                "data_precondition_failed", f"{dataset_id}: dosya yok ({relative})"
-            )
-        _verify_integrity(repo_root, relative)
+        snapshots[dataset_id] = _parse_dataset_row(repo_root, row)
 
-        try:
-            kind = DatasetKind((row.get("kind") or "").strip())
-            encoding = PeriodEncoding((row.get("period_encoding") or "").strip())
-            grain = Frequency((row.get("period_grain") or "").strip())
-        except ValueError as exc:
-            raise LakehouseError(
-                "data_precondition_failed", f"{dataset_id}: kayit alani taninmiyor ({exc})"
-            ) from exc
-
-        entity_column = (row.get("entity_column") or "").strip() or None
-        if kind is DatasetKind.PANEL and entity_column is None:
-            raise LakehouseError(
-                "data_precondition_failed",
-                f"{dataset_id}: panel olarak kayitli ama entity_column bos",
-            )
-
-        snapshot = DatasetSnapshot(
-            dataset_id=dataset_id,
-            relative_path=relative,
-            kind=kind,
-            period_encoding=encoding,
-            period_columns=tuple(
-                part.strip()
-                for part in (row.get("period_columns") or "").split("|")
-                if part.strip()
-            ),
-            period_grain=grain,
-            entity_column=entity_column,
-            aggregate_entities=tuple(
-                part.strip()
-                for part in (row.get("aggregate_entities") or "").split("|")
-                if part.strip()
-            ),
-            sha256=file_sha256(repo_root / relative),
-        )
-        start, end = _coverage(repo_root, snapshot)
-        snapshots[dataset_id] = snapshot.model_copy(
-            update={"coverage_start": start, "coverage_end": end}
-        )
+    acquired_path = repo_root / DATASETS_ACQUIRED_RELATIVE
+    if acquired_path.is_file():
+        for row in _strip_comments(acquired_path):
+            dataset_id = (row.get("dataset_id") or "").strip()
+            if not dataset_id:
+                continue
+            if dataset_id in snapshots:
+                raise LakehouseError(
+                    "data_precondition_failed",
+                    f"{dataset_id}: incelenmis ve edinilmis veri kumelerinde cakisma var",
+                )
+            snapshots[dataset_id] = _parse_dataset_row(repo_root, row)
 
     if not snapshots:
         raise LakehouseError("data_precondition_failed", "Veri kumesi kaydi bos")

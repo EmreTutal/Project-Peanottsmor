@@ -29,6 +29,7 @@ class DecisionKind(StrEnum):
     DROPPED_PERIODS = "dropped_periods"
     LOW_COVERAGE = "low_coverage"
     COSTLY_FETCH = "costly_fetch"
+    CATALOG_WRITE = "catalog_write"
     FINAL_PUBLISH = "final_publish"
 
 

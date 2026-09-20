@@ -72,7 +72,17 @@ def add_required_caveats(payload: RecipePayload) -> RecipePayload:
     if not isinstance(registered, RecipeDefinition):
         raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     required = registered.caveat_provider(payload)
-    warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
+    # Staleness is not something a recipe can be relied on to remember: it is a
+    # property of the data it happened to read, discovered several layers below
+    # it. Collecting the verdicts here means a stale number cannot reach a
+    # reader unlabelled because one recipe forgot to ask.
+    from ..lakehouse.freshness import observed_stale_caveats
+
+    warnings = list(
+        dict.fromkeys(
+            [*payload.result.warnings_tr, *required, *observed_stale_caveats()]
+        )
+    )
     result = payload.result.model_copy(update={"warnings_tr": warnings})
     return payload.model_copy(update={"result": result})
 

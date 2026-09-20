@@ -118,10 +118,9 @@ def run_selection(
     active: LoadedArtifact | None,
 ):
     """Ask the model for one registered recipe, or fail with a reason code."""
+    metadata = active_metadata(active)
     try:
-        outcome = selector.select(
-            request, registry.selectable(), active_metadata(active)
-        )
+        outcome = selector.select(request, registry.selectable(), metadata)
     except SelectorError as exc:
         raise RunFailure(
             status=(

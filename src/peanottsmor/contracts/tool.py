@@ -15,6 +15,8 @@ from .execution import ExecutionResult
 ToolName = Literal[
     # Public, agent-visible presentation-layer tools named by the brief.
     "lakehouse",
+    "acquire_source_series",
+    "promote_external_series",
     "web_search",
     "web_url",
     "anomaly",

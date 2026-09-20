@@ -23,18 +23,22 @@ import re
 import secrets
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, NamedTuple
 
 from ..contracts import (
     ActiveArtifactRef,
     AnswerResponse,
     ArtifactRef,
+    CatalogStatus,
     ClarificationAnswer,
     ClarificationOption,
     ClarificationView,
     ExecuteSelection,
     ExecutionStatus,
+    Frequency,
+    MeasureType,
     Phase,
     QuestionRequest,
     RecipePayload,
@@ -43,13 +47,42 @@ from ..contracts import (
     execution_fingerprint,
     tool_execution_fingerprint,
 )
+from ..catalog import (
+    AcquiredSeriesRegistration,
+    CatalogError,
+    SourceRoute,
+    best_source_routes,
+    compute_catalog_revision,
+    load_catalog,
+    load_source_routes,
+    register_acquired_series,
+    resolve_series,
+    unverified_matches,
+)
 from ..evidence import (
     ArtifactStore, LoadedArtifact, UnsafeSynthesis, add_required_caveats,
     render_verified_payload,
 )
-from ..lakehouse import DecisionKind, UserDecision, evaluate_approval
+from ..lakehouse import (
+    DecisionKind,
+    LakehouseError,
+    UserDecision,
+    evaluate_approval,
+    fetch_date_format,
+    freshness_context,
+    format_fetch_window,
+    get_source_adapter,
+    load_source_config,
+    load_bindings,
+    load_datasets,
+)
 from ..llm import Selector, selection_output_schema
 from ..scripts.registry import ScriptRegistry, build_registry
+from ..tools.acquire import (
+    TOOL_NAME as ACQUIRE_SOURCE_SERIES_TOOL_NAME,
+    AcquireToolRequest,
+    run_acquire_source_series,
+)
 from ..scripts.spec import RegisteredWorkflow
 from .concurrency import (
     ConcurrencyLimitExceeded,
@@ -155,6 +188,8 @@ class _RunCarrier:
     requested_reference_month: str | None = None
     failure: RunFailure | None = None
     spent_fingerprints: list[str] = field(default_factory=list)
+    pending_acquisition: SourceRoute | None = None
+    acquisition_miss_query: str | None = None
     #: Set when the selection is a bounded workflow (Faz 2). Each of its steps
     #: is verified and published as it runs; these hold what they produced.
     workflow: RegisteredWorkflow | None = None
@@ -176,10 +211,35 @@ EXTERNAL_SERIES_SCRIPT_ID = "onboard_external_monthly_series"
 CONFIRMATION_SCRIPT_IDS = frozenset(
     {EXTERNAL_SERIES_SCRIPT_ID, "append_external_series_to_active_table"}
 )
+#: What a run falls back to when no recipe matched the question but a source
+#: route did: show the series that was fetched. Named, not versioned, here.
+_FALLBACK_ACQUIRED_SERIES_RECIPE = "build_registered_series_table"
 EXTERNAL_CONFIRM_ID = "confirm_external_series"
 #: A resumed run never calls the model again, and only its active table is read
 #: downstream; this stands in for the question text the checkpoint never held.
 _RESUMED_QUESTION_TR = "Onaylanan dış seri önerisi"
+
+
+def _acquisition_confirmation_question(arguments: dict[str, object]) -> str:
+    """What a registered source is about to be asked for, in the user's terms."""
+
+    codes = arguments.get("series_codes", ())
+    codes_tr = (
+        ", ".join(str(code) for code in codes)
+        if isinstance(codes, (list, tuple))
+        else str(codes)
+    )
+    lines = [
+        "Bu dış kaynaktan veri çekme işlemini onaylıyor musunuz?",
+        f"Kaynak: {arguments.get('source_id')}",
+        f"Veri kümesi: {arguments.get('dataset_id')}",
+        f"Seri kodları: {codes_tr}",
+        f"Başlangıç: {arguments.get('start_date')}",
+        f"Bitiş: {arguments.get('end_date')}",
+    ]
+    if arguments.get("unit"):
+        lines.append(f"Birim: {arguments.get('unit')}")
+    return "\n".join(lines)
 
 
 def _external_confirmation_question(arguments: dict[str, object]) -> str:
@@ -240,6 +300,37 @@ def _input_identities(request: QuestionRequest) -> tuple[str, ...]:
     return (f"{active.artifact_id}@v{active.version:04d}",)
 
 
+def _resolve_as_of(as_of_date: date | str | None) -> date:
+    """The date this run judges staleness against."""
+
+    if as_of_date is None:
+        return date.today()
+    return date.fromisoformat(as_of_date) if isinstance(as_of_date, str) else as_of_date
+
+
+def _resume_as_of(paused: RunStateModel) -> date:
+    """The reference date the paused run started with.
+
+    A run that waited overnight for a confirmation still answers the question it
+    was asked, so its staleness verdicts keep the date they were measured
+    against. Only a run whose checkpoint predates this field falls back to today.
+    """
+
+    return _resolve_as_of(paused.as_of_date)
+
+
+def _spent_acquisitions(state: RunStateModel, carrier: "_RunCarrier") -> frozenset[str]:
+    """Every external acquisition this run has already spent, across its pauses.
+
+    The carrier holds what this invocation spent; the checkpoint holds what the
+    invocations before the user was asked spent. Reading the carrier alone makes
+    the budget reset at every clarification, which is exactly the path an
+    acquisition takes on its way to running twice.
+    """
+
+    return frozenset((*(state.spent_acquisitions or ()), *carrier.spent_fingerprints))
+
+
 def _stop(state: RunStateModel, failure: RunFailure) -> OrchestratorGraphState:
     """End a run at the phase it reached, carrying the reason code."""
     return to_graph_state(
@@ -247,7 +338,17 @@ def _stop(state: RunStateModel, failure: RunFailure) -> OrchestratorGraphState:
     )
 
 
-def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
+class _GraphNodes(NamedTuple):
+    """The node callables one run is wired from, named rather than positional."""
+
+    select_recipe: Callable[[OrchestratorGraphState], OrchestratorGraphState]
+    validate_plan: Callable[[OrchestratorGraphState], OrchestratorGraphState]
+    execute_step: Callable[[OrchestratorGraphState], OrchestratorGraphState]
+    finish: Callable[[OrchestratorGraphState], OrchestratorGraphState]
+    acquire_data: Callable[[OrchestratorGraphState], OrchestratorGraphState]
+
+
+def _build_nodes(deps: RunDependencies, carrier: _RunCarrier) -> _GraphNodes:
     """Create the node callables, closed over the run's dependencies."""
 
     def select_recipe(state: OrchestratorGraphState) -> OrchestratorGraphState:
@@ -261,6 +362,89 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 active=carrier.active,
             )
         except RunFailure as failure:
+            if failure.error_code in {"unsupported_question", "selection_invalid"}:
+                routes = best_source_routes(deps.repo_root, deps.request.question_tr)
+                if not routes and unverified_matches(
+                    deps.repo_root, deps.request.question_tr
+                ):
+                    failure = RunFailure(
+                        status=ExecutionStatus.INVALID,
+                        error_code="source_route_unverified",
+                        answer_tr=explain_refusal("source_route_unverified"),
+                    )
+                    carrier.failure = failure
+                    return _stop(current, failure)
+                if routes:
+                    if len(routes) > 1:
+                        question = (
+                            f"Sorunuz için birden fazla dış veri kaynağı eşleşti. "
+                            "Lütfen edinmek istediğiniz seriyi seçin:"
+                        )
+                        choices = tuple(
+                            ClarificationOption(
+                                choice_id=r.route_id,
+                                label_tr=f"{r.source_id.upper()}: {r.series_name}",
+                            )
+                            for r in routes[:4]
+                        )
+                        resume_token = f"resume_{secrets.token_urlsafe(32)}"
+                        carrier.clarification = ClarificationView(
+                            clarification_id="clarify_source_route",
+                            question_tr=question,
+                            reason_code="unclear_measure",
+                            choices=choices,
+                            resume_token=resume_token,
+                        )
+                        grounded = advance(current, Phase.SERIES_GROUNDING)
+                        return to_graph_state(
+                            advance(
+                                grounded,
+                                Phase.WAITING_FOR_USER,
+                                pending_clarification=PendingClarificationPointer(
+                                    clarification_id="clarify_source_route",
+                                    reason_code="unclear_measure",
+                                    question_tr=question,
+                                    choice_ids=tuple(c.choice_id for c in choices),
+                                    resume_token_sha256=hashlib.sha256(
+                                        resume_token.encode("utf-8")
+                                    ).hexdigest(),
+                                ),
+                            )
+                        )
+                    route = routes[0]
+                    fingerprint = (
+                        f"acquire:{route.source_id}:{route.dataset_id}:{','.join(route.series_codes)}"
+                    )
+                    if fingerprint in _spent_acquisitions(current, carrier):
+                        failure = RunFailure(
+                            status=ExecutionStatus.INVALID,
+                            error_code="acquisition_budget_exhausted",
+                            answer_tr=explain_refusal("acquisition_budget_exhausted"),
+                        )
+                        carrier.failure = failure
+                        return _stop(current, failure)
+
+                    carrier.pending_acquisition = route
+                    carrier.acquisition_miss_query = deps.request.question_tr
+                    # Not a model decision: the question matched no recipe, but
+                    # a route claims the phrase, so the run falls back to showing
+                    # the series it is about to fetch. The ref comes from the
+                    # registry so the fallback cannot outlive the script.
+                    carrier.selection = ExecuteSelection(
+                        decision="execute",
+                        script_ref=deps.registry.resolve_ref(
+                            _FALLBACK_ACQUIRED_SERIES_RECIPE
+                        ),
+                        arguments={
+                            "series_queries": [route.series_name],
+                            "start_month": route.fetch_start_month,
+                            "end_month": route.fetch_end_month,
+                        },
+                    )
+                    grounded = advance(current, Phase.SERIES_GROUNDING)
+                    grounded = advance(grounded, Phase.DATA_ACQUISITION)
+                    return to_graph_state(grounded)
+
             carrier.failure = failure
             return _stop(current, failure)
 
@@ -321,6 +505,113 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         # One selector decision settles classification and both grounding
         # phases: the chosen recipe names the series and the method it uses.
         grounded = advance(current, Phase.SERIES_GROUNDING)
+
+        # Check series grounding for any series queries in arguments
+        series_queries: list[str] = []
+        raw_sq = outcome.decision.arguments.get("series_queries")
+        if raw_sq:
+            if isinstance(raw_sq, (list, tuple)):
+                series_queries.extend(str(q) for q in raw_sq)
+            elif isinstance(raw_sq, str):
+                series_queries.append(raw_sq)
+        raw_cq = outcome.decision.arguments.get("comparison_series_queries")
+        if raw_cq:
+            if isinstance(raw_cq, (list, tuple)):
+                series_queries.extend(str(q) for q in raw_cq)
+            elif isinstance(raw_cq, str):
+                series_queries.append(raw_cq)
+        raw_q = outcome.decision.arguments.get("query")
+        if raw_q and isinstance(raw_q, str):
+            series_queries.append(raw_q)
+
+        catalog = load_catalog(deps.repo_root)
+        unresolved: list[tuple[str, Any]] = []
+        for sq in series_queries:
+            res = resolve_series(sq, catalog=catalog)
+            if res.verdict != "exact":
+                unresolved.append((sq, res))
+
+        if unresolved:
+            miss_query, miss_res = unresolved[0]
+            routes = best_source_routes(deps.repo_root, miss_query)
+            if not routes:
+                if unverified_matches(deps.repo_root, miss_query):
+                    failure = RunFailure(
+                        status=ExecutionStatus.INVALID,
+                        error_code="source_route_unverified",
+                        answer_tr=explain_refusal("source_route_unverified"),
+                    )
+                    carrier.failure = failure
+                    return _stop(grounded, failure)
+                if miss_res.verdict == "blocked":
+                    failure = RunFailure(
+                        status=ExecutionStatus.INVALID,
+                        error_code="series_not_ready",
+                        answer_tr=explain_refusal("series_not_ready", miss_res.reason_tr),
+                    )
+                else:
+                    failure = RunFailure(
+                        status=ExecutionStatus.INVALID,
+                        error_code="source_not_mapped",
+                        answer_tr=explain_refusal("source_not_mapped"),
+                    )
+                carrier.failure = failure
+                return _stop(grounded, failure)
+
+            if len(routes) > 1:
+                question = (
+                    f"'{miss_query}' ifadesi için birden fazla dış veri kaynağı eşleşti. "
+                    "Lütfen edinmek istediğiniz seriyi seçin:"
+                )
+                choices = tuple(
+                    ClarificationOption(
+                        choice_id=r.route_id,
+                        label_tr=f"{r.source_id.upper()}: {r.series_name} ({r.target_series_id})",
+                    )
+                    for r in routes[:4]
+                )
+                resume_token = f"resume_{secrets.token_urlsafe(32)}"
+                carrier.clarification = ClarificationView(
+                    clarification_id="clarify_source_route",
+                    question_tr=question,
+                    reason_code="unclear_measure",
+                    choices=choices,
+                    resume_token=resume_token,
+                )
+                return to_graph_state(
+                    advance(
+                        grounded,
+                        Phase.WAITING_FOR_USER,
+                        pending_clarification=PendingClarificationPointer(
+                            clarification_id="clarify_source_route",
+                            reason_code="unclear_measure",
+                            question_tr=question,
+                            choice_ids=tuple(c.choice_id for c in choices),
+                            resume_token_sha256=hashlib.sha256(
+                                resume_token.encode("utf-8")
+                            ).hexdigest(),
+                        ),
+                    )
+                )
+
+            route = routes[0]
+            fingerprint = (
+                f"acquire:{route.source_id}:{route.dataset_id}:{','.join(route.series_codes)}"
+            )
+            if fingerprint in _spent_acquisitions(grounded, carrier):
+                failure = RunFailure(
+                    status=ExecutionStatus.INVALID,
+                    error_code="acquisition_budget_exhausted",
+                    answer_tr=explain_refusal("acquisition_budget_exhausted"),
+                )
+                carrier.failure = failure
+                return _stop(grounded, failure)
+
+            carrier.pending_acquisition = route
+            carrier.acquisition_miss_query = miss_query
+            grounded = advance(grounded, Phase.DATA_ACQUISITION)
+            return to_graph_state(grounded)
+
         grounded = advance(
             grounded,
             Phase.METHOD_GROUNDING,
@@ -841,7 +1132,223 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
         )
         return to_graph_state(current)
 
-    return select_recipe, validate_plan, execute_step, finish
+    def acquire_data(state: OrchestratorGraphState) -> OrchestratorGraphState:
+        current = from_graph_state(state)
+        route = carrier.pending_acquisition
+        if route is None:
+            failure = RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="acquisition_unavailable",
+                answer_tr=explain_refusal("acquisition_unavailable"),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        fingerprint = (
+            f"acquire:{route.source_id}:{route.dataset_id}:{','.join(route.series_codes)}"
+        )
+        if fingerprint in _spent_acquisitions(current, carrier):
+            failure = RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="acquisition_budget_exhausted",
+                answer_tr=explain_refusal("acquisition_budget_exhausted"),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        # Check adapter & confirmation policy
+        try:
+            adapter = get_source_adapter(route.source_id, repo_root=deps.repo_root)
+        except LakehouseError as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="acquisition_unavailable",
+                answer_tr=explain_refusal("acquisition_unavailable", str(exc)),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        # How this source spells a date is the source's own business, declared
+        # beside the rest of its policy. Asking the user to confirm one window
+        # and then fetching another is the failure this single computation
+        # exists to prevent, so the proposal and the request share it.
+        confirmed_arguments = current.arguments or {}
+        try:
+            source_cfg = load_source_config(deps.repo_root, route.source_id)
+            window_start, window_end = format_fetch_window(
+                route.fetch_start_month,
+                route.fetch_end_month,
+                fetch_date_format(source_cfg, route.source_id),
+                route.source_id,
+            )
+        except LakehouseError as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.ERROR,
+                error_code=exc.error_code,
+                answer_tr=explain_refusal(exc.error_code, str(exc)),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+        start_date = str(confirmed_arguments.get("start_date") or window_start)
+        end_date = str(confirmed_arguments.get("end_date") or window_end)
+
+        is_confirmed = bool(
+            (current.confirmed_facts or {}).get("acquisition_confirmed")
+        )
+        if adapter.policy.require_confirmation and not is_confirmed:
+            return _ask_acquisition_confirmation(
+                current,
+                {
+                    "source_id": route.source_id,
+                    "dataset_id": route.dataset_id,
+                    "series_codes": list(route.series_codes),
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "unit": route.unit,
+                },
+                carrier,
+            )
+
+        carrier.spent_fingerprints.append(fingerprint)
+        spent_after = [*(current.spent_acquisitions or []), fingerprint]
+
+        # Through the public tool, not around it. The boundary is what turns a
+        # library error into a typed refusal, caps what the run can see of the
+        # result and records the call; a direct call to `acquire_series` would
+        # fetch from the outside world with none of that on the record.
+        call = run_acquire_source_series(
+            AcquireToolRequest(
+                source_id=route.source_id,
+                dataset_id=route.dataset_id,
+                series_id=route.target_series_id,
+                series_codes=route.series_codes,
+                start_date=start_date,
+                end_date=end_date,
+                unit=route.unit,
+                frequency=route.target_frequency,
+                confirmed=True,
+            ),
+            repo_root=deps.repo_root,
+        )
+        if call.result.status is not ExecutionStatus.OK or call.acquisition_result is None:
+            error_code = call.result.error_code or "acquisition_unavailable"
+            failure = RunFailure(
+                status=call.result.status,
+                error_code=error_code,
+                answer_tr=explain_refusal(error_code),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+        acq_result = call.acquisition_result
+
+        # The address the bytes came from, as recorded by the fetch. There is no
+        # fallback: a plausible-looking source URL that nobody fetched from is
+        # provenance invented to satisfy a check, which is worse than the check
+        # failing.
+        reg_input = AcquiredSeriesRegistration(
+            series_id=route.target_series_id,
+            source=route.source_id,
+            official_series_code=route.series_codes[0] if route.series_codes else "",
+            series_name=route.series_name,
+            target_frequency=route.target_frequency,
+            unit=route.unit,
+            stock_or_flow=route.stock_or_flow,
+            source_url=acq_result.bronze_ref.request_url,
+            aliases=route.aliases,
+        )
+        try:
+            reg_meta = register_acquired_series(
+                deps.repo_root,
+                acq_result,
+                registration=reg_input,
+            )
+        except (LakehouseError, CatalogError) as exc:
+            failure = RunFailure(
+                status=ExecutionStatus.ERROR,
+                error_code="execution_failed",
+                answer_tr=explain_refusal("execution_failed", str(exc)),
+            )
+            carrier.failure = failure
+            return _stop(current, failure)
+
+        if hasattr(load_datasets, "cache_clear"):
+            load_datasets.cache_clear()
+        catalog_revision = compute_catalog_revision(deps.repo_root)
+
+        updated_catalog = load_catalog(deps.repo_root)
+        miss_query = carrier.acquisition_miss_query or route.series_name
+        resolved = resolve_series(miss_query, catalog=updated_catalog)
+        if resolved.verdict != "exact":
+            resolved = resolve_series(route.target_series_id, catalog=updated_catalog)
+            if resolved.verdict != "exact":
+                failure = RunFailure(
+                    status=ExecutionStatus.INVALID,
+                    error_code="series_not_registered",
+                    answer_tr=explain_refusal("series_not_registered"),
+                )
+                carrier.failure = failure
+                return _stop(current, failure)
+
+        resolved_series_id = resolved.series_id or route.target_series_id
+        cov_start = reg_meta.coverage_start or "2021-01"
+        cov_end = reg_meta.coverage_end or "2026-06"
+        if carrier.selection is None:
+            carrier.selection = ExecuteSelection(
+                decision="execute",
+                script_ref=deps.registry.resolve_ref(
+                    _FALLBACK_ACQUIRED_SERIES_RECIPE
+                ),
+                arguments={
+                    "series_queries": [resolved_series_id],
+                    "start_month": cov_start,
+                    "end_month": cov_end,
+                },
+            )
+        else:
+            args = dict(carrier.selection.arguments)
+            if "series_queries" in args and isinstance(args["series_queries"], list):
+                match_set = {
+                    miss_query,
+                    route.series_name,
+                    route.target_series_id,
+                    *route.tokens,
+                    *route.aliases,
+                }
+                args["series_queries"] = [
+                    resolved_series_id if q in match_set else q
+                    for q in args["series_queries"]
+                ]
+            if "start_month" in args and (
+                not args["start_month"] or args["start_month"] < cov_start
+            ):
+                args["start_month"] = cov_start
+            if "end_month" in args and (
+                not args["end_month"] or args["end_month"] > cov_end
+            ):
+                args["end_month"] = cov_end
+            carrier.selection = ExecuteSelection(
+                decision="execute",
+                script_ref=carrier.selection.script_ref,
+                arguments=args,
+            )
+
+        grounded = advance(
+            current,
+            Phase.METHOD_GROUNDING,
+            catalog_revision=catalog_revision,
+            spent_acquisitions=spent_after,
+            last_tool_name=ACQUIRE_SOURCE_SERIES_TOOL_NAME,
+            selection=ScriptPointer(
+                script_id=carrier.selection.script_ref.script_id,
+                version=carrier.selection.script_ref.version,
+            ),
+            arguments=dict(carrier.selection.arguments),
+        )
+        return to_graph_state(grounded)
+
+    return _GraphNodes(
+        select_recipe, validate_plan, execute_step, finish, acquire_data
+    )
 
 
 #: The only input binding a bounded-workflow recipe step accepts: the previous
@@ -920,6 +1427,10 @@ def _ask_external_confirmation(
         advance(
             grounded,
             Phase.WAITING_FOR_USER,
+            selection=ScriptPointer(
+                script_id=decision.script_ref.script_id,
+                version=decision.script_ref.version,
+            ),
             arguments=proposal,
             pending_clarification=PendingClarificationPointer(
                 clarification_id=EXTERNAL_CONFIRM_ID,
@@ -928,6 +1439,78 @@ def _ask_external_confirmation(
                 choice_ids=tuple(
                     choice.choice_id for choice in approval.options
                 ),
+                resume_token_sha256=hashlib.sha256(
+                    resume_token.encode("utf-8")
+                ).hexdigest(),
+            ),
+        )
+    )
+
+
+def _ask_acquisition_confirmation(
+    state: RunStateModel,
+    arguments: dict[str, object],
+    carrier: "_RunCarrier",
+) -> OrchestratorGraphState:
+    """Pause for the user before a registered source is fetched from.
+
+    The twin of `_ask_external_confirmation`, kept separate because the thing
+    being confirmed is different in kind. That one confirms a recipe, so its
+    arguments are validated by the recipe's params model and recorded in
+    `selection`. This one confirms a tool call against a source, so it is
+    validated by the tool's request model and recorded in `acquisition_request`.
+    Folding them together is what made a source id masquerade as a script id.
+    """
+
+    proposal = {key: value for key, value in arguments.items() if key != "confirmed"}
+    try:
+        AcquireToolRequest.model_validate(proposal)
+    except ValueError:
+        failure = RunFailure(
+            status=ExecutionStatus.INVALID,
+            error_code="arguments_invalid",
+            answer_tr=explain_refusal("arguments_invalid"),
+        )
+        carrier.failure = failure
+        return _stop(state, failure)
+
+    approval = evaluate_approval(
+        DecisionKind.EXTERNAL_FETCH,
+        impact_details={
+            "target_url": "source:{0}/{1}".format(
+                proposal.get("source_id"), proposal.get("dataset_id")
+            ),
+            **proposal,
+        },
+    )
+    if approval is None:
+        raise RuntimeError("External fetch approval policy unexpectedly auto-allowed")
+
+    resume_token = "resume_" + secrets.token_urlsafe(32)
+    question = (
+        approval.title_tr
+        + chr(10)
+        + approval.summary_tr
+        + chr(10) * 2
+        + _acquisition_confirmation_question(proposal)
+    )
+    carrier.clarification = ClarificationView(
+        clarification_id=EXTERNAL_CONFIRM_ID,
+        question_tr=question,
+        reason_code="unclear_measure",
+        choices=approval.options,
+        resume_token=resume_token,
+    )
+    return to_graph_state(
+        advance(
+            state,
+            Phase.WAITING_FOR_USER,
+            acquisition_request=proposal,
+            pending_clarification=PendingClarificationPointer(
+                clarification_id=EXTERNAL_CONFIRM_ID,
+                reason_code="unclear_measure",
+                question_tr=question,
+                choice_ids=tuple(choice.choice_id for choice in approval.options),
                 resume_token_sha256=hashlib.sha256(
                     resume_token.encode("utf-8")
                 ).hexdigest(),
@@ -951,34 +1534,52 @@ def build_orchestrator_graph(
     *,
     entry: str = "select_recipe",
 ):
-    """Wire the four nodes. Any node may stop the run; none may skip a phase.
+    """Wire the five nodes. Any node may stop the run; none may skip a phase.
 
-    `entry` is `validate_plan` only when a confirmed proposal resumes: the
-    selection was already made and recorded before the run paused.
+    `entry` is `validate_plan` when a confirmed proposal resumes;
+    `entry` is `acquire_data` when a confirmed acquisition resumes.
     """
 
     from langgraph.graph import END, START, StateGraph
 
-    select_recipe, validate_plan, execute_step, finish = _build_nodes(deps, carrier)
+    nodes = _build_nodes(deps, carrier)
 
     builder = StateGraph(OrchestratorGraphState)
-    builder.add_node("select_recipe", select_recipe)
-    builder.add_node("validate_plan", validate_plan)
-    builder.add_node("execute_step", execute_step)
-    builder.add_node("finish", finish)
+    builder.add_node("select_recipe", nodes.select_recipe)
+    builder.add_node("acquire_data", nodes.acquire_data)
+    builder.add_node("validate_plan", nodes.validate_plan)
+    builder.add_node("execute_step", nodes.execute_step)
+    builder.add_node("finish", nodes.finish)
 
     builder.add_edge(START, entry)
-    for source, following in (
-        ("select_recipe", "validate_plan"),
-        ("validate_plan", "execute_step"),
-    ):
-        builder.add_conditional_edges(
-            source,
-            lambda state, following=following: (
-                following if _still_running(state) else END
-            ),
-            {following: following, END: END},
-        )
+
+    def route_after_select(state: OrchestratorGraphState) -> str:
+        if not _still_running(state):
+            return END
+        if state.get("phase") == Phase.DATA_ACQUISITION.value:
+            return "acquire_data"
+        return "validate_plan"
+
+    def route_after_acquire(state: OrchestratorGraphState) -> str:
+        if not _still_running(state):
+            return END
+        return "validate_plan"
+
+    builder.add_conditional_edges(
+        "select_recipe",
+        route_after_select,
+        {"acquire_data": "acquire_data", "validate_plan": "validate_plan", END: END},
+    )
+    builder.add_conditional_edges(
+        "acquire_data",
+        route_after_acquire,
+        {"validate_plan": "validate_plan", END: END},
+    )
+    builder.add_conditional_edges(
+        "validate_plan",
+        lambda state: "execute_step" if _still_running(state) else END,
+        {"execute_step": "execute_step", END: END},
+    )
 
     def route_after_execute(state: OrchestratorGraphState) -> str:
         if not _still_running(state):
@@ -1229,6 +1830,7 @@ def answer_question(
     database_path: Path | None = None,
     rate_limiter: IdentityRateLimiter | None = None,
     concurrency_guard: GlobalConcurrencyGuard | None = None,
+    as_of_date: date | str | None = None,
 ) -> AnswerResponse:
     """Run one question through the graph, under a once-only command.
 
@@ -1336,6 +1938,10 @@ def answer_question(
         repo_root=repo_root,
     )
     carrier = _RunCarrier()
+    # Today, decided here and written down, rather than asked of the clock
+    # wherever a dataset happens to be read. Every staleness verdict in this run
+    # is measured against this one date, and a replay reads it back.
+    run_as_of = _resolve_as_of(as_of_date)
     initial = RunStateModel(
         run_id=identity,
         session_id=session,
@@ -1343,15 +1949,17 @@ def answer_question(
         domain_revision=reservation.session_revision,
         phase=Phase.CLASSIFY,
         question_sha256=hashed_question,
+        as_of_date=run_as_of.isoformat(),
     )
 
     try:
         with SqliteSaver.from_conn_string(str(database)) as saver:
             graph = build_orchestrator_graph(deps, carrier, saver)
-            graph.invoke(
-                to_graph_state(initial),
-                config={"configurable": {"thread_id": identity}},
-            )
+            with freshness_context(run_as_of):
+                graph.invoke(
+                    to_graph_state(initial),
+                    config={"configurable": {"thread_id": identity}},
+                )
     except Exception:
         store.fail_command(command)
         raise
@@ -1397,6 +2005,45 @@ def answer_question(
             else None
         ),
         failure_revision=reservation.session_revision,
+    )
+
+
+def _pause_response(
+    store: OrchestratorStateStore,
+    *,
+    command: str,
+    run_id: str,
+    carrier: "_RunCarrier",
+    previous_active: dict[str, object] | None,
+) -> AnswerResponse:
+    """Answer a run that stopped to ask the user something.
+
+    A resumed run may stop again: settling which source to use does not
+    authorise fetching from it. Both resume paths go through here so a second
+    pause is a question rather than the unfinished run `_close_run` would
+    otherwise report as a defect.
+    """
+
+    assert carrier.clarification is not None
+    try:
+        updated = store.apply_command(
+            command,
+            active_artifact=previous_active,
+            pending_run_id=run_id,
+            last_run_id=None,
+        )
+    except Exception:
+        store.fail_command(command)
+        raise
+    return AnswerResponse(
+        run_id=run_id,
+        status=ExecutionStatus.INCONCLUSIVE,
+        selected_script=carrier.selection.script_ref if carrier.selection else None,
+        answer_tr=carrier.clarification.question_tr,
+        warnings_tr=["Dış kaynaktan veri, önerilen anlamlar onaylanmadan alınmaz."],
+        error_code="clarification_required",
+        session_revision=updated.revision,
+        clarification=carrier.clarification,
     )
 
 
@@ -1597,6 +2244,20 @@ def answer_clarification(
             artifact_store=artifact_store or ArtifactStore(repo_root),
         )
 
+    if answer.clarification_id == "clarify_source_route":
+        return _resume_source_route_clarification(
+            answer,
+            run_id=run_id,
+            command_id=command_id,
+            repo_root=repo_root,
+            database=database,
+            store=store,
+            previous_active=current_session.active_artifact,
+            failure_revision=current_session.revision,
+            registry=registry or build_registry(),
+            artifact_store=artifact_store or ArtifactStore(repo_root),
+        )
+
     try:
         with SqliteSaver.from_conn_string(str(database)) as saver:
             graph = _build_q20_graph(saver)
@@ -1725,8 +2386,14 @@ def _resume_external_confirmation(
             session_revision=updated.revision,
         )
 
-    assert paused.selection is not None  # the gate records it before pausing
-    revised_arguments = dict(paused.arguments or {})
+    # Which of the two gates paused this run is read off the checkpoint, not
+    # guessed from an identifier: an acquisition records its request, a recipe
+    # proposal records its selection.
+    is_acquisition = paused.acquisition_request is not None
+    assert is_acquisition or paused.selection is not None
+    revised_arguments = dict(
+        paused.acquisition_request if is_acquisition else (paused.arguments or {})
+    )
     if decision in (UserDecision.EDIT.value, UserDecision.RESPOND.value):
         edits = (answer.payload or {}).get("arguments")
         if not isinstance(edits, dict) or not edits:
@@ -1743,12 +2410,15 @@ def _resume_external_confirmation(
         revised_arguments.update(edits)
         revised_arguments.pop("confirmed", None)
         try:
-            registry.lookup(
-                ScriptRef(
-                    script_id=paused.selection.script_id,
-                    version=paused.selection.version,
-                )
-            ).params_model.model_validate(revised_arguments)
+            if is_acquisition:
+                AcquireToolRequest.model_validate(revised_arguments)
+            else:
+                registry.lookup(
+                    ScriptRef(
+                        script_id=paused.selection.script_id,
+                        version=paused.selection.version,
+                    )
+                ).params_model.model_validate(revised_arguments)
         except (KeyError, ValueError) as exc:
             store.fail_command(command_id)
             return failure_response(
@@ -1772,14 +2442,26 @@ def _resume_external_confirmation(
             else None
         ),
     )
+    # An acquisition pause keeps its own request; the selection it will come
+    # back to is the recipe recorded before the pause, with the arguments that
+    # recipe was chosen with. A recipe proposal instead resumes with exactly
+    # what the user approved.
     carrier = _RunCarrier(
-        selection=ExecuteSelection(
-            decision="execute",
-            script_ref=ScriptRef(
-                script_id=paused.selection.script_id,
-                version=paused.selection.version,
-            ),
-            arguments=confirmed_arguments,
+        selection=(
+            ExecuteSelection(
+                decision="execute",
+                script_ref=ScriptRef(
+                    script_id=paused.selection.script_id,
+                    version=paused.selection.version,
+                ),
+                arguments=(
+                    dict(paused.arguments or {})
+                    if is_acquisition
+                    else confirmed_arguments
+                ),
+            )
+            if paused.selection is not None
+            else None
         )
     )
     deps = RunDependencies(
@@ -1791,23 +2473,158 @@ def _resume_external_confirmation(
     )
     try:
         carrier.active = load_active_artifact(request, artifact_store)
-        resumed = advance(
-            paused,
-            Phase.METHOD_GROUNDING,
-            pending_clarification=None,
-            arguments=confirmed_arguments,
-            confirmed_facts={"external_series_confirmed": True},
-        )
+        if is_acquisition:
+            src_id = str(confirmed_arguments.get("source_id", ""))
+            ds_id = str(confirmed_arguments.get("dataset_id", ""))
+            routes = load_source_routes(repo_root)
+            matched = next(
+                (r for r in routes if r.source_id == src_id and r.dataset_id == ds_id),
+                None,
+            )
+            if matched is None:
+                matched = SourceRoute(
+                    route_id=f"{src_id}_{ds_id}",
+                    tokens=(),
+                    source_id=src_id,
+                    dataset_id=ds_id,
+                    series_codes=tuple(confirmed_arguments.get("series_codes", ())),
+                    target_series_id=str(confirmed_arguments.get("series_id", f"{src_id}.{ds_id}.series")),
+                    series_name=str(confirmed_arguments.get("series_name", f"{src_id}.{ds_id}")),
+                    unit=str(confirmed_arguments.get("unit", "unit")),
+                )
+            carrier.pending_acquisition = matched
+            carrier.acquisition_miss_query = matched.series_name
+            resumed = advance(
+                paused,
+                Phase.DATA_ACQUISITION,
+                pending_clarification=None,
+                acquisition_request=confirmed_arguments,
+                confirmed_facts={"acquisition_confirmed": True},
+            )
+            entry = "acquire_data"
+        else:
+            resumed = advance(
+                paused,
+                Phase.METHOD_GROUNDING,
+                pending_clarification=None,
+                arguments=confirmed_arguments,
+                confirmed_facts={"external_series_confirmed": True},
+            )
+            entry = "validate_plan"
         with SqliteSaver.from_conn_string(str(database)) as saver:
-            build_orchestrator_graph(
-                deps, carrier, saver, entry="validate_plan"
-            ).invoke(to_graph_state(resumed), config=config)
+            with freshness_context(_resume_as_of(paused)):
+                build_orchestrator_graph(
+                    deps, carrier, saver, entry=entry
+                ).invoke(to_graph_state(resumed), config=config)
     except RunFailure as failure:
         store.fail_command(command_id)
         return failure_response(run_id, failure, session_revision=failure_revision)
     except Exception:
         store.fail_command(command_id)
         raise
+    if carrier.clarification is not None:
+        return _pause_response(
+            store,
+            command=command_id,
+            run_id=run_id,
+            carrier=carrier,
+            previous_active=previous_active,
+        )
+    return _close_run(
+        store,
+        command=command_id,
+        run_id=run_id,
+        carrier=carrier,
+        previous_active=previous_active,
+        failure_revision=failure_revision,
+    )
+
+
+def _resume_source_route_clarification(
+    answer: ClarificationAnswer,
+    *,
+    run_id: str,
+    command_id: str,
+    repo_root: Path,
+    database: Path,
+    store: OrchestratorStateStore,
+    previous_active: dict[str, object] | None,
+    failure_revision: int,
+    registry: ScriptRegistry,
+    artifact_store: ArtifactStore,
+) -> AnswerResponse:
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    config = {"configurable": {"thread_id": run_id}}
+    with SqliteSaver.from_conn_string(str(database)) as saver:
+        snapshot = saver.get(config)
+    stored = snapshot["channel_values"] if snapshot else {}
+    paused = from_graph_state(
+        {key: value for key, value in stored.items() if key in RunStateModel.model_fields}
+    )
+
+    route_id = answer.selected_choice_id
+    routes = load_source_routes(repo_root)
+    chosen_route = next((r for r in routes if r.route_id == route_id), None)
+    if chosen_route is None:
+        store.fail_command(command_id)
+        return failure_response(
+            run_id,
+            RunFailure(
+                status=ExecutionStatus.INVALID,
+                error_code="clarification_invalid",
+                answer_tr="Seçilen dış veri kaynağı rotası bulunamadı.",
+            ),
+            session_revision=failure_revision,
+        )
+
+    carrier = _RunCarrier(
+        pending_acquisition=chosen_route,
+        acquisition_miss_query=chosen_route.series_name,
+        selection=ExecuteSelection(
+            decision="execute",
+            script_ref=registry.resolve_ref(_FALLBACK_ACQUIRED_SERIES_RECIPE),
+            arguments={
+                "series_queries": [chosen_route.series_name],
+                "start_month": chosen_route.fetch_start_month,
+                "end_month": chosen_route.fetch_end_month,
+            },
+        ),
+    )
+    request = QuestionRequest(question_tr=_RESUMED_QUESTION_TR)
+    deps = RunDependencies(
+        request=request,
+        selector=_NoSelector(),
+        registry=registry,
+        artifact_store=artifact_store,
+        repo_root=repo_root,
+    )
+    try:
+        resumed = advance(
+            paused,
+            Phase.DATA_ACQUISITION,
+            pending_clarification=None,
+            confirmed_facts={"chosen_route_id": route_id},
+        )
+        with SqliteSaver.from_conn_string(str(database)) as saver:
+            with freshness_context(_resume_as_of(paused)):
+                build_orchestrator_graph(
+                    deps, carrier, saver, entry="acquire_data"
+                ).invoke(to_graph_state(resumed), config=config)
+    except RunFailure as failure:
+        store.fail_command(command_id)
+        return failure_response(run_id, failure, session_revision=failure_revision)
+    except Exception:
+        store.fail_command(command_id)
+        raise
+    if carrier.clarification is not None:
+        return _pause_response(
+            store,
+            command=command_id,
+            run_id=run_id,
+            carrier=carrier,
+            previous_active=previous_active,
+        )
     return _close_run(
         store,
         command=command_id,

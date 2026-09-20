@@ -25,12 +25,21 @@ from __future__ import annotations
 import csv
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+from typing import Sequence
 
 from ..contracts import DatasetSnapshot, SeriesBinding, SeriesMeta
 from .datasets import LakehouseError, load_datasets
+from .freshness import (
+    FreshnessAssessment,
+    assess_freshness,
+    current_as_of,
+    record_assessment,
+)
 
 BINDINGS_RELATIVE = Path("data") / "catalog" / "series_bindings.csv"
+BINDINGS_ACQUIRED_RELATIVE = Path("data") / "catalog" / "series_bindings_acquired.csv"
 
 _UNSAFE = re.compile(r"[^0-9a-z]+")
 
@@ -48,6 +57,7 @@ class BoundSeries:
     meta: SeriesMeta
     snapshot: DatasetSnapshot
     source_column: str
+    freshness: FreshnessAssessment | None = None
 
     @property
     def series_id(self) -> str:
@@ -58,7 +68,9 @@ class BoundSeries:
         return column_name(self.meta.series_id)
 
 
-def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
+def load_bindings(
+    repo_root: Path, *, require_rows: bool = True
+) -> dict[str, SeriesBinding]:
     """Read `series_id -> (dataset, column)`.
 
     A duplicate id stops the load. Two bindings for one series would make the
@@ -96,9 +108,48 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             recompute_column=(row.get("recompute_column") or "").strip(),
             notes=(row.get("notes") or "").strip(),
         )
-    if not bindings:
+
+    acquired_path = repo_root / BINDINGS_ACQUIRED_RELATIVE
+    if acquired_path.is_file():
+        with acquired_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            acquired_rows = list(
+                csv.DictReader(
+                    [line for line in handle if not line.lstrip().startswith("#")]
+                )
+            )
+        for row in acquired_rows:
+            series_id = (row.get("series_id") or "").strip()
+            if not series_id:
+                continue
+            if series_id in bindings:
+                raise LakehouseError(
+                    "data_precondition_failed",
+                    f"{series_id}: birden fazla baglama var (incelenmis ve edinilmis cakismasi)",
+                )
+            bindings[series_id] = SeriesBinding(
+                series_id=series_id,
+                dataset_id=(row.get("dataset_id") or "").strip(),
+                column=(row.get("column") or "").strip(),
+                recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
+                recompute_column=(row.get("recompute_column") or "").strip(),
+                notes=(row.get("notes") or "").strip(),
+            )
+
+    if not bindings and require_rows:
         raise LakehouseError("data_precondition_failed", "Seri baglama dosyasi bos")
     return bindings
+
+
+def load_bindings_if_any(repo_root: Path) -> dict[str, SeriesBinding]:
+    """Every declared binding, accepting that there may be none yet.
+
+    Same reader, same refusals for a malformed or colliding file; only the
+    "no rows at all" case is allowed through. A dataset being registered for
+    the first time has no binding yet by definition, and its schema snapshot
+    is built before that row is written.
+    """
+
+    return load_bindings(repo_root, require_rows=False)
 
 
 def _covers(meta: SeriesMeta, period: tuple[str, str]) -> bool:
@@ -114,6 +165,7 @@ def bind_series(
     catalog: tuple[SeriesMeta, ...],
     repo_root: Path,
     period: tuple[str, str] | None = None,
+    as_of_date: date | str | None = None,
 ) -> tuple[BoundSeries, ...]:
     """Resolve every id to a readable column, or refuse with the reason.
 
@@ -171,7 +223,39 @@ def bind_series(
                 f"{series_id} kapsami {meta.coverage_start}..{meta.coverage_end}; "
                 f"istenen donem {period[0]}..{period[1]} disinda kaliyor",
             )
+
+        # Staleness is judged against the run's own reference date. A caller may
+        # name one; otherwise the running run's date is used, so a series read
+        # from deep inside a recipe is checked as thoroughly as one read here.
+        # Outside a run and with no date given there is nothing to judge
+        # against, and inventing one from the wall clock would make the verdict
+        # depend on when the answer happened to be replayed.
+        effective_as_of = as_of_date if as_of_date is not None else current_as_of()
+        freshness_info = None
+        if effective_as_of is not None:
+            freshness_info = assess_freshness(
+                repo_root,
+                binding.dataset_id,
+                as_of_date=effective_as_of,
+                last_period=meta.coverage_end,
+            )
+            record_assessment(freshness_info)
+
         bound.append(
-            BoundSeries(meta=meta, snapshot=snapshot, source_column=binding.column)
+            BoundSeries(
+                meta=meta,
+                snapshot=snapshot,
+                source_column=binding.column,
+                freshness=freshness_info,
+            )
         )
     return tuple(bound)
+
+
+def table_freshness_caveats(bound: Sequence[BoundSeries]) -> tuple[str, ...]:
+    """Collect distinct Turkish freshness caveats from bound series whose dataset is stale."""
+    caveats: list[str] = []
+    for s in bound:
+        if s.freshness is not None and s.freshness.is_stale and s.freshness.caveat_tr:
+            caveats.append(s.freshness.caveat_tr)
+    return tuple(dict.fromkeys(caveats))

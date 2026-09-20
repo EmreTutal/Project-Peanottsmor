@@ -19,3 +19,9 @@ def finding_caveats(payload: RecipePayload) -> tuple[str, ...]:
 
 def nominal_housing_caveats(payload: RecipePayload) -> tuple[str, ...]:
     return (NOMINAL, DESCRIPTIVE)
+
+
+def freshness_caveats_for_series(bound_series: object) -> tuple[str, ...]:
+    """Extract freshness/staleness caveats from bound series."""
+    from ..lakehouse.binding import table_freshness_caveats
+    return table_freshness_caveats(bound_series)  # type: ignore[arg-type]

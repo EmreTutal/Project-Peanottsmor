@@ -101,6 +101,21 @@ class RunStateModel(BaseModel):
     #: recipe-only plans. Elapsed time is not stored here: the step recorder
     #: does not perform I/O.
     last_tool_name: str | None = None
+    #: External acquisitions this run has already spent, as fingerprints. It
+    #: lives in the checkpoint rather than in the run carrier because the
+    #: carrier is rebuilt on every resume, and a budget that resets whenever the
+    #: user is asked something is not a budget: the confirmation pause is
+    #: exactly the path an acquisition takes.
+    spent_acquisitions: list[str] | None = None
+    #: The acquisition awaiting the user's confirmation, as the tool's own
+    #: arguments. It is deliberately not `selection`: `selection` names a
+    #: registered script, and writing a source fetch there would put an id the
+    #: script registry cannot look up into the checkpoint.
+    acquisition_request: dict[str, object] | None = None
+    #: The date this run judges data staleness against, chosen once when the run
+    #: starts. It lives in the checkpoint so a replay reaches the same verdict
+    #: the reader was given, rather than re-deciding it from today's clock.
+    as_of_date: str | None = None
 
 
 class OrchestratorGraphState(TypedDict, total=False):
@@ -133,6 +148,9 @@ class OrchestratorGraphState(TypedDict, total=False):
     web_dataset_artifact: dict[str, object] | None
     completed_step_ids: list[str] | None
     last_tool_name: str | None
+    spent_acquisitions: list[str] | None
+    acquisition_request: dict[str, object] | None
+    as_of_date: str | None
 
 
 def to_graph_state(state: RunStateModel) -> OrchestratorGraphState:

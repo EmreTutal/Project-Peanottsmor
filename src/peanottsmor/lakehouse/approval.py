@@ -21,6 +21,7 @@ DEFAULT_APPROVAL_POLICIES: dict[DecisionKind, ApprovalPolicy] = {
     DecisionKind.DROPPED_PERIODS: ApprovalPolicy.REQUIRE_CONFIRMATION,
     DecisionKind.LOW_COVERAGE: ApprovalPolicy.REQUIRE_CONFIRMATION,
     DecisionKind.COSTLY_FETCH: ApprovalPolicy.REQUIRE_CONFIRMATION,
+    DecisionKind.CATALOG_WRITE: ApprovalPolicy.REQUIRE_CONFIRMATION,
     DecisionKind.FINAL_PUBLISH: ApprovalPolicy.AUTO_ALLOW,
 }
 
@@ -62,6 +63,7 @@ def evaluate_approval(
         DecisionKind.DROPPED_PERIODS: "Ortak Dönem Kırpma (Dönem Kaybı) Onayı",
         DecisionKind.LOW_COVERAGE: "Düşük Kapsam ile Devam Etme Onayı",
         DecisionKind.COSTLY_FETCH: "Yüksek Maliyetli Yeniden Çekim Onayı",
+        DecisionKind.CATALOG_WRITE: "Kataloga Harici Seri Terfisi ve Yazma Onayı",
         DecisionKind.FINAL_PUBLISH: "Nihai Yanıt Yayımlama Onayı",
     }
     title = custom_title or titles.get(decision_kind, "Kullanıcı Onayı Gerekiyor")
@@ -72,6 +74,7 @@ def evaluate_approval(
         DecisionKind.DROPPED_PERIODS: f"Kesişim join işlemi nedeniyle {len(details.get('dropped_periods', []))} dönem tablodan düşecek",
         DecisionKind.LOW_COVERAGE: f"Serinin dönem kapsamı hedeflenen analizin altında: {details.get('coverage', '')}",
         DecisionKind.COSTLY_FETCH: "Önbellek yerine yeni ağ sorgusu çalıştırılacak",
+        DecisionKind.CATALOG_WRITE: f"Harici seri kalıcı olarak kataloga ve lakehouse'a kaydedilecek: {details.get('series_id', '')}",
         DecisionKind.FINAL_PUBLISH: "Sonuçlar kullanıcıya yayımlanacak",
     }
     summary = custom_summary or summaries.get(decision_kind, "Bu işlem için onayınız gerekmektedir.")

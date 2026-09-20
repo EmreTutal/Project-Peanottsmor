@@ -6,6 +6,7 @@ Bridges EVDS raw ingestion, Bronze manifest, and Silver normalization.
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -74,6 +75,19 @@ class EvdsSourceAdapter(SourceAdapter):
         self._validate_host(base_url)
         if request.source_id != self.descriptor.source_id:
             raise LakehouseError("source_policy_violation", "EVDS adaptörüne farklı source_id verildi")
+        if self._policy.allowed_datasets and request.dataset_id not in self._policy.allowed_datasets:
+            raise LakehouseError(
+                "source_policy_violation",
+                f"EVDS veri kümesi {request.dataset_id!r} izin verilenler listesinde yok",
+            )
+        if self._policy.series_code_pattern:
+            pat = re.compile(self._policy.series_code_pattern)
+            for code in request.series_codes:
+                if not pat.match(code):
+                    raise LakehouseError(
+                        "source_policy_violation",
+                        f"EVDS seri kodu {code!r} izin verilen desene ({self._policy.series_code_pattern}) uymuyor",
+                    )
         try:
             start = datetime.strptime(request.start_date, "%d-%m-%Y")
             end = datetime.strptime(request.end_date, "%d-%m-%Y")

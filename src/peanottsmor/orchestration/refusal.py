@@ -220,9 +220,93 @@ EXPLANATIONS: dict[str, str] = {
         "için işlem durduruldu. Değişmiş veya müdahale edilmiş veriden hesap "
         "yapmıyorum; verinin yeniden doğrulanması gerekir."
     ),
+    "schema_drift_detected": (
+        "Dış kaynaktan gelen veri kümesinin sütun veya tip yapısı kayıtlı temel şemadan "
+        "farklı çıktı (şema kayması tespit edildi). Güvenlik ve veri tutarlılığı gereği "
+        "bu veri karantinaya alındı ve kataloğa işlenmedi."
+    ),
+    "dataset_stale_refused": (
+        "Veri kümesinin son gözlem tarihi belirlenen tazelik politikasını aşarak bayatlamıştır. "
+        "Güvenilirlik ve güncellik kuralları gereği aşırı bayatlamış veriden hesap yapılmaz; "
+        "kaynağın yenilenmesi beklenmeli veya daha yeni bir dönem belirtilmelidir."
+    ),
     "quality_gate_failed": (
         "Veri kümesinin kalite ve doğrulama raporu beklenen standartları sağlamıyor veya bozulmuş görünüyor. "
         "Güvenlik ve veri tutarlılığı ilkeleri gereği doğrulanmamış veriyle işlem yürütülmez."
+    ),
+    # Dış kaynaktan veri edinmenin refüzleri. Üçü isteğin kendisiyle ilgili
+    # (onay, politika sınırı, istek hızı), üçü kaynağın beyan ettiği kuralların
+    # okunamamasıyla: kuralı göremediğimiz bir kaynak, kuralsız bir kaynak
+    # değildir, o yüzden hepsi çekimi durdurur.
+    "approval_required": (
+        "Bu adım dış bir kaynağa ağ isteği yapacağı için önce onayınızı bekliyorum. "
+        "Onayınız olmadan dışarıdan veri çekmiyorum; öneriyi onaylarsanız aynı "
+        "istekle kaldığım yerden devam ederim."
+    ),
+    "source_route_unverified": (
+        "Bu ifade için tanımlı bir dış kaynak var, ancak hangi seri kodunun "
+        "istendiği henüz kimse tarafından doğrulanmadı. Adı doğru görünen "
+        "yanlış bir seriyi çekmektense beklemeyi tercih ediyorum; kod "
+        "doğrulandığında bu soru çalışır."
+    ),
+    "source_policy_violation": (
+        "İstenen çekim, kaynağın izin verilen sunucu, veri kümesi ya da dönem "
+        "sınırlarının dışında kalıyor. Bu sınırlar kaynağın kendi yapılandırmasında "
+        "yazılı; izin verilen bir veri kümesi ve daha dar bir dönem aralığıyla "
+        "yeniden deneyebilirsiniz."
+    ),
+    "source_rate_limited": (
+        "Kaynağa kısa sürede çok fazla istek gittiği için bu çekimi durdurdum. "
+        "Kaynağın istek sınırını aşmamak beklemeyi gerektiriyor; bir süre sonra "
+        "aynı soruyu yineleyebilirsiniz."
+    ),
+    "unknown_source_adapter": (
+        "İstenen veriyi hangi kaynaktan alacağımı bilmiyorum, çünkü bu kaynak "
+        "tanıdığım kaynaklar arasında değil. Yalnızca kuralları önceden belirlenmiş "
+        "kaynaklardan veri çekiyorum; tanıdığım bir kaynağı adlandırırsanız devam ederim."
+    ),
+    "source_not_mapped": (
+        "Sorunuzdaki seri veri kataloğunda kayıtlı değil ve tanımlı bir dış veri "
+        "kaynağıyla da eşleştirilemedi. Tahminle veri çekmiyorum; eşleşen bir dış "
+        "kaynak kuralı eklendiğinde bu seri otomatik olarak edinilebilir."
+    ),
+    "acquisition_unavailable": (
+        "Dış veri kaynağından veri alma servisine şu anda ulaşılamıyor veya kaynak "
+        "isteği reddetti. Veri edinilemediği için analiz başlatılmadı."
+    ),
+    "acquisition_budget_exhausted": (
+        "Bu analiz çalıştırması için belirlenen dış veri edinme deneme sınırına ulaşıldı. "
+        "Sonsuz döngüleri ve mükerrer istekleri önlemek için işlem durduruldu."
+    ),
+    "promotion_quality_failed": (
+        "Kalıcı hale getirilmek istenen dış seri kalite kontrolünden geçemedi, "
+        "bu yüzden kataloğa yazmadım. Yinelenen dönem ya da okunamayan değer "
+        "içeren bir seriyi kalıcı kılmak, sonraki her soruya aynı hatayı taşır."
+    ),
+    "acquisition_quality_failed": (
+        "Kaynaktan çekilen veri kalite kontrolünden geçemedi, bu yüzden onu ne "
+        "kataloğa ne de hesaba aldım. Eksik, yinelenmiş ya da şüpheli görünen "
+        "gözlemlerden sayı üretmiyorum."
+    ),
+    "source_config_unreadable": (
+        "Kaynağın hangi kurallarla çekilebileceğini bildiren yapılandırma okunamadı. "
+        "Sınırlarını göremediğim bir kaynağa istek yapmıyorum; bu bizim tarafımızdaki "
+        "bir sorun ve düzeltilmesi gerekiyor."
+    ),
+    "source_config_missing": (
+        "Bu kaynak için hangi veri kümelerinin çekilebileceğini bildiren bir "
+        "yapılandırma bulunmuyor. Tanımlı sınırı olmayan bir kaynaktan veri almıyorum; "
+        "bu bizim tarafımızda tamamlanması gereken bir eksik."
+    ),
+    "source_config_ambiguous": (
+        "Aynı kaynağı birden fazla yapılandırma sahipleniyor ve hangisinin geçerli "
+        "olduğunu kendi başıma seçmiyorum. İki farklı kural arasından seçim yapmak, "
+        "veriyi yanlış sınırlarla çekmenin en sessiz yolu."
+    ),
+    "source_config_invalid": (
+        "Kaynağın yapılandırması, izin verilen veri kümesi listesi ya da seri kodu "
+        "kuralı bakımından eksik. Sınırları tam yazılmamış bir kaynaktan veri "
+        "çekmiyorum; önce yapılandırmanın tamamlanması gerekiyor."
     ),
     "coverage_incomplete": (
         "Birleştirilmek istenen serilerin dönem kapsamları tam olarak örtüşmüyor. "
@@ -245,16 +329,16 @@ EXPLANATIONS: dict[str, str] = {
         "Farklı sıklıktaki serileri dönüştürme kuralı olmadan yan yana getirmek yanıltıcı sonuç doğurur."
     ),
     "join_semantics_incompatible": (
-        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor; "
-        "uyumsuz serileri aynı hesapta sessizce kullanmadım."
+        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor. "
+        "Uyumsuz serileri aynı hesapta sessizce kullanmadım."
     ),
     "multi_dataset_join_unsupported": (
-        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok; "
-        "işlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
+        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok. "
+        "İşlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
     ),
     "multi_series_cross_dataset_unsupported": (
-        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor; "
-        "hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
+        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor. "
+        "Hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
     ),
     # --- Web boundary: what the caller asked for ---------------------------
     "url_invalid": (

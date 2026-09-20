@@ -25,6 +25,7 @@ from ..contracts.evidence import AnalysisAssertion, Finding
 ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
     Phase.CLASSIFY: frozenset(),
     Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search"}),
+    Phase.DATA_ACQUISITION: frozenset({"acquire_source_series", "resolve_series", "lakehouse"}),
     Phase.METHOD_GROUNDING: frozenset({"resolve_series", "inspect_artifact"}),
     Phase.PLAN_VALIDATION: frozenset(),
     # `apply_operator` is here and nowhere else. An operator produces a derived
@@ -57,6 +58,7 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
 PHASE_ORDER: tuple[Phase, ...] = (
     Phase.CLASSIFY,
     Phase.SERIES_GROUNDING,
+    Phase.DATA_ACQUISITION,
     Phase.METHOD_GROUNDING,
     Phase.PLAN_VALIDATION,
     Phase.RECIPE_EXECUTION,
@@ -75,6 +77,14 @@ ALLOWED_TRANSITIONS: dict[Phase, frozenset[Phase]] = {
         {Phase.SERIES_GROUNDING, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
     ),
     Phase.SERIES_GROUNDING: frozenset(
+        {
+            Phase.DATA_ACQUISITION,
+            Phase.METHOD_GROUNDING,
+            Phase.WAITING_FOR_USER,
+            Phase.INCONCLUSIVE,
+        }
+    ),
+    Phase.DATA_ACQUISITION: frozenset(
         {Phase.METHOD_GROUNDING, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
     ),
     Phase.METHOD_GROUNDING: frozenset(
@@ -102,6 +112,7 @@ ALLOWED_TRANSITIONS: dict[Phase, frozenset[Phase]] = {
         {
             Phase.CLASSIFY,
             Phase.SERIES_GROUNDING,
+            Phase.DATA_ACQUISITION,
             Phase.METHOD_GROUNDING,
             Phase.PLAN_VALIDATION,
             Phase.RESULT_VERIFICATION,

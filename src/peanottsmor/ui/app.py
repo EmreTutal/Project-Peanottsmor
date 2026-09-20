@@ -172,15 +172,18 @@ _CHECK_STATUS_BADGE = {
 }
 
 
-def _render_trace_panel(st, trace) -> None:
+def _render_trace_panel(st, trace, *, framed: bool = True) -> None:
     """Show how the answer was produced, straight from the run's own record.
 
     Structured badges/groups (T12-D004) instead of a flat caption list, but
     the same rule as before still holds: every value quotes the record
     directly, nothing here is computed, rounded or rephrased.
+
+    `framed=False` drops the expander for callers that already gave the panel
+    a place of its own -- a tab does not need a second lid on it.
     """
 
-    with st.expander("Bu cevap nasıl üretildi"):
+    with (st.expander("Bu cevap nasıl üretildi") if framed else st.container()):
         header = st.columns([3, 2, 2])
         header[0].caption(f"Koşu: `{trace.run_id}`")
         if trace.checks:
@@ -464,16 +467,22 @@ def main() -> None:
         "--ptm-font-mono: 'JetBrains Mono', ui-monospace, monospace;"
         "}"
         '[data-testid="stAppViewContainer"], [data-testid="stMain"] {'
-        # A faint, fixed geometric mesh -- decoration, not data; never a data:
-        # URI built from anything fetched, just two repeating linear gradients.
+        # Flat page plane. The decorative mesh that used to sit here was
+        # dropped 20 Sept: it competed with the charts and read as noise
+        # behind the tables.
         "background-color: var(--ptm-page);"
-        "background-image: "
-        "repeating-linear-gradient(115deg, rgba(57,135,229,0.05) 0px, "
-        "rgba(57,135,229,0.05) 1px, transparent 1px, transparent 96px), "
-        "repeating-linear-gradient(25deg, rgba(57,135,229,0.035) 0px, "
-        "rgba(57,135,229,0.035) 1px, transparent 1px, transparent 96px);"
-        "background-attachment: fixed;"
         "}"
+        # Charts now carry our own Altair theme and are handed to Streamlit
+        # with `theme=None`, so the Vega tooltip no longer inherits
+        # Streamlit's dark styling and has to be dressed here.
+        "#vg-tooltip-element {"
+        "background: var(--ptm-surface) !important; color: var(--ptm-ink) !important;"
+        "border: 1px solid rgba(255,255,255,0.12) !important; border-radius: 6px;"
+        "font-family: var(--ptm-font-mono) !important; font-size: 12px;"
+        "box-shadow: 0 6px 20px rgba(0,0,0,0.45);"
+        "}"
+        "#vg-tooltip-element td.key { color: var(--ptm-ink-muted) !important; }"
+        "#vg-tooltip-element td.value { color: var(--ptm-ink) !important; }"
         "h1, h2, h3, .stApp [data-testid=\"stMarkdownContainer\"] h1, "
         "button[kind], button[data-testid=\"stBaseButton-primary\"] {"
         "font-family: var(--ptm-font-display) !important; letter-spacing: 0.01em;"
@@ -693,8 +702,9 @@ def _render_source_link(st, source: str) -> None:
         st.caption(redacted)
 
 
-def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
-    st.subheader("Kaynak ve kanıt")
+def _render_evidence_card(st, answer: AnswerResponse, trace, *, heading: bool = True) -> None:
+    if heading:
+        st.subheader("Kaynak ve kanıt")
     script = _script_id(answer)
     if script == "extract_bddk_monthly_web":
         st.caption(
@@ -778,6 +788,291 @@ _ANOMALY_MARK_COLOR = "#d03b3b"
 #: and the regime band's explicit `y2`, so the band always spans the full
 #: chart regardless of the line's own data-driven y-scale.
 _GENERIC_CHART_HEIGHT_PX = 220
+#: Vertical room the chart title and the month labels take outside the
+#: plotting area, added on top of the plot height when the chart is handed to
+#: Streamlit so the plot itself keeps the height the regime band assumes.
+_CHART_CHROME_PX = 70
+
+#: Readable Turkish headings for the columns our recipes publish. A label is
+#: presentation only: the raw column name travels with it in every table
+#: header's help text, so nobody has to trust this map to read the numbers.
+_COLUMN_LABELS = {
+    "month_start": "Ay",
+    "period": "Dönem",
+    "housing_loans_total_try_million": "Konut kredisi stoku (milyon TL)",
+    "housing_loans_nominal_try_million": "Konut kredisi — nominal (milyon TL)",
+    "housing_loans_real_try_million": "Konut kredisi — reel (milyon TL)",
+    "housing_loan_rate_percent": "Konut kredisi faizi (%)",
+    "housing_credit_delta_try_million": "Kredi aylık değişim (milyon TL)",
+    "housing_credit_change_percent": "Kredi aylık değişim (%)",
+    "housing_rate_delta_percentage_point": "Faiz aylık değişim (puan)",
+    "rate_decreased": "Faiz düştü",
+    "rate_down_credit_not_increased": "Faiz düştü, kredi artmadı",
+    "percent_change": "Yüzde değişim (%)",
+}
+
+#: Unit suffixes our recipes attach to a column name, longest first so
+#: `_percentage_point` is never read as `_percent`.
+_UNIT_SUFFIXES = (
+    ("_percentage_point", "puan"),
+    ("_try_million", "milyon TL"),
+    ("_percent", "%"),
+    ("_try", "TL"),
+    ("_usd", "USD"),
+    ("_eur", "EUR"),
+    ("_kg", "kg"),
+)
+
+#: Derived-column prefixes, score before flag: `anomaly_score_x` also starts
+#: with `anomaly_`.
+_DERIVED_PREFIX_LABELS = (
+    (_ANOMALY_SCORE_PREFIX, "Anomali skoru"),
+    (_ANOMALY_FLAG_PREFIX, "Anomali"),
+    (_REGIME_PREFIX, "Rejim"),
+)
+
+#: How many columns get a headline metric card above the tabs.
+_MAX_HEADLINE_METRICS = 3
+
+#: Chart-internal typography stays in the disciplined system sans of the
+#: dataviz skill -- the page's display face is page chrome, not chart chrome.
+_CHART_FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+_CHART_THEME_NAME = "peanottsmor_dark"
+
+
+def _column_label(column: str) -> str:
+    """A human heading for a published column, unit included where the name
+    encodes one. Unknown columns degrade to their own name, never to a guess
+    about what they mean."""
+
+    known = _COLUMN_LABELS.get(column)
+    if known is not None:
+        return known
+    for prefix, heading in _DERIVED_PREFIX_LABELS:
+        if column.startswith(prefix):
+            return f"{heading} — {_column_label(column[len(prefix):])}"
+    for suffix, unit in _UNIT_SUFFIXES:
+        if column.endswith(suffix):
+            stem = column[: -len(suffix)].replace("_", " ").strip()
+            return f"{stem} ({unit})" if stem else unit
+    return column.replace("_", " ")
+
+
+def _tr_number(value: float, decimals: int) -> str:
+    """Turkish digit grouping: thousands with `.`, decimals with `,`."""
+
+    grouped = f"{value:,.{decimals}f}"
+    return grouped.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def _metric_text(column: str, value: float) -> str:
+    if column.endswith("_try_million"):
+        return _tr_number(value, 0 if abs(value) >= 1000 else 2)
+    if column.endswith("_percentage_point"):
+        return _tr_number(value, 2)
+    if column.endswith("_percent"):
+        return "%" + _tr_number(value, 2)
+    return _tr_number(value, 2)
+
+
+def _headline_columns(frame) -> list[str]:
+    month_key = _month_key(frame)
+    return [
+        column
+        for column in frame.columns
+        if column != month_key
+        and frame.schema[column].is_numeric()
+        and not column.startswith((_REGIME_PREFIX, _ANOMALY_FLAG_PREFIX))
+    ][:_MAX_HEADLINE_METRICS]
+
+
+def _render_headline_metrics(st, frame) -> None:
+    """The published table's own last observation, per leading column.
+
+    Quoted, never computed. The value is the last non-null cell and the
+    sparkline is that column's published series; no change, growth or ratio
+    figure is derived here. A number no verifier ever saw must not sit next
+    to the ones that were checked -- deriving one for the card would put an
+    unverified claim in the most prominent spot on the page.
+    """
+
+    columns = _headline_columns(frame)
+    if not columns:
+        return
+    month_key = _month_key(frame)
+    slots = st.columns(len(columns))
+    for slot, column in zip(slots, columns):
+        series = frame.get_column(column).drop_nulls()
+        if series.is_empty():
+            continue
+        observed = series.to_list()
+        help_text = f"Sütun: `{column}`"
+        if month_key is not None:
+            months = (
+                frame.filter(pl.col(column).is_not_null()).get_column(month_key).to_list()
+            )
+            if months:
+                help_text = f"Son gözlem: {str(months[-1])[:7]} · `{column}`"
+        slot.metric(
+            _column_label(column),
+            _metric_text(column, observed[-1]),
+            help=help_text,
+            border=True,
+            chart_data=observed,
+            chart_type="area",
+        )
+
+
+def _table_display_frame(frame):
+    """Display-only casts. Values are never rounded or recomputed here: the
+    month key is trimmed to its `YYYY-MM` prefix and an integer anomaly flag
+    becomes a bool so the table can show a checkbox instead of `1`."""
+
+    month_key = _month_key(frame)
+    casts = []
+    if month_key is not None and frame.schema[month_key] == pl.Utf8:
+        casts.append(pl.col(month_key).str.slice(0, 7).alias(month_key))
+    for column in frame.columns:
+        if (
+            column.startswith(_ANOMALY_FLAG_PREFIX)
+            and not column.startswith(_ANOMALY_SCORE_PREFIX)
+            and frame.schema[column].is_integer()
+        ):
+            casts.append(pl.col(column).cast(pl.Boolean).alias(column))
+    return frame.with_columns(casts) if casts else frame
+
+
+def _table_column_config(st, frame) -> dict:
+    """Turkish headings and number formatting for the verified table.
+
+    Formatting is display-side only -- `format="localized"` asks the browser
+    to group digits, it does not round the published value.
+    """
+
+    config: dict[str, object] = {}
+    for column in frame.columns:
+        label = _column_label(column)
+        help_text = f"Sütun: `{column}`"
+        dtype = frame.schema[column]
+        if dtype == pl.Boolean:
+            config[column] = st.column_config.CheckboxColumn(label, help=help_text)
+        elif dtype.is_numeric():
+            config[column] = st.column_config.NumberColumn(
+                label, help=help_text, format="localized"
+            )
+        else:
+            config[column] = st.column_config.TextColumn(label, help=help_text)
+    return config
+
+
+def _rgba(hex_color: str, alpha: float) -> str:
+    red, green, blue = (int(hex_color[index : index + 2], 16) for index in (1, 3, 5))
+    return f"rgba({red},{green},{blue},{alpha})"
+
+
+def _enable_chart_theme(alt) -> None:
+    """Register and enable the one chart theme, then hand charts to Streamlit
+    with `theme=None` so this is what actually paints.
+
+    Registration runs per render because Streamlit re-executes this module on
+    every rerun; registering the same name overwrites rather than accumulates.
+    """
+
+    @alt.theme.register(_CHART_THEME_NAME, enable=True)
+    def _peanottsmor_dark():  # pragma: no cover - a declaration, not logic
+        return {
+            "config": {
+                "background": "transparent",
+                "font": _CHART_FONT,
+                "view": {"stroke": None},
+                "title": {
+                    "color": "#ffffff",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "anchor": "start",
+                    "offset": 10,
+                },
+                "axis": {
+                    "labelColor": "#c3c2b7",
+                    "titleColor": "#c3c2b7",
+                    "labelFontSize": 11,
+                    "titleFontSize": 11,
+                    "titleFontWeight": 400,
+                    "domain": False,
+                    "ticks": False,
+                    "labelPadding": 8,
+                    "labelOverlap": "greedy",
+                },
+                "axisX": {"grid": False, "labelAngle": 0},
+                "axisY": {
+                    "grid": True,
+                    "gridColor": "rgba(255,255,255,0.07)",
+                    "gridDash": [2, 4],
+                    "tickCount": 5,
+                },
+                "legend": {
+                    "labelColor": "#c3c2b7",
+                    "titleColor": "#c3c2b7",
+                    "labelFontSize": 11,
+                    "orient": "top",
+                    "direction": "horizontal",
+                    "symbolType": "stroke",
+                    "symbolStrokeWidth": 3,
+                    "offset": 6,
+                },
+                "line": {
+                    "strokeWidth": 2,
+                    "interpolate": "monotone",
+                    "strokeCap": "round",
+                    "strokeJoin": "round",
+                },
+                "area": {"interpolate": "monotone", "line": False},
+                "rect": {"stroke": None},
+                "range": {"category": list(_CHART_SERIES_COLORS)},
+            }
+        }
+
+
+def _month_axis(alt, month_key):
+    """Month axis shared by every chart: `2021-01-01` reads as `2021-01`."""
+
+    return alt.X(
+        f"{month_key}:O",
+        title=None,
+        axis=alt.Axis(labelExpr="slice(datum.label, 0, 7)"),
+    )
+
+
+def _multi_series_chart(alt, chart_frame, month_key, columns):
+    """One chart, several comparable series -- used where the columns share a
+    unit (the Q01/Q02 credit pair), so a single y-axis is honest."""
+
+    long = chart_frame.melt(
+        id_vars=[month_key],
+        value_vars=list(columns),
+        var_name="series",
+        value_name="value",
+    )
+    long["series"] = long["series"].map(_column_label)
+    return (
+        alt.Chart(long)
+        .mark_line()
+        .encode(
+            x=_month_axis(alt, month_key),
+            y=alt.Y("value:Q", title=None),
+            color=alt.Color(
+                "series:N",
+                title=None,
+                scale=alt.Scale(range=list(_CHART_SERIES_COLORS)),
+            ),
+            tooltip=[
+                alt.Tooltip(f"{month_key}:O", title="Ay"),
+                alt.Tooltip("series:N", title="Seri"),
+                alt.Tooltip("value:Q", title="Değer", format=",.2f"),
+            ],
+        )
+        .properties(height=_GENERIC_CHART_HEIGHT_PX)
+    )
 
 
 def _month_key(frame) -> str | None:
@@ -788,8 +1083,11 @@ def _month_key(frame) -> str | None:
     return None
 
 
-def _render_generic_chart(st, frame) -> None:
+def _render_generic_chart(st, frame) -> bool:
     """Chart every numeric column against the table's month key (T12).
+
+    Returns whether anything was drawn, so the tab that holds the charts can
+    say why it is empty instead of showing a blank panel.
 
     Q01/Q02 keep their original two-chart look unchanged (special-cased
     first); every other numeric column -- including ones a table keyed by
@@ -800,9 +1098,11 @@ def _render_generic_chart(st, frame) -> None:
 
     import altair as alt
 
+    _enable_chart_theme(alt)
+
     month_key = _month_key(frame)
     if month_key is None:
-        return
+        return False
 
     credit_columns = [
         column
@@ -816,12 +1116,30 @@ def _render_generic_chart(st, frame) -> None:
                 "Nominal seri enflasyonla birlikte yükselir; reel seri aynı "
                 "dönemin fiyatlarıyla ifade edildiği için gerçek hacmi gösterir."
             )
-        st.line_chart(frame.select(month_key, *credit_columns), x=month_key)
+        st.altair_chart(
+            _multi_series_chart(
+                alt,
+                frame.select(month_key, *credit_columns).to_pandas(),
+                month_key,
+                credit_columns,
+            ),
+            theme=None,
+            width="stretch",
+            height=_GENERIC_CHART_HEIGHT_PX + _CHART_CHROME_PX,
+        )
     if "housing_loan_rate_percent" in frame.columns:
         st.subheader("Konut kredisi faizi — yüzde")
         st.caption("Faiz farklı birimde olduğu için ayrı eksende gösterilir.")
-        st.line_chart(
-            frame.select(month_key, "housing_loan_rate_percent"), x=month_key
+        st.altair_chart(
+            _multi_series_chart(
+                alt,
+                frame.select(month_key, "housing_loan_rate_percent").to_pandas(),
+                month_key,
+                ["housing_loan_rate_percent"],
+            ),
+            theme=None,
+            width="stretch",
+            height=_GENERIC_CHART_HEIGHT_PX + _CHART_CHROME_PX,
         )
 
     handled = {month_key, *credit_columns, "housing_loan_rate_percent"}
@@ -837,7 +1155,7 @@ def _render_generic_chart(st, frame) -> None:
         if column not in handled and frame.schema[column].is_numeric()
     ]
     if not base_columns:
-        return
+        return bool(credit_columns) or "housing_loan_rate_percent" in frame.columns
 
     st.subheader("Genel görünüm")
     for index, column in enumerate(base_columns):
@@ -883,16 +1201,49 @@ def _render_generic_chart(st, frame) -> None:
                 )
             )
 
+        label = _column_label(column)
         line = (
             alt.Chart(chart_frame)
             .mark_line(color=color, strokeWidth=2)
             .encode(
-                x=alt.X(f"{month_key}:O", title=None),
-                y=alt.Y(f"{column}:Q", title=column),
+                x=_month_axis(alt, month_key),
+                y=alt.Y(f"{column}:Q", title=None),
             )
         )
-        data_layers = [line]
-        tooltip_fields = [month_key, column] + ([score_col] if has_score else [])
+        data_layers = []
+        # A filled area reads the level faster than a bare line, but only
+        # where the baseline means something: a series that crosses zero
+        # (a delta or a percent change) would get an area hanging off an
+        # arbitrary edge, so those stay lines.
+        series_min = chart_frame[column].min()
+        if series_min is not None and series_min >= 0:
+            data_layers.append(
+                line.mark_area(
+                    # `stack=False`: a single-series area has nothing to stack,
+                    # and the stacked form makes Vega derive `<column>_start` /
+                    # `_end` fields that warn on every null month in the console.
+                    color=alt.Gradient(
+                        gradient="linear",
+                        x1=1,
+                        x2=1,
+                        y1=1,
+                        y2=0,
+                        stops=[
+                            alt.GradientStop(color=_rgba(color, 0.0), offset=0),
+                            alt.GradientStop(color=_rgba(color, 0.32), offset=1),
+                        ],
+                    )
+                ).encode(y=alt.Y(f"{column}:Q", title=None, stack=False))
+            )
+        data_layers.append(line)
+        tooltip_fields = [
+            alt.Tooltip(f"{month_key}:O", title="Ay"),
+            alt.Tooltip(f"{column}:Q", title=label, format=",.2f"),
+        ]
+        if has_score:
+            tooltip_fields.append(
+                alt.Tooltip(f"{score_col}:Q", title="Anomali skoru", format=",.3f")
+            )
 
         if not has_regime:
             # A `nearest=True` point selection needs a geometric nearest-mark
@@ -910,8 +1261,22 @@ def _render_generic_chart(st, frame) -> None:
                 fields=[month_key], nearest=True, on="pointerover", empty=False,
             )
             data_layers.append(
-                line.mark_point(size=60, opacity=0)
-                .encode(tooltip=tooltip_fields)
+                alt.Chart(chart_frame)
+                .mark_rule(color="rgba(255,255,255,0.28)", strokeDash=[3, 3])
+                .encode(
+                    x=_month_axis(alt, month_key),
+                    # Hidden-unless-hovered rather than filtered to the hovered
+                    # row: a filtered layer starts with an empty dataset and
+                    # Vega warns about an infinite extent on every first paint.
+                    opacity=alt.condition(hover, alt.value(1), alt.value(0)),
+                )
+            )
+            data_layers.append(
+                line.mark_point(size=70, filled=True, color=color)
+                .encode(
+                    tooltip=tooltip_fields,
+                    opacity=alt.condition(hover, alt.value(1), alt.value(0)),
+                )
                 .add_params(hover)
             )
 
@@ -932,8 +1297,8 @@ def _render_generic_chart(st, frame) -> None:
                         color=_ANOMALY_MARK_COLOR, filled=True,
                     )
                     .encode(
-                        x=alt.X(f"{month_key}:O", title=None),
-                        y=alt.Y(f"{column}:Q"),
+                        x=_month_axis(alt, month_key),
+                        y=alt.Y(f"{column}:Q", title=None),
                         tooltip=tooltip_fields,
                     )
                 )
@@ -952,13 +1317,26 @@ def _render_generic_chart(st, frame) -> None:
             data_group = data_group.interactive()
         layered = (
             alt.layer(rect_layer, data_group) if rect_layer is not None else data_group
-        ).properties(height=_GENERIC_CHART_HEIGHT_PX)
+        ).properties(height=_GENERIC_CHART_HEIGHT_PX, title=label)
         if has_regime:
             # The regime band's pixel-value y/y2 must not be unified with the
             # line's data-scaled y, or the same projection failure above
             # recurs at the scale-resolution stage.
             layered = layered.resolve_scale(y="independent")
-        st.altair_chart(layered, use_container_width=True)
+        # `theme=None`: Streamlit's own chart theme would override the one
+        # registered above, which is where our palette and typography live.
+        # The explicit height is what keeps the regime band honest: left to
+        # size itself, Streamlit fits the whole drawing -- title and axis
+        # included -- into the view height the band's pixel `y2` assumes, so
+        # the band spilled below the axis. `_CHART_CHROME_PX` is the room the
+        # title and the month labels need outside the plotting area.
+        st.altair_chart(
+            layered,
+            theme=None,
+            width="stretch",
+            height=_GENERIC_CHART_HEIGHT_PX + _CHART_CHROME_PX,
+        )
+    return True
 
 
 def _render_unit_captions(st, frame, answer: AnswerResponse) -> None:
@@ -1042,30 +1420,64 @@ def _render_answer(settings, answer: AnswerResponse) -> None:
 
     table_ref = display_table_ref(answer)
     trace = None
+    trace_problem = None
     if table_ref is not None:
         loaded = _load_trace(settings.repo_root, table_ref)
         if isinstance(loaded, TraceUnavailable):
-            st.caption(str(loaded))
+            trace_problem = str(loaded)
         else:
             trace = loaded
-            _render_trace_panel(st, trace)
 
-    _render_evidence_card(st, answer, trace)
-
+    # Without a table there is nothing to tab through: the evidence card and
+    # the trace are the whole answer, so they stay on the page itself.
     if table_ref is None:
+        if trace is not None:
+            _render_trace_panel(st, trace)
+        elif trace_problem is not None:
+            st.caption(trace_problem)
+        _render_evidence_card(st, answer, trace)
         if answer.status is ExecutionStatus.OK:
             st.error("Sonuç tablosu üretilmedi.")
         return
 
     table_path = _resolve_contained_table_path(settings.repo_root, table_ref.relative_path)
     if table_path is None or not table_path.is_file():
+        if trace is not None:
+            _render_trace_panel(st, trace)
+        _render_evidence_card(st, answer, trace)
         st.caption("Yayımlanmış tablo dosyası yok.")
         return
     frame = pl.read_csv(table_path)
-    st.dataframe(frame, use_container_width=True)
+
+    # The headline numbers and the caveats that qualify them sit above the
+    # tabs: a unit or a "this is not causality" line must not be one click
+    # away from the figure it constrains.
+    _render_headline_metrics(st, frame)
     _render_unit_captions(st, frame, answer)
 
-    _render_generic_chart(st, frame)
+    # Charts first -- the picture is what the demo is read from, and it used
+    # to be the last thing on a page that had to be scrolled to reach it.
+    chart_tab, table_tab, evidence_tab, trace_tab = st.tabs(
+        ["Grafik", "Tablo", "Kaynak ve kanıt", "Nasıl üretildi"]
+    )
+    with chart_tab:
+        if not _render_generic_chart(st, frame):
+            st.caption("Bu tablo aylık bir seri taşımıyor; grafik çizilmedi.")
+    with table_tab:
+        display = _table_display_frame(frame)
+        st.dataframe(
+            display,
+            column_config=_table_column_config(st, display),
+            width="stretch",
+            hide_index=True,
+        )
+    with evidence_tab:
+        _render_evidence_card(st, answer, trace, heading=False)
+    with trace_tab:
+        if trace is not None:
+            _render_trace_panel(st, trace, framed=False)
+        else:
+            st.caption(trace_problem or "Bu koşunun izi okunamadı.")
 
 
 # `streamlit run` executes this file as __main__; without the call the page stays blank.

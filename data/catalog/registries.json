@@ -13,6 +13,12 @@
       "path": "data/catalog/series_registry_full_v1.csv",
       "default_trust": "verified",
       "required": false
+    },
+    {
+      "label": "acquired_v1",
+      "path": "data/catalog/series_registry_acquired_v1.csv",
+      "default_trust": "inferred",
+      "required": false
     }
   ]
 }

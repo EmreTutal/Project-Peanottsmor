@@ -89,7 +89,17 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "data_precondition_failed": ExecutionStatus.ERROR,
     "execution_failed": ExecutionStatus.ERROR,
     "schema_tampered_or_drifted": ExecutionStatus.ERROR,
+    "schema_drift_detected": ExecutionStatus.INVALID,
+    "dataset_stale_refused": ExecutionStatus.INVALID,
     "quality_gate_failed": ExecutionStatus.ERROR,
+    # A source whose declared policy cannot be read is our repository's
+    # defect, not the caller's request: the fetch is refused rather than
+    # run under whatever defaults the adapter class happens to carry.
+    "source_config_unreadable": ExecutionStatus.ERROR,
+    "source_config_missing": ExecutionStatus.ERROR,
+    "source_config_ambiguous": ExecutionStatus.ERROR,
+    "source_config_invalid": ExecutionStatus.ERROR,
+    "unknown_source_adapter": ExecutionStatus.INVALID,
     "dataset_not_found": ExecutionStatus.INVALID,
     "policy_denied": ExecutionStatus.INVALID,
     "coverage_incomplete": ExecutionStatus.INVALID,
@@ -102,7 +112,14 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "multi_series_cross_dataset_unsupported": ExecutionStatus.INVALID,
     "approval_required": ExecutionStatus.INVALID,
     "source_policy_violation": ExecutionStatus.INVALID,
+    # A route exists for the phrase, but nobody has confirmed that its
+    # series codes are the series its name claims. Fetching anyway is how
+    # an authoritative source publishes the wrong number.
+    "source_route_unverified": ExecutionStatus.INVALID,
     "source_rate_limited": ExecutionStatus.INVALID,
+    "source_not_mapped": ExecutionStatus.INVALID,
+    "acquisition_budget_exhausted": ExecutionStatus.INVALID,
+    "acquisition_unavailable": ExecutionStatus.INCONCLUSIVE,
     # Web boundary: caller-policy refusals.
     "url_invalid": ExecutionStatus.INVALID,
     "url_policy_denied": ExecutionStatus.INVALID,
@@ -118,6 +135,13 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     # honest; the bytes or the budget did not yield a claim. Mapping either to
     # `invalid` would invite a planner repair; mapping a timeout to `error`
     # would dress a limit as a defect.
+    # Bytes arrived and did not yield a usable series. Like a malformed
+    # document, that is the outside world failing to answer, not our storage
+    # failing: calling it an error would dress a source's bad month as a defect.
+    "acquisition_quality_failed": ExecutionStatus.INCONCLUSIVE,
+    # Same reasoning for a promoted document: the bytes were read and did
+    # not yield a series worth keeping. Nothing in our storage failed.
+    "promotion_quality_failed": ExecutionStatus.INCONCLUSIVE,
     "malformed_document": ExecutionStatus.INCONCLUSIVE,
     "parser_timeout": ExecutionStatus.INCONCLUSIVE,
     "search_backend_unavailable": ExecutionStatus.INCONCLUSIVE,

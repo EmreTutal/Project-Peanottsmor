@@ -25,7 +25,9 @@ from ..validation.dataset import file_sha256
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
 FULL_V1_REGISTRY_RELATIVE = Path("data") / "catalog" / "series_registry_full_v1.csv"
+ACQUIRED_REGISTRY_RELATIVE = Path("data") / "catalog" / "series_registry_acquired_v1.csv"
 ALIASES_RELATIVE = Path("data") / "catalog" / "series_aliases.csv"
+ALIASES_ACQUIRED_RELATIVE = Path("data") / "catalog" / "series_aliases_acquired.csv"
 
 #: Which registry files make up the catalog, in order, and how far each is
 #: trusted. Data, not code: a domain brings its own registries by listing them.
@@ -219,6 +221,11 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
 
     alias_path = repo_root / ALIASES_RELATIVE
     aliases = _aliases(alias_path, set(seen)) if alias_path.is_file() else {}
+    acquired_alias_path = repo_root / ALIASES_ACQUIRED_RELATIVE
+    if acquired_alias_path.is_file():
+        acquired_aliases = _aliases(acquired_alias_path, set(seen))
+        for sid, a_list in acquired_aliases.items():
+            aliases.setdefault(sid, []).extend(a_list)
 
     catalog = [
         _series_meta(
@@ -229,3 +236,10 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     if not catalog:
         raise CatalogError("Seri kaydi bos")
     return tuple(catalog)
+
+
+def compute_catalog_revision(repo_root: Path) -> str:
+    """Compute the deterministic catalog revision string from registry manifests and files."""
+    sources = registry_sources(repo_root)
+    revision_parts = [f"{label}@{file_sha256(path)[:12]}" for path, label, _ in sources]
+    return "+".join(revision_parts)

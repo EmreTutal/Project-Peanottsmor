@@ -444,7 +444,7 @@ def test_execute_step_loops_typed_tools_without_document_bytes(tmp_path) -> None
         script_ref=ScriptRef(script_id=Q01_SCRIPT, version="1.0.0"),
         arguments={},
     )
-    _select, _validate, execute_step, _finish = _build_nodes(deps, carrier)
+    execute_step = _build_nodes(deps, carrier).execute_step
     hashed = question_sha256(QUESTION_Q01)
     initial = to_graph_state(
         RunStateModel(

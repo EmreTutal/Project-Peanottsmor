@@ -38,6 +38,8 @@ class SourcePolicy(BaseModel):
     max_range_months: int = 120
     rate_limit_per_minute: int = 60
     require_confirmation: bool = True
+    allowed_datasets: tuple[str, ...] = ()
+    series_code_pattern: str | None = None
 
 
 class SourceFetchRequest(BaseModel):

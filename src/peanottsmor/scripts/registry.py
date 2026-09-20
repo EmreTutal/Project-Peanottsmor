@@ -194,6 +194,29 @@ class ScriptRegistry:
         entry = self._by_key.get((ref.script_id, ref.version))
         return entry if isinstance(entry, RegisteredWorkflow) else None
 
+    def resolve_ref(self, script_id: str) -> ScriptRef:
+        """The registered ref for `script_id`, version included.
+
+        A caller that needs a specific script by name -- a deterministic
+        fallback, say -- must not spell its version itself: a hand-written
+        `"1.0.0"` keeps compiling after the script is versioned up and then
+        fails at plan compilation with a reference to a script that no longer
+        exists under that number.
+        """
+
+        matches = sorted(
+            {key for key in self._by_key if key[0] == script_id}
+        )
+        if not matches:
+            raise RegistryError(f"Script is not registered: {script_id}")
+        if len(matches) > 1:
+            versions = ", ".join(version for _, version in matches)
+            raise RegistryError(
+                f"{script_id} birden fazla sürümle kayıtlı ({versions}); "
+                "sürüm açıkça belirtilmeli"
+            )
+        return ScriptRef(script_id=matches[0][0], version=matches[0][1])
+
     def selectable(self) -> tuple[ScriptSpec, ...]:
         """The selector's whole menu: recipes and bounded workflows, never operators.
 

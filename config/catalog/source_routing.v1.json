@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Deterministic mapping from unresolved series tokens/phrases to external source candidates (Phase C). fetch_window is the whole-month range each route is pulled over; the source's own config says how those months are spelled in a request.",
+  "routes": [
+    {
+      "route_id": "evds_cpi_monthly",
+      "tokens": [
+        "tufe",
+        "cpi",
+        "enflasyon",
+        "tuketici_fiyat"
+      ],
+      "source_id": "evds",
+      "dataset_id": "evds_monthly",
+      "series_codes": [
+        "TP.FG.J0"
+      ],
+      "target_series_id": "evds.cpi.acquired_monthly",
+      "series_name": "Tüketici Fiyat Endeksi Genel",
+      "target_frequency": "monthly",
+      "unit": "index",
+      "stock_or_flow": "index",
+      "aliases": [
+        "tufe",
+        "cpi",
+        "enflasyon",
+        "tuketici_fiyat_endeksi"
+      ],
+      "fetch_window": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      },
+      "verified": false,
+      "_verification_note": "series_codes canli kaynakta dogrulanmadi; dogrulanana kadar bu rota edinme tetiklemez"
+    },
+    {
+      "route_id": "evds_policy_rate_monthly",
+      "tokens": [
+        "politika_faizi",
+        "repo_faizi",
+        "mb_faiz"
+      ],
+      "source_id": "evds",
+      "dataset_id": "evds_monthly",
+      "series_codes": [
+        "TP.KTF17"
+      ],
+      "target_series_id": "evds.policy_rate.acquired_monthly",
+      "series_name": "Bir Hafta Vadeli Repo İhale Faiz Oranı",
+      "target_frequency": "monthly",
+      "unit": "percent",
+      "stock_or_flow": "rate",
+      "aliases": [
+        "politika_faizi",
+        "repo_faizi",
+        "tcmb_politika_faizi"
+      ],
+      "fetch_window": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      },
+      "verified": false,
+      "_verification_note": "series_codes canli kaynakta dogrulanmadi; dogrulanana kadar bu rota edinme tetiklemez"
+    },
+    {
+      "route_id": "bddk_consumer_cards_monthly",
+      "tokens": [
+        "kredi_karti",
+        "bireysel_kart",
+        "kart_borcu"
+      ],
+      "source_id": "bddk",
+      "dataset_id": "bddk_monthly",
+      "series_codes": [
+        "1005"
+      ],
+      "target_series_id": "bddk.consumer_cards.acquired_monthly",
+      "series_name": "Bireysel Kredi Kartları Toplam",
+      "target_frequency": "monthly",
+      "unit": "Milyon TL",
+      "stock_or_flow": "flow",
+      "aliases": [
+        "kredi_karti",
+        "bireysel_kart",
+        "kart_borcu"
+      ],
+      "fetch_window": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      },
+      "verified": false,
+      "_verification_note": "series_codes canli kaynakta dogrulanmadi; dogrulanana kadar bu rota edinme tetiklemez"
+    },
+    {
+      "route_id": "bddk_commercial_loans_tl",
+      "tokens": [
+        "ticari_kredi",
+        "kurumsal_kredi",
+        "ticari_nakdi_kredi"
+      ],
+      "source_id": "bddk",
+      "dataset_id": "bddk_monthly",
+      "series_codes": [
+        "1010"
+      ],
+      "target_series_id": "bddk.commercial_loans.acquired_tl",
+      "series_name": "Ticari ve Kurumsal Krediler TL",
+      "target_frequency": "monthly",
+      "unit": "Milyon TL",
+      "stock_or_flow": "flow",
+      "aliases": [
+        "ticari_kredi",
+        "kurumsal_kredi",
+        "ticari_tl_kredi"
+      ],
+      "fetch_window": {
+        "start_month": "2021-01",
+        "end_month": "2026-06"
+      },
+      "verified": false,
+      "_verification_note": "series_codes canli kaynakta dogrulanmadi; dogrulanana kadar bu rota edinme tetiklemez"
+    }
+  ]
+}
