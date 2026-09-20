@@ -195,47 +195,6 @@ def _direction_tr(direction: str) -> str:
     return text
 
 
-#: What each continuation operation computed, as the answer states it.
-_CONTINUATION_PHRASES: dict[str, str] = {
-    "ratio": "{column} sütununun {other_column} sütununa oranı (yüzde)",
-    "pct_change": "{column} sütununun aylık yüzde değişimi",
-    "delta": "{column} sütununun aylık farkı",
-    "rebase_index": "{column} sütununun {base_period} = 100 endeksi",
-    "deflate": (
-        "{column} sütununun {other_column} fiyat endeksiyle {base_period} "
-        "fiyatlarına çevrilmiş reel değeri"
-    ),
-    "conditional_flag": "{column} koşullu işareti",
-}
-
-
-def _continuation_answer(values: dict[str, VerifiedValue]) -> tuple[str, tuple[str, ...]]:
-    """The continuation sentence, from verified names and counts only."""
-
-    operation = str(values["operation"].value)
-    fields = {
-        name: str(values[name].value)
-        for name in ("column", "other_column", "base_period")
-        if name in values
-    }
-    try:
-        computed = _CONTINUATION_PHRASES[operation].format(**fields)
-    except KeyError as exc:
-        raise UnsafeSynthesis(f"İşlem için doğrulanmış değer eksik: {exc}") from exc
-    start, end = _month(values, "start_month"), _month(values, "end_month")
-    rows, empty = _count(values, "row_count"), _count(values, "empty_cell_count")
-    new_column = values["new_column"].value
-    answer = (
-        f"{computed}, {new_column} sütunu olarak eklendi; {start}–{end} dönemindeki "
-        f"{rows} aylık satır ve önceki sütunlar korundu."
-    )
-    if empty:
-        answer += f" Tanımsız veya girdisi eksik {empty} hücre boş bırakıldı."
-    used = ["operation", "new_column", "start_month", "end_month", "row_count", "empty_cell_count"]
-    used.extend(fields)
-    return answer, tuple(used)
-
-
 def _publish_claim_material(
     payload: AnalysisPayload,
     report: VerificationReport,

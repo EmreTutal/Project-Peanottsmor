@@ -39,9 +39,12 @@ PERCENT = "yüzde"
 
 AnyColumn = TableColumn | DerivedColumn
 
-#: What a difference may be taken of. All five: subtracting two of anything
-#: comparable is meaningful, and the result is a change during a period.
-_DELTA_ACCEPTS = frozenset(MeasureType)
+#: What a difference may be taken of. Every measure except FLAG: subtracting
+#: two of anything comparable is meaningful, and the result is a change during
+#: a period. A boolean has no difference -- "the change between true and
+#: false" is not a quantity, and letting it through here is exactly how it
+#: would end up labelled "yüzde puan" downstream.
+_DELTA_ACCEPTS = frozenset(MeasureType) - {MeasureType.FLAG}
 
 #: Measures whose values are proportions, so a difference between two of them
 #: is in percentage points. `RATIO` belongs here as much as `RATE` does:
@@ -80,7 +83,7 @@ def delta_output(column: AnyColumn) -> tuple[str, MeasureType]:
     saying "yüzde" would be the error this whole module exists to prevent.
     """
 
-    if column.measure_type not in _DELTA_ACCEPTS:  # pragma: no cover - all five
+    if column.measure_type not in _DELTA_ACCEPTS:
         _refuse("delta", column, _DELTA_ACCEPTS)
     if column.measure_type in _PROPORTIONS:
         return PERCENTAGE_POINT, MeasureType.FLOW
@@ -165,3 +168,55 @@ def deflate_output(
             f"({prices.measure_type.value}); deflatör olarak kullanılamaz",
         )
     return f"{column.unit} ({base_period} fiyatlarıyla)", column.measure_type
+
+
+def compare_columns(left: AnyColumn, right: AnyColumn) -> None:
+    """Refuse comparing two columns that are not the same kind of quantity.
+
+    `conditional_flag` is the one operator that compares columns instead of
+    combining them arithmetically, and nothing about a comparison makes two
+    incommensurable numbers safe to put on either side of `<`: a level in TRY
+    million is not less than or greater than a percentage change, and a rate is
+    not less than its own delta in percentage points. The rule is the same one
+    `ratio_output` already enforces for a divide -- same `measure_type` and the
+    same `unit` -- because a comparison and a ratio ask the same question:
+    are these two numbers the same kind of thing.
+    """
+
+    if left.measure_type is not right.measure_type:
+        raise OperatorError(
+            MEASURE_TYPE_UNSUPPORTED,
+            f"{left.name!r} ({left.measure_type.value}) ile {right.name!r} "
+            f"({right.measure_type.value}) karşılaştırılamaz; ölçü tipleri farklı",
+        )
+    if left.unit != right.unit:
+        raise OperatorError(
+            UNIT_MISMATCH,
+            f"{left.name!r} birimi {left.unit!r}, {right.name!r} birimi "
+            f"{right.unit!r}; farklı birimlerin karşılaştırılması bir koşul değildir",
+        )
+
+
+def compare_literal(column: AnyColumn, value: object) -> None:
+    """Refuse a literal whose type does not match what the column can hold.
+
+    A FLAG column is a predicate result; the only honest thing to compare it
+    to is `true` or `false`. Every other measure is a number, so a string
+    literal -- most often a column name typed where `0` was meant -- is
+    refused here rather than silently becoming an always-null comparison.
+    """
+
+    if column.measure_type is MeasureType.FLAG:
+        if not isinstance(value, bool):
+            raise OperatorError(
+                MEASURE_TYPE_UNSUPPORTED,
+                f"{column.name!r} boolean bir sütun; yalnız true/false ile "
+                "karşılaştırılabilir",
+            )
+        return
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise OperatorError(
+            MEASURE_TYPE_UNSUPPORTED,
+            f"{column.name!r} sayısal bir sütun ({column.measure_type.value}); "
+            "yalnız sayısal bir literal ile karşılaştırılabilir",
+        )

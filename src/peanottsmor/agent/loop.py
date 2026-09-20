@@ -20,6 +20,7 @@ from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, Executio
 from ..evidence.artifacts import LoadedArtifact
 from .completion import CompletionGate
 from .context import active_metadata
+from .deliverables import compute_deliverable_statuses
 from .contracts import (
     AgentActionError,
     AgentActionName,
@@ -80,6 +81,48 @@ def _detail_tr(observation: AgentObservation) -> str | None:
     if observation.warnings_tr:
         return observation.warnings_tr[0]
     return None
+
+
+def _acceptance_mismatch_warning(
+    plan: AnalysisPlan, action: ToolAgentAction, observation: AgentObservation
+) -> str | None:
+    """A same-turn warning when an `OK` step's produced column does not match
+    what a `column`/`flag` deliverable it claims to satisfy actually expects.
+
+    Measured live on Q1 (2026-09-20): a `revise_plan` swapped the operation a
+    step ran (`pct_change` for `delta`) without updating the deliverable's
+    `acceptance.output_column` to match. Every remaining step still reported
+    `OK`; the mismatch stayed invisible until `CompletionGate` discovered it
+    after the run had already ended, too late for the model to act on. This
+    puts the same fact in front of the model on the very turn it happens, so
+    it can `revise_plan` the acceptance immediately instead of finding out
+    only when it tries to `answer` (see the `AnswerAgentAction` handling
+    below, which is the backstop for whenever this warning goes unread).
+    """
+
+    if observation.status is not ExecutionStatus.OK:
+        return None
+    produced = observation.summary.get("new_column") or observation.summary.get("output_column")
+    if not produced:
+        return None
+    deliverable_map = {d.id: d for d in plan.deliverables}
+    mismatched = [
+        (deliv_id, getattr(deliverable_map[deliv_id].acceptance, "output_column", None))
+        for deliv_id in action.satisfies
+        if deliv_id in deliverable_map
+        and deliverable_map[deliv_id].acceptance.kind in ("column", "flag")
+        and getattr(deliverable_map[deliv_id].acceptance, "output_column", None) != produced
+    ]
+    if not mismatched:
+        return None
+    expectations = "; ".join(
+        f"{deliv_id} teslimi {expected!r} bekliyor" for deliv_id, expected in mismatched
+    )
+    return (
+        f"Bu adım {produced!r} sütununu üretti; {expectations}. Sütun adı "
+        "acceptance.output_column ile eşleşmiyor -- devam etmeden önce "
+        "revise_plan ile acceptance'ı güncelleyin."
+    )
 
 
 def _record(observations: list[AgentObservation], emit: ProgressCallback) -> None:
@@ -163,8 +206,21 @@ def advance_conversation_state(
     result: AgentRunResult,
     plan: AnalysisPlan | None = None,
 ) -> AgentConversationState:
-    """Safely advance AgentConversationState if run was OK, preserving the last safe table otherwise."""
-    if result.answer.status is not ExecutionStatus.OK:
+    """Advance the active table on any run that did not fail verification,
+    but only record deliverables as done on a genuine `OK`.
+
+    These are two different claims. `ERROR` means a verification/lineage
+    check failed, so nothing this run published is trustworthy and the prior
+    table is kept. `INCONCLUSIVE` -- the budget ran out, or a later
+    deliverable was never verified -- can still have published a table from
+    its earlier, independently verified steps, and `Acilis_Konusmasi.md`
+    wants a follow-up question able to keep working on that table
+    regardless. Marking every required deliverable "verified" is a stronger
+    claim than "a table exists" and stays gated on `OK`, the same status
+    `CompletionGate` itself requires before it would say the same thing.
+    """
+
+    if result.answer.status is ExecutionStatus.ERROR:
         return state
 
     latest_table = next(
@@ -178,7 +234,7 @@ def advance_conversation_state(
     )
 
     completed: list[DeliverableSummary] = list(state.completed_deliverables)
-    if plan:
+    if plan and result.answer.status is ExecutionStatus.OK:
         for d in plan.deliverables:
             if d.required and not any(cd.deliverable_id == d.id for cd in completed):
                 completed.append(
@@ -197,7 +253,11 @@ def advance_conversation_state(
         revision=state.revision + 1,
         active_artifact=active_ref,
         completed_deliverables=tuple(completed),
-        last_successful_run_id=result.answer.run_id,
+        last_successful_run_id=(
+            result.answer.run_id
+            if result.answer.status is ExecutionStatus.OK
+            else state.last_successful_run_id
+        ),
     )
 
 
@@ -327,7 +387,7 @@ def run_agent(
         try:
             action = planner.plan(
                 question_tr=question_tr,
-                active_metadata=active_metadata(active),
+                active_metadata=active_metadata(active, repo_root=runtime.repo_root),
                 observations=tuple(observations),
                 step_index=step_index,
                 # The plan and what is already done are loop state, and every
@@ -554,7 +614,67 @@ def run_agent(
 
         if isinstance(action, AnswerAgentAction):
             emit(AgentProgressEvent(step_index=step_index, stage="acting", action="answer"))
-            return finish("answer")
+            # `answer` only ends the run when every required deliverable is
+            # actually verified by the same rule `CompletionGate` will judge
+            # it by (see `deliverables.py`). Ending unconditionally here, as
+            # this used to, let the model declare victory mid-plan and the
+            # gate silently turn the run INCONCLUSIVE afterwards -- the loop
+            # never got a chance to revise the plan the way Goal.md's
+            # plan-execute-observe-replan-answer cycle expects. Now a
+            # premature `answer` costs a turn and names what is missing, and
+            # the model can revise the plan or run the missing step instead.
+            assert current_plan is not None
+            statuses = compute_deliverable_statuses(
+                current_plan, observations, verified_claims, published_tables, documents
+            )
+            missing = [
+                d
+                for d in current_plan.deliverables
+                if d.required and statuses.get(d.id) != "verified"
+            ]
+            if not missing:
+                # `finish()` itself only emits a `stage="done"` event, which
+                # carries no `action` and is invisible as a transcript line
+                # (`step_line_tr` needs both `status` and `action`) -- the
+                # accepted `answer` turn used to vanish from the step list
+                # the same way the refused one used to. This gives it the
+                # same visible checkmark line every other successful action
+                # gets, the full text still coming only from `answer.answer_tr`.
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="answer",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.OK,
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                _record(observations, emit)
+                return finish("answer")
+
+            missing_ids = ", ".join(d.id for d in missing)
+            obs = AgentObservation(
+                step_index=step_index,
+                action="answer",
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.INVALID,
+                error_code="deliverable_not_verified",
+                warnings_tr=(
+                    f"Şu zorunlu teslimler henüz doğrulanmadı: {missing_ids}. "
+                    "Bunları üreten adımları çalıştırın, ya da acceptance "
+                    "alanlarını adımların gerçekte ürettiği sütun adlarıyla "
+                    "eşleşecek şekilde revize edin.",
+                ),
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            _record(observations, emit)
+            if not _register_outcome(budget, obs):
+                return finish("action_invalid", fallback_error_code="deliverable_not_verified")
+            continue
 
         if not isinstance(action, ToolAgentAction):
             obs = AgentObservation(
@@ -611,7 +731,6 @@ def run_agent(
             )
         )
 
-        prior_verified_ids = set(verified_deliverable_ids)
         outcome = execute_action(
             action,
             step_index=step_index,
@@ -623,15 +742,19 @@ def run_agent(
         )
         active = outcome.active
         observations.append(outcome.observation)
+        assert current_plan is not None
+        mismatch_note = _acceptance_mismatch_warning(current_plan, action, outcome.observation)
+        if mismatch_note is not None:
+            observations[-1] = observations[-1].model_copy(
+                update={"warnings_tr": (*observations[-1].warnings_tr, mismatch_note)}
+            )
         if outcome.published_table is not None:
             published_tables[outcome.published_table.artifact_id] = outcome.published_table
         if outcome.document is not None:
             documents.append(outcome.document)
 
-        is_productive = False
         if outcome.observation.status is ExecutionStatus.OK:
             completed_step_ids.add(action.planned_step_id)
-            newly_verified = set(action.satisfies) - prior_verified_ids
             for deliv_id in action.satisfies:
                 verified_deliverable_ids.add(deliv_id)
                 if outcome.observation.verified_answer_tr:
@@ -659,21 +782,23 @@ def run_agent(
                     )
                     verified_claims.append(claim)
 
-            # Determine productivity
-            produced_col = outcome.observation.summary.get("new_column") or outcome.observation.summary.get("output_column")
-            required_cols: set[str] = set()
-            if current_plan:
-                for d in current_plan.deliverables:
-                    if d.required and hasattr(d.acceptance, "output_column"):
-                        required_cols.add(getattr(d.acceptance, "output_column"))
-            produced_required_col = bool(produced_col and produced_col in required_cols)
-
-            if bool(newly_verified) or produced_required_col:
-                is_productive = True
-
         _record(observations, emit)
 
-        if not _register_outcome(budget, outcome.observation, is_productive=is_productive):
+        # A tool step reaches here only after `validate_plan_step` confirmed
+        # its `planned_step_id` is in the plan and not in `completed_step_ids`
+        # -- so any `OK` outcome here is, by construction, a planned step
+        # completed for the first time. Narrowing "productive" further, as
+        # this used to (requiring a newly-verified deliverable or a produced
+        # column matching a required `output_column`), had no real target: it
+        # excluded every successful step whose deliverable had no
+        # `output_column` at all (`table`, `analysis`, `evidence`, `summary`
+        # kinds) unless it happened to be the very first step naming that
+        # deliverable, and three such steps in a row -- a lakehouse step, a
+        # causality step, a change_detection step, none of them a defect --
+        # ended the run with `execution_failed`. `_register_outcome`'s own
+        # default (`is_productive=None` -> `status is OK`) is exactly this
+        # rule, so no override is passed here at all.
+        if not _register_outcome(budget, outcome.observation):
             return finish(
                 "execution_failed",
                 fallback_error_code=outcome.observation.error_code or "execution_failed",

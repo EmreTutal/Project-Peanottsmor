@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from pathlib import Path
@@ -48,7 +49,21 @@ def _active_ref(session_state) -> ActiveArtifactRef | None:
 
 
 def _latest_table_ref(answer: AnswerResponse) -> ActiveArtifactRef | None:
-    if answer.status is not ExecutionStatus.OK:
+    """The table to hand a follow-up question, or `None` if this run
+    published none worth trusting.
+
+    Gated on `ERROR` (a verification/lineage integrity failure), not on the
+    whole run's status: an `INCONCLUSIVE` run -- the budget ran out, or a
+    later deliverable never got verified -- can still have published a table
+    from its earlier, successfully verified steps, and `Acilis_Konusmasi.md`
+    explicitly wants a follow-up question to keep working on that same table
+    ("Soruların aynı pencere ve çalışma bağlamı içinde birbirini takip
+    edebilmesi beklenmektedir"). Requiring `OK` used to mean an otherwise
+    sound table was thrown away -- and its "Aktif çalışma tablosu" caption
+    with it -- for any reason at all short of a clean finish.
+    """
+
+    if answer.status is ExecutionStatus.ERROR:
         return None
     table = next((item for item in reversed(answer.artifacts) if item.kind == "table"), None)
     if table is None:
@@ -63,6 +78,32 @@ def _contained_artifact_path(repo_root: Path, relative_path: str) -> Path | None
     except ValueError:
         return None
     return candidate
+
+
+def _column_units(table_path: Path) -> dict[str, str]:
+    """`{column: unit}`, read from the table version's own `evidence.json`.
+
+    Every published table version carries its columns' `runtime_column_semantics`
+    next to it (`analytics/compute.py`), so this is the same unit each
+    `compute` step already checked before deriving a column -- not a guess
+    made from the CSV alone.
+    """
+
+    evidence_path = table_path.with_name("evidence.json")
+    if not evidence_path.is_file():
+        return {}
+    try:
+        payload = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    semantics = payload.get("runtime_column_semantics")
+    if not isinstance(semantics, dict):
+        return {}
+    return {
+        str(column): str(info["unit"])
+        for column, info in semantics.items()
+        if isinstance(info, dict) and info.get("unit")
+    }
 
 
 def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
@@ -83,8 +124,25 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
         for name, dtype in frame.schema.items()
         if name != period and dtype.is_numeric()
     ]
-    if period and numeric:
+    if not (period and numeric):
+        return
+
+    # A stock in TRY million and a rate in percent on one shared axis makes
+    # the rate line read as flat. Group by the column's own recorded unit
+    # (falling back to one shared chart when no evidence file is found, e.g.
+    # an older artifact) so each scale gets its own chart instead.
+    units = _column_units(path)
+    if not units:
         chart = frame.select([period, *numeric]).to_pandas().set_index(period)
+        st.line_chart(chart, use_container_width=True)
+        return
+
+    groups: dict[str, list[str]] = {}
+    for name in numeric:
+        groups.setdefault(units.get(name, "diğer"), []).append(name)
+    for unit, columns in groups.items():
+        st.caption(f"Birim: {unit}")
+        chart = frame.select([period, *columns]).to_pandas().set_index(period)
         st.line_chart(chart, use_container_width=True)
 
 

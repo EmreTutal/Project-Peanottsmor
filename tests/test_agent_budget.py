@@ -231,10 +231,16 @@ def test_consecutive_invalid_steps_stop_the_run_before_the_step_cap(tmp_path: Pa
     assert len(result.transcript) < 8
 
 
-class UnproductiveOkPlanner:
-    """Turn 1 is plan. Turn 2 fulfills the single required deliverable.
-    Turns 3 and 4 run distinct successful lakehouse queries that satisfy no new deliverables,
-    proving that consecutive_unproductive increments even when status is OK."""
+class RepeatedDeliverableThenOffPlanPlanner:
+    """Turn 1 is plan. Turns 2-4 run three *distinct, never-before-completed*
+    lakehouse steps that all satisfy the same deliverable ("tablo" is
+    re-queried with a wider window each time, a legitimate plan shape).
+    `validate_plan_step` already refuses re-selecting a completed step, so
+    every step that reaches execution is by construction new; each of these
+    three is a genuine success and must count as productive, not merely the
+    first. Once the plan's three steps are exhausted, the planner starts
+    naming step ids the plan never declared, which is what should actually
+    drive the unproductive counter."""
 
     def __init__(self) -> None:
         self.n = 0
@@ -243,7 +249,7 @@ class UnproductiveOkPlanner:
         self.n += 1
         if self.n == 1:
             plan = AnalysisPlan(
-                question_summary_tr="Verimsiz adımlar testi",
+                question_summary_tr="Aynı teslimi tekrar besleyen adımlar testi",
                 deliverables=(
                     DeliverableSpec(
                         id="tablo",
@@ -277,6 +283,9 @@ class UnproductiveOkPlanner:
             )
             return PlanAgentAction(thought_tr="Plan", goal_tr="Analiz planı", plan=plan)
 
+        # Turns 2-4 run the three planned steps; turns 5+ name step ids the
+        # plan never declared (`step_4`, `step_5`, ...), which
+        # `validate_plan_step` refuses as `plan_step_mismatch`.
         return ToolAgentAction(
             action="lakehouse",
             thought_tr="Veri",
@@ -291,20 +300,32 @@ class UnproductiveOkPlanner:
         )
 
 
-def test_unproductive_ok_step_does_not_reset_unproductive_counter(tmp_path: Path) -> None:
+def test_distinct_successful_steps_satisfying_the_same_deliverable_are_all_productive(
+    tmp_path: Path,
+) -> None:
+    """A step that is new and succeeds is productive, whether or not its
+    deliverable was already verified by an earlier step -- narrowing this
+    further used to end a run with `execution_failed` after three genuinely
+    successful, distinct steps (a lakehouse call re-querying a wider window,
+    say) simply because none of them was the *first* to satisfy its
+    deliverable."""
     runtime = make_runtime(tmp_path)
     result = run_agent(
-        "verimsiz ama başarılı adımlar",
-        planner=UnproductiveOkPlanner(),
+        "aynı teslimi besleyen üç farklı adım",
+        planner=RepeatedDeliverableThenOffPlanPlanner(),
         runtime=runtime,
         budget=AgentBudget(max_agent_steps=10, max_consecutive_unproductive=2),
     )
-    # Turn 1: plan
-    # Turn 2: step 1 (productive: tablo verified) -> consecutive_unproductive = 0
-    # Turn 3: step 2 (unproductive: tablo was already verified) -> consecutive_unproductive = 1
-    # Turn 4: step 3 (unproductive: tablo was already verified) -> consecutive_unproductive = 2 -> STOP
-    assert len(result.transcript) == 4
-    assert all(obs.status is ExecutionStatus.OK for obs in result.transcript)
+    # Turns 1-4 (plan, step_1, step_2, step_3) are all OK and all productive,
+    # so the unproductive streak never advances past turn 4. Turns 5 and 6
+    # name step ids outside the plan and are genuinely unproductive; two of
+    # those in a row is what ends the run.
+    assert [obs.status for obs in result.transcript[:4]] == [ExecutionStatus.OK] * 4
+    assert len(result.transcript) == 6
+    assert result.transcript[4].error_code == "plan_step_mismatch"
+    assert result.transcript[5].error_code == "plan_step_mismatch"
+    assert result.answer.status is ExecutionStatus.INCONCLUSIVE
+    assert result.answer.error_code == "plan_step_mismatch"
 
 
 

@@ -88,7 +88,7 @@ _CONTINUATION_PHRASES = {
         "{column} sütununun {other_column} fiyat endeksiyle {base_period} "
         "fiyatlarına çevrilmiş reel değeri"
     ),
-    "conditional_flag": "{column} koşullu işareti",
+    "conditional_flag": "{predicate_tr} koşulu",
 }
 
 
@@ -98,7 +98,7 @@ def operator_continuation_claim(
     operation = str(values["operation"].value)
     fields = {
         name: str(values[name].value)
-        for name in ("column", "other_column", "base_period")
+        for name in ("column", "other_column", "base_period", "predicate_tr")
         if name in values
     }
     try:

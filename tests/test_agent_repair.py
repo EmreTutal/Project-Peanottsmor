@@ -135,10 +135,12 @@ def test_a_repaired_series_id_completes_the_run(tmp_path: Path) -> None:
         ExecutionStatus.INVALID,  # invalid lakehouse call
         ExecutionStatus.OK,  # repaired lakehouse call
         ExecutionStatus.OK,  # compute
+        ExecutionStatus.OK,  # answer (now its own visible transcript line)
     ]
     assert [obs.error_code for obs in result.transcript] == [
         None,
         "series_not_registered",
+        None,
         None,
         None,
     ]

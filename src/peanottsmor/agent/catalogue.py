@@ -412,7 +412,45 @@ def _compute_measure_type_rules_tr() -> dict[str, str]:
             f"{names(operator_measures._LEVEL_ONLY - {MeasureType.INDEX})}; "
             f"other_column {MeasureType.INDEX.value} olmalı"
         ),
-        "conditional_flag": "ölçü tipi kısıtı yok",
+        "conditional_flag": (
+            "kolon başına değil; predicate'teki her karşılaştırma kendi kuralına "
+            "tabidir, bkz. actions.compute.karsilastirma_kurallari"
+        ),
+    }
+
+
+def _compute_comparison_rules_tr() -> dict[str, str]:
+    """The rules `conditional_flag` enforces on every comparison in its
+    predicate AST. Read off `measures.compare_columns`/`compare_literal` and
+    `compute.reject_self_referential_comparisons`, so this cannot promise
+    anything looser than what the operator actually checks.
+
+    Measured live on Q1 (2026-09-20): a predicate compared a rate column to
+    its own delta column (`evds_housing_loan_rate < evds_housing_loan_rate_delta`)
+    instead of comparing the delta to a literal zero. Every row evaluated to
+    `False`; the answer reported that no month qualified when four actually
+    did, and nothing refused the call because the comparison was syntactically
+    valid. These three rules are what closes that gap.
+    """
+
+    return {
+        "sutun_sutun": (
+            "iki sütun karşılaştırılıyorsa ikisinin ölçü tipi (measure_type) "
+            "VE birimi (unit) aynı olmalı; örneğin bir oranı kendi yüzde puan "
+            "cinsinden değişimiyle ya da bir stok sütununu bir yüzde "
+            "sütunuyla karşılaştırma."
+        ),
+        "sutun_literal": (
+            "boolean (flag) bir sütun yalnız true/false ile; sayısal bir "
+            "sütun yalnız sayısal bir literal ile karşılaştırılabilir. Bir "
+            "sütun adını literal (string) olarak yazma."
+        ),
+        "kendi_kaynagi_veya_turevi": (
+            "bir sütunu, kendisinden türetilmiş (delta/pct_change/vb.) bir "
+            "sütunla ya da türediği kaynak sütunla karşılaştırma; "
+            "'faiz düştü' gibi bir koşul için delta sütununu 0 gibi bir "
+            "literal ile karşılaştır, kaynak sütunla değil."
+        ),
     }
 
 
@@ -420,6 +458,7 @@ ACTIONS_TR: dict[str, dict[str, object]] = _build_action_menu()
 ACTIONS_TR["compute"]["operasyon_argumanlari"] = _compute_operation_arguments_tr()
 ACTIONS_TR["compute"]["uretilen_sutun_adi"] = _compute_output_column_rules_tr()
 ACTIONS_TR["compute"]["kabul_edilen_olcu_tipleri"] = _compute_measure_type_rules_tr()
+ACTIONS_TR["compute"]["karsilastirma_kurallari"] = _compute_comparison_rules_tr()
 
 
 def ready_series_catalogue(repo_root: Path) -> tuple[dict[str, object], ...]:

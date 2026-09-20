@@ -170,6 +170,25 @@ def test_the_menu_states_which_measure_types_each_compute_operator_accepts() -> 
         assert measure.value in rules["delta"], measure
 
 
+def test_the_menu_states_conditional_flag_comparison_rules() -> None:
+    """`conditional_flag` has no measure-type restriction on the operator as
+    a whole (unlike `pct_change`/`delta`), but every comparison inside its
+    predicate is still constrained -- and the old text here ("ölçü tipi
+    kısıtı yok") said the opposite. Measured live on Q1 (2026-09-20): a
+    predicate compared a rate column to its own delta column instead of the
+    delta to a literal zero, and nothing in the menu described the rule that
+    would have flagged that before the call was ever made."""
+
+    rules = ACTIONS_TR["compute"]["karsilastirma_kurallari"]
+    assert "measure_type" in rules["sutun_sutun"]
+    assert "unit" in rules["sutun_sutun"] or "birim" in rules["sutun_sutun"]
+    assert "true/false" in rules["sutun_literal"]
+    assert "delta" in rules["kendi_kaynagi_veya_turevi"]
+
+    pointer = ACTIONS_TR["compute"]["kabul_edilen_olcu_tipleri"]["conditional_flag"]
+    assert "karsilastirma_kurallari" in pointer
+
+
 def test_compute_operation_argument_lists_share_the_runtime_contract() -> None:
     """The flat schema must still tell the planner each operation's exact subset."""
 

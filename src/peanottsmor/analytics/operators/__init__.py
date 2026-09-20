@@ -32,7 +32,9 @@ from .conditional_flag import (
     Predicate,
     SCRIPT_REF as CONDITIONAL_FLAG_REF,
     apply_conditional_flag,
+    describe_predicate_tr,
     extract_predicate_columns,
+    iter_comparisons,
 )
 from .deflate import DeflateParams, SCRIPT_REF as DEFLATE_REF, apply_deflate
 from .delta import DeltaParams, SCRIPT_REF as DELTA_REF, apply_delta
@@ -86,5 +88,7 @@ __all__ = [
     "apply_ratio",
     "apply_rebase_index",
     "derived_name",
+    "describe_predicate_tr",
     "extract_predicate_columns",
+    "iter_comparisons",
 ]

@@ -123,7 +123,7 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
 
     result = run_agent(QUERY, planner=WebPlanner(), runtime=runtime, budget=AgentBudget())
 
-    assert [obs.action for obs in result.transcript] == ["plan", "web_search", "web_url"]
+    assert [obs.action for obs in result.transcript] == ["plan", "web_search", "web_url", "answer"]
     assert all(obs.status is ExecutionStatus.OK for obs in result.transcript)
     # No recipe verified a number from the fetched page, so the run is honest
     # about not having a claim -- not a guess dressed as one.

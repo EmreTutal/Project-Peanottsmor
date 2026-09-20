@@ -8,6 +8,7 @@ with an explicit null policy ('propagate', 'false', 'true').
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Literal
 
@@ -20,6 +21,7 @@ from .base import (
     require_column,
     require_free_name,
 )
+from .measures import compare_columns, compare_literal
 
 CONDITIONAL_FLAG_REF = ScriptRef(script_id="conditional_flag", version="1.0.0")
 SCRIPT_REF = CONDITIONAL_FLAG_REF
@@ -92,6 +94,85 @@ def extract_predicate_columns(predicate: Predicate) -> tuple[str, ...]:
 
     _walk(predicate)
     return tuple(cols)
+
+
+def iter_comparisons(predicate: Predicate) -> Iterator[ComparisonPredicate]:
+    """Yield every comparison node in the predicate AST, in discovery order."""
+
+    if isinstance(predicate, ComparisonPredicate):
+        yield predicate
+    elif isinstance(predicate, BooleanPredicate):
+        for item in predicate.items:
+            yield from iter_comparisons(item)
+    elif isinstance(predicate, NotPredicate):
+        yield from iter_comparisons(predicate.item)
+
+
+def validate_predicate_measures(predicate: Predicate, table: DerivedTable) -> None:
+    """Refuse a predicate that compares incommensurable quantities.
+
+    Column vs column must share `measure_type` and `unit`; column vs literal
+    must match the column's kind (a boolean literal for a FLAG column, a
+    numeric literal otherwise). This runs before any row is evaluated, so a
+    dimensionally meaningless predicate -- a rate compared to its own delta, a
+    stock compared to a percentage change, a column compared to a stray string
+    -- is refused rather than silently producing an all-false or all-null
+    column that looks like a real (if boring) answer.
+
+    Every referenced column is assumed present: the caller runs
+    `require_column` over `extract_predicate_columns(predicate)` first.
+    """
+
+    for node in iter_comparisons(predicate):
+        left_col = table.column(node.left.name) if node.left.kind == "column" else None
+        right_col = table.column(node.right.name) if node.right.kind == "column" else None
+        if left_col is not None and right_col is not None:
+            compare_columns(left_col, right_col)
+        elif left_col is not None:
+            compare_literal(left_col, node.right.value)
+        elif right_col is not None:
+            compare_literal(right_col, node.left.value)
+
+
+_OP_TR: dict[str, str] = {
+    "lt": "<",
+    "lte": "≤",
+    "gt": ">",
+    "gte": "≥",
+    "eq": "=",
+    "ne": "≠",
+}
+
+
+def _operand_tr(operand: ColumnOperand | LiteralOperand) -> str:
+    if operand.kind == "column":
+        return operand.name
+    if isinstance(operand.value, bool):
+        return "evet" if operand.value else "hayır"
+    return str(operand.value)
+
+
+def describe_predicate_tr(predicate: Predicate) -> str:
+    """A deterministic Turkish rendering of the predicate AST.
+
+    Built the same way `evaluate_predicate` reads it, so a reader -- and the
+    answer composer -- sees exactly what condition was tested without
+    re-deriving it from the raw AST. This is what would have made a predicate
+    that compares a column to itself instead of to zero visible before
+    publication, not just after independent verification confirmed it was
+    faithfully (and uselessly) executed.
+    """
+
+    if isinstance(predicate, ComparisonPredicate):
+        return (
+            f"{_operand_tr(predicate.left)} {_OP_TR[predicate.op]} "
+            f"{_operand_tr(predicate.right)}"
+        )
+    if isinstance(predicate, BooleanPredicate):
+        joiner = " ve " if predicate.kind == "all" else " veya "
+        parts = [describe_predicate_tr(item) for item in predicate.items]
+        return parts[0] if len(parts) == 1 else joiner.join(f"({part})" for part in parts)
+    return f"değil ({describe_predicate_tr(predicate.item)})"
 
 
 def _to_comparable(val: Any) -> Any:
@@ -205,6 +286,7 @@ def apply_conditional_flag(params: ConditionalFlagParams, table: DerivedTable) -
     inputs = extract_predicate_columns(params.predicate)
     for col_name in inputs:
         require_column(table, col_name)
+    validate_predicate_measures(params.predicate, table)
 
     values: list[bool | None] = []
     for row in table.rows:
@@ -229,7 +311,7 @@ def apply_conditional_flag(params: ConditionalFlagParams, table: DerivedTable) -
             "null_policy": params.null_policy,
         },
         unit="boolean",
-        measure_type=MeasureType.RATIO,
+        measure_type=MeasureType.FLAG,
         frequency=frequency,
     )
 

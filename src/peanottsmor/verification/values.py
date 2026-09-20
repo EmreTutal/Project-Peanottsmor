@@ -39,6 +39,8 @@ def operator_continuation_values(data: object, passed_ids: frozenset[str]) -> Ex
     if "base_period" in summary:
         values["base_period"] = str(summary["base_period"])
     if operation == "conditional_flag":
+        values["predicate_tr"] = str(summary["predicate_tr"])
+        units["predicate_tr"] = "text"
         output_column = str(summary["new_column"])
         matching_periods = [
             str(row.get("period") or row.get("month_start"))[:7]

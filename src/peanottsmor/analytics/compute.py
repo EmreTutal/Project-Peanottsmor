@@ -45,6 +45,7 @@ from .operators import (
     CONDITIONAL_FLAG_REF,
     DEFLATE_REF,
     DELTA_REF,
+    MEASURE_TYPE_UNSUPPORTED,
     PCT_CHANGE_REF,
     RATIO_REF,
     REBASE_INDEX_REF,
@@ -62,7 +63,9 @@ from .operators import (
     apply_pct_change,
     apply_ratio,
     apply_rebase_index,
+    describe_predicate_tr,
     extract_predicate_columns,
+    iter_comparisons,
 )
 from .runtime import AnalysisContext as ExecutionContext
 from .runtime import AnalysisError as ScriptExecutionError
@@ -146,6 +149,7 @@ _MEASURE_FOR_KIND: dict[str, MeasureType] = {
     "rate": MeasureType.RATE,
     "index": MeasureType.INDEX,
     "ratio": MeasureType.RATIO,
+    "flag": MeasureType.FLAG,
 }
 
 #: Units a `change` column is a proportion in. Its difference is then in
@@ -400,6 +404,46 @@ def lift_active_columns(
     return table, semantics
 
 
+def _direct_inputs(column: str, runtime: dict[str, object]) -> tuple[str, ...]:
+    """The columns `column` was itself computed from, per this run's own record."""
+
+    raw = runtime.get(column)
+    if not isinstance(raw, dict):
+        return ()
+    inputs = raw.get("inputs")
+    if not isinstance(inputs, (list, tuple)):
+        return ()
+    return tuple(str(item) for item in inputs)
+
+
+def reject_self_referential_comparisons(
+    predicate: Predicate, runtime: dict[str, object]
+) -> None:
+    """Refuse comparing a column to something it was itself derived from.
+
+    `evds_housing_loan_rate_delta` is computed from `evds_housing_loan_rate`;
+    comparing the two is never a meaningful predicate. `measures.compare_columns`
+    cannot see this on its own -- both sides can share a `measure_type` and
+    `unit` by construction (a `delta` of a rate is percentage points, not the
+    rate's own unit, so that particular pair is already caught there, but a
+    ratio compared to one of its own two source columns would not be) -- so
+    this checks the run's own lineage record instead: a column may not be
+    compared to a column its `runtime_column_semantics` names as an input, in
+    either direction.
+    """
+
+    for node in iter_comparisons(predicate):
+        if node.left.kind != "column" or node.right.kind != "column":
+            continue
+        left, right = node.left.name, node.right.name
+        if right in _direct_inputs(left, runtime) or left in _direct_inputs(right, runtime):
+            raise ScriptExecutionError(
+                MEASURE_TYPE_UNSUPPORTED,
+                f"{left!r} sütunu {right!r} sütununun türevi (ya da tam tersi); "
+                "bir sütun kendi kaynağıyla veya kendi türeviyle karşılaştırılamaz",
+            )
+
+
 def _run_operator(
     params: ApplyOperatorParams, table: DerivedTable, base_period: str | None
 ) -> tuple[DerivedTable, list[str]]:
@@ -456,13 +500,6 @@ def base_defaulted_warning(base_period: str) -> str:
     )
 
 
-def empty_cells_warning(column: str, empty: int) -> str:
-    return (
-        f"{column} sütununda {empty} hücre boş bırakıldı; tanımsız veya girdisi "
-        "eksik dönemler doldurulmadı."
-    )
-
-
 def apply_operator_to_active_table(
     params: BaseModel, context: ExecutionContext
 ) -> AnalysisPayload:
@@ -477,6 +514,7 @@ def apply_operator_to_active_table(
     if params.operation == "conditional_flag":
         assert params.predicate is not None
         inputs = extract_predicate_columns(params.predicate)
+        reject_self_referential_comparisons(params.predicate, runtime)
     else:
         assert params.column is not None
         inputs = (params.column,) + (
@@ -535,13 +573,14 @@ def apply_operator_to_active_table(
     warnings_tr: list[str] = []
     if base_defaulted and base_period is not None:
         warnings_tr.append(base_defaulted_warning(base_period))
-    if operator_warnings:
-        warnings_tr.append(empty_cells_warning(new_column.name, empty))
+    # The operator's own warning is specific (which months a zero base or a
+    # missing input left empty); a generic "N hücre boş" replacement threw that
+    # detail away, so it is kept as the operator produced it.
+    warnings_tr.extend(operator_warnings)
 
     summary: dict[str, object] = {
         "operation": params.operation,
         "operator": operator_label,
-        "column": params.column or params.output_column,
         "new_column": new_column.name,
         "unit": new_column.unit,
         "measure_type": new_column.measure_type.value,
@@ -551,6 +590,8 @@ def apply_operator_to_active_table(
         "empty_cell_count": empty,
         "base_period_defaulted": base_defaulted,
     }
+    if params.column is not None:
+        summary["column"] = params.column
     if params.other_column is not None:
         summary["other_column"] = params.other_column
     if base_period is not None:
@@ -558,6 +599,8 @@ def apply_operator_to_active_table(
     if params.operation == "conditional_flag":
         summary["null_policy"] = params.null_policy or "propagate"
         summary["output_column"] = params.output_column
+        summary["input_columns"] = list(inputs)
+        summary["predicate_tr"] = describe_predicate_tr(params.predicate)
         matching_periods = [
             row_period(row)
             for row in output

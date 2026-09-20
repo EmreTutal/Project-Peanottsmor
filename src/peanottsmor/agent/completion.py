@@ -11,11 +11,12 @@ Enforces the terminal status table:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
 
 from ..contracts import AnswerResponse, ArtifactRef, ExecutionStatus
-from ..evidence.artifacts import LoadedArtifact
+from .answer_composition import compose_answer_tr
+from .deliverables import compute_deliverable_statuses
 from .refusal import explain_refusal
 from .contracts import (
     AgentBudget,
@@ -53,66 +54,12 @@ class CompletionGate:
         fallback_error_code: str | None = None,
         reason_code: str | None = None,
     ) -> CompletionGateOutcome:
-        deliverable_statuses: dict[str, str] = {}
-        claims_by_deliv: dict[str, list[VerifiedClaimRef]] = {}
-        for c in claims:
-            claims_by_deliv.setdefault(c.deliverable_id, []).append(c)
-
-        # 1. Determine status of each deliverable
-        if plan is not None:
-            for deliv in plan.deliverables:
-                col_verified = True
-                if deliv.acceptance.kind in ("column", "flag"):
-                    target_col = getattr(deliv.acceptance, "output_column", None)
-                    if target_col:
-                        found_col = False
-                        for o in observations:
-                            if o.status is ExecutionStatus.OK:
-                                if o.summary.get("output_column") == target_col or o.summary.get("new_column") == target_col:
-                                    found_col = True
-                                    break
-                                cols = o.summary.get("columns")
-                                if isinstance(cols, (list, tuple)) and target_col in cols:
-                                    found_col = True
-                                    break
-                                s_ids = o.summary.get("series_ids")
-                                if isinstance(s_ids, (list, tuple)) and target_col in s_ids:
-                                    found_col = True
-                                    break
-                        col_verified = found_col
-
-                if deliv.id in claims_by_deliv and claims_by_deliv[deliv.id]:
-                    if deliv.acceptance.kind in ("column", "flag") and not col_verified:
-                        deliverable_statuses[deliv.id] = "failed"
-                    else:
-                        deliverable_statuses[deliv.id] = "verified"
-                else:
-                    # Check if steps satisfying this deliverable have run
-                    steps_for_deliv = [s for s in plan.steps if deliv.id in s.satisfies]
-                    ran_obs = [
-                        obs for obs in observations
-                        if obs.planned_step_id in {s.id for s in steps_for_deliv}
-                    ]
-                    if not ran_obs:
-                        deliverable_statuses[deliv.id] = "pending"
-                    elif any(o.status is ExecutionStatus.OK for o in ran_obs):
-                        if deliv.acceptance.kind in ("column", "flag"):
-                            if col_verified and published_tables:
-                                deliverable_statuses[deliv.id] = "verified"
-                            else:
-                                deliverable_statuses[deliv.id] = "failed"
-                        elif deliv.acceptance.kind == "table" and published_tables:
-                            deliverable_statuses[deliv.id] = "verified"
-                        elif deliv.acceptance.kind == "evidence" and (documents or any(o.sources for o in ran_obs)):
-                            deliverable_statuses[deliv.id] = "verified"
-                        else:
-                            deliverable_statuses[deliv.id] = "verified"
-                    elif any(o.error_code in ("data_limitation", "missing_context") for o in ran_obs):
-                        deliverable_statuses[deliv.id] = "unavailable"
-                    elif any(o.status in (ExecutionStatus.ERROR, ExecutionStatus.INVALID) for o in ran_obs):
-                        deliverable_statuses[deliv.id] = "failed"
-                    else:
-                        deliverable_statuses[deliv.id] = "pending"
+        # 1. Determine status of each deliverable -- shared with `loop.py`, so
+        # an `answer` action and the gate that judges it agree on what
+        # "verified" means (`deliverables.py` says why this must be one place).
+        deliverable_statuses = compute_deliverable_statuses(
+            plan, observations, claims, published_tables, documents
+        )
 
         # Deduplicate verified claims by claim_id
         unique_claims: list[VerifiedClaimRef] = []
@@ -124,12 +71,12 @@ class CompletionGate:
                 seen_claim_texts.add(c.answer_tr)
                 unique_claims.append(c)
 
-        # Keep the complete warning history until completion is known. A
-        # rejected attempt belongs in the transcript, but if the same planned
-        # step later succeeds it is no longer a current warning for the final
-        # answer (for example, an unsupported transform followed by a valid
-        # re-plan of that transform).
-        warnings_tr = _collect_warnings(observations)
+        # Keep only current warnings: a rejected attempt belongs in the full
+        # transcript, but once the same planned step later succeeds it is no
+        # longer a current warning for the final answer, whether the run ends
+        # OK or not (for example, an unsupported transform followed by a valid
+        # re-plan of that transform must not still warn about the first try).
+        warnings_tr = _collect_warnings(observations, omit_recovered=True)
 
         # 2. Check if stop action was requested
         if action == "stop":
@@ -143,16 +90,23 @@ class CompletionGate:
                 deliverable_statuses=deliverable_statuses,
             )
 
-        # 3. Check for timeout or budget exhaustion
+        # 3. Check for timeout or budget exhaustion. The transcript scan looks
+        # only for an *unrecovered* timeout: one whose planned step was not
+        # later retried successfully. Scanning unconditionally used to mean a
+        # single early tool timeout, retried and fixed two turns later, still
+        # forced the whole run to end INCONCLUSIVE/`timeout`.
         is_timeout = (
             action == "timeout"
             or fallback_error_code == "timeout"
-            or any(obs.error_code == "timeout" for obs in observations)
+            or _first_unrecovered(observations, lambda o: o.error_code == "timeout")
+            is not None
         )
         if is_timeout:
             return self._format_incomplete(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code="timeout",
+                plan=plan,
+                observations=observations,
                 unique_claims=unique_claims,
                 warnings_tr=warnings_tr,
                 deliverable_statuses=deliverable_statuses,
@@ -162,20 +116,26 @@ class CompletionGate:
             return self._format_incomplete(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code="budget_exhausted",
+                plan=plan,
+                observations=observations,
                 unique_claims=unique_claims,
                 warnings_tr=warnings_tr,
                 deliverable_statuses=deliverable_statuses,
             )
 
-        # 4. Check for unrecoverable errors (e.g., verification mismatch)
-        verification_error_obs = next(
-            (o for o in observations if o.error_code == "operator_value_mismatch" or o.error_code == "operator_lineage_broken"),
-            None,
+        # 4. Check for unrecoverable errors (e.g., verification mismatch).
+        # Same recovery rule as the timeout check above: a step whose later
+        # retry passed verification is not a live defect in the final table.
+        verification_error_obs = _first_unrecovered(
+            observations,
+            lambda o: o.error_code in ("operator_value_mismatch", "operator_lineage_broken"),
         )
         if verification_error_obs:
             return self._format_incomplete(
                 status=ExecutionStatus.ERROR,
                 error_code=verification_error_obs.error_code,
+                plan=plan,
+                observations=observations,
                 unique_claims=unique_claims,
                 warnings_tr=warnings_tr,
                 deliverable_statuses=deliverable_statuses,
@@ -198,15 +158,7 @@ class CompletionGate:
         )
 
         if can_be_ok:
-            warnings_tr = _collect_warnings(observations, omit_recovered=True)
-            # Build verified answer
-            answer_tr = (
-                unique_claims[0].answer_tr
-                if len(unique_claims) == 1
-                else "\n".join(
-                    f"{idx}. {c.answer_tr}" for idx, c in enumerate(unique_claims, start=1)
-                )
-            )
+            answer_tr = compose_answer_tr(plan, observations, tuple(unique_claims))
             return CompletionGateOutcome(
                 status=ExecutionStatus.OK,
                 error_code=None,
@@ -224,7 +176,9 @@ class CompletionGate:
         ]
 
         if action == "answer" and missing_required:
-            err = "data_limitation"
+            err = _missing_required_error_code(
+                missing_required, deliverable_statuses, observations, plan
+            )
         elif fallback_error_code:
             err = fallback_error_code
         else:
@@ -237,6 +191,8 @@ class CompletionGate:
         return self._format_incomplete(
             status=ExecutionStatus.INCONCLUSIVE,
             error_code=err,
+            plan=plan,
+            observations=observations,
             unique_claims=unique_claims,
             warnings_tr=warnings_tr,
             deliverable_statuses=deliverable_statuses,
@@ -247,19 +203,15 @@ class CompletionGate:
         *,
         status: ExecutionStatus,
         error_code: str,
+        plan: AnalysisPlan | None,
+        observations: list[AgentObservation],
         unique_claims: list[VerifiedClaimRef],
         warnings_tr: tuple[str, ...],
         deliverable_statuses: dict[str, str],
     ) -> CompletionGateOutcome:
         refusal_msg = explain_refusal(error_code)
         if unique_claims:
-            joined_claims = (
-                unique_claims[0].answer_tr
-                if len(unique_claims) == 1
-                else "\n".join(
-                    f"{idx}. {c.answer_tr}" for idx, c in enumerate(unique_claims, start=1)
-                )
-            )
+            joined_claims = compose_answer_tr(plan, observations, tuple(unique_claims))
             answer_tr = (
                 f"{joined_claims}\n"
                 f"(Çalışma tamamlanamadı; yukarıdakiler o ana kadar doğrulanmış kısmi sonuçlardır. "
@@ -278,6 +230,49 @@ class CompletionGate:
         )
 
 
+def _last_success_step_index(observations: list[AgentObservation]) -> dict[str, int]:
+    return {
+        observation.planned_step_id: observation.step_index
+        for observation in observations
+        if observation.status is ExecutionStatus.OK
+        and observation.planned_step_id is not None
+    }
+
+
+def _is_recovered(
+    observation: AgentObservation, last_success_by_step: dict[str, int]
+) -> bool:
+    """True when a later successful observation exists for the same planned
+    step -- the one rule "recovery" means everywhere in this module."""
+
+    return (
+        observation.planned_step_id is not None
+        and last_success_by_step.get(observation.planned_step_id, -1)
+        > observation.step_index
+    )
+
+
+def _first_unrecovered(
+    observations: list[AgentObservation],
+    predicate: Callable[[AgentObservation], bool],
+) -> AgentObservation | None:
+    """The first observation matching `predicate` whose planned step was not
+    later retried successfully, or `None` if every match was recovered.
+
+    Used for the timeout and verification-failure checks: scanning the whole
+    transcript unconditionally used to mean one early, fully-recovered hiccup
+    -- a tool timeout retried and fixed two turns later -- permanently forced
+    the terminal status to INCONCLUSIVE/ERROR even when every deliverable the
+    plan needed was later verified.
+    """
+
+    last_success_by_step = _last_success_step_index(observations)
+    for observation in observations:
+        if predicate(observation) and not _is_recovered(observation, last_success_by_step):
+            return observation
+    return None
+
+
 def _collect_warnings(
     observations: list[AgentObservation],
     *,
@@ -288,26 +283,88 @@ def _collect_warnings(
     Recovery is intentionally strict: a later successful observation must name
     the same planned step. This keeps unrelated or optional-step failures
     visible, while the transcript still retains every failed attempt for audit.
+
+    A non-`OK` observation's own `warnings_tr` is written for the model, not
+    the asker: `tools/boundary.py` deliberately puts a refused library's own
+    exception text there (internal operator and column names included) so a
+    planner reading `summary`/`warnings_tr` can act on the exact rule it hit,
+    and a few call sites in `agent/executor.py` do the same with a raw
+    exception repr from a crashed subprocess or a failed artifact write. None
+    of that is written for a person, so an unrecovered refusal is shown
+    through `explain_refusal` instead of verbatim -- the same fixed sentence
+    the final answer would give for that code.
     """
 
-    last_success_by_step = {
-        observation.planned_step_id: observation.step_index
-        for observation in observations
-        if observation.status is ExecutionStatus.OK
-        and observation.planned_step_id is not None
-    }
+    last_success_by_step = _last_success_step_index(observations)
     warnings: list[str] = []
     for observation in observations:
-        recovered = (
-            omit_recovered
-            and observation.status is not ExecutionStatus.OK
-            and observation.planned_step_id is not None
-            and last_success_by_step.get(observation.planned_step_id, -1)
-            > observation.step_index
-        )
-        if recovered:
+        if omit_recovered and _is_recovered(observation, last_success_by_step):
             continue
-        for warning in observation.warnings_tr:
+        texts = observation.warnings_tr
+        if observation.status is not ExecutionStatus.OK and observation.error_code:
+            texts = (explain_refusal(observation.error_code),)
+        for warning in texts:
             if warning and warning not in warnings:
                 warnings.append(warning)
     return tuple(warnings)
+
+
+#: `missing_required` reasons, most specific first. `data_limitation` is
+#: reserved for what it says -- an observation that genuinely reported absent
+#: data -- so it stops being the answer for every other way a deliverable can
+#: end up unverified.
+def _missing_required_error_code(
+    missing: list[DeliverableSpec],
+    statuses: dict[str, str],
+    observations: list[AgentObservation],
+    plan: AnalysisPlan | None,
+) -> str:
+    """The most specific reason a required deliverable is not verified.
+
+    Measured live on Q1 (2026-09-20): every step succeeded, all 60 months
+    were in the table, and the run still finished with "the data I'd need is
+    missing" -- because a `revise_plan` swapped the operation a step ran
+    (`pct_change` for `delta`) without updating the deliverable's
+    `acceptance.output_column` to match. That is a plan defect the model can
+    fix with another `revise_plan`, not an absent series; naming it
+    `acceptance_column_mismatch` instead of `data_limitation` is what makes
+    the difference visible to whoever reads the refusal.
+
+    "failed" from `compute_deliverable_statuses` covers two different causes
+    that must not share a code: a step that ran `OK` but produced a column
+    the acceptance no longer names (a plan defect), and a step that itself
+    errored or was rejected (a genuine execution failure). `_ran_ok` tells
+    them apart by looking for an actual `OK` observation on the deliverable's
+    own step, which `statuses` alone does not preserve.
+    """
+
+    steps_by_deliverable: dict[str, set[str]] = {}
+    for step in plan.steps if plan else ():
+        for deliv_id in step.satisfies:
+            steps_by_deliverable.setdefault(deliv_id, set()).add(step.id)
+
+    def _ran_ok(deliverable_id: str) -> bool:
+        step_ids = steps_by_deliverable.get(deliverable_id, set())
+        return any(
+            obs.status is ExecutionStatus.OK and obs.planned_step_id in step_ids
+            for obs in observations
+        )
+
+    ids = {d.id for d in missing}
+    if all(statuses.get(deliverable_id) == "pending" for deliverable_id in ids):
+        return "deliverable_pending"
+    if any(
+        statuses.get(d.id) == "failed"
+        and d.acceptance.kind in ("column", "flag")
+        and _ran_ok(d.id)
+        for d in missing
+    ):
+        return "acceptance_column_mismatch"
+    if any(
+        obs.error_code in ("data_limitation", "missing_context", "no_matching_data")
+        for obs in observations
+    ) or any(statuses.get(deliverable_id) == "unavailable" for deliverable_id in ids):
+        return "data_limitation"
+    if any(statuses.get(deliverable_id) == "failed" for deliverable_id in ids):
+        return "execution_failed"
+    return "deliverable_not_verified"

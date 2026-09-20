@@ -8,10 +8,16 @@ be rewritten -- but the properties that made the old text wrong.
 
 from __future__ import annotations
 
+import ast
+import inspect
 import re
+from typing import get_args
 
 import pytest
 
+from peanottsmor.agent import completion as completion_module
+from peanottsmor.agent import loop as loop_module
+from peanottsmor.agent.contracts import RevisePlanAgentAction, StopAgentAction
 from peanottsmor.agent.refusal import (
     EXPLANATIONS,
     GENERIC_EXPLANATION,
@@ -109,3 +115,51 @@ def test_unsupported_question_lists_registry_capabilities_not_a_finance_topic_me
     assert "enerji tabloları" in text
     assert "zaman serisi tanılama" in text
     assert "konut kredisi ve faizi" not in EXPLANATIONS["unsupported_question"]
+
+
+def _string_error_code_literals(module: object) -> set[str]:
+    """Every string literal `loop.py`/`completion.py` can hand to
+    `explain_refusal`, either directly (`error_code="..."`,
+    `fallback_error_code="..."`) or by returning it from a helper whose
+    result becomes an `error_code` (`_missing_required_error_code`'s `return
+    "..."` statements). Static, not a hand-maintained list: a new refusal
+    code added to either module and left unexplained fails this test the
+    moment it lands, the same way `test_every_routed_refusal_code_has_its_own_sentence`
+    already does for `tools/boundary.py`.
+    """
+
+    tree = ast.parse(inspect.getsource(module))
+    codes: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.keyword)
+            and node.arg in ("error_code", "fallback_error_code")
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            codes.add(node.value.value)
+        if (
+            isinstance(node, ast.Return)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            codes.add(node.value.value)
+    return codes
+
+
+def test_every_code_the_loop_and_gate_can_emit_has_an_explanation():
+    """The companion to `test_every_routed_refusal_code_has_its_own_sentence`
+    for the agent layer: every `error_code` the plan-first loop or the
+    completion gate can produce, plus every closed `reason_code` a `stop` or
+    `revise_plan` action may declare (`agent/contracts.py`), must have its
+    own sentence -- not the generic one that cannot name what happened.
+    """
+
+    codes = _string_error_code_literals(loop_module) | _string_error_code_literals(
+        completion_module
+    )
+    codes |= set(get_args(StopAgentAction.model_fields["reason_code"].annotation))
+    codes |= set(get_args(RevisePlanAgentAction.model_fields["reason_code"].annotation))
+
+    missing = sorted(code for code in codes if not is_explained(code))
+    assert missing == [], f"açıklaması olmayan kodlar: {missing}"

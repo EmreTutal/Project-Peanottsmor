@@ -51,6 +51,9 @@ class MeasureType(StrEnum):
 
     STOCK is an end-of-period balance; summing stocks is always wrong.
     FLOW is an amount realised during a period; only non-overlapping periods add.
+    FLAG is a boolean predicate result; it is not a proportion, so it must not
+    be silently accepted wherever RATIO is (a delta of two booleans is not a
+    quantity in percentage points).
     """
 
     STOCK = "stock"
@@ -58,6 +61,7 @@ class MeasureType(StrEnum):
     RATE = "rate"
     INDEX = "index"
     RATIO = "ratio"
+    FLAG = "flag"
 
 
 class CumulationType(StrEnum):

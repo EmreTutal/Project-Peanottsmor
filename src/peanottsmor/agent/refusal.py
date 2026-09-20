@@ -57,6 +57,12 @@ EXPLANATIONS: dict[str, str] = {
         "bir tablo yok. Önce tabloyu oluşturan soruyu sorun, ardından bu isteği "
         "tekrarlayın; o zaman aynı satırların üzerine çalışabilirim."
     ),
+    "no_matching_data": (
+        "Sorunuzun gerektirdiği veriyi kayıtlı kaynaklarda bulamadım, bu "
+        "yüzden hesaba başlamadım. Yalnızca kataloğa alınmış ve doğrulanmış "
+        "serilerle çalışıyorum; farklı bir seri adı ya da kapsam belirtirseniz "
+        "yeniden deneyebilirim."
+    ),
     "selection_invalid": (
         "Sorunuzu hangi tarife yönlendireceğimi belirleyemedim. Seçim adımı "
         "okunabilir bir sonuç vermedi ve tahminle bir tarif çalıştırmıyorum, "
@@ -80,11 +86,55 @@ EXPLANATIONS: dict[str, str] = {
         "bu yüzden çalışma başlatılmadı. Verilerde ya da sorunuzda bir sorun "
         "yok; bağlantı düzeldiğinde aynı soru olduğu gibi çalışır."
     ),
+    "plan_required": (
+        "Ajan ilk turda doğrudan bir araç çağırmayı denedi, bir analiz planı "
+        "kurmadı; bu yüzden çalışmayı başlatmadım. Hangi verinin hangi sırayla "
+        "kullanılacağı önce planlanmadan bir aracı çalıştırmak, sonucun nereden "
+        "geldiğini gösteremem demek olurdu. Aynı soruyu yeniden sorabilirsiniz."
+    ),
+    "plan_invalid": (
+        "Kurulan analiz planı kendi kurallarımdan geçmedi -- örneğin bir "
+        "teslimi hiçbir adım karşılamıyor ya da bir adım henüz oluşmamış bir "
+        "tabloya dayanıyor -- bu yüzden hiçbir adımı çalıştırmadım. Geçersiz "
+        "bir planı yürütmek, sonucun hangi veriden geldiğini gösteremem demek "
+        "olurdu. Soruyu biraz daha açık yazarsanız yeniden deneyebilirim."
+    ),
+    #: `revise_plan`'s own closed `reason_code` set (`agent/contracts.py`).
+    #: None of these is a terminal refusal today -- a revision is itself an
+    #: `OK` turn, and its reason travels only as far as that turn's own
+    #: summary -- but the set is closed for the same reason every other one
+    #: here is, and an unexplained code is a gap this test suite is built to
+    #: catch before it ever reaches a screen.
+    "tool_refused": (
+        "Bir araç çağrısı reddedildiği için plan revize edildi; reddedilen "
+        "adımın kendisi çalıştırılmadı. Revizyon aynı turda düzeltilen "
+        "adımla devam eder."
+    ),
+    "data_shape_discovered": (
+        "Veri, planın varsaydığından farklı bir şekilde geldiği için plan "
+        "revize edildi. Revizyon, verinin gerçek şekline göre kurulan yeni "
+        "adımlarla devam eder."
+    ),
+    "source_required": (
+        "Plan, elde olmayan yeni bir kaynağa ihtiyaç duyduğu için revize "
+        "edildi. Revizyon, bu kaynağı getirecek bir adımla devam eder."
+    ),
+    "verification_failed": (
+        "Bir adımın sonucu bağımsız doğrulamadan geçmediği için plan revize "
+        "edildi; doğrulanmamış sonuç yayımlanmadı. Revizyon, aynı hesabı "
+        "farklı bir yaklaşımla tekrar dener."
+    ),
     "plan_unchanged": (
         "Ajan analiz planını değiştirmeden yeniden bildirdi, bu yüzden turu "
         "revizyon saymadım ve adımı çalıştırmadım. Değişmeyen bir planı yeniden "
         "onaylamak, kalan adımları çalıştırmadan bütçeyi tüketirdi. Aynı soruyu "
         "yeniden sorabilirsiniz."
+    ),
+    "plan_step_mismatch": (
+        "Ajanın çalıştırmak istediği adım, yürürlükteki planın adımlarıyla "
+        "eşleşmedi -- örneğin bağımlılığı tamamlanmamış ya da daha önce "
+        "çalıştırılmış bir adım yeniden seçildi. Planla uyuşmayan bir adımı "
+        "çalıştırmadım; aynı soruyu yeniden sorabilirsiniz."
     ),
     "planner_timeout": (
         "Ajanın bir sonraki adımı seçmesi için tanınan süre doldu, bu yüzden "
@@ -179,6 +229,51 @@ EXPLANATIONS: dict[str, str] = {
         "Bu soruyu cevaplamak için gereken verinin bir kısmı elimde yok, bu "
         "yüzden eksik veriyle bir sonuç üretmedim. Eksik parçayı tahminle "
         "doldurmak, size doğruluğunu gösteremeyeceğim bir sayı vermek olurdu."
+    ),
+    #: `data_limitation` used to be the answer for every reason a required
+    #: deliverable stayed unverified, whether or not data was actually
+    #: missing. These three name the other ways that happens: a plan defect,
+    #: a deliverable whose step never ran, and a deliverable whose step ran
+    #: and failed -- none of which is "the data is missing" when the data was
+    #: there the whole time.
+    "acceptance_column_mismatch": (
+        "Planın bir teslimi belirli bir sütun adı bekliyordu, ama ilgili adım "
+        "gerçekte başka bir sütun üretti -- büyük olasılıkla plan revize "
+        "edilirken teslimin beklediği ad güncellenmedi. Veri eksik değil; "
+        "plan ile üretilen sütun birbirini tutmuyor. Aynı soruyu yeniden "
+        "sorarsanız plan baştan kurulur."
+    ),
+    "deliverable_not_verified": (
+        "Planın en az bir zorunlu teslimi, ilgili adım çalışmasına rağmen "
+        "gereken biçimde doğrulanamadı. Doğrulanmamış bir teslimi tamamlanmış "
+        "gibi göstermedim; aynı soruyu yeniden sorarsanız yeniden deneyebilirim."
+    ),
+    "deliverable_pending": (
+        "Planın en az bir zorunlu teslimini üretecek adım hiç çalıştırılmadı. "
+        "Çalıştırılmamış bir adımın sonucunu var saymadım; aynı soruyu "
+        "yeniden sorarsanız kalan adımlar çalıştırılabilir."
+    ),
+    "timeout": (
+        "Bu soru için ayrılan toplam süre doldu ve çalışma tamamlanmadan "
+        "durduruldu. Verilerde ya da sorunuzda bir sorun yok; soruyu daha dar "
+        "bir kapsamda sorarsanız süre içinde tamamlanabilir."
+    ),
+    "artifact_publish_timeout": (
+        "Hesaplanan tablo diske yazılırken ayrılan süre doldu, bu yüzden "
+        "sonucu yayımlamadım. Bu bizim tarafımızdaki bir gecikme; aynı soruyu "
+        "yeniden sorarsanız aynı hesap tekrar denenebilir."
+    ),
+    "operator_value_mismatch": (
+        "Bir sütunun bağımsız olarak yeniden hesaplanan değeri, yayımlanan "
+        "tablodaki değerle uyuşmadı, bu yüzden sonucu göstermedim. Bu bizim "
+        "tarafımızdaki bir bütünlük sorunu; doğrulama düzeldiğinde aynı soru "
+        "yeniden çalıştırılabilir."
+    ),
+    "operator_lineage_broken": (
+        "Bir sütunun hangi kaynak sütunlardan türetildiğine dair kayıt, "
+        "gerçekte kullanılan sütunlarla uyuşmadı, bu yüzden sonucu "
+        "göstermedim. Bu bizim tarafımızdaki bir bütünlük sorunu; kayıt "
+        "düzeltildiğinde aynı soru yeniden çalıştırılabilir."
     ),
     "claim_rendering_blocked": (
         "Hesap tamamlandı ama sonucun bağımsız doğrulaması geçmedi, bu yüzden "

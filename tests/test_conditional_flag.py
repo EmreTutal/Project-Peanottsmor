@@ -6,6 +6,8 @@ Verifies:
 3. Multi-row and multi-column predicates.
 4. apply_operator_to_active_table with operation="conditional_flag".
 5. Independent recomputation via verify_conditional_flag_recomputed.
+6. Predicates comparing incommensurable quantities are refused (the Q01
+   failure: a level compared to its own delta instead of to zero).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from peanottsmor.analytics.operators.base import OperatorError
 from peanottsmor.analytics.operators.conditional_flag import (
     BooleanPredicate,
     ColumnOperand,
@@ -23,11 +26,14 @@ from peanottsmor.analytics.operators.conditional_flag import (
     LiteralOperand,
     NotPredicate,
     apply_conditional_flag,
+    describe_predicate_tr,
     extract_predicate_columns,
 )
+from peanottsmor.analytics.operators.delta import DeltaParams, apply_delta
 from peanottsmor.analytics.compute import (
     ApplyOperatorParams,
     apply_operator_to_active_table,
+    reject_self_referential_comparisons,
 )
 from peanottsmor.contracts import (
     ActiveArtifactRef,
@@ -385,3 +391,242 @@ def test_randomized_predicate_trees_agree_with_independent_verifier() -> None:
         tampered_check = verify_conditional_flag_recomputed(tampered_inp)
         assert tampered_check.status is AssertionStatus.FAILED
         assert tampered_check.failure_code == "operator_value_mismatch"
+
+
+# =============================================================================
+# Comparison-measure guards: the Q01 regression
+#
+# The recorded run in docs/logs/log.md compared `evds_housing_loan_rate`
+# (a rate) to `evds_housing_loan_rate_delta` (its own delta, in percentage
+# points) instead of comparing the delta to a literal 0. Every row evaluated
+# to False, `matching_period_count` was 0, and the answer said no month
+# qualified when four actually did. Nothing rejected the predicate because it
+# was syntactically valid and numerically well-defined -- just meaningless.
+# =============================================================================
+
+def a_two_measure_table() -> DerivedTable:
+    """Three columns spanning three different (measure_type, unit) pairs."""
+
+    periods = ("2021-01", "2021-02", "2021-03")
+
+    def col(name: str, unit: str, measure: MeasureType) -> TableColumn:
+        return TableColumn(
+            name=name,
+            series_id=f"test.{name}",
+            source_column="raw",
+            dataset_id="test_dataset",
+            snapshot_id="test_dataset@000000000000",
+            unit=unit,
+            measure_type=measure,
+            frequency=Frequency.MONTHLY,
+            aggregation_rule="as_is",
+        )
+
+    cols = (
+        col("rate", "yüzde", MeasureType.RATE),
+        col("rate_delta", "yüzde puan", MeasureType.FLOW),
+        col("balance", "TRY_million", MeasureType.STOCK),
+        col("count", "adet", MeasureType.STOCK),
+    )
+    rows = tuple(
+        {
+            "period": period,
+            "rate": 18.0 + index,
+            "rate_delta": -0.4,
+            "balance": 276000.0 + index,
+            "count": 10 + index,
+        }
+        for index, period in enumerate(periods)
+    )
+    return DerivedTable(
+        periods=periods,
+        source_columns=cols,
+        rows=rows,
+        snapshot_ids=("test_dataset@000000000000",),
+        series_ids=tuple(c.series_id for c in cols),
+    )
+
+
+def test_conditional_flag_rejects_column_vs_column_measure_type_mismatch() -> None:
+    """A rate is not on the same footing as its own delta in percentage points."""
+    table = a_two_measure_table()
+    params = ConditionalFlagParams(
+        output_column="flag",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="lt",
+            left=ColumnOperand(kind="column", name="rate"),
+            right=ColumnOperand(kind="column", name="rate_delta"),
+        ),
+    )
+    with pytest.raises(OperatorError) as exc_info:
+        apply_conditional_flag(params, table)
+    assert exc_info.value.error_code == "measure_type_unsupported"
+
+
+def test_conditional_flag_rejects_column_vs_column_unit_mismatch() -> None:
+    """Same measure_type (STOCK) but different units is still not comparable."""
+    table = a_two_measure_table()
+    params = ConditionalFlagParams(
+        output_column="flag",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="gt",
+            left=ColumnOperand(kind="column", name="balance"),
+            right=ColumnOperand(kind="column", name="count"),
+        ),
+    )
+    with pytest.raises(OperatorError) as exc_info:
+        apply_conditional_flag(params, table)
+    assert exc_info.value.error_code == "unit_mismatch"
+
+
+def test_conditional_flag_accepts_delta_compared_to_zero_literal() -> None:
+    """The corrected Q01 predicate: a change column compared to literal 0."""
+    table = a_two_measure_table()
+    params = ConditionalFlagParams(
+        output_column="rate_fell",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="lt",
+            left=ColumnOperand(kind="column", name="rate_delta"),
+            right=LiteralOperand(kind="literal", value=0.0),
+        ),
+    )
+    outcome = apply_conditional_flag(params, table)
+    assert all(r["rate_fell"] is True for r in outcome.table.rows)
+
+
+def test_conditional_flag_rejects_string_literal_against_numeric_column() -> None:
+    """A column name typed where a number was meant must not become a silent
+    always-null comparison."""
+    table = a_table([10.0, 25.0, 5.0], name="npl")
+    params = ConditionalFlagParams(
+        output_column="flag",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="lt",
+            left=ColumnOperand(kind="column", name="npl"),
+            right=LiteralOperand(kind="literal", value="npl_delta"),
+        ),
+    )
+    with pytest.raises(OperatorError) as exc_info:
+        apply_conditional_flag(params, table)
+    assert exc_info.value.error_code == "measure_type_unsupported"
+
+
+def test_conditional_flag_rejects_non_boolean_literal_against_flag_column() -> None:
+    """A FLAG column may only be compared to true/false."""
+    table = a_table([10.0, 25.0, 5.0], name="npl")
+    high = ConditionalFlagParams(
+        output_column="high_npl",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="gt",
+            left=ColumnOperand(kind="column", name="npl"),
+            right=LiteralOperand(kind="literal", value=15.0),
+        ),
+    )
+    flagged = apply_conditional_flag(high, table).table
+
+    params = ConditionalFlagParams(
+        output_column="bad",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="eq",
+            left=ColumnOperand(kind="column", name="high_npl"),
+            right=LiteralOperand(kind="literal", value=1),
+        ),
+    )
+    with pytest.raises(OperatorError) as exc_info:
+        apply_conditional_flag(params, flagged)
+    assert exc_info.value.error_code == "measure_type_unsupported"
+
+
+def test_conditional_flag_output_measure_type_is_flag_not_ratio() -> None:
+    """A boolean column must not be labelled RATIO -- that would let `delta`
+    treat the difference of two booleans as a percentage-point quantity."""
+    table = a_table([10.0, 25.0, 5.0], name="npl")
+    params = ConditionalFlagParams(
+        output_column="high_npl",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="gt",
+            left=ColumnOperand(kind="column", name="npl"),
+            right=LiteralOperand(kind="literal", value=15.0),
+        ),
+    )
+    flagged = apply_conditional_flag(params, table).table
+    column = flagged.column("high_npl")
+    assert column is not None
+    assert column.measure_type is MeasureType.FLAG
+
+
+def test_delta_refuses_a_flag_column() -> None:
+    table = a_table([10.0, 25.0, 5.0], name="npl")
+    params = ConditionalFlagParams(
+        output_column="high_npl",
+        predicate=ComparisonPredicate(
+            kind="comparison",
+            op="gt",
+            left=ColumnOperand(kind="column", name="npl"),
+            right=LiteralOperand(kind="literal", value=15.0),
+        ),
+    )
+    flagged = apply_conditional_flag(params, table).table
+
+    with pytest.raises(OperatorError) as exc_info:
+        apply_delta(DeltaParams(column="high_npl"), flagged)
+    assert exc_info.value.error_code == "measure_type_unsupported"
+
+
+def test_reject_self_referential_comparisons_flags_a_column_vs_its_own_input() -> None:
+    """`compare_columns` cannot catch this: a rate and a stock's pct_change can
+    share neither measure_type nor unit by construction, but two columns that
+    are literally the same series at different steps (a level and its own
+    delta or ratio) can still slip past a type/unit check in principle, so the
+    run's own lineage record is checked directly."""
+    predicate = ComparisonPredicate(
+        kind="comparison",
+        op="lt",
+        left=ColumnOperand(kind="column", name="rate"),
+        right=ColumnOperand(kind="column", name="rate_delta"),
+    )
+    with pytest.raises(Exception) as exc_info:
+        reject_self_referential_comparisons(
+            predicate, {"rate_delta": {"inputs": ["rate"]}}
+        )
+    assert getattr(exc_info.value, "error_code", None) == "measure_type_unsupported"
+
+    # Direction does not matter.
+    with pytest.raises(Exception):
+        reject_self_referential_comparisons(
+            predicate, {"rate": {"inputs": ["rate_delta"]}}
+        )
+
+    # An unrelated pair passes.
+    reject_self_referential_comparisons(predicate, {})
+
+
+def test_describe_predicate_tr_renders_a_readable_condition() -> None:
+    predicate = BooleanPredicate(
+        kind="all",
+        items=(
+            ComparisonPredicate(
+                kind="comparison",
+                op="lt",
+                left=ColumnOperand(kind="column", name="rate_delta"),
+                right=LiteralOperand(kind="literal", value=0),
+            ),
+            ComparisonPredicate(
+                kind="comparison",
+                op="lte",
+                left=ColumnOperand(kind="column", name="balance_pct_change"),
+                right=LiteralOperand(kind="literal", value=0),
+            ),
+        ),
+    )
+    assert (
+        describe_predicate_tr(predicate)
+        == "(rate_delta < 0) ve (balance_pct_change ≤ 0)"
+    )

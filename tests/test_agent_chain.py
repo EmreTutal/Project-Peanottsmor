@@ -61,7 +61,7 @@ def test_lakehouse_then_compute_produces_a_verified_chained_answer(tmp_path: Pat
     assert len(table_refs) == 1
     assert table_refs[0].version == 2
 
-    assert [obs.action for obs in result.transcript] == ["plan", "lakehouse", "compute"]
+    assert [obs.action for obs in result.transcript] == ["plan", "lakehouse", "compute", "answer"]
     assert all(obs.status is ExecutionStatus.OK for obs in result.transcript)
     # The model's own reasoning survives into the transcript...
     assert result.transcript[1].thought_tr.startswith("Oranı kurmak")

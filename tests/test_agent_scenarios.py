@@ -76,6 +76,7 @@ from support.agent import (
     ScriptedPlanner,
     make_runtime,
 )
+from support.analytics import HOUSING_SERIES, PUBLISHED_LOANS, PUBLISHED_RATE
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -797,6 +798,12 @@ def test_scenario_12_partial_results_yield_inconclusive() -> None:
             goal_tr="Oran",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
+            # `deliv_ratio`'s acceptance is genuinely verified here: the
+            # produced column matches `output_column="ratio"`. Without this,
+            # `col_verified` would be false and this deliverable would also
+            # read "failed", muddying the scenario the test names --
+            # `deliv_flag`'s step itself erroring, not an acceptance mismatch.
+            summary={"new_column": "ratio"},
         ),
         AgentObservation(
             step_index=2,
@@ -821,7 +828,11 @@ def test_scenario_12_partial_results_yield_inconclusive() -> None:
     )
 
     assert outcome.status is ExecutionStatus.INCONCLUSIVE
-    assert outcome.error_code == "data_limitation"
+    # s2 itself errored (ExecutionStatus.ERROR, "execution_failed") -- the
+    # deliverable did not fail because data was missing or because a plan
+    # revision left a stale acceptance column; the step that would have
+    # produced it genuinely failed.
+    assert outcome.error_code == "execution_failed"
     assert "Oran sütunu başarıyla eklendi." in outcome.answer_tr
     assert "Çalışma tamamlanamadı" in outcome.answer_tr
 
@@ -953,3 +964,169 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
         f"Koşul {len(matching_periods)} ayda sağlandı: "
         f"{', '.join(matching_periods)}."
     ) in result.answer.answer_tr
+
+
+# =============================================================================
+# Q1 regression: the exact turn sequence recorded in docs/logs/log.md
+#
+# That run's predicate compared `evds_housing_loan_rate` to its own delta
+# column, and `bddk_housing_loans_total` to its own pct_change column,
+# instead of comparing each change column to a literal 0. Every row
+# evaluated to `False`, `matching_period_count` was 0, and the run finished
+# claiming no month qualified when four genuinely do. This replays the same
+# turn sequence -- lakehouse, delta, pct_change, the same wrong predicate --
+# and checks that WP1's comparison guards refuse it, the model's retry with
+# the corrected predicate succeeds, and the final answer names the four
+# months a from-scratch computation over the same lakehouse data confirms:
+# 2021-02, 2021-05, 2023-12, 2024-01.
+# =============================================================================
+
+def test_q1_regression_wrong_predicate_refused_then_corrected_finds_four_months(
+    tmp_path: Path,
+) -> None:
+    runtime = make_runtime(tmp_path)
+
+    RATE_DELTA = f"{PUBLISHED_RATE}_delta"
+    BALANCE_PCT_CHANGE = f"{PUBLISHED_LOANS}_pct_change"
+    FLAG_COL = "rate_down_balance_not_up"
+
+    correct_predicate = {
+        "kind": "all",
+        "items": [
+            {
+                "kind": "comparison",
+                "op": "lt",
+                "left": {"kind": "column", "name": RATE_DELTA},
+                "right": {"kind": "literal", "value": 0.0},
+            },
+            {
+                "kind": "comparison",
+                "op": "lte",
+                "left": {"kind": "column", "name": BALANCE_PCT_CHANGE},
+                "right": {"kind": "literal", "value": 0.0},
+            },
+        ],
+    }
+    # The Q01 mistake: each change column compared to the level it was
+    # itself derived from, instead of to a literal 0.
+    wrong_predicate = {
+        "kind": "all",
+        "items": [
+            {
+                "kind": "comparison",
+                "op": "lt",
+                "left": {"kind": "column", "name": PUBLISHED_RATE},
+                "right": {"kind": "column", "name": RATE_DELTA},
+            },
+            {
+                "kind": "comparison",
+                "op": "lte",
+                "left": {"kind": "column", "name": PUBLISHED_LOANS},
+                "right": {"kind": "column", "name": BALANCE_PCT_CHANGE},
+            },
+        ],
+    }
+
+    plan = AnalysisPlan(
+        question_summary_tr="Konut kredisi ve faiz ana tablosu",
+        deliverables=(
+            DeliverableSpec(
+                id="ham_tablo", description_tr="Ham tablo", required=True,
+                acceptance=TableAcceptance(min_row_count=1),
+            ),
+            DeliverableSpec(
+                id="faiz_farki", description_tr="Faiz farkı", required=True,
+                acceptance=ColumnAcceptance(output_column=RATE_DELTA),
+            ),
+            DeliverableSpec(
+                id="bakiye_degisim", description_tr="Bakiye değişimi", required=True,
+                acceptance=ColumnAcceptance(output_column=BALANCE_PCT_CHANGE),
+            ),
+            DeliverableSpec(
+                id="kosul", description_tr="Faiz düşerken bakiye artmayan aylar", required=True,
+                acceptance=FlagAcceptance(
+                    kind="flag",
+                    output_column=FLAG_COL,
+                    predicate=ComparisonPredicate(
+                        kind="comparison", op="lt",
+                        left=ColumnOperand(kind="column", name=RATE_DELTA),
+                        right=LiteralOperand(kind="literal", value=0.0),
+                    ),
+                ),
+            ),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="lakehouse", goal_tr="Ham tablo", satisfies=("ham_tablo",)),
+            PlannedStep(id="s2", tool="compute", goal_tr="Faiz farkı", satisfies=("faiz_farki",), depends_on=("s1",)),
+            PlannedStep(id="s3", tool="compute", goal_tr="Bakiye değişimi", satisfies=("bakiye_degisim",), depends_on=("s1",)),
+            PlannedStep(id="s4", tool="compute", goal_tr="Koşullu işaret", satisfies=("kosul",), depends_on=("s2", "s3")),
+        ),
+    )
+
+    actions = [
+        PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan),
+        ToolAgentAction(
+            action="lakehouse", thought_tr="Veri çekiyorum", goal_tr="Ham tablo",
+            planned_step_id="s1", satisfies=("ham_tablo",),
+            arguments={
+                "series_ids": list(HOUSING_SERIES),
+                "start_month": "2021-01",
+                "end_month": "2025-12",
+            },
+        ),
+        ToolAgentAction(
+            action="compute", thought_tr="Faiz farkını hesaplıyorum", goal_tr="Faiz farkı",
+            planned_step_id="s2", satisfies=("faiz_farki",),
+            arguments={"operation": "delta", "column": PUBLISHED_RATE},
+        ),
+        ToolAgentAction(
+            action="compute", thought_tr="Bakiye değişimini hesaplıyorum", goal_tr="Bakiye değişimi",
+            planned_step_id="s3", satisfies=("bakiye_degisim",),
+            arguments={"operation": "pct_change", "column": PUBLISHED_LOANS},
+        ),
+        # Wrong: refused before any row is evaluated.
+        ToolAgentAction(
+            action="compute", thought_tr="Koşulu kuruyorum", goal_tr="Koşullu işaret",
+            planned_step_id="s4", satisfies=("kosul",),
+            arguments={
+                "operation": "conditional_flag",
+                "output_column": FLAG_COL,
+                "predicate": wrong_predicate,
+                "null_policy": None,
+            },
+        ),
+        # Corrected retry: same step id, `s4` was never marked completed
+        # because the first attempt was refused, not executed.
+        ToolAgentAction(
+            action="compute", thought_tr="Koşulu düzeltiyorum", goal_tr="Koşullu işaret",
+            planned_step_id="s4", satisfies=("kosul",),
+            arguments={
+                "operation": "conditional_flag",
+                "output_column": FLAG_COL,
+                "predicate": correct_predicate,
+                "null_policy": None,
+            },
+        ),
+    ]
+
+    result = run_agent(
+        "2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut "
+        "kredisi bakiyesini ve konut kredisi faiz oranını aylık tek tabloda "
+        "göster. Faizin düştüğü aylarda kredi bakiyesinin nasıl değiştiğini ve "
+        "faiz düşmesine rağmen bakiyenin artmadığı ayları işaretle.",
+        planner=ScriptedPlanner(actions),
+        runtime=runtime,
+        budget=AgentBudget(),
+    )
+
+    refused = next(
+        o for o in result.transcript
+        if o.action == "compute" and o.status is not ExecutionStatus.OK
+    )
+    assert refused.error_code == "measure_type_unsupported"
+
+    assert result.answer.status is ExecutionStatus.OK, result.answer.answer_tr
+    assert result.answer.error_code is None
+    for month in ("2021-02", "2021-05", "2023-12", "2024-01"):
+        assert month in result.answer.answer_tr
+    assert "60 aylık satır" in result.answer.answer_tr

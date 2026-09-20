@@ -1,5 +1,6 @@
 import pytest
 from peanottsmor.agent.completion import CompletionGate, CompletionGateOutcome
+from peanottsmor.agent.refusal import EXPLANATIONS
 from peanottsmor.agent.contracts import (
     AgentBudget,
     AgentObservation,
@@ -131,8 +132,11 @@ def test_completion_gate_ok_when_all_required_verified() -> None:
 
     assert outcome.status is ExecutionStatus.OK
     assert outcome.error_code is None
-    assert "1. Tablo üretildi." in outcome.answer_tr
-    assert "2. Bayrak eklendi." in outcome.answer_tr
+    # Composed in the plan's own deliverable order (d1, d2), not numbered --
+    # see `agent/answer_composition.py`.
+    assert "Tablo üretildi." in outcome.answer_tr
+    assert "Bayrak eklendi." in outcome.answer_tr
+    assert outcome.answer_tr.index("Tablo üretildi.") < outcome.answer_tr.index("Bayrak eklendi.")
     assert outcome.warnings_tr == ("Uyarı 1", "Uyarı 2")
     assert outcome.deliverable_statuses == {"d1": "verified", "d2": "verified"}
 
@@ -174,7 +178,11 @@ def test_completion_gate_inconclusive_when_deliverable_missing() -> None:
     )
 
     assert outcome.status is ExecutionStatus.INCONCLUSIVE
-    assert outcome.error_code == "data_limitation"
+    # d2's step never ran (it depends on s1's table and no s2 observation
+    # exists) -- the deliverable is not missing data, it is simply not
+    # attempted yet, which `deliverable_pending` says and `data_limitation`
+    # ("the data I'd need is missing") would misstate.
+    assert outcome.error_code == "deliverable_pending"
     assert "Tablo üretildi." in outcome.answer_tr
     assert "Çalışma tamamlanamadı" in outcome.answer_tr
     assert outcome.deliverable_statuses["d1"] == "verified"
@@ -288,6 +296,69 @@ def test_completion_gate_claim_and_warning_deduplication() -> None:
     assert len(outcome.verified_claims) == 1
     # Warnings deduplicated in order
     assert outcome.warnings_tr == ("Uyarı A", "Uyarı B", "Uyarı C")
+
+
+def test_completion_gate_never_forwards_a_raw_refusal_message_unrecovered() -> None:
+    """`tools/boundary.py` writes a refused library's own exception text --
+    internal operator and column names included -- into `warnings_tr` for the
+    model to act on, not for the person asking. When that refusal is never
+    retried, the final answer must show `explain_refusal`'s fixed sentence,
+    never the raw message."""
+
+    gate = CompletionGate()
+    plan = _sample_plan()
+    raw_message = (
+        "'pct_change' operatörü 'rate' ölçü tipindeki 'evds_housing_loan_rate' "
+        "kolonuna uygulanamaz; kabul edilen tipler: flow, index, stock"
+    )
+    observations = [
+        AgentObservation(
+            step_index=1,
+            action="lakehouse",
+            thought_tr="Veri çek",
+            goal_tr="Tablo oluştur",
+            planned_step_id="s1",
+            satisfies=("d1",),
+            status=ExecutionStatus.OK,
+        ),
+        AgentObservation(
+            step_index=2,
+            action="compute",
+            thought_tr="Yüzde değişim dene",
+            goal_tr="Bayrak hesapla",
+            planned_step_id="s2",
+            satisfies=("d2",),
+            status=ExecutionStatus.INVALID,
+            error_code="measure_type_unsupported",
+            warnings_tr=(raw_message,),
+        ),
+    ]
+    claims = [
+        VerifiedClaimRef(
+            claim_id="c1",
+            deliverable_id="d1",
+            observation_step=1,
+            artifact_id="art_1",
+            artifact_version=1,
+            evidence_ids=("ev_1",),
+            answer_tr="Tablo üretildi.",
+        ),
+    ]
+
+    outcome = gate.evaluate(
+        run_id="run_leak",
+        plan=plan,
+        action="answer",
+        observations=observations,
+        claims=claims,
+        published_tables={"tab": _make_art_ref("art_1")},
+        documents=[],
+        budget=AgentBudget(),
+    )
+
+    assert raw_message not in outcome.warnings_tr
+    assert "evds_housing_loan_rate" not in " ".join(outcome.warnings_tr)
+    assert EXPLANATIONS["measure_type_unsupported"] in outcome.warnings_tr
 
 
 def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
