@@ -38,7 +38,6 @@ adresi `SEARXNG_BASE_URL` ile verilir; proje Docker veya yerel arama servisi kur
 
 - Desteklenen/engellenen soru durumları: `config/capabilities.v1.json`
 - D-gate durumları: `config/acceptance/d_gates.v1.json`
-- Kilitli Day 2 runtime planı: `config/analysis/day2_plan.v1.json`
 - Script registry: `config/scripts/registry.v1.json`
 - Kanonik soru fixture'ı: `tests/fixtures/agent_questions_v1.json`
 

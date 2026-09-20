@@ -42,7 +42,7 @@
       "id": "Q03",
       "status": "blocked",
       "wave": "W3",
-      "blockers": ["D2-002 plan/DAG/feature mart is not materialized", "analytical execution and claim gates have not passed"]
+      "blockers": ["question-level activation and claim gates are not recorded in this pinned baseline"]
     },
     {
       "id": "Q04",
@@ -160,7 +160,7 @@
     }
   ],
   "current_critical_path": [
-    "D2-002 plan/DAG/feature mart",
+    "refresh the pinned capability baseline against the landed bounded workflows",
     "W3 question-level activation on the landed analytical tools and W4 URL/file activation",
     "live MIA evaluation",
     "W5 — sealed Q01-Q21 release"
