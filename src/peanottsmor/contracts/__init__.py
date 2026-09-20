@@ -4,12 +4,21 @@ Everything crossing a module boundary is one of these types. If two people need
 to agree on a field, it belongs in this package and nowhere else.
 """
 
+from .approval import (
+    ApprovalPolicy,
+    ApprovalRequest,
+    DecisionKind,
+    UserDecision,
+)
 from .catalog import CatalogStatus, SeriesCandidate, SeriesMeta, SeriesResolution
 from .lakehouse import (
+    CatalogResolutionRef,
     DatasetKind,
+    DatasetSchemaSnapshotRef,
     DatasetSnapshot,
     PanelTable,
     PeriodEncoding,
+    SchemaCapabilityRef,
     SeriesBinding,
     SeriesTable,
     TableColumn,
@@ -47,6 +56,7 @@ from .mvp import (
     RecipePayload,
     SelectionDecision,
     SelectionEnvelope,
+    StepLifecycleState,
     UnsupportedSelection,
 )
 from .observation import Observation
@@ -127,6 +137,10 @@ __all__ = [
     "AnalysisPlan",
     "AnalysisRequirement",
     "AnalysisRunState",
+    "ApprovalPolicy",
+    "ApprovalRequest",
+    "DecisionKind",
+    "UserDecision",
     "ActiveArtifactRef",
     "AssertionStatus",
     "AnswerResponse",
@@ -134,6 +148,7 @@ __all__ = [
     "ClarificationOption",
     "ClarificationView",
     "CumulationType",
+    "DatasetSchemaSnapshotRef",
     "DerivedCell",
     "DerivedColumn",
     "DerivedTable",
@@ -169,6 +184,7 @@ __all__ = [
     "RecipePlanStep",
     "RequestPlanRevision",
     "RunBudget",
+    "SchemaCapabilityRef",
     "SearchCandidateRecord",
     "SessionState",
     "SourceClass",
@@ -202,6 +218,7 @@ __all__ = [
     "SelectionDecision",
     "SelectionEnvelope",
     "Source",
+    "StepLifecycleState",
     "ActionName",
     "InternalActionName",
     "ToolName",

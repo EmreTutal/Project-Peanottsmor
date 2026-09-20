@@ -39,6 +39,7 @@ from ..contracts import (
     QuestionRequest,
     RecipePayload,
     ScriptRef,
+    StepLifecycleState,
     execution_fingerprint,
     tool_execution_fingerprint,
 )
@@ -46,6 +47,7 @@ from ..evidence import (
     ArtifactStore, LoadedArtifact, UnsafeSynthesis, add_required_caveats,
     render_verified_payload,
 )
+from ..lakehouse import DecisionKind, UserDecision, evaluate_approval
 from ..llm import Selector, selection_output_schema
 from ..scripts.registry import ScriptRegistry, build_registry
 from ..scripts.spec import RegisteredWorkflow
@@ -175,10 +177,6 @@ CONFIRMATION_SCRIPT_IDS = frozenset(
     {EXTERNAL_SERIES_SCRIPT_ID, "append_external_series_to_active_table"}
 )
 EXTERNAL_CONFIRM_ID = "confirm_external_series"
-EXTERNAL_CONFIRM_CHOICES = (
-    ClarificationOption(choice_id="confirm", label_tr="Evet, bu anlamlarla al"),
-    ClarificationOption(choice_id="cancel", label_tr="Hayır, vazgeç"),
-)
 #: A resumed run never calls the model again, and only its active table is read
 #: downstream; this stands in for the question text the checkpoint never held.
 _RESUMED_QUESTION_TR = "Onaylanan dış seri önerisi"
@@ -305,6 +303,7 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                 )
                 carrier.failure = failure
                 return _stop(current, failure)
+        metadata = active_metadata(carrier.active)
         compiled = compile_selection_context(
             run_id=current.run_id,
             node_name="select_recipe",
@@ -313,8 +312,10 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             recipe_descriptors=tuple(
                 spec.model_dump(mode="json") for spec in deps.registry.selectable()
             ),
-            output_schema=selection_output_schema(),
-            active_metadata=active_metadata(carrier.active),
+            output_schema=selection_output_schema(
+                has_active_context=metadata is not None
+            ),
+            active_metadata=metadata,
             state_revision=current.domain_revision,
         )
         # One selector decision settles classification and both grounding
@@ -563,7 +564,17 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
             }
             payload = add_required_caveats(
                 payload.model_copy(
-                    update={"evidence": {**payload.evidence, "workflow": record}}
+                    update={
+                        "evidence": {
+                            **payload.evidence,
+                            "workflow": record,
+                            "lifecycle_state": StepLifecycleState.RUNNING.value,
+                            "lifecycle_events": [
+                                StepLifecycleState.PLANNED.value,
+                                StepLifecycleState.RUNNING.value,
+                            ],
+                        }
+                    }
                 )
             )
             report = verify_recipe_payload(
@@ -594,6 +605,20 @@ def _build_nodes(deps: RunDependencies, carrier: _RunCarrier):
                     ),
                 )
             verified = render_verified_payload(payload, report)
+            verified = verified.model_copy(
+                update={
+                    "evidence": {
+                        **verified.evidence,
+                        "lifecycle_state": StepLifecycleState.PUBLISHED.value,
+                        "lifecycle_events": [
+                            StepLifecycleState.PLANNED.value,
+                            StepLifecycleState.RUNNING.value,
+                            StepLifecycleState.VERIFIED.value,
+                            StepLifecycleState.PUBLISHED.value,
+                        ],
+                    }
+                }
+            )
             if index == len(plan.steps) - 1:
                 sentences = [answer.answer_tr for _, answer in carrier.workflow_answers]
                 sentences.append(verified.answer_tr)
@@ -870,13 +895,25 @@ def _ask_external_confirmation(
         )
         carrier.failure = failure
         return _stop(grounded, failure)
+
+    # Evaluate risky operation with Lakehouse approval policy
+    approval = evaluate_approval(
+        DecisionKind.EXTERNAL_FETCH,
+        impact_details={"target_url": proposal.get("url"), **proposal},
+    )
+    if approval is None:
+        raise RuntimeError("External fetch approval policy unexpectedly auto-allowed")
+
     resume_token = f"resume_{secrets.token_urlsafe(32)}"
-    question = _external_confirmation_question(proposal)
+    question = (
+        f"{approval.title_tr}\n{approval.summary_tr}\n\n"
+        + _external_confirmation_question(proposal)
+    )
     carrier.clarification = ClarificationView(
         clarification_id=EXTERNAL_CONFIRM_ID,
         question_tr=question,
         reason_code="unclear_measure",
-        choices=EXTERNAL_CONFIRM_CHOICES,
+        choices=approval.options,
         resume_token=resume_token,
     )
     return to_graph_state(
@@ -889,7 +926,7 @@ def _ask_external_confirmation(
                 reason_code="unclear_measure",
                 question_tr=question,
                 choice_ids=tuple(
-                    choice.choice_id for choice in EXTERNAL_CONFIRM_CHOICES
+                    choice.choice_id for choice in approval.options
                 ),
                 resume_token_sha256=hashlib.sha256(
                     resume_token.encode("utf-8")
@@ -1425,7 +1462,10 @@ def _clarification_rejection(
         return "Bekleyen netleştirme bulunamadı"
     if answer.clarification_id != pending.clarification_id:
         return "Netleştirme kimliği bekleyen soruyla uyuşmuyor"
-    if answer.selected_choice_id not in pending.choice_ids:
+    selected = {"confirm": "approve", "cancel": "reject"}.get(
+        answer.selected_choice_id, answer.selected_choice_id
+    )
+    if selected not in pending.choice_ids:
         return "Netleştirme seçeneği kayıtlı değil"
     token_hash = hashlib.sha256(answer.resume_token.encode("utf-8")).hexdigest()
     if not secrets.compare_digest(token_hash, pending.resume_token_sha256):
@@ -1658,7 +1698,13 @@ def _resume_external_confirmation(
         {key: value for key, value in stored.items() if key in RunStateModel.model_fields}
     )
 
-    if answer.selected_choice_id != "confirm":
+    decision = answer.selected_choice_id
+    if decision not in (
+        "confirm",
+        UserDecision.APPROVE.value,
+        UserDecision.EDIT.value,
+        UserDecision.RESPOND.value,
+    ):
         try:
             with SqliteSaver.from_conn_string(str(database)) as saver:
                 _build_decline_graph(saver).invoke(to_graph_state(paused), config=config)
@@ -1680,7 +1726,41 @@ def _resume_external_confirmation(
         )
 
     assert paused.selection is not None  # the gate records it before pausing
-    confirmed_arguments = {**(paused.arguments or {}), "confirmed": True}
+    revised_arguments = dict(paused.arguments or {})
+    if decision in (UserDecision.EDIT.value, UserDecision.RESPOND.value):
+        edits = (answer.payload or {}).get("arguments")
+        if not isinstance(edits, dict) or not edits:
+            store.fail_command(command_id)
+            return failure_response(
+                run_id,
+                RunFailure(
+                    status=ExecutionStatus.INVALID,
+                    error_code="clarification_invalid",
+                    answer_tr="Düzenleme/yanıt seçeneği doğrulanabilir arguments payload'u gerektirir.",
+                ),
+                session_revision=failure_revision,
+            )
+        revised_arguments.update(edits)
+        revised_arguments.pop("confirmed", None)
+        try:
+            registry.lookup(
+                ScriptRef(
+                    script_id=paused.selection.script_id,
+                    version=paused.selection.version,
+                )
+            ).params_model.model_validate(revised_arguments)
+        except (KeyError, ValueError) as exc:
+            store.fail_command(command_id)
+            return failure_response(
+                run_id,
+                RunFailure(
+                    status=ExecutionStatus.INVALID,
+                    error_code="arguments_invalid",
+                    answer_tr=explain_refusal("arguments_invalid", str(exc)),
+                ),
+                session_revision=failure_revision,
+            )
+    confirmed_arguments = {**revised_arguments, "confirmed": True}
     request = QuestionRequest(
         question_tr=_RESUMED_QUESTION_TR,
         active_artifact=(

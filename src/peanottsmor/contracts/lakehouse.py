@@ -11,8 +11,8 @@ happen to lay out `data/`, and every re-layout would edit a reviewed file.
 
 Two dataset shapes exist, and the difference is not cosmetic:
 
-* `series` — one row per period. This is the shape `TOOL_CONTRACT.md` §3
-  describes: a `period` column plus one column per series, `period` unique.
+* `series` — one row per period: a `period` column plus one column per series,
+  with `period` unique.
 * `panel` — one row per (entity, period). FinTurk is a province x quarter
   panel, so `period` is *not* unique and the wide-table rule cannot hold. A
   panel is either reduced to a series by naming one entity, or read as a panel
@@ -28,7 +28,23 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .common import Frequency, MeasureType
+from .common import Frequency, MeasureType, TrustLevel
+
+
+class CatalogResolutionRef(BaseModel):
+    """Immutable resolution of a natural language discovery query to a catalog series (C2)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    query: str
+    matched_series_id: str
+    dataset_id: str
+    origin: str
+    trust_level: TrustLevel
+    catalog_revision: str
+    match_basis: str
+    score: float = Field(ge=0.0)
+    resolution_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class DatasetKind(StrEnum):
@@ -83,6 +99,37 @@ class DatasetSnapshot(BaseModel):
     def snapshot_id(self) -> str:
         """Stable, short identity for evidence: `<dataset_id>@<first 12 of hash>`."""
         return f"{self.dataset_id}@{self.sha256[:12]}"
+
+
+class DatasetSchemaSnapshotRef(BaseModel):
+    """Tamper-evident snapshot of a dataset's schema, grain, and bindings (C1)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    dataset_id: str
+    snapshot_id: str
+    columns: tuple[str, ...]
+    dtypes: dict[str, str]
+    grain: Frequency
+    time_keys: tuple[str, ...]
+    entity_keys: tuple[str, ...]
+    series_bindings: tuple[str, ...]
+    catalog_revision: str
+    quality_status: str
+    data_sha256: str
+    schema_sha256: str
+
+
+class SchemaCapabilityRef(BaseModel):
+    """Execution capability token issued when a plan validates a schema snapshot."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    dataset_id: str
+    snapshot_id: str
+    schema_sha256: str
+    granted_at: str
+    capability_token: str
 
 
 class SeriesBinding(BaseModel):

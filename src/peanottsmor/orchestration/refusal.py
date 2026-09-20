@@ -205,6 +205,57 @@ EXPLANATIONS: dict[str, str] = {
         "sonucu size vermedim. Bu bizim tarafımızdaki bir sorun; düzeltildikten "
         "sonra aynı soru çalışır."
     ),
+    "dataset_not_found": (
+        "İstenen veri kümesi katalogda kayıtlı değil, bu yüzden okuma yapamadım. "
+        "Yalnızca doğrulanmış ve kataloğa alınmış veri kümelerini kullanıyorum; "
+        "kayıtlı veri adlarını kontrol ederseniz yeniden deneyebilirim."
+    ),
+    "policy_denied": (
+        "Bu işlem güvenlik ya da onay politikası gereği durduruldu. "
+        "Onay gerektiren adımlarda izin almadan ilerlemiyorum; "
+        "işlem parametrelerini değiştirerek yeniden deneyebilirsiniz."
+    ),
+    "schema_tampered_or_drifted": (
+        "Veri tablosunun yapısı ya da içeriği doğrulandığı andan sonra değiştiği "
+        "için işlem durduruldu. Değişmiş veya müdahale edilmiş veriden hesap "
+        "yapmıyorum; verinin yeniden doğrulanması gerekir."
+    ),
+    "quality_gate_failed": (
+        "Veri kümesinin kalite ve doğrulama raporu beklenen standartları sağlamıyor veya bozulmuş görünüyor. "
+        "Güvenlik ve veri tutarlılığı ilkeleri gereği doğrulanmamış veriyle işlem yürütülmez."
+    ),
+    "coverage_incomplete": (
+        "Birleştirilmek istenen serilerin dönem kapsamları tam olarak örtüşmüyor. "
+        "Tam kapsam kuralı seçildiğinde eksik dönemlerin sessizce düşürülmesine izin verilmez."
+    ),
+    "join_key_missing": (
+        "Tabloları birleştirmek için belirlenen zaman veya varlık anahtarları veri şemasında bulunamadı. "
+        "Birleştirme işleminin yapılabilmesi için ortak anahtar kolonlarının tanımlı olması gerekir."
+    ),
+    "join_cardinality_violation": (
+        "Birleştirme yapılacak tablolarda mükerrer anahtarlar tespit edildi ve beklenen bire bir eşleşme sağlanamadı. "
+        "Kartezyen çoğalma ve hatalı toplamları önlemek için işlem durduruldu."
+    ),
+    "series_binding_mismatch": (
+        "İstenen seri ilgili veri kümesinin kayıtlı kolon bağlamaları arasında yer almıyor. "
+        "Şema ile veri içeriği arasındaki uyumsuzluk nedeniyle işlem güvenli biçimde sonlandırıldı."
+    ),
+    "mixed_grain_unsupported": (
+        "Birleştirilmek istenen serilerin zaman aralıkları ve frekansları birbiriyle örtüşmüyor. "
+        "Farklı sıklıktaki serileri dönüştürme kuralı olmadan yan yana getirmek yanıltıcı sonuç doğurur."
+    ),
+    "join_semantics_incompatible": (
+        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor; "
+        "uyumsuz serileri aynı hesapta sessizce kullanmadım."
+    ),
+    "multi_dataset_join_unsupported": (
+        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok; "
+        "işlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
+    ),
+    "multi_series_cross_dataset_unsupported": (
+        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor; "
+        "hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
+    ),
     # --- Web boundary: what the caller asked for ---------------------------
     "url_invalid": (
         "Verdiğiniz bağlantıyı okuyamadım; adres geçerli bir biçimde değil. "

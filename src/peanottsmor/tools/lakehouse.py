@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..contracts import (
     ActiveArtifactRef,
@@ -39,7 +39,20 @@ from ..contracts import (
     ToolResult,
 )
 from ..evidence.artifacts import ArtifactStore, publish_table
-from ..lakehouse import build_panel_table, build_series_table, reduce_panel_to_series
+from ..lakehouse import (
+    JoinCandidate,
+    LakehouseError,
+    build_panel_table,
+    build_schema_snapshot,
+    build_series_table,
+    execute_validated_join,
+    issue_schema_capability,
+    reduce_panel_to_series,
+    resolve_catalog_series,
+    series_table_from_validated_join,
+    validate_join,
+)
+from ..lakehouse.binding import load_bindings
 from .boundary import ToolOutcome, call_tool
 
 TOOL_NAME = "lakehouse"
@@ -48,11 +61,12 @@ MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 
 
 class LakehouseToolRequest(BaseModel):
-    """Everything this tool accepts. Notably not a query."""
+    """Everything this tool accepts: resolved series ids or natural language queries."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    series_ids: tuple[str, ...] = Field(min_length=1)
+    series_ids: tuple[str, ...] = Field(default=())
+    queries: tuple[str, ...] = Field(default=())
     start_month: str = Field(pattern=MONTH_PATTERN)
     end_month: str = Field(pattern=MONTH_PATTERN)
 
@@ -60,6 +74,12 @@ class LakehouseToolRequest(BaseModel):
     #: single row per period, so naming the entity is what makes the reduced
     #: table honest about whose numbers it holds.
     entity: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_inputs(self) -> "LakehouseToolRequest":
+        if not self.series_ids and not self.queries:
+            raise ValueError("series_ids or queries must be provided")
+        return self
 
 
 @dataclass(frozen=True)
@@ -108,17 +128,87 @@ def run_lakehouse(
     held: dict[str, object] = {}
 
     def handler() -> ToolOutcome:
+        resolved_series = list(request.series_ids)
+        if request.queries:
+            for q in request.queries:
+                c_ref = resolve_catalog_series(
+                    repo_root,
+                    q,
+                    period=(request.start_month, request.end_month),
+                )
+                resolved_series.append(c_ref.matched_series_id)
+        effective_series_ids = tuple(dict.fromkeys(resolved_series))
+
+        # Enforce quality gates & schema capabilities
+        bindings = load_bindings(repo_root)
+        datasets_by_id: dict[str, str] = {}
+        snapshots = {}
+        capabilities = {}
+        for sid in effective_series_ids:
+            b = bindings.get(sid)
+            if b and b.dataset_id:
+                datasets_by_id[b.dataset_id] = sid
+                if b.dataset_id not in snapshots:
+                    snap = build_schema_snapshot(repo_root, b.dataset_id)
+                    capabilities[b.dataset_id] = issue_schema_capability(
+                        snap, b.dataset_id
+                    )
+                    snapshots[b.dataset_id] = snap
+
         if request.entity is None:
+            if len(datasets_by_id) > 2:
+                raise LakehouseError(
+                    "multi_dataset_join_unsupported",
+                    "Tek çağrıda ikiden fazla veri kümesi güvenli join sözleşmesinin dışında",
+                )
+            # Validate join if cross-dataset
+            join_output = None
+            if len(datasets_by_id) == 2:
+                if len(effective_series_ids) != 2:
+                    raise LakehouseError(
+                        "multi_series_cross_dataset_unsupported",
+                        "Cross-dataset join şu anda her veri kümesinden tam bir seri gerektirir",
+                    )
+                ds_list = list(datasets_by_id.keys())
+                candidate = JoinCandidate(
+                    left_snapshot=snapshots[ds_list[0]],
+                    right_snapshot=snapshots[ds_list[1]],
+                    left_series_id=datasets_by_id[ds_list[0]],
+                    right_series_id=datasets_by_id[ds_list[1]],
+                    start_period=request.start_month,
+                    end_period=request.end_month,
+                )
+                j_res = validate_join(candidate, repo_root)
+                if not j_res.passed:
+                    raise LakehouseError(
+                        j_res.refusal_code or "join_refused",
+                        j_res.refusal_reason or "Join doğrulaması başarısız",
+                    )
+                if j_res.capability_ref is None:
+                    raise LakehouseError(
+                        "join_refused", "Join doğrulaması yürütme yetkisi üretmedi"
+                    )
+                join_output = execute_validated_join(
+                    repo_root,
+                    j_res.capability_ref,
+                    snapshots[ds_list[0]],
+                    snapshots[ds_list[1]],
+                    capabilities[ds_list[0]],
+                    capabilities[ds_list[1]],
+                )
+
             table = build_series_table(
-                request.series_ids,
+                effective_series_ids,
                 catalog=catalog,
                 repo_root=repo_root,
                 start_period=request.start_month,
                 end_period=request.end_month,
             )
+            if join_output is not None:
+                table = series_table_from_validated_join(table, join_output)
         else:
             panel = build_panel_table(
-                request.series_ids,
+                effective_series_ids,
                 catalog=catalog,
                 repo_root=repo_root,
                 start_period=request.start_month,

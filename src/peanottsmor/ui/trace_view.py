@@ -130,6 +130,28 @@ def trace_lines(trace: RunTrace) -> tuple[str, ...]:
     lines.append(table)
 
     lines.append(f"Veri seti sha256: {trace.dataset_sha256 or ABSENT_TR}")
+    if trace.step_lifecycle:
+        lines.append(f"Yaşam döngüsü: {trace.step_lifecycle}")
+    if trace.step_lifecycle_events:
+        lines.append("Adım olayları: " + " → ".join(trace.step_lifecycle_events))
+    if trace.catalog_resolutions:
+        lines.append("Katalog Keşfi:")
+        for res in trace.catalog_resolutions:
+            q = res.get("query", "")
+            sid = res.get("matched_series_id", "")
+            origin = res.get("origin", "catalog")
+            lines.append(f"  - {q} → {sid} ({origin})")
+    if trace.schema_capabilities:
+        lines.append("Şema Yetkisi:")
+        for scap in trace.schema_capabilities:
+            ds = scap.get("dataset_id", "")
+            lines.append(f"  - {ds} (onaylı)")
+    if trace.join_capabilities:
+        lines.append("Join Yetkisi:")
+        for jcap in trace.join_capabilities:
+            left_ds = jcap.get("left_dataset_id", "")
+            right_ds = jcap.get("right_dataset_id", "")
+            lines.append(f"  - {left_ds} ⋈ {right_ds} (doğrulandı)")
     for lineage in trace.medallion:
         lines.extend(medallion_lines(lineage))
     lines.extend(workflow_lines(trace))
