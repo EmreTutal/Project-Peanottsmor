@@ -1,11 +1,4 @@
-"""The agentic loop: the model chooses its own path through the public tools,
-rather than picking one item off a fixed recipe menu.
-
-This package is additive. `orchestration/` and the recipe-selector bar it
-serves are untouched; `answer_question` still exists and still works exactly
-as before. `run_agent` is a second, independent entry point the UI's second
-bar calls.
-"""
+"""The plan-first agentic loop and its public runtime entry points."""
 
 from __future__ import annotations
 

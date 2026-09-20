@@ -14,7 +14,7 @@ WORKDIR $HOME/app
 
 COPY --chown=user . .
 
-RUN pip install --no-cache-dir --user -e ".[web,orchestration,ui]"
+RUN pip install --no-cache-dir --user -e ".[web,ui]"
 
 # HF Spaces routes external traffic to this port by default (declared again
 # as `app_port: 7860` in the project README's Space YAML front matter).

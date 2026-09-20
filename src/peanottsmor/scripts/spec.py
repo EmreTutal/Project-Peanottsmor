@@ -44,7 +44,7 @@ def canonical_json(payload: object) -> str:
 class ScriptSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["recipe", "operator", "workflow"] = "recipe"
+    kind: Literal["recipe", "operator"] = "recipe"
     script_ref: ScriptRef
     name_tr: str = Field(min_length=3)
     description_tr: str = Field(min_length=20)
@@ -209,28 +209,6 @@ class RegisteredOperator:
     spec: ScriptSpec
     params_model: type[BaseModel]
     handler: OperatorHandler
-
-
-@dataclass(frozen=True)
-class RegisteredWorkflow:
-    """A bounded multi-step workflow: selectable, but never executed as one handler.
-
-    The model may pick it and fill its closed parameters (a window). What runs is
-    decided here, in code: `build_steps` turns the validated parameters into
-    registered recipe plan steps, each verified and published before the next
-    one reads it. Hiding the steps inside one composite handler would be a fixed
-    pipeline recipe, not orchestration; this keeps every step its own verified
-    artifact version.
-
-    `build_steps` returns `RecipePlanStep`s and is typed `object` here for the
-    same reason `OperatorHandler` is: naming the type would make this module
-    import the orchestration package that imports it.
-    """
-
-    spec: ScriptSpec
-    params_model: type[BaseModel]
-    build_steps: Callable[[BaseModel], tuple[object, ...]]
-    requirement_ids: tuple[str, ...]
 
 
 class ScriptExecutionError(RuntimeError):

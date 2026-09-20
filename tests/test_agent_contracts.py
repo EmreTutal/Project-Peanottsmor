@@ -1,10 +1,8 @@
 """`agent.contracts`: one action per turn, and nothing outside the schema.
 
-Mirrors `tests/test_contracts.py`'s discipline for the recipe-selector's own
-`SelectionEnvelope`: an unknown action name, a stray field, a missing
+An unknown action name, a stray field, a missing
 `thought_tr`/`goal_tr`, or a duplicate JSON key must all be refused before the
-loop ever sees them, the same way a malformed `SelectionDecision` is refused
-one bar up.
+loop ever sees them.
 """
 
 from __future__ import annotations

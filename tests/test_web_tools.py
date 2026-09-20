@@ -114,8 +114,7 @@ def test_web_actions_have_one_phase_each() -> None:
     assert "web_url" in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
     # `src/peanottsmor/agent/`'s loop drives every action -- including
     # `web_search` -- from a single execution phase, since it has no separate
-    # grounding phase of its own; that is why `web_search` is now allowed here
-    # too, alongside the recipe-selector bar's `web_url`.
+    # grounding phase of its own; that is why `web_search` is allowed here too.
     assert "web_search" in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
 
 

@@ -27,7 +27,7 @@ _ALLOWED_WEB_SEARCH_BACKENDS = frozenset({"searxng", "unavailable"})
 DEFAULT_AGENT_PLANNER_MAX_TOKENS = 2048
 DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS = 300.0
 
-# The live selector was measured against MIA on 2026-09-13: response_format
+# The live model endpoint was measured on 2026-09-13: response_format
 # json_schema returns an empty choices list and tool calling returns no call, so
 # prompt-only JSON is the only mode this endpoint actually serves.
 DEFAULT_SELECTION_MODE = "json_prompt"
@@ -111,7 +111,7 @@ class Settings:
     def require_mia_key(self) -> str:
         if not self.mia_api_key:
             raise SettingsError(
-                "MIA_API_KEY is missing; set it in the process environment before using the live selector"
+                "MIA_API_KEY is missing; set it before running the agentic planner"
             )
         return self.mia_api_key
 

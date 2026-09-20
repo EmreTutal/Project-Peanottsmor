@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "peanottsmor"
 version = "0.1.0"
-description = "Traceable financial data ingestion and analysis for BDDK and EVDS"
+description = "Plan-first agentic analytics over traceable public data"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
@@ -27,11 +27,6 @@ dev = [
 ui = [
     "streamlit>=1.40",
 ]
-orchestration = [
-    "langgraph==1.2.11",
-    "langgraph-checkpoint==4.2.0",
-    "langgraph-checkpoint-sqlite==3.1.1",
-]
 web = [
     "Pillow>=10.0",
     "PyMuPDF>=1.24",
@@ -40,7 +35,6 @@ web = [
 
 [project.scripts]
 peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
-peanottsmor = "peanottsmor.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

@@ -3,7 +3,7 @@
 # order (docs/deployment_decisions.md T13-D004) - this file wins that lookup
 # so Streamlit Cloud never has to parse our setuptools-based pyproject.toml.
 # Keep this in sync with pyproject.toml's [project.dependencies] plus the
-# ui/orchestration/web optional-dependency groups; `dev` (pytest) is
+# ui/web optional-dependency groups; `dev` (pytest) is
 # intentionally excluded, it is not needed to run the deployed app.
 pydantic>=2.7
 duckdb>=1.0
@@ -15,9 +15,6 @@ statsmodels>=0.14
 scipy>=1.13
 ruptures>=1.1
 streamlit>=1.40
-langgraph==1.2.11
-langgraph-checkpoint==4.2.0
-langgraph-checkpoint-sqlite==3.1.1
 Pillow>=10.0
 PyMuPDF>=1.24
 xlrd>=2.0

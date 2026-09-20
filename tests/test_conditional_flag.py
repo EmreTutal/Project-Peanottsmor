@@ -43,6 +43,22 @@ from peanottsmor.verification.operators import verify_conditional_flag_recompute
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = ScriptRef(script_id="operator_continuation", version="1.0.0")
+NPL = "bddk_nonperforming_loans_month_end"
+CREDIT = "bddk_total_credit_month_end"
+
+
+def _as_loaded(payload) -> LoadedArtifact:
+    rows = tuple(
+        {key: "" if value is None else str(value) for key, value in row.items()}
+        for row in payload.table_rows
+    )
+    return LoadedArtifact(
+        ref=ActiveArtifactRef(artifact_id="artifact_parent", version=1),
+        producer=payload.result.script_ref,
+        columns=tuple(rows[0]),
+        rows=rows,
+        evidence=payload.evidence,
+    )
 
 
 def a_table(values: list[float | None], name: str = "val") -> DerivedTable:
@@ -162,7 +178,6 @@ def test_null_policy_behavior() -> None:
 
 def test_apply_operator_to_active_table_conditional_flag() -> None:
     from test_banking_ratio_recipes import q09_payload
-    from test_operator_continuation import _as_loaded, CREDIT, NPL
 
     active = _as_loaded(q09_payload())
 
@@ -342,4 +357,3 @@ def test_randomized_predicate_trees_agree_with_independent_verifier() -> None:
         tampered_check = verify_conditional_flag_recomputed(tampered_inp)
         assert tampered_check.status is AssertionStatus.FAILED
         assert tampered_check.failure_code == "operator_value_mismatch"
-

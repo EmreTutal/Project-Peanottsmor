@@ -29,10 +29,6 @@
 !/data/manifests/ingestion/20260915T130224Z_1d809b37.json
 !/data/normalized/evds/20260915T130224Z_1d809b37/**
 !/data/curated/evds/housing_loan_rate_monthly/**
-# The locked Day 2 feature mart and its quality record are small reviewed analysis artifacts.
-!/data/features/day2_feature_matrix.csv
-!/data/quality/day2_feature_quality.json
-
 # Local databases, logs and temporary files.
 # Orchestrator sqlite, search_candidates.sqlite and DuckDB are created at
 # runtime under this tree; teammates do not need someone else's copy.
@@ -40,14 +36,6 @@
 !/runtime/**/
 !/runtime/**/.gitkeep
 !/runtime/README.md
-# M00 selector and refusal measurements are MVP acceptance artifacts; they
-# hold question hashes, timings and pass/fail flags - no key, prompt or
-# model output. All committed probe versions stay visible to the team.
-!/runtime/logs/mia_selector_probe.json
-!/runtime/logs/mia_selector_probe_v*.json
-!/runtime/logs/mia_refusal_probe.json
-!/runtime/logs/mia_refusal_probe_v*.json
-
 # Local credentials and environment. Copy .env.example to .env on each machine.
 # WEB_CA_BUNDLE is a local file path; do not commit the bundle.
 /.env

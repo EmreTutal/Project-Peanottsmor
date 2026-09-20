@@ -1,4 +1,4 @@
-"""Turn one `AgentProgressEvent` into what the second bar's live status line
+"""Turn one `AgentProgressEvent` into the agent UI's live status line
 shows. Split from `app.py` so the label mapping -- the part worth getting
 right and easy to get wrong -- can be tested without importing Streamlit.
 """

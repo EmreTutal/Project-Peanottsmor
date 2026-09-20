@@ -3,7 +3,7 @@
 `lakehouse -> compute(ratio) -> answer` over the real registry, the real
 verification pipeline and a real (temp) `ArtifactStore`. Nothing here is
 mocked below the planner: every tool call, every verifier and every publish is
-the same code path `answer_question` uses for a single recipe, just walked in
+the same verified execution path each analytics tool uses, walked in
 more than one step and chosen by a scripted stand-in for the model instead of
 compiled from one selection.
 """

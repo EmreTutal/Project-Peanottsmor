@@ -1,18 +1,13 @@
 """The typed shapes of the agentic loop: one action per turn, one observation back.
 
-This is the second bar's own contract layer, deliberately separate from
-`orchestration/contracts` so the recipe-selector path keeps working unedited
-(`docs` review: "recipe-selector demosunu bozarak ilerlemeyelim"). Everything
-here is small on purpose: a model this size (MIA serves Qwen3.8-27B) has to
-produce exactly one of these per turn in `json_prompt` mode, with no guided
-decoding to fall back on -- the same constraint `llm/selector.py` already
-lives under.
+Everything here is small on purpose: a model this size (MIA serves
+Qwen3.8-27B) has to produce exactly one of these per turn in `json_prompt`
+mode, with no guided decoding to fall back on.
 
 Two fields ride on every action and are never optional: `thought_tr` (why this
 action, this turn) and `goal_tr` (what it should produce). They are model text,
-not a decision -- so, like the question text itself, they never reach the
-LangGraph checkpoint (`orchestration/graph_state.py`'s rule); they live in the
-in-memory transcript and the UI's live progress line only.
+not a decision; they live in the in-memory transcript and the UI's live
+progress line only.
 """
 
 from __future__ import annotations

@@ -1,17 +1,13 @@
 """Ask MIA for exactly one next action, given the question and the transcript so far.
 
-Deliberately not a shared module with `llm/selector.py`: that file is the
-recipe-selector bar's and the plan is explicit that it stays unedited. The
-calling shape below is copied rather than imported for the same reason --
-same model, same `json_prompt` mode (measured against this endpoint in
-`config/settings.py:18-21`; `json_schema` and `tools` return empty output),
+The calling shape below uses the endpoint's measured `json_prompt` mode
+(`json_schema` and `tools` return empty output),
 same `enable_thinking: False` (reasoning tokens are billed against
 `max_tokens` and would starve the actual action), same one-shot format-only
 repair, same `CircuitBreaker`.
 
-The two numbers that are *not* copied from the selector are `max_tokens` and
-the HTTP timeout: this planner's first turn emits a whole `AnalysisPlan`, not
-a single tool call, so both come from `Settings` (see
+The token cap and HTTP timeout account for the first turn emitting a whole
+`AnalysisPlan`; both come from `Settings` (see
 `config/settings.py:DEFAULT_AGENT_PLANNER_MAX_TOKENS`) and are measured
 against this endpoint's ~11 tokens/second.
 """
