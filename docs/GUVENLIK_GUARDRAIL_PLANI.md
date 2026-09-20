@@ -2,7 +2,9 @@
 
 Tarih: 14 Eylül 2026. Durum: kaynak kod incelemesine dayalı uygulama önerisi. Bu belge güvenlik kontrollerinin uygulanmış veya penetrasyon testlerinin geçmiş olduğunu söylemez. Sorumlu ve inceleyen atamalarını ekip yapar. Teslim sınırı 21 Eylül 2026 00.00 TSİ; işlerin sırası bağımlılıklara göre belirlenir.
 
-**Okuma notu (19 Eylül 2026 belge temizliği):** bölüm numaraları ve §5 ile §8'deki numaralı listeler kod ve test docstring'lerinde anıldığı için korunmuştur; §2, §4, §7'nin DuckDB alt bölümü, §3'teki şema ve §14 çıkarılmıştır. Plandaki limit sayıları ile kod ayrışırsa kod geçerlidir (ör. `MAX_PDF_PAGES=200`). Aşağıda anılan `STATUS_AND_WORK_SPLIT.md` ve `EMIR.md` kaldırılmıştır; özetleri `docs/HISTORY.md` içindedir.
+**Okuma notu:** bölüm numaraları ve §5 ile §8'deki numaralı listeler kod ve test
+docstring'lerinde anıldığı için korunur. Plandaki limit sayıları ile kod ayrışırsa kod geçerlidir
+(ör. `MAX_PDF_PAGES=200`).
 
 **Durum güncellemesi, 2026-09-19 (Can):** bu belge 14 Eylül'de yazıldıktan sonra hiç işlenmedi —
 `STATUS_AND_WORK_SPLIT.md`'nin T01-T24 görev tablosunda tek bir S-maddesi bile yok, sahibi/inceleyeni
@@ -147,7 +149,7 @@ Saldırganın yapabilecekleri: art arda soru göndermek; metin ve sahte kimlik/a
 
 Sunucu/bağımlılık ele geçirilmesi ayrı işletim tehdididir; yamalama ve en az yetkiyle etkisi azaltılır. Uygulama filtresi ele geçirilmiş host'u güvenilir hale getiremez.
 
-_Buradaki akış şeması 19 Eylül 2026'da çıkarıldı: kimlik/hız sınırı ve izole analiz worker'ı gibi kurulmamış kutular gösteriyordu. Güncel katman şeması: `docs/ARCHITECTURE.md` §4._
+_Buradaki eski akış şeması 19 Eylül 2026'da çıkarıldı; güncel sınırlar kod ve config ile tanımlıdır._
 
 Tek Python reposu korunur. Bu diyagramdaki kutuların her biri ayrı servis değildir. İzolasyon gereken parser/analiz işlemleri kısıtlı süreç veya container olur; kimlik, politika ve çıktı yönetimi ortak uygulama katmanında kalır.
 
@@ -240,7 +242,7 @@ Kabul edilen belge sayısal doğruluk bakımından otomatik onaylı değildir; b
 
 ### DuckDB ve analitik
 
-_19 Eylül 2026 belge temizliğinde çıkarıldı: DuckDB kapsam dışıdır (17 Eylül kararı, `docs/ARCHITECTURE.md` §9); serbest SQL yolu yoktur. Özgün metin: `git show 4f8ed95:docs/GUVENLIK_GUARDRAIL_PLANI.md`._
+DuckDB kapsam dışıdır; serbest SQL yolu yoktur.
 
 ## 8. Rate limiting ve kaynak bütçesi
 

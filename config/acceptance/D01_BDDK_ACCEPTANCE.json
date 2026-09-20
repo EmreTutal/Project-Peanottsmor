@@ -1,0 +1,77 @@
+{
+  "record_kind": "acceptance_evidence",
+  "schema_version": "1.0",
+  "gate_id": "D01",
+  "status": "pass",
+  "series_id": "bddk.housing_loans.month_end",
+  "scope": {
+    "verified_series_ids": [
+      "bddk.housing_loans.month_end"
+    ],
+    "not_verified_series_ids": [
+      "bddk.housing_loans.total"
+    ],
+    "note": "This acceptance proves the BDDK monthly-bulletin month-end series; it does not prove Q01's weekly-bulletin last-observation series."
+  },
+  "source": "BDDK Aylık Bülten / Gelişmiş Gösterim",
+  "source_url": "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir",
+  "retrieved_at_utc": "2026-09-15T12:59:43.302601+00:00",
+  "request": {
+    "start_month": "2021-01",
+    "end_month": "2026-06",
+    "item_column": "1534",
+    "party": "10001",
+    "currency": "TL"
+  },
+  "raw_sha256": "905abcb0e3e0b002f42f648f7659c54deadbe65a480cd95589e886fd6f2ef0e4",
+  "raw_size_bytes": 4777,
+  "response_success": true,
+  "row_count": 66,
+  "unique_month_count": 66,
+  "coverage": {
+    "start": "2021-01",
+    "end": "2026-06"
+  },
+  "tp_yp_total": {
+    "checked_months": 66,
+    "rounding_tolerance_try_million": "1",
+    "maximum_absolute_delta_try_million": "1",
+    "signed_delta_counts": {
+      "minus_one": 4,
+      "zero": 52,
+      "plus_one": 10
+    },
+    "sign_balance_rule": "zero_is_modal_and_both_nonzero_signs_are_present_when_any_nonzero_rounding_delta_exists",
+    "zero_is_mode": true,
+    "both_nonzero_signs_present": true,
+    "sign_balance_status": "pass",
+    "status": "pass"
+  },
+  "anchor_comparisons": [
+    {
+      "month": "2021-01",
+      "tp": "276740",
+      "yp": "45",
+      "total": "276785",
+      "curated_total": "276785",
+      "match": true
+    },
+    {
+      "month": "2023-10",
+      "tp": "442960",
+      "yp": "73",
+      "total": "443033",
+      "curated_total": "443033",
+      "match": true
+    },
+    {
+      "month": "2026-06",
+      "tp": "801376",
+      "yp": "62",
+      "total": "801438",
+      "curated_total": "801438",
+      "match": true
+    }
+  ],
+  "credential_recorded": false
+}

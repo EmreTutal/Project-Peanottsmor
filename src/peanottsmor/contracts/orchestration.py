@@ -272,6 +272,7 @@ class ClarificationAnswer(BaseModel):
     resume_token: str = Field(min_length=1)
     selected_choice_id: str | None = None
     free_text_tr: str | None = None
+    payload: dict[str, object] | None = None
 
     @model_validator(mode="after")
     def _exactly_one_answer_form(self) -> "ClarificationAnswer":

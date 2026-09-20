@@ -1,7 +1,7 @@
 """Derived columns get an `auto` transform from what they are, not from a hint map.
 
-Measured on 18 Sept (`scratchpad/review_0390859.md`): change_point on a ratio
-column ran only through a post-selection override in the orchestrator keyed to
+The former behavior made change_point on a ratio column run only through a
+post-selection override in the orchestrator keyed to
 that one script and two column names, while `anomaly` on the same column and
 `change_point` on the ratio's delta column were refused as `arguments_invalid`.
 These tests pin the replacement: `column_semantics.derived_semantics` says what a

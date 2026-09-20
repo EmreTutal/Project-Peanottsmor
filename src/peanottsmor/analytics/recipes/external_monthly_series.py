@@ -604,5 +604,8 @@ DEFINITION = recipe_definition(
     verified_value_extractor=external_monthly_series_values,
     claim_renderer=external_monthly_series_claim,
     caveat_provider=descriptive_caveats,
+    public_tool="web_url",
+    domain="core",
+    input_kind="external_source",
     capability_categories=("onaylı dış kaynak serileri",),
 )

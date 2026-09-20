@@ -120,8 +120,8 @@ def _next_version(artifact_dir: Path, parent: ActiveArtifactRef) -> int:
     published table -- "show me this filtered" and then "no, go back and show
     me it indexed instead" -- both computed the same number and the second was
     refused as `execution_failed`, which told the reader something broke on our
-    side when nothing had. `docs/TEST_SORULARI.md` asks for exactly that shape
-    in DQ17 and DQ18.
+    side when nothing had. The version picker supports exactly that branching
+    shape.
 
     So version means publication order under this id, and lineage is read from
     the `parent` recorded on the artifact rather than inferred by subtracting

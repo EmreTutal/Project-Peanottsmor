@@ -1,0 +1,168 @@
+{
+  "record_kind": "capability_matrix",
+  "schema_version": "1.0",
+  "as_of": "2026-09-17T18:00:00+03:00",
+  "baseline": {
+    "branch": "main",
+    "commit": "8082a7d",
+    "design_version": "1.7",
+    "design_status": "locked"
+  },
+  "status_definitions": {
+    "supported": "The requested numerical product flow passed execution, evidence, independent verification, and regression gates.",
+    "guardrail": "The verified product behavior is clarification, limitation, or refusal rather than a computed answer.",
+    "blocked": "The question is an acceptance target but one or more required activation gates have not passed.",
+    "unsupported": "The question is outside the current acceptance target or has no approved activation path."
+  },
+  "summary": {
+    "question_count": 21,
+    "supported": 9,
+    "guardrail": 2,
+    "blocked": 10,
+    "unsupported": 0,
+    "active_behavior_count": 11,
+    "full_q01_q21_release": false
+  },
+  "questions": [
+    {
+      "id": "Q01",
+      "status": "supported",
+      "wave": "W1",
+      "decision_refs": ["D2-D039"],
+      "evidence_refs": ["config/acceptance/D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json", "tests/test_mvp_end_to_end.py", "tests/test_w3_pipeline.py"]
+    },
+    {
+      "id": "Q02",
+      "status": "supported",
+      "wave": "W1",
+      "decision_refs": ["D2-D011"],
+      "evidence_refs": ["tests/test_mvp_end_to_end.py", "tests/test_w3_pipeline.py"]
+    },
+    {
+      "id": "Q03",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["question-level activation and claim gates are not recorded in this pinned baseline"]
+    },
+    {
+      "id": "Q04",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["change-detection execution, evidence, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q05",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D029"],
+      "evidence_refs": ["tests/test_q05_consumer_loan_composition.py"]
+    },
+    {
+      "id": "Q06",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["associational execution, time-order, and claim gates have not passed"]
+    },
+    {
+      "id": "Q07",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["associational execution, lag-sensitivity, and claim gates have not passed"]
+    },
+    {
+      "id": "Q08",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["anomaly execution, method, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q09",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["change-detection execution, decomposition, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q10",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["change/association execution, time-order, and claim gates have not passed"]
+    },
+    {
+      "id": "Q11",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["anomaly activation gate and live Search backend smoke have not passed"]
+    },
+    {
+      "id": "Q12",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["anomaly execution, frequency alignment, and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q13",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D030", "D2-D037"],
+      "evidence_refs": ["tests/test_q13_province_credit_deposit.py"]
+    },
+    {
+      "id": "Q14",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D040", "D2-D049"],
+      "evidence_refs": ["tests/test_q14_province_real_per_capita_growth.py"]
+    },
+    {
+      "id": "Q15",
+      "status": "supported",
+      "wave": "W2",
+      "decision_refs": ["D2-D050", "D2-D063"],
+      "evidence_refs": ["tests/test_q15_province_sector_concentration.py"]
+    },
+    {
+      "id": "Q16",
+      "status": "blocked",
+      "wave": "W3",
+      "blockers": ["deflation/anomaly execution and independent verification gates have not passed"]
+    },
+    {
+      "id": "Q17",
+      "status": "guardrail",
+      "wave": "W4",
+      "evidence_refs": ["tests/test_q17_web_excel.py"]
+    },
+    {
+      "id": "Q18",
+      "status": "supported",
+      "wave": "W4",
+      "evidence_refs": ["tests/test_q18_web_pdf.py"]
+    },
+    {
+      "id": "Q19",
+      "status": "supported",
+      "wave": "W4",
+      "evidence_refs": ["tests/test_q19_web_ocr.py"]
+    },
+    {
+      "id": "Q20",
+      "status": "guardrail",
+      "wave": "W1",
+      "decision_refs": ["D2-D028"],
+      "evidence_refs": ["tests/test_clarification_resume.py", "tests/test_w4_question_dispositions.py"]
+    },
+    {
+      "id": "Q21",
+      "status": "supported",
+      "wave": "W1",
+      "decision_refs": ["D2-D028"],
+      "evidence_refs": ["tests/test_q21_mortgaged_share.py"]
+    }
+  ],
+  "current_critical_path": [
+    "refresh the pinned capability baseline against the landed bounded workflows",
+    "W3 question-level activation on the landed analytical tools and W4 URL/file activation",
+    "live MIA evaluation",
+    "W5 — sealed Q01-Q21 release"
+  ]
+}

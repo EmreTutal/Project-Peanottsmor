@@ -92,6 +92,11 @@ class RunTrace(BaseModel):
     workflow_id: str | None = None
     workflow_step: str | None = None
     workflow_steps: tuple[str, ...] = ()
+    step_lifecycle: str | None = None
+    step_lifecycle_events: tuple[str, ...] = ()
+    catalog_resolutions: tuple[dict[str, object], ...] = ()
+    schema_capabilities: tuple[dict[str, object], ...] = ()
+    join_capabilities: tuple[dict[str, object], ...] = ()
 
     @property
     def passed_check_count(self) -> int:
@@ -300,6 +305,13 @@ def build_run_trace(
         medallion=medallion_lineage(
             artifact_store.repo_root, evidence.get("snapshot_ids")
         ),
+        step_lifecycle=_optional_str(evidence.get("lifecycle_state")),
+        step_lifecycle_events=tuple(
+            str(item) for item in (evidence.get("lifecycle_events") or ())
+        ),
+        catalog_resolutions=tuple(evidence.get("catalog_resolutions") or ()),
+        schema_capabilities=tuple(evidence.get("schema_capabilities") or ()),
+        join_capabilities=tuple(evidence.get("join_capabilities") or ()),
         **_workflow_fields(evidence.get("workflow"), int(table_ref["version"])),
     )
 

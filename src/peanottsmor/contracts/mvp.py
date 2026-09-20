@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
@@ -15,6 +16,17 @@ from .script import ScriptRef, ScriptResult
 #: character -- everything else in category "Cc" (NUL, ESC, other C0/C1
 #: controls) is refused. GUVENLIK_GUARDRAIL_PLANI.md section 5.1.
 _ALLOWED_CONTROL_WHITESPACE = frozenset({"\n", "\r", "\t"})
+
+
+class StepLifecycleState(StrEnum):
+    """Lifecycle states of an execution step in the trace (C5)."""
+
+    PLANNED = "planned"
+    RUNNING = "running"
+    VERIFIED = "verified"
+    PUBLISHED = "published"
+    WAITING_FOR_APPROVAL = "waiting_for_approval"
+    REFUSED = "refused"
 
 
 class ActiveArtifactRef(BaseModel):

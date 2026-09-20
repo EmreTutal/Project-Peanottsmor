@@ -6,8 +6,53 @@ handoff CSV by path -- that is what made `housing_loans_total_try_million`
 appear hard-coded in three recipes.
 """
 
+from .adapters import (
+    BddkSourceAdapter,
+    BronzeRef,
+    EvdsSourceAdapter,
+    QualityReport,
+    SilverRef,
+    SourceAdapter,
+    SourceAdapterRegistry,
+    SourceDescriptor,
+    SourceFetchRequest,
+    SourcePolicy,
+    build_default_adapter_registry,
+    get_source_adapter,
+)
+from .approval import (
+    ApprovalPolicy,
+    ApprovalRequest,
+    DecisionKind,
+    UserDecision,
+    evaluate_approval,
+)
 from .binding import BoundSeries, bind_series, column_name, load_bindings
 from .datasets import LakehouseError, load_datasets, read_dataset
+from .discovery import (
+    DiscoveryCandidate,
+    DiscoveryResult,
+    discover_series,
+    resolve_catalog_series,
+)
+from .join import (
+    AlignmentPolicy,
+    JoinCandidate,
+    JoinCapabilityRef,
+    JoinValidationResult,
+    execute_validated_join,
+    series_table_from_validated_join,
+    validate_join,
+    verify_join_capability,
+)
+from .schema_snapshot import (
+    build_schema_snapshot,
+    canonical_schema_hash,
+    issue_schema_capability,
+    require_schema_capability,
+    verify_schema_capability,
+    verify_schema_snapshot,
+)
 from .tables import (
     PERIOD_COLUMN,
     build_panel_table,
@@ -16,15 +61,50 @@ from .tables import (
 )
 
 __all__ = [
-    "PERIOD_COLUMN",
+    "AlignmentPolicy",
+    "ApprovalPolicy",
+    "ApprovalRequest",
+    "BddkSourceAdapter",
     "BoundSeries",
+    "BronzeRef",
+    "DecisionKind",
+    "DiscoveryCandidate",
+    "DiscoveryResult",
+    "EvdsSourceAdapter",
+    "JoinCandidate",
+    "JoinCapabilityRef",
+    "JoinValidationResult",
     "LakehouseError",
+    "PERIOD_COLUMN",
+    "QualityReport",
+    "SilverRef",
+    "SourceAdapter",
+    "SourceAdapterRegistry",
+    "SourceDescriptor",
+    "SourceFetchRequest",
+    "SourcePolicy",
     "bind_series",
+    "build_default_adapter_registry",
     "build_panel_table",
+    "build_schema_snapshot",
     "build_series_table",
+    "canonical_schema_hash",
     "column_name",
+    "discover_series",
+    "evaluate_approval",
+    "execute_validated_join",
+    "get_source_adapter",
+    "issue_schema_capability",
     "load_bindings",
     "load_datasets",
     "read_dataset",
     "reduce_panel_to_series",
+    "require_schema_capability",
+    "resolve_catalog_series",
+    "series_table_from_validated_join",
+    "UserDecision",
+    "validate_join",
+    "verify_join_capability",
+    "verify_schema_capability",
+    "verify_schema_snapshot",
 ]

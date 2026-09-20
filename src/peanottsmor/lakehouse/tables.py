@@ -3,8 +3,8 @@
 Two builders, because there are two row axes and pretending otherwise is how
 "81 provinces" quietly becomes "whichever province sorted first".
 
-`build_series_table` produces the shape `TOOL_CONTRACT.md` section 3 describes:
-one `period` column, one column per series, `period` unique and ascending.
+`build_series_table` produces one `period` column, one column per series, and
+keeps `period` unique and ascending.
 
 `build_panel_table` produces the shape FinTurk actually has: one row per
 (entity, period). `period` is deliberately *not* unique there, so the wide-table

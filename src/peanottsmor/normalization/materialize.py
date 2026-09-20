@@ -29,10 +29,12 @@ from pathlib import Path
 from ..contracts import Frequency, Observation
 from ..validation.dataset import file_sha256
 from .parsers.common import ParseError
+from .parsers.bddk import parse_monthly_report
 from .parsers.evds import parse_series_response
 
 #: The parser this Silver was produced by. Bumped when its output would change.
 EVDS_PARSER_ID = "evds.parse_series_response@1"
+BDDK_PARSER_ID = "bddk.parse_monthly_report@1"
 
 MANIFESTS_DIR = Path("data") / "manifests" / "ingestion"
 SILVER_ROOT = Path("data") / "normalized"
@@ -289,6 +291,108 @@ def materialize_evds_silver(
         },
     }
     directory = repo_root / SILVER_ROOT / "evds" / ingest_id
+    checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
+    write_immutable(
+        directory,
+        {
+            **checked,
+            "normalization_manifest.json": canonical_json(manifest),
+            "CHECKSUMS.sha256": checksums_text(directory, checked, repo_root),
+        },
+        stage="silver",
+    )
+    return SilverSnapshot(
+        ingest_id=ingest_id,
+        directory=directory,
+        observations_sha256=sha256_bytes(observations_bytes),
+        row_count=len(observations),
+        manifest=manifest,
+    )
+
+
+def materialize_bddk_silver(
+    repo_root: Path,
+    ingest_id: str,
+    *,
+    series_id: str,
+    unit: str = "million_try",
+    party: str = "sektor",
+    currency: str = "TOPLAM",
+) -> SilverSnapshot:
+    """Parse one Bronze BDDK monthly report into a Silver directory, or quarantine it."""
+
+    repo_root = repo_root.resolve()
+    bronze_evidence: dict[str, object] = {}
+    try:
+        bronze = read_bronze(repo_root, ingest_id)
+        bronze_evidence = {"bronze_sha256": bronze.raw_sha256}
+        if bronze.source != "bddk":
+            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir BDDK çekimi değil")
+        observations = parse_monthly_report(
+            content=bronze.content,
+            ingest_id=ingest_id,
+            snapshot_id=f"bronze:{bronze.raw_sha256}",
+            series_id=series_id,
+            unit=unit,
+            party=party,
+            value_columns=(currency,),
+        )
+    except (MedallionError, ParseError) as exc:
+        stage = exc.stage if isinstance(exc, MedallionError) else "silver"
+        quarantine(
+            repo_root, source="bddk", ingest_id=ingest_id, stage=stage, error=exc,
+            evidence=bronze_evidence,
+        )
+        if isinstance(exc, MedallionError):
+            raise
+        raise MedallionError("silver", "parse_failed", str(exc)) from exc
+
+    observations_bytes = _observations_csv(observations)
+    periods = [item.period_end for item in observations]
+    duplicate_count = len(periods) - len(set(periods))
+    quality_status = "quarantine" if duplicate_count > 0 else "pass"
+    quality = {
+        "layer": "silver",
+        "status": quality_status,
+        "row_count": len(observations),
+        "missing_value_count": sum(1 for item in observations if item.value is None),
+        "duplicate_period_count": duplicate_count,
+        "first_period_end": min(periods) if periods else "",
+        "last_period_end": max(periods) if periods else "",
+        "native_frequency": Frequency.MONTHLY.value,
+        "currency_dimension": currency,
+        "checks": [
+            "bronze_hash_matches_manifest",
+            "parser_schema_and_dates",
+            "unique_periods",
+            "cell_layout_validated",
+        ],
+    }
+    quality_bytes = canonical_json(quality)
+    manifest = {
+        "layer": "silver",
+        "series_id": series_id,
+        "unit": unit,
+        "native_frequency": Frequency.MONTHLY.value,
+        "party": party,
+        "parser": BDDK_PARSER_ID,
+        "bronze": {
+            "ingest_id": ingest_id,
+            "source": bronze.source,
+            "raw_path": bronze.raw_relative_path,
+            "raw_sha256": bronze.raw_sha256,
+            "manifest_sha256": bronze.manifest_sha256,
+            "request_url": (bronze.manifest.get("request") or {}).get("url"),
+        },
+        "outputs": {
+            "observations.csv": {
+                "sha256": sha256_bytes(observations_bytes),
+                "row_count": len(observations),
+            },
+            "quality.json": {"sha256": sha256_bytes(quality_bytes)},
+        },
+    }
+    directory = repo_root / SILVER_ROOT / "bddk" / ingest_id
     checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
     write_immutable(
         directory,

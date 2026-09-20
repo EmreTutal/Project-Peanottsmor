@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_RECORD = ROOT / "docs" / "analysis" / "D02_EVDS_ACCEPTANCE.json"
+DEFAULT_RECORD = ROOT / "config" / "acceptance" / "D02_EVDS_ACCEPTANCE.json"
 SERIES_CODE = "TP.KTF12"
 REQUESTED_START = "2021-01-01"
 REQUESTED_END = "2026-06-30"

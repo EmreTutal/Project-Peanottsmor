@@ -1,9 +1,6 @@
-"""The envelope every public tool returns, tested without any tool existing yet.
+"""The envelope every public tool returns, tested at the boundary.
 
-`docs/TOOL_CONTRACT.md` was written before a tool was, and section 5b records
-the one line of it that stayed unimplemented: "`ToolResult` envelope -- not
-written -- it lands with the first tool." Landing it *with* the first tool is
-exactly what these tests are here to avoid. A defect in the translation from a
+A defect in the translation from a
 raised `LakehouseError` into a returned `invalid` would look, from the outside,
 like the lakehouse refusing the wrong thing.
 

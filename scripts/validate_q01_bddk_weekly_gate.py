@@ -26,7 +26,7 @@ WEEKLY = ROOT / "data" / "handoff" / "day1" / "bddk_credit_stocks_weekly.csv"
 MONTHLY = ROOT / "data" / "handoff" / "day1" / "bddk_credit_stocks_monthly.csv"
 P0 = ROOT / "data" / "handoff" / "day1" / "p0_monthly_dataset.csv"
 QUALITY = ROOT / "data" / "handoff" / "day1" / "quality" / "bddk_credit_history_quality.json"
-DEFAULT_RECORD = ROOT / "docs" / "analysis" / "D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json"
+DEFAULT_RECORD = ROOT / "config" / "acceptance" / "D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json"
 
 SERIES_ID = "bddk.housing_loans.total"
 SOURCE_ITEM_ID = "5690"

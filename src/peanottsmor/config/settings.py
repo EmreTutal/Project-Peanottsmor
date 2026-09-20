@@ -19,6 +19,8 @@ _ALLOWED_WEB_SEARCH_BACKENDS = frozenset({"searxng", "unavailable"})
 # json_schema returns an empty choices list and tool calling returns no call, so
 # prompt-only JSON is the only mode this endpoint actually serves.
 DEFAULT_SELECTION_MODE = "json_prompt"
+DEFAULT_SELECTOR_KIND = "single_stage"
+_ALLOWED_SELECTOR_KINDS = frozenset({"single_stage", "two_stage"})
 
 
 def load_dotenv(repo_root: Path) -> None:
@@ -57,6 +59,7 @@ class Settings:
     web_url_enabled: bool = True
     mia_ocr_model: str = DEFAULT_MIA_OCR_MODEL
     web_ca_bundle: str | None = None
+    selector_kind: str = DEFAULT_SELECTOR_KIND
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
@@ -67,6 +70,11 @@ class Settings:
         if mode not in allowed_modes:
             raise SettingsError(
                 f"MIA_SELECTION_MODE must be one of {sorted(allowed_modes)}, got {mode!r}"
+            )
+        selector_kind = os.getenv("MIA_SELECTOR_KIND", DEFAULT_SELECTOR_KIND)
+        if selector_kind not in _ALLOWED_SELECTOR_KINDS:
+            raise SettingsError(
+                f"MIA_SELECTOR_KIND must be one of {sorted(_ALLOWED_SELECTOR_KINDS)}, got {selector_kind!r}"
             )
         search_backend, searxng_base_url = _web_search_from_env()
         return cls(
@@ -86,6 +94,7 @@ class Settings:
             web_url_enabled=os.getenv("WEB_URL_ENABLED", "1") == "1",
             mia_ocr_model=_mia_ocr_model_from_env(),
             web_ca_bundle=_web_ca_bundle_from_env(),
+            selector_kind=selector_kind,
         )
 
     def require_mia_key(self) -> str:

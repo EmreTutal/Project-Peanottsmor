@@ -105,6 +105,14 @@ class TheSuccessPathTests(unittest.TestCase):
 
 
 class TheRefusalsTests(unittest.TestCase):
+    def test_more_than_two_datasets_fail_closed(self) -> None:
+        result = call(
+            series_ids=(CREDIT, RATE, "evds.commercial_loan_rate"),
+        )
+        self.assertEqual(result.result.status, ExecutionStatus.INVALID)
+        self.assertEqual(result.result.error_code, "multi_dataset_join_unsupported")
+        self.assertIsNone(result.table)
+
     def test_a_reviewer_rejected_series_is_invalid_with_the_reason(self) -> None:
         result = call(series_ids=(REJECTED,))
         self.assertEqual(result.result.status, ExecutionStatus.INVALID)

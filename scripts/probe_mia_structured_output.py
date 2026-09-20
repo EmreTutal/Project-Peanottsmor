@@ -19,13 +19,15 @@ from openai import OpenAI
 from peanottsmor.config import Settings
 from peanottsmor.config.settings import load_dotenv
 from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, QuestionRequest
-from peanottsmor.llm import MiaSelector
+from peanottsmor.llm import MiaSelector, TwoStageSelector
+from peanottsmor.llm.routing import RoutingCandidateSet, narrow_routing_candidates
 from peanottsmor.scripts.registry import build_registry, canonical_json
 
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "mia_selector_variants.json"
 MODES = ("json_schema", "tools", "guided_json", "json_prompt")
+CANDIDATE_MODES = ("full", "narrow", "two_stage")
 
 
 def _is_rate_limit(exc: BaseException) -> bool:
@@ -87,6 +89,19 @@ def _request(case: dict[str, object]) -> QuestionRequest:
         else None
     )
     return QuestionRequest(question_tr=str(case["question_tr"]), active_artifact=active)
+
+
+def _routing_candidates(
+    case: dict[str, object], descriptors, candidate_mode: str
+) -> RoutingCandidateSet:
+    if candidate_mode in ("full", "two_stage"):
+        return RoutingCandidateSet(
+            descriptors=descriptors,
+            original_count=len(descriptors),
+        )
+    return narrow_routing_candidates(
+        _request(case), descriptors, _active_metadata(case)
+    )
 
 
 def _declared_defaults(script_id: str) -> dict[str, object]:
@@ -245,6 +260,12 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--candidate-mode",
+        choices=CANDIDATE_MODES,
+        default="narrow",
+        help="Compare the legacy full menu with Faz 5 deterministic narrowing.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "runtime" / "logs" / "mia_selector_probe.json",
@@ -293,15 +314,23 @@ def main(argv: list[str] | None = None) -> int:
         ),
         all_cases[0],
     )
+    sample_routing = _routing_candidates(sample, descriptors, args.candidate_mode)
+    selector_cls = (
+        TwoStageSelector if args.candidate_mode == "two_stage" else MiaSelector
+    )
     for mode in () if args.mode else MODES:
-        selector = MiaSelector(
+        selector = selector_cls(
             replace(settings, selection_mode=mode, enable_format_repair=False),
             client=client,
         )
         started = time.perf_counter()
         try:
             outcome = call_with_probe_backoff(
-                lambda: selector.select(_request(sample), descriptors, None),
+                lambda: selector.select(
+                    _request(sample),
+                    sample_routing.descriptors,
+                    _active_metadata(sample),
+                ),
                 max_429_retries=args.max_429_retries,
                 base_delay=args.backoff_base_seconds,
             )
@@ -326,13 +355,14 @@ def main(argv: list[str] | None = None) -> int:
         print("No selection mode produced a valid result.", file=sys.stderr)
         return 1
 
-    selector = MiaSelector(
+    selector = selector_cls(
         replace(settings, selection_mode=selected_mode, enable_format_repair=False),
         client=client,
     )
     rows: list[dict[str, object]] = []
     latencies: list[float] = []
     for case in cases:
+        routing = _routing_candidates(case, descriptors, args.candidate_mode)
         attempts: list[dict[str, object]] = []
         for _ in range(args.repeats):
             started = time.perf_counter()
@@ -340,11 +370,12 @@ def main(argv: list[str] | None = None) -> int:
             correct = False
             parsed = False
             reached: str | None = None
+            outcome = None
             try:
                 outcome = call_with_probe_backoff(
                     lambda current=case: selector.select(
                         _request(current),
-                        descriptors,
+                        routing.descriptors,
                         _active_metadata(current),
                     ),
                     max_429_retries=args.max_429_retries,
@@ -369,6 +400,8 @@ def main(argv: list[str] | None = None) -> int:
                     "reached": reached,
                     "error_type": error_type,
                     "elapsed_seconds": round(elapsed, 3),
+                    "model_calls": outcome.model_calls if outcome else None,
+                    "stage1_tool": outcome.stage1_tool if outcome else None,
                 }
             )
             time.sleep(args.delay_seconds)
@@ -381,6 +414,9 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "case_id": case["id"],
                 "family": case["family"],
+                "candidate_count": len(routing.descriptors),
+                "original_candidate_count": routing.original_count,
+                "candidate_filters": list(routing.applied_filters),
                 "question_sha256": hashlib.sha256(
                     str(case["question_tr"]).encode("utf-8")
                 ).hexdigest(),
@@ -393,6 +429,10 @@ def main(argv: list[str] | None = None) -> int:
                 "error_types": sorted(
                     {str(a["error_type"]) for a in attempts if a["error_type"]}
                 ),
+                "model_calls": [a.get("model_calls") for a in attempts],
+                "stage1_tools": sorted(
+                    {str(a["stage1_tool"]) for a in attempts if a.get("stage1_tool")}
+                ),
             }
         )
 
@@ -402,6 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         "schema_version": "1.0",
         "created_at_utc": datetime.now(UTC).isoformat(),
         "model": settings.mia_model,
+        "candidate_mode": args.candidate_mode,
         "selected_mode": selected_mode,
         "capabilities": capabilities,
         "sample_count": len(rows),
@@ -411,6 +452,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
         "parse_success_count": parsed_count,
         "correct_routing_and_arguments_count": correct_count,
+        "candidate_counts": {
+            "mean": round(
+                statistics.fmean(float(row["candidate_count"]) for row in rows), 3
+            ),
+            "min": min(int(row["candidate_count"]) for row in rows),
+            "max": max(int(row["candidate_count"]) for row in rows),
+        },
         "latency_seconds": {
             "mean": round(statistics.fmean(latencies), 3),
             "p50": _percentile(latencies, 0.50),
@@ -421,7 +469,8 @@ def main(argv: list[str] | None = None) -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(canonical_json(report), encoding="utf-8", newline="\n")
     print(
-        f"mode={selected_mode} parsed={parsed_count}/{len(rows)} "
+        f"mode={selected_mode} candidates={args.candidate_mode} "
+        f"parsed={parsed_count}/{len(rows)} "
         f"correct={correct_count}/{len(rows)} repeats={args.repeats} "
         f"unstable={len(report['unstable_case_ids'])} "
         f"p95={report['latency_seconds']['p95']}s"

@@ -1,7 +1,7 @@
 # Veri agent sistemleri tersine mühendisliği ve küçük model mimari kararları
 
 > **Korunan araştırma kaydı.** Bu belge uygulanmış sistemin güncel tanımı değildir;
-> bugünün gerçeği için `docs/ARCHITECTURE.md`, açık işler için `docs/OPEN_WORK.md` esastır.
+> bugünün gerçeği kod/config, açık işler için `docs/OPEN_WORK.md` esastır.
 
 Son güncelleme: 13 Eylül 2026
 Durum: Mimari karar girdisi; uygulanmış sistem tanımı değildir.
@@ -547,7 +547,7 @@ Bu kurallarla LangGraph kaldırıldığında yalnız orchestration kabuğu yenid
 
 ### Spike ile doğrulanmış kabul kararı ve kullanım sınırı
 
-LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Bu karar 14 Eylül 2026'da [Q20 interrupt→process restart→resume spike'ı](analysis/ORCHESTRATION_ACCEPTANCE.md) ile doğrulandı; `langgraph==1.2.11`, `langgraph-checkpoint==4.2.0` ve `langgraph-checkpoint-sqlite==3.1.1` pinlendi. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
+LangGraph'ın çekirdek graph runtime'ı orkestrasyon katmanı olarak kullanılacaktır. Q20 interrupt→process restart→resume davranışı `tests/test_langgraph_q20_spike.py` ile doğrulanır; `langgraph==1.2.11`, `langgraph-checkpoint==4.2.0` ve `langgraph-checkpoint-sqlite==3.1.1` pinlendi. Mevcut `orchestration/phases.py` tam bir orchestrator değildir; izinli araçları, geçişleri ve tamamlanma koşullarını tanımlayan domain politikasıdır. Checkpoint, resume, interrupt, conditional routing ve node yürütme altyapısını ayrıca özel kodla kurmak yerine LangGraph üstlenir.
 
 Spike'ta ilk process interrupt'ta tamamen kapandı; ikinci process aynı SQLite dosyası ve `thread_id=run_id` ile `Command(resume=...)` kullanarak aynı `session_id`, aktif artifact, pending clarification ve revision state'ini sürdürdü. Üçüncü process terminal checkpoint'i okudu. Interrupt içeren node resume'da baştan çalıştığı için interrupt öncesinde yan etki yapılmaması gerektiği de gözlendi.
 
@@ -1338,7 +1338,7 @@ istemek değil, modelin aynı anda taşıdığı karar sayısını azaltmaktır.
 9. Eval setine completion rejection, stale capability, claim-value mismatch,
    semantic fallback ve context truncation senaryoları ekle.
 
-Bu adopt tablosundaki kararlar [L3 çok adımlı orkestrasyon planında](L3_COK_ADIMLI_ORKESTRASYON_PLANI.md) uygulama işlerine bağlanmıştır. Kardeş repoları aynı sorular için yeniden taramak kritik yolda değildir; yeni inceleme ancak mevcut tabloda karşılığı olmayan somut bir blokaj çıkarsa yapılır.
+Bu adopt tablosundaki kararların uygulanmış hali kod ve testlerdir. Kardeş repoları aynı sorular için yeniden taramak kritik yolda değildir; yeni inceleme ancak mevcut tabloda karşılığı olmayan somut bir blokaj çıkarsa yapılır.
 
 ### Bu inceleme sonrası code review'e eklenen sorular
 

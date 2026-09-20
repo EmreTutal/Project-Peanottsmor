@@ -27,7 +27,7 @@ from peanottsmor.contracts import Frequency  # noqa: E402
 from peanottsmor.curation import curate_calendar_month_mean  # noqa: E402
 from peanottsmor.normalization.materialize import materialize_evds_silver  # noqa: E402
 
-#: The D02 ingestion of TP.KTF12 (`docs/analysis/D02_EVDS_ACCEPTANCE.json`).
+#: The D02 ingestion of TP.KTF12 (`config/acceptance/D02_EVDS_ACCEPTANCE.json`).
 INGEST_ID = "20260915T130224Z_1d809b37"
 SERIES_ID = "evds.housing_loan_rate"
 SERIES_CODE = "TP.KTF12"

@@ -138,13 +138,14 @@ class ConfirmationGateTests(unittest.TestCase):
                 command_id="cmd_ask",
             )
 
-    def _answer(self, asked, choice_id: str):
+    def _answer(self, asked, choice_id: str, payload=None):
         with using_inputs(self.transport):
             return answer_clarification(
                 ClarificationAnswer(
                     clarification_id=asked.clarification.clarification_id,
                     resume_token=asked.clarification.resume_token,
                     selected_choice_id=choice_id,
+                    payload=payload,
                 ),
                 run_id=asked.run_id,
                 session_id="sess_t23",
@@ -167,7 +168,7 @@ class ConfirmationGateTests(unittest.TestCase):
         self.assertIsNotNone(clarification)
         self.assertEqual(
             [choice.choice_id for choice in clarification.choices],
-            ["confirm", "cancel"],
+            ["approve", "edit", "reject", "respond"],
         )
         for shown in (URL, "Tarih", "İşsizlik Oranı", "percent", "rate"):
             self.assertIn(shown, clarification.question_tr)
@@ -197,6 +198,24 @@ class ConfirmationGateTests(unittest.TestCase):
         session = self._session()
         self.assertIsNone(session.pending_run_id)
         self.assertIsNone(session.active_artifact)
+
+    def test_shared_reject_choice_has_zero_side_effects(self) -> None:
+        asked = self._ask()
+        answered = self._answer(asked, "reject")
+        self.assertEqual(answered.status, ExecutionStatus.INCONCLUSIVE)
+        self.assertEqual(answered.error_code, "user_declined")
+        self.assertEqual(self.transport.calls, 0)
+        self.assertIsNone(self._session().active_artifact)
+
+    def test_edit_choice_revalidates_arguments_before_fetch(self) -> None:
+        asked = self._ask()
+        answered = self._answer(
+            asked,
+            "edit",
+            payload={"arguments": {"series_name": "Düzenlenmiş İşsizlik Oranı"}},
+        )
+        self.assertEqual(answered.status, ExecutionStatus.OK, answered.answer_tr)
+        self.assertEqual(self.transport.calls, 1)
 
     def test_an_answer_cannot_be_spent_twice(self) -> None:
         asked = self._ask()

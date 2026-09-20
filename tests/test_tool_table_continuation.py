@@ -3,7 +3,7 @@
 Until now `ArtifactStore.load` read only the record a recipe run writes
 (`result.json`), so a version the Lakehouse tool or an operator wrote
 (`metadata.json`) failed as `missing_context` and no follow-up could run on it
-(`docs/analysis/W3_Q09_ACTIVATION.md`). These tests pin what closing
+These tests pin what closing
 that gap means: the version loads with its producer reported honestly -- a tool
 name, never an invented script identity -- a recipe continues it through the
 public graph entry point as the next version of the same artifact, the parent

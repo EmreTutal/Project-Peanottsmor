@@ -21,7 +21,7 @@ CHAT_MODEL = "kkbhackathon2026/Qwen3.8-27B"
 EMBEDDING_MODEL = "kkbhackathon2026/Qwen3-Embedding-8B"
 OCR_MODEL = "kkbhackathon2026/Unlimited-OCR"
 IMAGE = ROOT / "tests" / "fixtures" / "web" / "q19_total_credit.png"
-DEFAULT_RECORD = ROOT / "docs" / "analysis" / "D03_MIA_CAPABILITIES.json"
+DEFAULT_RECORD = ROOT / "config" / "acceptance" / "D03_MIA_CAPABILITIES.json"
 
 
 def _client(api_key: str) -> OpenAI:

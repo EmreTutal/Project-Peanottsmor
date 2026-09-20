@@ -1,0 +1,61 @@
+{
+  "record_kind": "acceptance_evidence",
+  "schema_version": "1.0",
+  "gate_id": "D03",
+  "status": "provider_limits_pending",
+  "measured_at_utc": "2026-09-15T13:05:49.786466+00:00",
+  "base_url": "https://mia.csp.kloudeks.com/v1",
+  "models": {
+    "chat": "kkbhackathon2026/Qwen3.8-27B",
+    "embedding": "kkbhackathon2026/Qwen3-Embedding-8B",
+    "ocr": "kkbhackathon2026/Unlimited-OCR"
+  },
+  "embedding": {
+    "succeeded": true,
+    "dimension": 4096,
+    "elapsed_seconds": 2.144
+  },
+  "vision": {
+    "succeeded": true,
+    "input_image_sha256": "94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6",
+    "output_sha256": "4d8576914a0a4e7a48a2622ec0a793cab6faac450b89a358c72a03129aef5d2f",
+    "output_nonempty": true,
+    "elapsed_seconds": 0.391
+  },
+  "ocr": {
+    "succeeded": true,
+    "input_image_sha256": "94e7fdb347a3c168ab4efbb1c9551a47ed9db05b7c004e6d6731d45b3c832fc6",
+    "output_sha256": "50d384a03accd887243ca529c9a0927507ba24477c6549c472277028bbaadbdd",
+    "output_nonempty": true,
+    "contains_layout_tokens": true,
+    "elapsed_seconds": 0.42
+  },
+  "concurrency": {
+    "attempted": 2,
+    "succeeded": 2,
+    "wall_seconds": 2.735,
+    "calls": [
+      {
+        "succeeded": true,
+        "elapsed_seconds": 2.734,
+        "output_sha256": "f58933deecfa5f8a649fd4e9af077409b60329ab8c345001d14bb950edcc6844",
+        "nonempty": true
+      },
+      {
+        "succeeded": true,
+        "elapsed_seconds": 2.734,
+        "output_sha256": "04ad6c6b9f547a0e0e66cf4dd7d613a5709431d6be0bfd03085392a72490f5e3",
+        "nonempty": true
+      }
+    ],
+    "meaning": "İki eşzamanlı çağrının çalıştığını gösteren alt sınır; sağlayıcı tavanı değildir."
+  },
+  "provider_limits": {
+    "exact_rate_quota": null,
+    "exact_concurrency_limit": null,
+    "exact_context_limit": null,
+    "status": "organizatörden yazılı bilgi bekleniyor"
+  },
+  "secrets_recorded": false,
+  "raw_model_outputs_recorded": false
+}

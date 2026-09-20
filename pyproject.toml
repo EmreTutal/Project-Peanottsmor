@@ -49,9 +49,26 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.pytest.ini_options]
-# Only `tests/` is collected: runtime artifact folders at the repo root
-# (`runtime/pytest-*`) are not tests and some are not even readable.
-testpaths = ["tests"]
+# `pytest` is the short feedback loop.  The complete historical/regression
+# suite remains available explicitly with `pytest tests`.
+testpaths = [
+    "tests/test_contracts.py",
+    "tests/test_ingestion.py",
+    "tests/test_normalization.py",
+    "tests/test_operators.py",
+    "tests/test_verification.py",
+    "tests/test_orchestration_engine.py",
+    "tests/test_tool_boundary.py",
+    "tests/test_security_validation.py",
+    "tests/test_security_ssrf.py",
+    "tests/test_lakehouse_action.py",
+    "tests/test_lakehouse_binding.py",
+    "tests/test_mia_selector.py",
+    "tests/test_safe_fetch.py",
+    "tests/test_web_contracts.py",
+    "tests/test_web_extractors.py",
+    "tests/test_mvp_end_to_end.py",
+]
 markers = [
     "live_search: opt-in SearXNG live smoke; skipped unless PEANOTTSMOR_LIVE_SEARCH=1",
 ]

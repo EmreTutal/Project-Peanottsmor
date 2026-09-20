@@ -3,7 +3,7 @@
 **Durum tarihi:** 19 Eylül 2026  
 **Amaç:** Genel amaçlı analitik çekirdeği, finans paketini ve veri katmanlarını jürinin kodda ve çalışan üründe doğrudan görebileceği hale getirmek.
 
-**Faz durumu (19 Eylül 2026, `main@4f8ed95`; bölüm numaraları test docstring'lerinde anıldığı için değiştirilmez):**
+**Faz durumu (19 Eylül 2026, `main@c419b5a` sonrası çalışma ağacı; bölüm numaraları test docstring'lerinde anıldığı için değiştirilmez):**
 
 | Faz | Bölüm | Durum | Commit |
 |---|---|---|---|
@@ -11,8 +11,8 @@
 | Faz 1: EVDS `TP.KTF12` medallion dilimi | §4 | Implementation gate geçti (`tests/test_medallion_evds_rate.py`) | `6b95e14`, `31b5f7e`, `6e75013` |
 | Faz 2: tek promptta bounded dört adımlı workflow | §5 | Implementation gate geçti (`tests/test_bounded_workflow.py`) | `ea9cfd2`, `24bf452` |
 | Faz 3: uzun tabloya kısa dış seri ekleme | §6 | Implementation gate geçti (`tests/test_append_external_series.py`); `left_join` politikası bilinçli olarak yok | `4f8ed95` |
-| Faz 4: çekirdek/finans ayrımı + finans-dışı canary | §7 | Başlanmadı | - |
-| Faz 5: routing ölçekleme | §8 | Başlanmadı; yalnız ölçüm gerektirirse açılır | - |
+| Faz 4: çekirdek/finans ayrımı + finans-dışı canary | §7 | Tamamlandı; release evidence açık | `tests/test_recipe_definitions.py`, `tests/test_domain_canary.py` |
+| Faz 5: routing ölçekleme | §8 | Tamamlandı; tam menü korundu, routing ölçekleme kapandı | tamamlandı |
 
 Bütün fazların release evidence gate'leri (canlı MIA probe, temiz klon, UI smoke, iki prova) açıktır; sahipleri ve kabul koşulları [`OPEN_WORK.md`](OPEN_WORK.md) içindedir.
 
@@ -85,7 +85,7 @@ Mevcut ekip rolleri korunursa önerilen handoff:
 |---|---|
 | Canlı MIA probe, near-miss ve routing regresyonu | orchestration-runtime / Emir |
 | Clean clone, tam suite, cold start ve UI smoke | UI-deploy / Can |
-| Demo provası ve ekran kanıtı | Ortak: ekipten herkes koşabilir; sonuç `docs/DEMO_SCRIPT.md`'ye işlenir |
+| Demo provası ve ekran kanıtı | Ortak: ekipten herkes yerel olarak koşabilir |
 | Matrix, durum, test sayısı ve frozen commit hizası | repo/docs / Emre |
 | Medallion ve bounded-chain kodu ile dar kritik testler | ana inşaat / Kadir |
 
@@ -404,14 +404,31 @@ Bu testte core import graph'ında finans terimi, finans source enum'u veya finan
 
 Recipe menüsü büyürken yakın ailelerin birbirini devralmasını azaltmak; bunu gereksiz model çağrısı eklemeden ölçmek.
 
+### Uygulama durumu (20 Eylül)
+
+Faz 5'in 4 adımı da tamamlandı. Seçilebilir 23 recipe ve bir workflow artık `public_tool`, `domain`,
+`input_kind`, `requires_active_artifact` ve capability metadata'sını registry export'unda taşır.
+`llm/routing.py`, yalnız açık public-tool niyeti ve açık aktif-tablo devamı için deterministik
+aday daraltır. Canlı A/B testinde dar menü ortak kapıyı geçemediği için tam menü korundu.
+
+3. adımda `TwoStageSelector` (`public tool → recipe/workflow`) geliştirildi, test edildi ve canlı
+smoke testleri (pozitif 2 çağrı doğru yönlendirme, negatif 1 çağrı erken ret) doğrulandı.
+
+4. adımda varsayılan yöntem kararı verildi: İki aşamalı yöntem pozitif vakalarda kaçınılmaz olarak
+2 model çağrısı harcamakta ve gecikmeyi 8,66 saniyeden 18,55 saniyeye (2 kattan fazla) çıkarmaktadır.
+Bu nedenle ortak başarı kapısını geçememiş ve **24 adaylık tam menü (`MiaSelector`) üretim varsayılanı
+olarak sabitlenmiştir**. `build_default_selector` factory'si ve `MIA_SELECTOR_KIND` ayarı ile sistem
+yapılandırılabilir tutulmuştur (`single_stage` varsayılan; `two_stage` deneysel). Ayrıntı:
+`config/scripts/registry.v1.json`, selector fixtures and probe scriptleri bu deneyi yeniden üretir.
+
 ### Sıra
 
-1. Recipe/workflow tanımlarına `public_tool`, `domain`, `input_kind`, `requires_active_artifact` ve capability metadata'sı eklenir.
-2. Deterministik aday daraltma + tek model çağrısı sealed probe üzerinde ölçülür.
-3. Ancak bu yöntem yetersiz kalırsa iki aşamalı `public tool → recipe/workflow` selector denenir.
-4. İki aşamalı yöntem; doğruluk, false accept, latency ve toplam model çağrısı birlikte daha iyi olmadıkça varsayılan olmaz.
+1. Recipe/workflow tanımlarına `public_tool`, `domain`, `input_kind`, `requires_active_artifact` ve capability metadata'sı eklenir — **tamamlandı**.
+2. Deterministik aday daraltma + tek model çağrısı sealed probe üzerinde ölçülür — **tamamlandı**.
+3. Ancak bu yöntem yetersiz kalırsa iki aşamalı `public tool → recipe/workflow` selector denenir — **tamamlandı**.
+4. İki aşamalı yöntem; doğruluk, false accept, latency ve toplam model çağrısı birlikte daha iyi olmadıkça varsayılan olmaz — **tamamlandı (tam menü korundu, Faz 5 kapandı)**.
 
-Bu faz mimari temizlik için değil, ölçülmüş routing ihtiyacı için açılır.
+Bu faz mimari temizlik için değil, ölçülmüş routing ihtiyacı için açılmış ve ölçümle kapatılmıştır.
 
 ---
 

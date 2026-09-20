@@ -21,7 +21,7 @@ from peanottsmor.contracts import (
     QuestionRequest,
 )
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.llm import MiaSelector
+from peanottsmor.llm import build_default_selector
 from peanottsmor.orchestration import answer_clarification, answer_question
 from peanottsmor.orchestration.langgraph_adapter import DATABASE_RELATIVE_PATH
 from peanottsmor.orchestration.trace import (
@@ -43,7 +43,7 @@ from peanottsmor.ui.trace_view import (
 #: copied into the UI goes on claiming a question is answerable long after the
 #: acceptance record says otherwise, and the panel exists to say what is true now.
 CANONICAL_QUESTIONS_PATH = Path("tests/fixtures/agent_questions_v1.json")
-CAPABILITY_MATRIX_PATH = Path("docs/analysis/CAPABILITY_MATRIX.json")
+CAPABILITY_MATRIX_PATH = Path("config/capabilities.v1.json")
 
 #: Marks come from the matrix status, not from a judgement made here.
 STATUS_MARKS: dict[str, tuple[str, str]] = {
@@ -58,32 +58,6 @@ QUESTION_WIDGET_KEY = "question_input"
 
 class CanonicalQuestionsUnavailable(Exception):
     """The canonical list could not be read; the message names what is missing."""
-
-
-#: Hosting platforms that manage secrets through their own UI (Streamlit
-#: Community Cloud is the current T13-D004 target) may or may not mirror
-#: them into the process environment; Settings.from_env() only reads
-#: os.environ, so bridge the ones it needs before constructing Settings.
-#: docs/deployment_decisions.md T13-D004, analysis/tickets/TICKET-T13-deployment.md.
-_SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
-
-
-def _bridge_streamlit_secrets_into_env(st) -> None:
-    import os
-
-    try:
-        secrets = st.secrets
-    except Exception:
-        return
-    for key in _SECRET_ENV_KEYS:
-        if key in os.environ:
-            continue
-        try:
-            value = secrets[key]
-        except (KeyError, FileNotFoundError):
-            continue
-        if isinstance(value, str) and value:
-            os.environ[key] = value
 
 
 def _canonical_questions(repo_root: Path) -> tuple[str, list[dict[str, object]]]:
@@ -378,8 +352,7 @@ def _render_version_picker(st, settings, active_data: dict) -> None:
 
     Without this the active table only ever moves forward, so a published
     version could be cited but never returned to -- and the store's ability to
-    branch from one would have no way of being asked for. DQ17 and DQ18 in
-    `docs/TEST_SORULARI.md` are exactly that request.
+    branch from one would have no way of being asked for.
     """
 
     versions = _published_versions(settings.repo_root, active_data["artifact_id"])
@@ -464,8 +437,8 @@ def main() -> None:
     )
     # Everything injected here is static, hardcoded CSS: layout rules (unchanged
     # from before), plus the locked dark "finance-terminal" theme's font imports,
-    # color tokens, and a CSS-only decorative pattern (docs/deployment_decisions.md
-    # T12-D001/D003). None of it is built from fetched/remote content.
+    # color tokens, and a CSS-only decorative pattern. None of it is built from
+    # fetched or remote content.
     st.markdown(
         "<style>"
         # Google Fonts: a distinctive display face for headings/chrome and a
@@ -477,8 +450,7 @@ def main() -> None:
         "family=Space+Grotesk:wght@400;500;700&"
         "family=JetBrains+Mono:wght@400;600&display=swap');"
         ":root {"
-        # Palette tokens, taken as-is from the dataviz skill's pre-validated dark
-        # set (references/palette.md) rather than hand-picked -- see T12-D001.
+        # Fixed dark palette tokens shared with the chart series below.
         "--ptm-page: #0d0d0d;"
         "--ptm-surface: #1a1a19;"
         "--ptm-ink: #ffffff;"
@@ -533,9 +505,8 @@ def main() -> None:
     st.title("peanøttsmør")
 
     try:
-        _bridge_streamlit_secrets_into_env(st)
         settings = Settings.from_env()
-        selector = MiaSelector(settings)
+        selector = build_default_selector(settings)
     except SettingsError as exc:
         st.error(str(exc))
         return
@@ -785,10 +756,8 @@ def _render_evidence_card(st, answer: AnswerResponse, trace) -> None:
 #: not a second independent guess at it.
 _MONTH_KEYS = ("month_start", "period")
 
-#: Fixed dark-mode categorical slots, in the dataviz skill's own reference order
-#: (references/palette.md) -- assigned by a column's position, never reassigned
-#: when the column set changes, per the skill's "color follows the entity, never
-#: its rank" rule.
+#: Fixed dark-mode categorical slots, assigned by a column's position and never
+#: reassigned when the column set changes.
 _CHART_SERIES_COLORS = (
     "#3987e5",  # blue
     "#d95926",  # orange
@@ -826,8 +795,7 @@ def _render_generic_chart(st, frame) -> None:
     first); every other numeric column -- including ones a table keyed by
     `period` carries, and the `regime_*`/`anomaly_*`/`anomaly_score_*`
     columns the analytics tools add -- gets a generic layered Altair chart.
-    See `Temporary Work Split Folder/CAN.md` task T12 and
-    docs/deployment_decisions.md T12-D001/D002.
+    The layout is deterministic and independent of historical design notes.
     """
 
     import altair as alt

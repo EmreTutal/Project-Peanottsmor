@@ -1,0 +1,199 @@
+"""Governed semantic discovery of catalog series (C2).
+
+Binds natural language queries to bounded catalog candidates with explicit
+origin, trust_level, catalog revision, and match basis.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Literal
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..catalog.loader import load_catalog
+from ..catalog.resolve import fold, resolve_series
+from ..contracts import (
+    CatalogResolutionRef,
+    CatalogStatus,
+    Frequency,
+    MeasureType,
+    TrustLevel,
+)
+from .binding import load_bindings
+from .datasets import LakehouseError
+
+
+class DiscoveryCandidate(BaseModel):
+    """One governed candidate retrieved for a query."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    series_id: str
+    name_tr: str
+    description_tr: str = ""
+    source: str
+    dataset_id: str | None = None
+    frequency: Frequency
+    grain: Frequency
+    unit: str
+    measure_type: MeasureType
+    coverage_start: str | None = None
+    coverage_end: str | None = None
+    status: CatalogStatus
+    origin: str = "catalog"  # "catalog", "external", "synthetic"
+    trust_level: TrustLevel = TrustLevel.AUTHORITATIVE
+    catalog_revision: str
+    match_basis: str
+    score: float
+
+
+class DiscoveryResult(BaseModel):
+    """Result of a governed semantic discovery query."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    query_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    verdict: Literal["exact", "ambiguous", "blocked", "none"]
+    candidates: tuple[DiscoveryCandidate, ...] = ()
+    requires_confirmation: bool = False
+    reason_tr: str = ""
+
+    @property
+    def selected_candidate(self) -> DiscoveryCandidate | None:
+        """Winner candidate if verdict is exact and usable."""
+        return self.candidates[0] if self.verdict == "exact" and self.candidates else None
+
+
+def discover_series(
+    repo_root: Path,
+    query: str,
+    *,
+    period: tuple[str, str] | None = None,
+    source: str | None = None,
+    frequency: Frequency | None = None,
+    status_filter: tuple[CatalogStatus, ...] | None = None,
+    top_k: int = 5,
+) -> DiscoveryResult:
+    """Discover registered catalog series matching a natural language query.
+
+    Filters are deterministic:
+    1. Scope filters: source, frequency, status.
+    2. Exact alias & keyword token match via `resolve_series`.
+    3. Trust level check:
+       - AUTHORITATIVE & VERIFIED: can auto-proceed.
+       - INFERRED: requires confirmation.
+       - UNKNOWN: blocked.
+    """
+    repo_root = repo_root.resolve()
+    query_digest = hashlib.sha256(fold(query).encode("utf-8")).hexdigest()
+
+    all_catalog = load_catalog(repo_root)
+    bindings = load_bindings(repo_root)
+
+    # 1. Apply deterministic filters
+    filtered_catalog = []
+    for item in all_catalog:
+        if source is not None and item.source != source:
+            continue
+        if frequency is not None and item.frequency is not frequency:
+            continue
+        if status_filter is not None and item.status not in status_filter:
+            continue
+        filtered_catalog.append(item)
+
+    if not filtered_catalog:
+        return DiscoveryResult(
+            query_sha256=query_digest,
+            verdict="none",
+            reason_tr="Belirtilen filtrelere uyan hiçbir kayıtlı seri bulunamadı",
+        )
+
+    # 2. Resolve query against filtered catalog
+    resolution = resolve_series(query, catalog=tuple(filtered_catalog), period=period)
+
+    # Map catalog candidates to rich DiscoveryCandidate models
+    meta_by_id = {item.series_id: item for item in filtered_catalog}
+    rich_candidates: list[DiscoveryCandidate] = []
+    for c in resolution.candidates[:top_k]:
+        meta = meta_by_id.get(c.series_id)
+        if meta is None:
+            continue
+        binding = bindings.get(c.series_id)
+        dataset_id = binding.dataset_id if binding else None
+        rich_candidates.append(
+            DiscoveryCandidate(
+                series_id=meta.series_id,
+                name_tr=meta.name_tr,
+                description_tr=meta.description_tr,
+                source=meta.source,
+                dataset_id=dataset_id,
+                frequency=meta.frequency,
+                grain=meta.frequency,
+                unit=meta.unit,
+                measure_type=meta.measure_type,
+                coverage_start=meta.coverage_start,
+                coverage_end=meta.coverage_end,
+                status=meta.status,
+                origin="catalog",
+                trust_level=meta.trust,
+                catalog_revision=meta.catalog_revision,
+                match_basis=c.why_matched,
+                score=c.score,
+            )
+        )
+
+    verdict = resolution.verdict
+    reason = resolution.reason_tr
+    requires_conf = False
+
+    # 3. Check trust level rules
+    if verdict == "exact" and rich_candidates:
+        winner = rich_candidates[0]
+        if winner.trust_level is TrustLevel.UNKNOWN:
+            verdict = "blocked"
+            reason = f"{winner.name_tr} serisi 'unknown' güven seviyesinde olduğu için kullanılamaz"
+        elif winner.trust_level is TrustLevel.INFERRED:
+            requires_conf = True
+
+    return DiscoveryResult(
+        query_sha256=query_digest,
+        verdict=verdict,
+        candidates=tuple(rich_candidates),
+        requires_confirmation=requires_conf,
+        reason_tr=reason,
+    )
+
+
+def resolve_catalog_series(
+    repo_root: Path,
+    query: str,
+    *,
+    period: tuple[str, str] | None = None,
+    catalog_revision: str = "1.0",
+) -> CatalogResolutionRef:
+    """Resolve a natural language query into an immutable CatalogResolutionRef (C2)."""
+    result = discover_series(repo_root, query, period=period)
+    if result.verdict != "exact" or not result.candidates:
+        reason = result.reason_tr or f"Sorgu katalogda tekil bir seriye çözümlenemedi (karar: {result.verdict})"
+        raise LakehouseError("series_not_registered", reason)
+
+    candidate = result.candidates[0]
+    if candidate.dataset_id is None:
+        raise LakehouseError("dataset_not_found", f"{candidate.series_id} için kayıtlı veri kümesi bulunamadı")
+
+    payload = f"{query}:{candidate.series_id}:{candidate.dataset_id}:{candidate.origin}:{candidate.trust_level.value}:{candidate.catalog_revision}:{candidate.match_basis}:{candidate.score:.4f}"
+    res_sha = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    return CatalogResolutionRef(
+        query=query,
+        matched_series_id=candidate.series_id,
+        dataset_id=candidate.dataset_id,
+        origin=candidate.origin,
+        trust_level=candidate.trust_level,
+        catalog_revision=candidate.catalog_revision,
+        match_basis=candidate.match_basis,
+        score=candidate.score,
+        resolution_sha256=res_sha,
+    )

@@ -237,6 +237,9 @@ DEFINITION = recipe_definition(
     verified_value_extractor=append_external_series_values,
     claim_renderer=append_external_series_claim,
     caveat_provider=descriptive_caveats,
+    public_tool="web_url",
+    domain="core",
+    input_kind="active_external_source",
     capability_categories=("aktif tabloya seri ekleme", "onaylı dış kaynak serileri"),
     requires_active_artifact=True,
 )

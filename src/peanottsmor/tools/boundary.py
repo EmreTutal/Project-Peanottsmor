@@ -1,7 +1,7 @@
 """The public tool boundary: where a raising library becomes a returned envelope.
 
-`docs/TOOL_CONTRACT.md` section 2 says a tool returns `invalid` or `error` for
-expected failures and raises nothing at the orchestrator. Every library under
+The public boundary returns `invalid` or `error` for expected failures and
+raises nothing at the orchestrator. Every library under
 `src/peanottsmor/` does the opposite, correctly: `LakehouseError` and
 `ArtifactStoreError` raise, because a library that returns a status object for
 each refusal makes its own callers write a status check around every line. This
@@ -88,6 +88,21 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "series_not_materialised": ExecutionStatus.ERROR,
     "data_precondition_failed": ExecutionStatus.ERROR,
     "execution_failed": ExecutionStatus.ERROR,
+    "schema_tampered_or_drifted": ExecutionStatus.ERROR,
+    "quality_gate_failed": ExecutionStatus.ERROR,
+    "dataset_not_found": ExecutionStatus.INVALID,
+    "policy_denied": ExecutionStatus.INVALID,
+    "coverage_incomplete": ExecutionStatus.INVALID,
+    "join_key_missing": ExecutionStatus.INVALID,
+    "join_cardinality_violation": ExecutionStatus.INVALID,
+    "series_binding_mismatch": ExecutionStatus.INVALID,
+    "mixed_grain_unsupported": ExecutionStatus.INVALID,
+    "join_semantics_incompatible": ExecutionStatus.INVALID,
+    "multi_dataset_join_unsupported": ExecutionStatus.INVALID,
+    "multi_series_cross_dataset_unsupported": ExecutionStatus.INVALID,
+    "approval_required": ExecutionStatus.INVALID,
+    "source_policy_violation": ExecutionStatus.INVALID,
+    "source_rate_limited": ExecutionStatus.INVALID,
     # Web boundary: caller-policy refusals.
     "url_invalid": ExecutionStatus.INVALID,
     "url_policy_denied": ExecutionStatus.INVALID,

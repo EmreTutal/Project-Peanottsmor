@@ -192,7 +192,7 @@ def test_q01_reads_its_numbers_through_the_catalog_not_a_named_column() -> None:
 
 
 def test_q01_evidence_names_the_snapshot_and_keeps_the_pinned_dataset_hash() -> None:
-    # The hash is pinned in the day 2 gate and in the L3 plan for Q03, so the
+    # The hash is pinned by the registered Q01/Q03 evidence contract, so the
     # migration is only value-preserving if it survives unchanged.
     payload = analyze_housing_credit_rate(
         HousingCreditRateParams(start_month="2021-02", end_month="2026-06"),

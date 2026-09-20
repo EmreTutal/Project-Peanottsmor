@@ -418,7 +418,7 @@ def test_worker_environment_strips_api_keys(monkeypatch: pytest.MonkeyPatch) -> 
     # them the interpreter cannot resolve its own installation or the
     # per-user site-packages an editable install lands in, and the worker
     # fails before it can even import `peanottsmor` (see worker_environment's
-    # docstring and docs/deployment_decisions.md T13-D004). No other key -
+    # docstring). No other key -
     # and specifically nothing that looks like a credential - may appear.
     windows_only_allowlist = {
         "SYSTEMDRIVE",

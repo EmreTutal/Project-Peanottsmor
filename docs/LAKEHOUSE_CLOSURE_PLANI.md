@@ -1,10 +1,11 @@
 # Lakehouse closure planı
 
-> **Korunan ayrıntılı plan.** Faz 4 çekirdek/finans ayrımı tamamlanmıştır. Bu belgedeki
-> uygulanmamış closure maddelerinin güncel kısa listesi `docs/OPEN_WORK.md` içindedir;
-> mevcut sistem davranışı için `docs/ARCHITECTURE.md` esastır.
+> **Tamamlandı.** Hackathon closure kapsamı; iki gerçek kaynak adapter'ı, bounded
+> discovery, fail-closed schema/join capability kapıları, fiziksel join yürütmesi,
+> ortak approval/resume akışı ve görünür adım yaşam döngüsüyle kapatılmıştır.
+> Mevcut sistem davranışı için kod, config ve testler esastır.
 
-**Durum tarihi:** 19 Eylül 2026<br>
+**Durum tarihi:** 20 Eylül 2026<br>
 **Hedef:** KKB jürisinin doğal dilden veri keşfi, kontrollü sorgu ve join, gerçek Bronze → Silver → Gold akışı, bounded agent zinciri ve doğrulanmış kanıt hattını aynı çalışan üründe görebildiği hackathon seviyesinde tamamlanmış bir Lakehouse Tool.
 
 Bu plan `GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md` içindeki doğru yönü korur; DataFoundry, DB-GPT ve DeepAgents incelemesinden çıkan kararlarla closure sırasını ve bitti ölçütünü kesinleştirir.
