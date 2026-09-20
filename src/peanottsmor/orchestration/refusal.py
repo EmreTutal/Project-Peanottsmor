@@ -245,16 +245,31 @@ EXPLANATIONS: dict[str, str] = {
         "Farklı sıklıktaki serileri dönüştürme kuralı olmadan yan yana getirmek yanıltıcı sonuç doğurur."
     ),
     "join_semantics_incompatible": (
-        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor; "
-        "uyumsuz serileri aynı hesapta sessizce kullanmadım."
+        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor. "
+        "Uyumsuz serileri aynı hesapta sessizce kullanmadım."
     ),
     "multi_dataset_join_unsupported": (
-        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok; "
-        "işlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
+        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok. "
+        "İşlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
     ),
     "multi_series_cross_dataset_unsupported": (
-        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor; "
-        "hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
+        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor. "
+        "Hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
+    ),
+    "approval_required": (
+        "Bu adım dış kaynağa canlı bir ağ çağrısı yapmayı gerektiriyor ve önce "
+        "kullanıcı onayı istiyor. Onay verilmeden bu çağrıyı kendiliğimden "
+        "başlatmıyorum; onayladığınızda aynı istek çalışır."
+    ),
+    "source_policy_violation": (
+        "İstenen kaynak kimliği veya dönem, bu bağlayıcı için tanımlı kaynak "
+        "politikasının dışında kalıyor. Politika dışı bir istek göndermek yerine "
+        "durdum; kayıtlı kaynak ve dönem aralığıyla sorarsanız çalışır."
+    ),
+    "source_rate_limited": (
+        "Dış veri kaynağının kendi hız sınırına ulaşıldı, bu yüzden yeni bir "
+        "çağrı başlatmadım. Sorunuzda bir sorun yok; kısa bir süre sonra aynı "
+        "istek çalışır."
     ),
     # --- Web boundary: what the caller asked for ---------------------------
     "url_invalid": (
