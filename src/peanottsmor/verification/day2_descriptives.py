@@ -38,7 +38,7 @@ def verify_day2_descriptives(repo_root: Path, *, run_id: str) -> dict[str, Any]:
         "statistics": run_dir / "descriptive_statistics.csv",
         "correlations": run_dir / "correlation_table.csv",
         "diagnostics": run_dir / "diagnostics.csv",
-        "report": run_dir / "day2_descriptive_report.md",
+        "summary": run_dir / "descriptive_summary.json",
     }
     figure_paths = sorted((run_dir / "figures").glob("*.svg")) if (run_dir / "figures").is_dir() else []
     errors = [f"missing artifact: {path.relative_to(repo_root)}" for path in paths.values() if not path.is_file()]
@@ -124,11 +124,15 @@ def verify_day2_descriptives(repo_root: Path, *, run_id: str) -> dict[str, Any]:
         if "<svg" not in text or "</svg>" not in text:
             errors.append(f"invalid SVG envelope: {path.name}")
 
-    report = paths["report"].read_text(encoding="utf-8")
-    if "Evidence level: **descriptive**" not in report or "do not establish" not in report:
-        errors.append("report does not preserve the descriptive claim ceiling")
-    if "Every flagged month is retained" not in report:
-        errors.append("report does not preserve unusual observations")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    if summary.get("evidence_level") != "descriptive" or summary.get("claim_limits") != {
+        "primary_exposure_coefficient_estimated": False,
+        "adjusted_association_established": False,
+        "causal_effect_established": False,
+    }:
+        errors.append("summary does not preserve the descriptive claim ceiling")
+    if summary.get("diagnostics", {}).get("flagged_month_policy") != "retain_all":
+        errors.append("summary does not preserve unusual observations")
 
     manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     if manifest.get("run_id") != run_id or manifest.get("stage") != "D2-003":

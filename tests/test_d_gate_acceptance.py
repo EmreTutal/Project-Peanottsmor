@@ -32,7 +32,7 @@ def test_d01_acceptance_record_matches_the_curated_table() -> None:
     requested = config["requested_period"]
     expected_months = requested["expected_months"]
     record = json.loads(
-        (ROOT / "docs" / "analysis" / "D01_BDDK_ACCEPTANCE.json").read_text(
+        (ROOT / "config" / "acceptance" / "D01_BDDK_ACCEPTANCE.json").read_text(
             encoding="utf-8"
         )
     )
@@ -84,8 +84,8 @@ def test_d01_q01_weekly_acceptance_proves_the_published_series() -> None:
     record = json.loads(
         (
             ROOT
-            / "docs"
-            / "analysis"
+        / "config"
+        / "acceptance"
             / "D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json"
         ).read_text(encoding="utf-8")
     )
@@ -144,7 +144,7 @@ def test_d01_q01_weekly_acceptance_proves_the_published_series() -> None:
 
 def test_d02_acceptance_record_proves_live_header_only_evds_access() -> None:
     record = json.loads(
-        (ROOT / "docs" / "analysis" / "D02_EVDS_ACCEPTANCE.json").read_text(
+        (ROOT / "config" / "acceptance" / "D02_EVDS_ACCEPTANCE.json").read_text(
             encoding="utf-8"
         )
     )
@@ -175,7 +175,7 @@ def test_d02_acceptance_record_proves_live_header_only_evds_access() -> None:
 
 def test_d03_records_measured_capabilities_without_claiming_unknown_limits() -> None:
     record = json.loads(
-        (ROOT / "docs" / "analysis" / "D03_MIA_CAPABILITIES.json").read_text(
+        (ROOT / "config" / "acceptance" / "D03_MIA_CAPABILITIES.json").read_text(
             encoding="utf-8"
         )
     )
@@ -212,7 +212,7 @@ def test_d04_data_window_is_consistent_across_config_and_cli_defaults() -> None:
         assert args.end == (2026, 6)
 
     gates = json.loads(
-        (ROOT / "docs" / "analysis" / "D_GATE_STATUS.json").read_text(
+        (ROOT / "config" / "acceptance" / "d_gates.v1.json").read_text(
             encoding="utf-8"
         )
     )["gates"]
@@ -250,7 +250,7 @@ def test_d05_typed_contracts_expose_machine_readable_json_schemas() -> None:
 
 def test_gate_status_does_not_claim_external_dependencies_are_closed() -> None:
     record = json.loads(
-        (ROOT / "docs" / "analysis" / "D_GATE_STATUS.json").read_text(
+        (ROOT / "config" / "acceptance" / "d_gates.v1.json").read_text(
             encoding="utf-8"
         )
     )

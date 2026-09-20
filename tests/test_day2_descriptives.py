@@ -16,15 +16,18 @@ RUN_ID = "20260916T180000"
 
 def _copy_inputs(target: Path) -> None:
     files = (
-        "data/features/day2_feature_matrix.csv",
-        "data/quality/day2_feature_quality.json",
-        "analysis/plans/day2_analysis_plan.md",
-        "analysis/plans/day2_causal_edges.csv",
-        f"output/day2-analysis/{PARENT_RUN}/transformation_ledger.csv",
+        ("data/features/day2_feature_matrix.csv", "data/features/day2_feature_matrix.csv"),
+        ("data/quality/day2_feature_quality.json", "data/quality/day2_feature_quality.json"),
+        ("config/analysis/day2_plan.v1.json", "config/analysis/day2_plan.v1.json"),
+        ("analysis/plans/day2_causal_edges.csv", "analysis/plans/day2_causal_edges.csv"),
+        (
+            "tests/fixtures/day2_parent_transformation_ledger.csv",
+            f"output/day2-analysis/{PARENT_RUN}/transformation_ledger.csv",
+        ),
     )
-    for relative in files:
-        source = ROOT / relative
-        destination = target / relative
+    for source_relative, destination_relative in files:
+        source = ROOT / source_relative
+        destination = target / destination_relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
 
@@ -65,7 +68,7 @@ def test_day2_descriptive_package_is_deterministic_and_verified(tmp_path: Path) 
         "primary_sample_rows": 61,
         "errors": [],
     }
-    assert outputs["report"].is_file()
+    assert outputs["summary"].is_file()
 
 
 def test_day2_correlations_use_only_the_locked_common_sample(tmp_path: Path) -> None:
@@ -100,9 +103,9 @@ def test_day2_diagnostics_preserve_ambiguity_and_all_months(tmp_path: Path) -> N
     unusual = [row for row in rows if row["status"] == "investigate_keep_in_primary"]
     assert unusual
     assert all("retained" in row["interpretation"] for row in unusual)
-    report = outputs["report"].read_text(encoding="utf-8")
-    assert "No primary exposure coefficient is estimated" in report
-    assert "Every flagged month is retained" in report
+    summary = json.loads(outputs["summary"].read_text(encoding="utf-8"))
+    assert summary["claim_limits"]["primary_exposure_coefficient_estimated"] is False
+    assert summary["diagnostics"]["flagged_month_policy"] == "retain_all"
 
 
 def test_day2_verifier_rejects_corrupted_statistics(tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ the code does. The old text is in git (`git show 4f8ed95:docs/SCRIPT_REGISTRY_PL
 ## 1. Two namespaces
 
 1. Public `ToolName` is closed to six values: `lakehouse`, `web_search`, `web_url`, `anomaly`,
-   `causality`, `change_detection` (`contracts/tool.py`, [TOOL_CONTRACT.md](TOOL_CONTRACT.md)).
+   `causality`, `change_detection` (`contracts/tool.py`).
 2. `script_id` is a separate, single namespace for every internal executable. A script id never
    appears in `ToolResult.tool_name`, and there are never two canonical names for one concept.
 
@@ -24,13 +24,18 @@ returns plan steps.
   fallback to another version. A duplicate key raises `RegistryError` at startup.
 - **Spec.** `ScriptSpec` is frozen with `extra="forbid"`. Today `lifecycle` is only `stable`,
   `audience` only `planner`, `allowed_phases` only `("recipe_execution",)`. `name_tr` needs at
-  least 3 characters and `description_tr` at least 20. `requires_active_artifact` is a bool and is
-  always false for operators.
+  least 3 characters and `description_tr` at least 20. Every selectable entry also names one
+  closed public tool, `core | finance` domain, input kind and non-empty capability categories.
+  `requires_active_artifact` must agree with the input kind and is always false for operators.
 - **Parameters.** `parameters_schema` is never hand-written. It is
   `Params.model_json_schema(mode="validation")`, and every Params model uses `extra="forbid"`.
 - **Selector menu.** `registry.selectable()` returns recipes and workflows. Operators are never
   selectable; `descriptors()` defaults to recipes only. Operators are composed by pipeline recipes,
   by the workflow, or through the recipe `apply_operator_to_active_table`.
+- **Candidate narrowing experiment.** `llm/routing.py` uses only high-confidence public-tool words
+  and explicit active-table continuation wording. Conflicting or mixed-kind hints keep the full
+  menu; an empty filter falls back to the full menu. Full/narrow probes still use exactly one model
+  call. The first live gate did not pass, so production `registry.selectable()` remains unfiltered.
 - **Lookup refuses the wrong kind.** `lookup()` refuses an operator and `lookup_operator()`
   refuses a recipe.
 - **Workflows.** A workflow is selectable but runs only through its code-owned
@@ -41,7 +46,7 @@ returns plan steps.
 ## 3. Generated file
 
 `config/scripts/registry.v1.json` is `{schema_version: "1.0", scripts: [...]}` and lists every
-kind. Today: 30 entries (23 recipes, 6 operators, 1 workflow), all `1.0.0`. It is written with
+kind plus its routing metadata. Today: 30 entries (23 recipes, 6 operators, 1 workflow), all `1.0.0`. It is written with
 `canonical_json` (sorted keys, `ensure_ascii=False`, indent 2, `allow_nan=False`, LF, one trailing
 newline), atomically, with no `generated_at` and no absolute paths. `.gitattributes` pins
 `config/scripts/*.json text eol=lf`.
@@ -76,7 +81,7 @@ All of these go in one commit (script id, verifier closure and registry export t
 7. Positive and near-miss cases in `tests/fixtures/mia_selector_variants.json` and
    `mia_selector_negative_variants.json` (or an `UNMEASURED_RECIPES` entry with a reason), then a
    live measurement. Registry growth itself costs routing accuracy
-   (`docs/analysis/MIA_ROUTING_PROBE_V3.md`), so prefer extending a generic recipe to adding one.
+   (selector fixtures pin this), so prefer extending a generic recipe to adding one.
 
 These central edit points are what the planned core/finance split (Faz 4) wants to replace with a
 single `RecipeDefinition` registration; see [OPEN_WORK.md](OPEN_WORK.md).

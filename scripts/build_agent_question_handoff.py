@@ -7,7 +7,6 @@ import csv
 import hashlib
 import io
 import json
-import shutil
 import sys
 from datetime import date
 from decimal import Decimal
@@ -18,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DATASET = ROOT / "data" / "handoff" / "day1" / "p0_monthly_dataset.csv"
 QUESTION_SUITE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
 PACKAGE_DIR = ROOT / "data" / "handoff" / "agent_questions_v1"
-PACKAGE_README = PACKAGE_DIR / "README.md"
 EXPECTED_SOURCE_SHA256 = (
     "27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5"
 )
@@ -196,10 +194,6 @@ def _write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 
 def build_package(output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    if output_dir.resolve() != PACKAGE_DIR.resolve():
-        shutil.copyfile(PACKAGE_README, output_dir / "README.md")
-    elif not (output_dir / "README.md").is_file():
-        raise FileNotFoundError("Package README must exist before building checksums")
 
     source_rows = _load_source_rows()
     rows, summary = _build_rows(source_rows)
@@ -303,7 +297,6 @@ def build_package(output_dir: Path) -> None:
     )
 
     checksum_entries = [
-        output_dir / "README.md",
         csv_path,
         manifest_path,
     ]

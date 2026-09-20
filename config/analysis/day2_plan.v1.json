@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "design_version": "1.7",
+  "status": "locked",
+  "evidence_ceiling": "adjusted association",
+  "primary_common_sample_rows": 61,
+  "primary_endpoint": "log(sales[t+1]+sales[t+2]+sales[t+3])",
+  "superseded_decisions": {
+    "D2-D020": "D2-D026"
+  }
+}

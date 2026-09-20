@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "data" / "handoff" / "agent_questions_full_v1"
-DEFAULT_RECORD = ROOT / "docs" / "analysis" / "D01_BDDK_ACCEPTANCE.json"
+DEFAULT_RECORD = ROOT / "config" / "acceptance" / "D01_BDDK_ACCEPTANCE.json"
 METRICS_CONFIG = ROOT / "config" / "metrics" / "housing_first_slice.json"
 ANCHOR_MONTHS = ("2021-01", "2023-10", "2026-06")
 ROUNDING_TOLERANCE = Decimal("1")

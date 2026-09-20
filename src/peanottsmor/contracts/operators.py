@@ -12,9 +12,9 @@ would have to decide which it was looking at. So a derived column gets its own
 type, and what it carries instead of a file is its **lineage** -- which operator,
 at which exact version, over which input columns, with which parameters.
 
-That lineage is not decoration. `docs/TOOL_CONTRACT.md` section 5d refused a
-query language precisely because an expression invented at run time has no
-reference oracle; the trade was that every derived value must be recomputable
+That lineage is not decoration. A free-form query language is intentionally
+absent because an expression invented at run time has no reference oracle;
+the trade is that every derived value must be recomputable
 from a named, versioned operator. `DerivedColumn` is the record that makes the
 recomputation possible, so `verification/operators.py` can restate the formula
 without ever calling the code that produced the number.

@@ -1,4 +1,4 @@
-# Locked dark "finance-terminal" theme (docs/deployment_decisions.md T12-D001/D003).
+# Locked dark "finance-terminal" theme.
 # One theme only, by design -- see T12-D003 for why we don't rely on Streamlit's
 # automatic light/dark switching. Colors are the dataviz skill's own pre-validated
 # dark palette (references/palette.md): page plane, chart surface, primary ink,

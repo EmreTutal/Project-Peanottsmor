@@ -11,8 +11,8 @@ convenience:
 * `data/catalog/series_registry_full_v1.csv` -- registrations for the
   `agent_questions_full_v1` package. `data/handoff/day1/series_registry.csv`
   stays untouched; it is the data team's artefact and its 13 rows are reviewed.
-  The rows here are derived from that package's own `source_manifest.json` and
-  `README.md`, so they load with `trust=verified` rather than `authoritative`:
+  The rows here are derived from that package's own `source_manifest.json`, so
+  they load with `trust=verified` rather than `authoritative`:
   the identity was established by reading a manifest, not by a reviewer signing
   off each series.
 * `data/catalog/series_bindings.csv` -- series id to (dataset, column).
@@ -237,7 +237,7 @@ def main() -> None:
     _write(
         CATALOG / "series_registry_full_v1.csv",
         "# Registrations for data/handoff/agent_questions_full_v1, derived from that\n"
-        "# package's source_manifest.json and README.md. The day1 registry is the data\n"
+        "# package's source_manifest.json. The day1 registry is the data\n"
         "# team's and is never written here.\n",
         ["series_id", "source", "official_series_code", "series_name", "target_frequency",
          "unit", "stock_or_flow", "aggregation_rule", "status", "start_date", "end_date",

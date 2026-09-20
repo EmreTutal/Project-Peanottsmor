@@ -162,6 +162,4 @@ An inconvenient coefficient or wide interval is not a valid reason to revise thi
 
 ## Decision traceability
 
-This plan implements D2-D015–D2-D019, D2-D021–D2-D027. D2-D020 is superseded by D2-D026.
-The canonical register is
-[`docs/analysis/DAY2_DESIGN_DECISIONS.md`](../../docs/analysis/DAY2_DESIGN_DECISIONS.md).
+This plan implements D2-D015–D2-D019 and D2-D021–D2-D027. D2-D020 is superseded by D2-D026.

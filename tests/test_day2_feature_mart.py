@@ -158,10 +158,12 @@ def test_day2_independent_verifier_rejects_corrupted_feature(tmp_path: Path) -> 
 
 
 def test_day2_plan_and_graph_preserve_identification_limits() -> None:
-    plan = (ROOT / "analysis/plans/day2_analysis_plan.md").read_text(encoding="utf-8")
-    assert "adjusted association" in plan
-    assert "D2-D020 is superseded by D2-D026" in plan
-    assert "61 rows" in plan
+    plan = json.loads(
+        (ROOT / "config/analysis/day2_plan.v1.json").read_text(encoding="utf-8")
+    )
+    assert plan["evidence_ceiling"] == "adjusted association"
+    assert plan["superseded_decisions"] == {"D2-D020": "D2-D026"}
+    assert plan["primary_common_sample_rows"] == 61
 
     with (ROOT / "analysis/plans/day2_causal_edges.csv").open(
         "r", encoding="utf-8", newline=""

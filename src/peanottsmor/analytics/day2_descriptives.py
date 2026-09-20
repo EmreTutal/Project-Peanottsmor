@@ -516,7 +516,7 @@ def materialize_day2_descriptives(
     revision, dirty_at_run_start = _git_revision(repo_root)
     feature_path = repo_root / "data/features/day2_feature_matrix.csv"
     quality_path = repo_root / "data/quality/day2_feature_quality.json"
-    plan_path = repo_root / "analysis/plans/day2_analysis_plan.md"
+    plan_path = repo_root / "config/analysis/day2_plan.v1.json"
     graph_path = repo_root / "analysis/plans/day2_causal_edges.csv"
     parent_ledger = repo_root / "output/day2-analysis" / parent_feature_run_id / "transformation_ledger.csv"
     for path in (feature_path, quality_path, plan_path, graph_path, parent_ledger):
@@ -574,47 +574,54 @@ def materialize_day2_descriptives(
     )
     stationarity_rejections = sum(row["status"] == "stationarity_rejected" for row in diagnostics)
     unit_root_nonrejections = sum(row["status"] == "unit_root_not_rejected" for row in diagnostics)
-    report_path = run_dir / "day2_descriptive_report.md"
-    report_path.write_text(
-        "\n".join(
-            [
-                "# Day 2 Descriptive Evidence and Pre-Model Diagnostics",
-                "",
-                f"Run `{run_id}` | Period {PERIOD} | Evidence level: **descriptive**",
-                "",
-                "No primary exposure coefficient is estimated in this report. All 66 months remain in the feature mart; the locked primary common sample contains 61 exposure months.",
-                "",
-                "## Descriptive snapshot",
-                "",
-                f"- The housing-loan rate ranged from {_human(np.min(rate))}% to {_human(np.max(rate))}% (mean {_human(np.mean(rate))}%).",
-                f"- Monthly mortgaged sales ranged from {_human(np.min(sales), 0)} to {_human(np.max(sales), 0)} (mean {_human(np.mean(sales), 0)}).",
-                f"- The mortgaged-sales share ranged from {_human(np.min(share))}% to {_human(np.max(share))}% (mean {_human(np.mean(share))}%).",
-                f"- In the locked 61-row common sample, the descriptive correlation between monthly rate change and the log next-three-month sales total is {_human(primary_corr, 3)}; this is not an adjusted or causal estimate.",
-                "- Nominal and CPI-deflated credit stocks are shown under separate labels and scales.",
-                "",
-                "## Pre-model diagnostics",
-                "",
-                f"ADF/KPSS checks produced {unit_root_nonrejections} unit-root non-rejections and {stationarity_rejections} stationarity rejections across level/trend views. Small-sample disagreement is treated as diagnostic ambiguity, not as permission to change the locked model.",
-                f"Candidate unusual months under predeclared Tukey fences: {', '.join(flagged_months) if flagged_months else 'none'}. Every flagged month is retained.",
-                "The fixed early/late split is 2021-01–2023-09 versus 2023-10–2026-06; no breakpoint was selected from the outcome.",
-                "",
-                "## Interpretation boundary",
-                "",
-                "These artifacts describe levels, transformations, persistence, seasonality, and possible instability. They do not establish an adjusted association, prediction improvement, or causal effect. D2-004 may proceed only under the locked specification and its hard diagnostic-downgrade rule.",
-                "",
-                "## Machine-readable evidence",
-                "",
-                "- `descriptive_statistics.csv`",
-                "- `correlation_table.csv`",
-                "- `diagnostics.csv`",
-                "- `figures/`",
-                "",
-            ]
-        ),
+    summary_path = run_dir / "descriptive_summary.json"
+    summary_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "run_id": run_id,
+                "period": PERIOD,
+                "evidence_level": "descriptive",
+                "claim_limits": {
+                    "primary_exposure_coefficient_estimated": False,
+                    "adjusted_association_established": False,
+                    "causal_effect_established": False,
+                },
+                "sample": {"feature_rows": 66, "primary_common_sample_rows": 61},
+                "snapshot": {
+                    "housing_loan_rate_percent": {
+                        "min": float(np.min(rate)),
+                        "max": float(np.max(rate)),
+                        "mean": float(np.mean(rate)),
+                    },
+                    "mortgaged_sales_count": {
+                        "min": float(np.min(sales)),
+                        "max": float(np.max(sales)),
+                        "mean": float(np.mean(sales)),
+                    },
+                    "mortgaged_sales_share_percent": {
+                        "min": float(np.min(share)),
+                        "max": float(np.max(share)),
+                        "mean": float(np.mean(share)),
+                    },
+                    "primary_descriptive_correlation": primary_corr,
+                },
+                "diagnostics": {
+                    "unit_root_nonrejections": unit_root_nonrejections,
+                    "stationarity_rejections": stationarity_rejections,
+                    "flagged_months": flagged_months,
+                    "flagged_month_policy": "retain_all",
+                    "stability_split": "2023-09 / 2023-10",
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
-    output_paths = [descriptive_path, correlation_path, diagnostics_path, report_path, ledger_path, *figure_paths]
+    output_paths = [descriptive_path, correlation_path, diagnostics_path, summary_path, ledger_path, *figure_paths]
     manifest = {
         "run_id": run_id,
         "created_at": created_at,
@@ -648,7 +655,7 @@ def materialize_day2_descriptives(
         "descriptive_statistics": descriptive_path,
         "correlation_table": correlation_path,
         "diagnostics": diagnostics_path,
-        "report": report_path,
+        "summary": summary_path,
         "figures": run_dir / "figures",
     }
 

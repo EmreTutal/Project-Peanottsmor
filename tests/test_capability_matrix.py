@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
+MATRIX = ROOT / "config" / "capabilities.v1.json"
 FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
 
 
@@ -83,37 +83,3 @@ def test_matrix_pins_the_phase_zero_repository_baseline() -> None:
         "design_version": "1.7",
         "design_status": "locked",
     }
-
-    aligned_docs = {
-        "README.md": (
-            "main@8082a7d",
-            "1.7 (locked)",
-            "1.048/1.048",
-            "10 `blocked`",
-        ),
-        "docs/analysis/DAY2_CURRENT_STATUS.md": (
-            "baseline_commit: 8082a7d",
-            "branch: main",
-            "design_version: 1.7",
-            "phase_0_status: pass",
-            "1,048/1,048",
-            "10 blocked",
-        ),
-        "docs/analysis/DAY2_SCOPE_EXPANSION_WORKPLAN.md": (
-            "plan_version: 1.7",
-            "repository_baseline: main@8082a7d",
-            "phase_0_status: pass",
-            "1,048/1,048",
-            "10 blocked",
-        ),
-        "analysis/tickets/README.md": (
-            "main@8082a7d",
-            "1.7 (locked)",
-            "1,269/1,269",
-            "10 blocked",
-        ),
-    }
-    for relative_path, needles in aligned_docs.items():
-        text = (ROOT / relative_path).read_text(encoding="utf-8")
-        for needle in needles:
-            assert needle in text, (relative_path, needle)

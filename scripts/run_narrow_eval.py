@@ -62,7 +62,7 @@ _EVAL_RATE_LIMITER = IdentityRateLimiter(max_per_window=1000)
 from peanottsmor.scripts.registry import build_registry  # noqa: E402
 
 QUESTION_FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
-CAPABILITY_MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
+CAPABILITY_MATRIX = ROOT / "config" / "capabilities.v1.json"
 DEFAULT_REPORT = ROOT / "runtime" / "logs" / "narrow_eval.json"
 Q19_FIXTURE_OCR_TEXT = """BANKACILIK SEKTÖRÜ TOPLAM KREDİ
 BDDK Aylık Bülten • Stok değer • Birim: milyon TL

@@ -1,7 +1,6 @@
 """W4-0 freeze: planned web error codes map to the product envelope statuses.
 
-The table in ``docs/analysis/WEB_URL_TOOLS_IMPLEMENTATION_PLAN.md`` section 13
-is the contract. Production classification lives in
+This test is the error-status contract. Production classification lives in
 ``peanottsmor.tools.boundary._STATUS_BY_ERROR_CODE``; this file does not keep a
 second mapping for runtime use.
 """

@@ -85,7 +85,7 @@ Mevcut ekip rolleri korunursa önerilen handoff:
 |---|---|
 | Canlı MIA probe, near-miss ve routing regresyonu | orchestration-runtime / Emir |
 | Clean clone, tam suite, cold start ve UI smoke | UI-deploy / Can |
-| Demo provası ve ekran kanıtı | Ortak: ekipten herkes koşabilir; sonuç `docs/DEMO_SCRIPT.md`'ye işlenir |
+| Demo provası ve ekran kanıtı | Ortak: ekipten herkes yerel olarak koşabilir |
 | Matrix, durum, test sayısı ve frozen commit hizası | repo/docs / Emre |
 | Medallion ve bounded-chain kodu ile dar kritik testler | ana inşaat / Kadir |
 

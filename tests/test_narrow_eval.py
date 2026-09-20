@@ -25,7 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "run_narrow_eval.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "agent_questions_v1.json"
-CAPABILITY_MATRIX = ROOT / "docs" / "analysis" / "CAPABILITY_MATRIX.json"
+CAPABILITY_MATRIX = ROOT / "config" / "capabilities.v1.json"
 
 pytest.importorskip("langgraph")
 pytest.importorskip("langgraph.checkpoint.sqlite")

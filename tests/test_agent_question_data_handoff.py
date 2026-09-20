@@ -47,7 +47,6 @@ def test_locked_question_package_is_reproducible() -> None:
         # committed one once line endings are normalised, and the committed
         # checksums must be the hashes of that normalised content.
         for name in (
-            "README.md",
             "locked_housing_demo_2021_2025.csv",
             "question_data_manifest.json",
         ):
@@ -122,7 +121,6 @@ def test_package_checksums_cover_every_versioned_payload() -> None:
         entries[relative_path.strip()] = digest
 
     expected_paths = {
-        "data/handoff/agent_questions_v1/README.md",
         "data/handoff/agent_questions_v1/locked_housing_demo_2021_2025.csv",
         "data/handoff/agent_questions_v1/question_data_manifest.json",
     }
