@@ -101,6 +101,37 @@ PLAN_VERIFIER_IDS = (
 
 Operation = Literal["ratio", "pct_change", "delta", "rebase_index", "deflate", "conditional_flag"]
 
+#: The flat request model below is deliberately easier for a small planner to
+#: fill than a six-branch discriminated union. The trade-off is that its JSON
+#: schema contains every operator's fields at once. Keep the per-operation
+#: contract as data so the validator and the model-facing catalogue can share
+#: one source of truth instead of teaching the planner a second, drifting
+#: version of the rules.
+OPERATION_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "ratio": ("column", "other_column"),
+    "pct_change": ("column",),
+    "delta": ("column",),
+    "rebase_index": ("column",),
+    "deflate": ("column", "other_column"),
+    "conditional_flag": ("output_column", "predicate"),
+}
+OPERATION_OPTIONAL_FIELDS: dict[str, tuple[str, ...]] = {
+    "ratio": (),
+    "pct_change": (),
+    "delta": (),
+    "rebase_index": ("base_period",),
+    "deflate": ("base_period",),
+    "conditional_flag": ("null_policy",),
+}
+_OPERATION_FIELDS = (
+    "column",
+    "other_column",
+    "base_period",
+    "output_column",
+    "predicate",
+    "null_policy",
+)
+
 OPERATOR_REFS: dict[str, ScriptRef] = {
     "ratio": RATIO_REF,
     "pct_change": PCT_CHANGE_REF,
@@ -110,8 +141,6 @@ OPERATOR_REFS: dict[str, ScriptRef] = {
     "conditional_flag": CONDITIONAL_FLAG_REF,
 }
 
-#: Operations that need a second column: the denominator, or the price index.
-_TWO_COLUMN = frozenset({"ratio", "deflate"})
 #: Operations that need a base period.
 _BASED = frozenset({"rebase_index", "deflate"})
 
@@ -174,35 +203,30 @@ class ApplyOperatorParams(BaseModel):
         default=None,
         description="Yalnız conditional_flag için koşul ağacı (AST).",
     )
-    null_policy: Literal["propagate", "false", "true"] = Field(
-        default="propagate",
-        description="Yalnız conditional_flag için eksik değer politikası (propagate, false, true).",
+    null_policy: Literal["propagate", "false", "true"] | None = Field(
+        default=None,
+        description=(
+            "Yalnız conditional_flag için eksik değer politikası; verilmezse "
+            "propagate kullanılır. Diğer operasyonlarda gönderilmez."
+        ),
     )
 
     @model_validator(mode="after")
     def _arguments_fit_the_operation(self) -> "ApplyOperatorParams":
-        if self.operation == "conditional_flag":
-            if not self.output_column:
-                raise ValueError("conditional_flag requires output_column")
-            if self.predicate is None:
-                raise ValueError("conditional_flag requires predicate")
-            if self.other_column is not None:
-                raise ValueError("conditional_flag takes no other_column")
-            if self.base_period is not None:
-                raise ValueError("conditional_flag takes no base_period")
-            return self
-        if not self.column:
-            raise ValueError(f"{self.operation} requires column")
-        if self.output_column is not None:
-            raise ValueError(f"{self.operation} takes no output_column")
-        if self.predicate is not None:
-            raise ValueError(f"{self.operation} takes no predicate")
-        if self.operation in _TWO_COLUMN and self.other_column is None:
-            raise ValueError(f"{self.operation} requires other_column")
-        if self.operation not in _TWO_COLUMN and self.other_column is not None:
-            raise ValueError(f"{self.operation} takes no other_column")
-        if self.operation not in _BASED and self.base_period is not None:
-            raise ValueError(f"{self.operation} takes no base_period")
+        required = OPERATION_REQUIRED_FIELDS[self.operation]
+        missing = [name for name in required if getattr(self, name) is None]
+        if missing:
+            raise ValueError(f"{self.operation} requires {', '.join(missing)}")
+
+        allowed = set(required) | set(OPERATION_OPTIONAL_FIELDS[self.operation])
+        unexpected = [
+            name
+            for name in _OPERATION_FIELDS
+            if name not in allowed and getattr(self, name) is not None
+        ]
+        if unexpected:
+            raise ValueError(f"{self.operation} takes no {', '.join(unexpected)}")
+
         if self.other_column is not None and self.other_column == self.column:
             raise ValueError("column and other_column must differ")
         return self
@@ -409,7 +433,7 @@ def _run_operator(
                 ConditionalFlagParams(
                     output_column=params.output_column,
                     predicate=params.predicate,
-                    null_policy=params.null_policy,
+                    null_policy=params.null_policy or "propagate",
                 ),
                 table,
             )
@@ -539,8 +563,15 @@ def apply_operator_to_active_table(
     if base_period is not None:
         summary["base_period"] = base_period
     if params.operation == "conditional_flag":
-        summary["null_policy"] = params.null_policy
+        summary["null_policy"] = params.null_policy or "propagate"
         summary["output_column"] = params.output_column
+        matching_periods = [
+            row_period(row)
+            for row in output
+            if row.get(new_column.name) is True
+        ]
+        summary["matching_period_count"] = len(matching_periods)
+        summary["matching_periods"] = matching_periods
 
     evidence: dict[str, object] = {
         **inherited,
@@ -559,7 +590,7 @@ def apply_operator_to_active_table(
         "runtime_column_semantics": carried,
     }
     if params.operation == "conditional_flag":
-        evidence["null_policy"] = params.null_policy
+        evidence["null_policy"] = params.null_policy or "propagate"
         evidence["output_column"] = params.output_column
         if params.predicate is not None:
             evidence["predicate"] = params.predicate.model_dump(mode="json")

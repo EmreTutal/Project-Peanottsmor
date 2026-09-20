@@ -172,6 +172,25 @@ def test_the_menu_states_which_measure_types_each_compute_operator_accepts() -> 
         assert measure.value in rules["delta"], measure
 
 
+def test_compute_operation_argument_lists_share_the_runtime_contract() -> None:
+    """The flat schema must still tell the planner each operation's exact subset."""
+
+    from peanottsmor.analytics.recipes.operator_continuation import (
+        OPERATION_OPTIONAL_FIELDS,
+        OPERATION_REQUIRED_FIELDS,
+    )
+
+    rules = ACTIONS_TR["compute"]["operasyon_argumanlari"]
+    assert set(rules) == set(OPERATION_REQUIRED_FIELDS)
+    for operation, required in OPERATION_REQUIRED_FIELDS.items():
+        assert rules[operation]["zorunlu"] == ["operation", *required]
+        assert rules[operation]["opsiyonel"] == list(OPERATION_OPTIONAL_FIELDS[operation])
+        assert not (
+            set(rules[operation]["gonderme"])
+            & set(rules[operation]["zorunlu"])
+        )
+
+
 def test_the_series_catalogue_names_the_measure_type_not_only_the_unit() -> None:
     """The unit ("percent") does not say a rate is not a level; the measure
     type does, and it is what decides which operators the column accepts."""

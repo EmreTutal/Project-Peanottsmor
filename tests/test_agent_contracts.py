@@ -165,7 +165,8 @@ def test_analysis_plan_rejects_duplicate_ids() -> None:
         {"action": "answer", "thought_tr": "t", "goal_tr": "g", "extra_field": "nope"},
         {"action": "answer", "goal_tr": "g"},
         {"action": "answer", "thought_tr": "", "goal_tr": "g"},
-        {"action": "answer", "thought_tr": "t" * 500, "goal_tr": "g"},
+        # A too-long thought_tr is silently truncated, not refused -- see
+        # test_an_overlong_thought_tr_is_truncated_not_refused below.
         # ToolAgentAction missing required planned_step_id or satisfies
         {"action": "lakehouse", "thought_tr": "t", "goal_tr": "g", "arguments": {}},
         {"action": "lakehouse", "thought_tr": "t", "goal_tr": "g", "planned_step_id": "s1", "arguments": {}},
@@ -271,26 +272,19 @@ def test_action_output_schema_refs_resolve_in_the_same_document() -> None:
 
 def test_a_rejected_action_says_which_field_was_wrong() -> None:
     """The rejection message becomes the observation's `warnings_tr`, which is
-    what the next planning turn reads in `steps_so_far`. Measured live on
-    2026-09-20: MIA's first Q1 plan was complete and valid except for a
-    460-character `thought_tr`. Told only "does not match the required
-    schema", it produced the same over-long preamble again and the run ended
-    without a tool ever running."""
+    what the next planning turn reads in `steps_so_far` -- a bare "does not
+    match the required schema" leaves the model guessing which field to fix
+    and it repeats the same mistake. `deliverables` cannot be empty
+    (`Field(min_length=1)`, `contracts.py:184`); nothing truncates that."""
 
     raw = json.dumps(
         {
-            "thought_tr": "t" * 900,
+            "thought_tr": "t",
             "goal_tr": "g",
             "action": "plan",
             "plan": {
                 "question_summary_tr": "ozet",
-                "deliverables": [
-                    {
-                        "id": "d1",
-                        "description_tr": "tablo",
-                        "acceptance": {"kind": "table"},
-                    }
-                ],
+                "deliverables": [],
                 "steps": [
                     {
                         "id": "s1",
@@ -307,19 +301,68 @@ def test_a_rejected_action_says_which_field_was_wrong() -> None:
         parse_agent_action(raw)
 
     message = str(excinfo.value)
-    assert "thought_tr" in message
-    assert "at most" in message
-    # The rejected text itself is model prose and never travels with the
-    # complaint about it.
-    assert "t" * 900 not in message
+    assert "deliverables" in message
+
+
+def test_an_overlong_thought_tr_is_truncated_not_refused() -> None:
+    """A too-long `thought_tr`/`goal_tr` is model prose explaining an
+    otherwise valid action, not semantic content the action depends on.
+    Measured live on 2026-09-20: MIA's first Q1 plan was complete and valid
+    except for a 460-character `thought_tr`, and a correct `compute` call was
+    separately refused outright for a similarly long one -- both turns ended
+    the run rather than running a tool. Clipping to the field's own cap
+    (rather than refusing) keeps the action alive; `Field(max_length=...)`
+    still enforces the cap, just against the already-clipped text."""
+
+    from peanottsmor.agent.contracts import _GOAL_MAX, _PLAN_THOUGHT_MAX, _THOUGHT_MAX
+
+    action = parse_agent_action(
+        json.dumps(
+            {
+                "action": "compute",
+                "thought_tr": "t" * 500,
+                "goal_tr": "g" * 300,
+                "planned_step_id": "s1",
+                "satisfies": ["d1"],
+                "arguments": {"operation": "delta", "column": "c"},
+            }
+        )
+    )
+    assert isinstance(action, ToolAgentAction)
+    assert len(action.thought_tr) == _THOUGHT_MAX
+    assert len(action.goal_tr) == _GOAL_MAX
+
+    plan_action = parse_agent_action(
+        json.dumps(
+            {
+                "thought_tr": "ç" * 900,
+                "goal_tr": "g",
+                "action": "plan",
+                "plan": {
+                    "question_summary_tr": "ozet",
+                    "deliverables": [
+                        {"id": "d1", "description_tr": "tablo",
+                         "acceptance": {"kind": "table"}}
+                    ],
+                    "steps": [
+                        {"id": "s1", "tool": "lakehouse", "goal_tr": "getir",
+                         "satisfies": ["d1"]}
+                    ],
+                },
+            }
+        )
+    )
+    assert isinstance(plan_action, PlanAgentAction)
+    assert len(plan_action.thought_tr) == _PLAN_THOUGHT_MAX
 
 
 def test_a_planning_turn_may_explain_itself_at_more_than_tool_call_length() -> None:
     """A plan's `thought_tr` summarises a whole `AnalysisPlan`; MIA's runs to
     ~460 characters against the 400 a single tool call was measured to need.
-    Refusing a complete, correct plan for the length of its own preamble is a
-    turn no repair fixes -- the same reason the tool-call cap was raised from
-    200 in the first place."""
+    A tool call keeps the tighter cap: only the plan needs the room, so the
+    same 460-character text lands intact on a plan but clipped on a tool call
+    (`test_an_overlong_thought_tr_is_truncated_not_refused` covers the clip
+    itself)."""
 
     thought = "ç" * 460
     action = parse_agent_action(
@@ -347,16 +390,19 @@ def test_a_planning_turn_may_explain_itself_at_more_than_tool_call_length() -> N
     assert action.thought_tr == thought
 
     # A tool call keeps the tighter cap: only the plan needs the room.
-    with pytest.raises(AgentActionError):
-        parse_agent_action(
-            json.dumps(
-                {
-                    "thought_tr": thought,
-                    "goal_tr": "g",
-                    "action": "lakehouse",
-                    "planned_step_id": "s1",
-                    "satisfies": ["d1"],
-                    "arguments": {},
-                }
-            )
+    from peanottsmor.agent.contracts import _THOUGHT_MAX
+
+    tool_action = parse_agent_action(
+        json.dumps(
+            {
+                "thought_tr": thought,
+                "goal_tr": "g",
+                "action": "lakehouse",
+                "planned_step_id": "s1",
+                "satisfies": ["d1"],
+                "arguments": {},
+            }
         )
+    )
+    assert isinstance(tool_action, ToolAgentAction)
+    assert len(tool_action.thought_tr) == _THOUGHT_MAX

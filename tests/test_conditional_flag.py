@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from peanottsmor.analytics.operators.conditional_flag import (
     BooleanPredicate,
@@ -196,7 +197,10 @@ def test_apply_operator_to_active_table_conditional_flag() -> None:
                 "left": {"kind": "column", "name": NPL},
                 "right": {"kind": "column", "name": CREDIT},
             },
-            "null_policy": "propagate",
+            # Small planners often represent an omitted optional field as
+            # explicit JSON null. The compute boundary must apply the same
+            # default as true omission rather than refusing before execution.
+            "null_policy": None,
         },
         registry=registry,
         repo_root=ROOT,
@@ -214,6 +218,22 @@ def test_apply_operator_to_active_table_conditional_flag() -> None:
     assert all(r["npl_above_credit"] is False for r in payload.table_rows)
     assert payload.evidence["operation"] == "conditional_flag"
     assert payload.evidence["output_column"] == "npl_above_credit"
+    assert payload.evidence["null_policy"] == "propagate"
+    assert payload.result.summary["null_policy"] == "propagate"
+    assert payload.result.summary["matching_period_count"] == 0
+    assert payload.result.summary["matching_periods"] == []
+    assert "Koşulu sağlayan ay yok." in payload.answer_tr
+
+
+def test_flat_compute_params_reject_non_null_fields_from_another_operation() -> None:
+    """Nullable placeholders are absence; a real cross-operation value is not."""
+
+    with pytest.raises(ValidationError, match="delta takes no null_policy"):
+        ApplyOperatorParams(
+            operation="delta",
+            column="value",
+            null_policy="propagate",
+        )
 
 
 def test_independent_verifier_conditional_flag_recomputed() -> None:

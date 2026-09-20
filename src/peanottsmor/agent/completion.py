@@ -124,13 +124,12 @@ class CompletionGate:
                 seen_claim_texts.add(c.answer_tr)
                 unique_claims.append(c)
 
-        # Collect and deduplicate warnings
-        warnings_list: list[str] = []
-        for obs in observations:
-            for w in obs.warnings_tr:
-                if w and w not in warnings_list:
-                    warnings_list.append(w)
-        warnings_tr = tuple(warnings_list)
+        # Keep the complete warning history until completion is known. A
+        # rejected attempt belongs in the transcript, but if the same planned
+        # step later succeeds it is no longer a current warning for the final
+        # answer (for example, an unsupported transform followed by a valid
+        # re-plan of that transform).
+        warnings_tr = _collect_warnings(observations)
 
         # 2. Check if stop action was requested
         if action == "stop":
@@ -199,6 +198,7 @@ class CompletionGate:
         )
 
         if can_be_ok:
+            warnings_tr = _collect_warnings(observations, omit_recovered=True)
             # Build verified answer
             answer_tr = (
                 unique_claims[0].answer_tr
@@ -276,3 +276,38 @@ class CompletionGate:
             verified_claims=tuple(unique_claims),
             deliverable_statuses=deliverable_statuses,
         )
+
+
+def _collect_warnings(
+    observations: list[AgentObservation],
+    *,
+    omit_recovered: bool = False,
+) -> tuple[str, ...]:
+    """Return user-facing warnings in order, optionally hiding repaired tries.
+
+    Recovery is intentionally strict: a later successful observation must name
+    the same planned step. This keeps unrelated or optional-step failures
+    visible, while the transcript still retains every failed attempt for audit.
+    """
+
+    last_success_by_step = {
+        observation.planned_step_id: observation.step_index
+        for observation in observations
+        if observation.status is ExecutionStatus.OK
+        and observation.planned_step_id is not None
+    }
+    warnings: list[str] = []
+    for observation in observations:
+        recovered = (
+            omit_recovered
+            and observation.status is not ExecutionStatus.OK
+            and observation.planned_step_id is not None
+            and last_success_by_step.get(observation.planned_step_id, -1)
+            > observation.step_index
+        )
+        if recovered:
+            continue
+        for warning in observation.warnings_tr:
+            if warning and warning not in warnings:
+                warnings.append(warning)
+    return tuple(warnings)

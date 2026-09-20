@@ -40,9 +40,9 @@ def status_label(event: AgentProgressEvent) -> str:
     """The live one-line label for the status block's title, for this event."""
 
     if event.stage == "planning":
-        return PLANNING_LABEL_TR
+        return f"{PLANNING_LABEL_TR} ({event.step_index}. tur)"
     if event.stage == "done":
-        return "Tamamlandı"
+        return "Tamamlandı" if event.status in (None, ExecutionStatus.OK) else "Tamamlanamadı"
     if event.action is None:
         return PLANNING_LABEL_TR
     return ACTION_LABELS_TR[event.action]
@@ -81,4 +81,5 @@ def render_progress_block(st, container, event: AgentProgressEvent) -> None:
         if event.thought_tr:
             container.caption(f"“{event.thought_tr}”")
     if event.stage == "done":
-        container.update(state="complete")
+        state = "complete" if event.status in (None, ExecutionStatus.OK) else "error"
+        container.update(state=state)

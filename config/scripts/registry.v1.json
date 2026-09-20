@@ -824,15 +824,22 @@
             "title": "Column"
           },
           "null_policy": {
-            "default": "propagate",
-            "description": "Yalnız conditional_flag için eksik değer politikası (propagate, false, true).",
-            "enum": [
-              "propagate",
-              "false",
-              "true"
+            "anyOf": [
+              {
+                "enum": [
+                  "propagate",
+                  "false",
+                  "true"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Null Policy",
-            "type": "string"
+            "default": null,
+            "description": "Yalnız conditional_flag için eksik değer politikası; verilmezse propagate kullanılır. Diğer operasyonlarda gönderilmez.",
+            "title": "Null Policy"
           },
           "operation": {
             "description": "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; delta: aylık fark; rebase_index: base_period = 100; deflate: other_column fiyat endeksiyle base_period fiyatlarına çevirme; conditional_flag: predicate AST ile koşullu işaret",

@@ -20,7 +20,11 @@ from ..analytics.operators import rebase_index as rebase_index_operator
 from ..analytics.recipes.anomaly import AnomalyParams
 from ..analytics.recipes.change_point import ChangePointParams
 from ..analytics.recipes.lagged_association import LaggedAssociationParams
-from ..analytics.recipes.operator_continuation import ApplyOperatorParams
+from ..analytics.recipes.operator_continuation import (
+    OPERATION_OPTIONAL_FIELDS,
+    OPERATION_REQUIRED_FIELDS,
+    ApplyOperatorParams,
+)
 from ..catalog import load_catalog
 from ..contracts import CatalogStatus, MeasureType, SeriesMeta, WebSearchArgs, WebUrlArgs
 from ..tools import LakehouseToolRequest
@@ -162,7 +166,10 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "base_period": "yalnız rebase_index ve deflate için YYYY-MM; diğerlerinde null",
         "output_column": "yalnız conditional_flag için üretilecek boolean sütunun adı",
         "predicate": "yalnız conditional_flag için tipli koşul AST",
-        "null_policy": "yalnız conditional_flag için eksik değer politikası",
+        "null_policy": (
+            "yalnız conditional_flag için eksik değer politikası; diğer "
+            "operasyonlarda alanı gönderme"
+        ),
     },
     "anomaly": {
         "column": "aktif tablodaki tek bir sayısal sütun adı",
@@ -348,6 +355,35 @@ def _compute_output_column_rules_tr() -> dict[str, str]:
     }
 
 
+def _compute_operation_arguments_tr() -> dict[str, dict[str, object]]:
+    """Exact argument subset for every operation in the flat compute model.
+
+    The Pydantic model intentionally exposes one flat field set, but a planner
+    must not infer from that shape that every field belongs to every operation.
+    These lists come from the validator's own constants, so prompt and runtime
+    cannot disagree about which fields are required, optional, or forbidden.
+    """
+
+    operation_fields = {
+        field
+        for fields in (
+            *OPERATION_REQUIRED_FIELDS.values(),
+            *OPERATION_OPTIONAL_FIELDS.values(),
+        )
+        for field in fields
+    }
+    contracts: dict[str, dict[str, object]] = {}
+    for operation, required in OPERATION_REQUIRED_FIELDS.items():
+        optional = OPERATION_OPTIONAL_FIELDS[operation]
+        allowed = set(required) | set(optional)
+        contracts[operation] = {
+            "zorunlu": ["operation", *required],
+            "opsiyonel": list(optional),
+            "gonderme": sorted(operation_fields - allowed),
+        }
+    return contracts
+
+
 def _compute_measure_type_rules_tr() -> dict[str, str]:
     """Which measure types each `compute` operator accepts.
 
@@ -381,6 +417,7 @@ def _compute_measure_type_rules_tr() -> dict[str, str]:
 
 
 ACTIONS_TR: dict[str, dict[str, object]] = _build_action_menu()
+ACTIONS_TR["compute"]["operasyon_argumanlari"] = _compute_operation_arguments_tr()
 ACTIONS_TR["compute"]["uretilen_sutun_adi"] = _compute_output_column_rules_tr()
 ACTIONS_TR["compute"]["kabul_edilen_olcu_tipleri"] = _compute_measure_type_rules_tr()
 

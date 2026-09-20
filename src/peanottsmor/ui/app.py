@@ -176,19 +176,33 @@ def _render_agent(st, settings: Settings) -> None:
         series_catalogue=ready_series_catalogue(settings.repo_root),
     )
     status = st.status(PLANNING_LABEL_TR, expanded=True)
+    reached_done = False
 
     def on_progress(event: AgentProgressEvent) -> None:
+        nonlocal reached_done
         render_progress_block(st, status, event)
+        if event.stage == "done":
+            reached_done = True
 
-    result = run_agent(
-        question,
-        planner=planner,
-        runtime=runtime,
-        budget=AgentBudget(),
-        run_id=run_id,
-        on_progress=on_progress,
-        initial_active_artifact=active,
-    )
+    try:
+        result = run_agent(
+            question,
+            planner=planner,
+            runtime=runtime,
+            budget=AgentBudget(),
+            run_id=run_id,
+            on_progress=on_progress,
+            initial_active_artifact=active,
+        )
+    finally:
+        # `run_agent` closes the block on every path it controls (loop.py's
+        # `finish()` always emits a `stage="done"` event), but an exception it
+        # does not itself catch -- an artifact load failure, a bug in a tool
+        # -- would otherwise leave `status` spinning "Düşünüyor..." forever
+        # with no answer ever rendered under it. This is a pure safety net
+        # for that case, not a second source of truth for the happy path.
+        if not reached_done:
+            status.update(state="error")
     transcript = [item.model_dump(mode="json") for item in result.transcript]
     st.session_state["agent_last_result"] = {
         "answer": result.answer.model_dump(mode="json"),

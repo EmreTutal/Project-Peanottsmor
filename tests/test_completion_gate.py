@@ -290,6 +290,74 @@ def test_completion_gate_claim_and_warning_deduplication() -> None:
     assert outcome.warnings_tr == ("Uyarı A", "Uyarı B", "Uyarı C")
 
 
+def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
+    """A repaired refusal stays in the transcript, not the successful answer."""
+
+    gate = CompletionGate()
+    plan = _sample_plan()
+    observations = [
+        AgentObservation(
+            step_index=1,
+            action="lakehouse",
+            thought_tr="Veri çek",
+            goal_tr="Tablo oluştur",
+            planned_step_id="s1",
+            satisfies=("d1",),
+            status=ExecutionStatus.OK,
+        ),
+        AgentObservation(
+            step_index=2,
+            action="compute",
+            thought_tr="İlk işlemi dene",
+            goal_tr="Bayrak hesapla",
+            planned_step_id="s2",
+            satisfies=("d2",),
+            status=ExecutionStatus.INVALID,
+            error_code="measure_type_unsupported",
+            warnings_tr=("Bu ölçü tipi bu işlemi desteklemiyor.",),
+        ),
+        AgentObservation(
+            step_index=3,
+            action="compute",
+            thought_tr="Düzeltilmiş işlemi çalıştır",
+            goal_tr="Bayrak hesapla",
+            planned_step_id="s2",
+            satisfies=("d2",),
+            status=ExecutionStatus.OK,
+            summary={"output_column": "flag_col"},
+            warnings_tr=("Kalıcı analitik uyarı.",),
+        ),
+    ]
+    claims = [
+        VerifiedClaimRef(
+            claim_id="c2",
+            deliverable_id="d2",
+            observation_step=3,
+            artifact_id="art_2",
+            artifact_version=1,
+            evidence_ids=("ev_2",),
+            answer_tr="Bayrak eklendi.",
+        ),
+    ]
+
+    outcome = gate.evaluate(
+        run_id="run_recovered",
+        plan=plan,
+        action="answer",
+        observations=observations,
+        claims=claims,
+        published_tables={"tab": _make_art_ref("art_2")},
+        documents=[],
+        budget=AgentBudget(),
+    )
+
+    assert outcome.status is ExecutionStatus.OK
+    assert outcome.warnings_tr == ("Kalıcı analitik uyarı.",)
+    assert observations[1].warnings_tr == (
+        "Bu ölçü tipi bu işlemi desteklemiyor.",
+    )
+
+
 def test_completion_gate_timeout_and_budget_exhaustion() -> None:
     gate = CompletionGate()
     plan = _sample_plan()
@@ -399,4 +467,3 @@ def test_completion_gate_fails_when_output_column_missing() -> None:
     )
     assert outcome.status is ExecutionStatus.INCONCLUSIVE
     assert outcome.deliverable_statuses["d2"] == "failed"
-

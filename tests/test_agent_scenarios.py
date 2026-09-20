@@ -281,7 +281,11 @@ def test_scenario_3_real_transformation_preserves_old_columns(tmp_path: Path) ->
             goal_tr="Fark",
             planned_step_id="step_delta",
             satisfies=("delta_col",),
-            arguments={"operation": "delta", "column": TOTAL_CREDIT_COL},
+            arguments={
+                "operation": "delta",
+                "column": TOTAL_CREDIT_COL,
+                "null_policy": None,
+            },
         ),
     ]
     planner = ScriptedPlanner(actions)
@@ -863,7 +867,11 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
             goal_tr="Kredi farkı",
             planned_step_id="step_credit_delta",
             satisfies=("kredi_fark",),
-            arguments={"operation": "delta", "column": TOTAL_CREDIT_COL},
+            arguments={
+                "operation": "delta",
+                "column": TOTAL_CREDIT_COL,
+                "null_policy": None,
+            },
         ),
         ToolAgentAction(
             action="compute",
@@ -871,7 +879,11 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
             goal_tr="Takipteki kredi farkı",
             planned_step_id="step_npl_delta",
             satisfies=("takip_fark",),
-            arguments={"operation": "delta", "column": NPL_COL},
+            arguments={
+                "operation": "delta",
+                "column": NPL_COL,
+                "null_policy": None,
+            },
         ),
         ToolAgentAction(
             action="compute",
@@ -933,3 +945,13 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
     # Check values in final_table
     flags = [r[FLAG_COL] for r in final_table.rows]
     assert any(f in ("True", "False", True, False) for f in flags)
+    matching_periods = [
+        str(row["period"])[:7]
+        for row in final_table.rows
+        if str(row[FLAG_COL]).casefold() == "true"
+    ]
+    assert matching_periods
+    assert (
+        f"Koşul {len(matching_periods)} ayda sağlandı: "
+        f"{', '.join(matching_periods)}."
+    ) in result.answer.answer_tr

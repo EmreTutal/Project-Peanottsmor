@@ -428,6 +428,34 @@ def _parse_with_balanced_brackets(raw: str) -> dict[str, object] | None:
     return payload if isinstance(payload, dict) else None
 
 
+#: `action="plan"`/`"revise_plan"` explain a whole `AnalysisPlan`
+#: (`_PLAN_THOUGHT_MAX`); every other action explains one tool call
+#: (`_THOUGHT_MAX`). Kept in sync with the `Field(max_length=...)` caps above
+#: -- this only decides which cap a given action is truncated to.
+_PLAN_LIKE_ACTIONS = frozenset({"plan", "revise_plan"})
+
+
+def _truncate_prose_fields(action: dict[str, object]) -> dict[str, object]:
+    """Clip `thought_tr`/`goal_tr` to their field caps before validation.
+
+    Both fields are the model explaining itself, not semantic content the
+    action depends on -- unlike a wrong `operation` or a missing `column`,
+    a merely long explanation is not a reason to throw away an otherwise
+    correct, expensive-to-produce action. Measured live: a valid `compute`
+    call was refused outright by `action_invalid` for a 460-character
+    `thought_tr`, ending the run. Clipping here is silent on purpose: the
+    truncated text still satisfies `Field(max_length=...)`, so validation
+    sees only a slightly shorter string, never a rejection.
+    """
+
+    thought_cap = _PLAN_THOUGHT_MAX if action.get("action") in _PLAN_LIKE_ACTIONS else _THOUGHT_MAX
+    for field_name, cap in (("thought_tr", thought_cap), ("goal_tr", _GOAL_MAX)):
+        value = action.get(field_name)
+        if isinstance(value, str) and len(value) > cap:
+            action[field_name] = value[:cap]
+    return action
+
+
 def parse_agent_action(raw: str) -> AgentAction:
     """Parse one planner turn's raw text into a validated `AgentAction`.
 
@@ -466,6 +494,8 @@ def parse_agent_action(raw: str) -> AgentAction:
     try:
         wrapped = payload.get("action") if isinstance(payload, dict) else None
         action = wrapped if isinstance(wrapped, dict) else payload
+        if isinstance(action, dict):
+            action = _truncate_prose_fields(action)
         return AgentActionEnvelope.model_validate(action).root
     except ValidationError as exc:
         raise AgentActionError(
@@ -635,8 +665,13 @@ class AgentBudget(BaseModel):
     consecutive_unproductive: int = Field(default=0, ge=0)
 
     #: Fingerprints of actions already attempted this run; a repeat is refused
-    #: without re-executing.
+    #: without re-executing. Only actions that actually ran are recorded here
+    #: -- one rejected purely on `arguments_invalid` never executed, so its
+    #: fingerprint must not block a corrected retry of the same call.
     spent_fingerprints: tuple[str, ...] = ()
+    #: `step_index` each entry in `spent_fingerprints` was recorded at, same
+    #: order, so a repeat's own warning can name the step it repeats.
+    spent_fingerprint_steps: dict[str, int] = Field(default_factory=dict)
     started_at: float | None = None
     deadline: float | None = None
 

@@ -43,6 +43,7 @@ from ..tools import (
     run_web_url,
 )
 from ..tools.boundary import invalid_arguments_summary
+from .catalogue import TOOL_CAPABILITIES
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
 
@@ -53,6 +54,33 @@ class ActionOutcome:
     active: LoadedArtifact | None
     published_table: ArtifactRef | None = None
     document: ArtifactRef | None = None
+
+
+def _normalise_optional_null_arguments(action: ToolAgentAction) -> ToolAgentAction:
+    """Treat JSON ``null`` as omission only for optional, known tool fields.
+
+    Small planners commonly emit a flat object containing every field shown in
+    a tool menu and put ``null`` in the fields they do not intend to use. That
+    is semantically the same as omitting an optional field, but Pydantic quite
+    correctly rejects ``null`` when the field has a non-null default/enum. A
+    live run consequently retried the same harmless placeholder three times
+    without reaching the operator.
+
+    Required fields and unknown fields are deliberately untouched: ``null``
+    cannot repair a missing required value, and dropping an unknown key would
+    weaken the tools' ``extra=\"forbid\"`` boundary. Normalising here also means
+    deduplication fingerprints the call that will actually be validated.
+    """
+
+    fields = TOOL_CAPABILITIES[action.action].params_model.model_fields
+    arguments = dict(action.arguments)
+    for name, value in tuple(arguments.items()):
+        field = fields.get(name)
+        if value is None and field is not None and not field.is_required():
+            arguments.pop(name)
+    if arguments == action.arguments:
+        return action
+    return action.model_copy(update={"arguments": arguments})
 
 
 def _extract_predicate_columns_from_dict(pred_dict: dict[str, Any]) -> list[str]:
@@ -138,6 +166,7 @@ def _lineage_hash(action: ToolAgentAction, active: LoadedArtifact | None) -> str
 def _fingerprint(action: ToolAgentAction, active: LoadedArtifact | None) -> str:
     """Identify one attempted call by action name, canonical arguments,
     column contents, and lineage (version-independent)."""
+    action = _normalise_optional_null_arguments(action)
     action_name = action.action
     canonical_args = json.dumps(action.arguments, sort_keys=True, ensure_ascii=True, default=str)
     col_hash = _input_columns_hash(action, active)
@@ -190,17 +219,25 @@ def _repeated_call_outcome(
     *,
     step_index: int,
     active: LoadedArtifact | None,
+    repeat_of_step: int | None = None,
     planned_ms: float = 0.0,
 ) -> ActionOutcome:
+    origin = (
+        f"{repeat_of_step}. adımda" if repeat_of_step is not None else "önceden"
+    )
     return ActionOutcome(
         observation=_observation(
             action,
             step_index=step_index,
             status=ExecutionStatus.ERROR,
             error_code="execution_failed",
+            summary=(
+                {"repeat_of_step": repeat_of_step} if repeat_of_step is not None else {}
+            ),
             warnings_tr=(
-                "Bu aksiyon aynı argümanlarla aynı tablo üzerinde daha önce "
-                "denendi; aynı çağrı tekrar çalıştırılmadı.",
+                f"Bu aksiyon aynı argümanlarla aynı tablo üzerinde {origin} zaten "
+                "denendi ve çalıştı; aynı çağrı tekrar çalıştırılmadı. Farklı "
+                "argümanlarla devam et ya da planın başka bir adımını çalıştır.",
             ),
             planned_ms=planned_ms,
         ),
@@ -695,6 +732,7 @@ def execute_action(
     planned_ms: float = 0.0,
 ) -> ActionOutcome:
     """Run one action for real, or refuse it inside an observation."""
+    action = _normalise_optional_null_arguments(action)
     try:
         require_action_allowed(Phase.RECIPE_EXECUTION, action.action)
     except PhaseViolation as exc:
@@ -713,11 +751,48 @@ def execute_action(
     fingerprint = _fingerprint(action, active)
     if fingerprint in budget.spent_fingerprints:
         return _repeated_call_outcome(
-            action, step_index=step_index, active=active, planned_ms=planned_ms
+            action,
+            step_index=step_index,
+            active=active,
+            repeat_of_step=budget.spent_fingerprint_steps.get(fingerprint),
+            planned_ms=planned_ms,
         )
-    budget.spent_fingerprints = (*budget.spent_fingerprints, fingerprint)
-    budget.tool_calls += 1
 
+    outcome = _dispatch(
+        action,
+        step_index=step_index,
+        active=active,
+        runtime=runtime,
+        budget=budget,
+        run_id=run_id,
+        planned_ms=planned_ms,
+    )
+    # A call rejected purely on its own arguments never ran -- its
+    # fingerprint must stay free so a corrected retry of the same step is
+    # not mistaken for a genuine repeat. Measured live: a `compute` call
+    # sent an operator-specific field to the wrong operator, was refused
+    # with `arguments_invalid`, and the very next (corrected) attempt was
+    # then blocked as "already tried" by this same bookkeeping.
+    if outcome.observation.error_code != "arguments_invalid":
+        budget.spent_fingerprints = (*budget.spent_fingerprints, fingerprint)
+        budget.spent_fingerprint_steps = {
+            **budget.spent_fingerprint_steps,
+            fingerprint: step_index,
+        }
+        budget.tool_calls += 1
+    return outcome
+
+
+def _dispatch(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    run_id: str,
+    planned_ms: float,
+) -> ActionOutcome:
     if action.action == "lakehouse":
         return _lakehouse_outcome(
             action, step_index=step_index, runtime=runtime, run_id=run_id, planned_ms=planned_ms

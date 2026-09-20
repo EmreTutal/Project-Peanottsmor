@@ -9,11 +9,12 @@ All claims and warnings are bound to deliverables and deduplicated.
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
 from ..evidence.artifacts import LoadedArtifact
@@ -22,6 +23,7 @@ from ..orchestration.refusal import explain_refusal
 from .completion import CompletionGate
 from .contracts import (
     AgentActionError,
+    AgentActionName,
     AgentBudget,
     AgentConversationState,
     AgentObservation,
@@ -40,6 +42,14 @@ from .executor import execute_action
 from .plan_validation import validate_analysis_plan, validate_plan_step
 from .planner import AgentPlanner, PlannerUnavailableError
 from .runtime import ToolRuntime
+
+logger = logging.getLogger(__name__)
+
+#: `AgentObservation.action` also holds `"unknown"` (an unrecognised action
+#: type, `loop.py`'s own `getattr(action, "action", "unknown")` fallback),
+#: which is not a member of `AgentActionName` and must not be forwarded to
+#: `AgentProgressEvent.action` (`extra="forbid"`, `Literal`-typed).
+_ACTION_NAMES: frozenset[str] = frozenset(get_args(AgentActionName))
 
 ProgressCallback = Callable[[AgentProgressEvent], None]
 
@@ -70,6 +80,42 @@ def _detail_tr(observation: AgentObservation) -> str | None:
     if observation.warnings_tr:
         return observation.warnings_tr[0]
     return None
+
+
+def _record(observations: list[AgentObservation], emit: ProgressCallback) -> None:
+    """Append the just-finished turn's observation to the transcript, and emit
+    both the matching progress event and a terminal log line for it.
+
+    Every branch of the loop that appends to `observations` for a turn that
+    is *not* a plan-first `plan`/`stop`/`answer` terminal event (those already
+    emit their own) must call this immediately after appending, so a turn
+    that only `continue`s -- a rejected plan, a repeated step, a budget cap --
+    still reaches the live status block instead of leaving it stuck on
+    "Düşünüyor...". Measured live on Q1 (2026-09-20): five of seven turns in
+    one run emitted nothing, so the UI showed only the planning label for
+    several minutes while real (if unproductive) turns were happening.
+    """
+
+    observation = observations[-1]
+    logger.info(
+        "agent step %s action=%s status=%s error_code=%s planned_ms=%.0f",
+        observation.step_index,
+        observation.action,
+        observation.status.value,
+        observation.error_code,
+        observation.planned_ms,
+    )
+    emit(
+        AgentProgressEvent(
+            step_index=observation.step_index,
+            stage="acting",
+            action=observation.action if observation.action in _ACTION_NAMES else None,
+            thought_tr=observation.thought_tr,
+            goal_tr=observation.goal_tr,
+            status=observation.status,
+            detail_tr=_detail_tr(observation),
+        )
+    )
 
 
 def _register_outcome(
@@ -235,26 +281,41 @@ def run_agent(
         if on_progress is not None:
             on_progress(event)
 
+    def finish(
+        action: str,
+        *,
+        fallback_error_code: str | None = None,
+        reason_code: str | None = None,
+    ) -> AgentRunResult:
+        # Every terminal path funnels through here so the status block always
+        # sees a `stage="done"` event -- `_finish_with_gate` itself has 15
+        # call sites and none of them, on their own, closed the UI's
+        # `st.status(...)` block. Measured live: a run that ended on the
+        # `max_consecutive_unproductive` gate left the block spinning
+        # "Düşünüyor..." forever even though the answer had rendered below it.
+        result = _finish_with_gate(
+            gate, run_id, current_plan, action, observations,
+            verified_claims, published_tables, documents, budget,
+            fallback_error_code=fallback_error_code,
+            reason_code=reason_code,
+        )
+        emit(
+            AgentProgressEvent(
+                step_index=max(step_index, 1),
+                stage="done",
+                status=result.answer.status,
+            )
+        )
+        return result
+
     while True:
         # Check budgets and deadlines
         if budget.agent_steps >= budget.max_agent_steps:
-            return _finish_with_gate(
-                gate, run_id, current_plan, "budget_exhausted", observations,
-                verified_claims, published_tables, documents, budget,
-                fallback_error_code="budget_exhausted",
-            )
+            return finish("budget_exhausted", fallback_error_code="budget_exhausted")
         if budget.remaining_time() <= 0:
-            return _finish_with_gate(
-                gate, run_id, current_plan, "timeout", observations,
-                verified_claims, published_tables, documents, budget,
-                fallback_error_code="timeout",
-            )
+            return finish("timeout", fallback_error_code="timeout")
         if budget.planner_turns >= budget.max_planner_turns:
-            return _finish_with_gate(
-                gate, run_id, current_plan, "budget_exhausted", observations,
-                verified_claims, published_tables, documents, budget,
-                fallback_error_code="budget_exhausted",
-            )
+            return finish("budget_exhausted", fallback_error_code="budget_exhausted")
 
         step_index += 1
         budget.agent_steps += 1
@@ -280,10 +341,10 @@ def run_agent(
             planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
             observation = _parse_failure_observation(step_index, exc, planned_ms=planned_ms)
             observations.append(observation)
+            _record(observations, emit)
             if not _register_outcome(budget, observation):
-                return _finish_with_gate(
-                    gate, run_id, current_plan, "action_invalid", observations,
-                    verified_claims, published_tables, documents, budget,
+                return finish(
+                    "action_invalid",
                     fallback_error_code=getattr(exc, "error_code", "action_invalid"),
                 )
             continue
@@ -303,12 +364,8 @@ def run_agent(
                     total_ms=planned_ms,
                 )
                 observations.append(obs)
-                emit(AgentProgressEvent(step_index=step_index, stage="done"))
-                return _finish_with_gate(
-                    gate, run_id, None, "stop", observations,
-                    verified_claims, published_tables, documents, budget,
-                    reason_code=action.reason_code,
-                )
+                _record(observations, emit)
+                return finish("stop", reason_code=action.reason_code)
 
             if not isinstance(action, PlanAgentAction):
                 obs = AgentObservation(
@@ -323,12 +380,9 @@ def run_agent(
                     total_ms=planned_ms,
                 )
                 observations.append(obs)
+                _record(observations, emit)
                 if not _register_outcome(budget, obs):
-                    return _finish_with_gate(
-                        gate, run_id, None, "action_invalid", observations,
-                        verified_claims, published_tables, documents, budget,
-                        fallback_error_code="plan_required",
-                    )
+                    return finish("action_invalid", fallback_error_code="plan_required")
                 continue
 
             # Validate proposed plan
@@ -346,12 +400,9 @@ def run_agent(
                     total_ms=planned_ms,
                 )
                 observations.append(obs)
+                _record(observations, emit)
                 if not _register_outcome(budget, obs):
-                    return _finish_with_gate(
-                        gate, run_id, None, "action_invalid", observations,
-                        verified_claims, published_tables, documents, budget,
-                        fallback_error_code="plan_invalid",
-                    )
+                    return finish("action_invalid", fallback_error_code="plan_invalid")
                 continue
 
             current_plan = action.plan
@@ -372,7 +423,7 @@ def run_agent(
             )
             observations.append(obs)
             _register_outcome(budget, obs)
-            emit(AgentProgressEvent(step_index=step_index, stage="acting", action="plan"))
+            _record(observations, emit)
             continue
 
         # In PLAN_READY or EXECUTING states
@@ -388,12 +439,8 @@ def run_agent(
                 total_ms=planned_ms,
             )
             observations.append(obs)
-            emit(AgentProgressEvent(step_index=step_index, stage="done"))
-            return _finish_with_gate(
-                gate, run_id, current_plan, "stop", observations,
-                verified_claims, published_tables, documents, budget,
-                reason_code=action.reason_code,
-            )
+            _record(observations, emit)
+            return finish("stop", reason_code=action.reason_code)
 
         if isinstance(action, RevisePlanAgentAction):
             # A revision that changes nothing is not a revision. Measured live
@@ -420,12 +467,9 @@ def run_agent(
                     total_ms=planned_ms,
                 )
                 observations.append(obs)
+                _record(observations, emit)
                 if not _register_outcome(budget, obs):
-                    return _finish_with_gate(
-                        gate, run_id, current_plan, "action_invalid", observations,
-                        verified_claims, published_tables, documents, budget,
-                        fallback_error_code="plan_unchanged",
-                    )
+                    return finish("action_invalid", fallback_error_code="plan_unchanged")
                 continue
 
             if budget.plan_revisions >= budget.max_plan_revisions:
@@ -441,12 +485,9 @@ def run_agent(
                     total_ms=planned_ms,
                 )
                 observations.append(obs)
+                _record(observations, emit)
                 if not _register_outcome(budget, obs):
-                    return _finish_with_gate(
-                        gate, run_id, current_plan, "budget_exhausted", observations,
-                        verified_claims, published_tables, documents, budget,
-                        fallback_error_code="budget_exhausted",
-                    )
+                    return finish("budget_exhausted", fallback_error_code="budget_exhausted")
                 continue
 
             # Validate revised plan
@@ -485,12 +526,9 @@ def run_agent(
                     total_ms=planned_ms,
                 )
                 observations.append(obs)
+                _record(observations, emit)
                 if not _register_outcome(budget, obs):
-                    return _finish_with_gate(
-                        gate, run_id, current_plan, "action_invalid", observations,
-                        verified_claims, published_tables, documents, budget,
-                        fallback_error_code="plan_invalid",
-                    )
+                    return finish("action_invalid", fallback_error_code="plan_invalid")
                 continue
 
             current_plan = action.plan
@@ -511,15 +549,12 @@ def run_agent(
             )
             observations.append(obs)
             _register_outcome(budget, obs)
+            _record(observations, emit)
             continue
 
         if isinstance(action, AnswerAgentAction):
             emit(AgentProgressEvent(step_index=step_index, stage="acting", action="answer"))
-            emit(AgentProgressEvent(step_index=step_index, stage="done"))
-            return _finish_with_gate(
-                gate, run_id, current_plan, "answer", observations,
-                verified_claims, published_tables, documents, budget,
-            )
+            return finish("answer")
 
         if not isinstance(action, ToolAgentAction):
             obs = AgentObservation(
@@ -534,12 +569,9 @@ def run_agent(
                 total_ms=planned_ms,
             )
             observations.append(obs)
+            _record(observations, emit)
             if not _register_outcome(budget, obs):
-                return _finish_with_gate(
-                    gate, run_id, current_plan, "action_invalid", observations,
-                    verified_claims, published_tables, documents, budget,
-                    fallback_error_code="action_invalid",
-                )
+                return finish("action_invalid", fallback_error_code="action_invalid")
             continue
 
         # Step validation against current plan
@@ -562,12 +594,9 @@ def run_agent(
                 total_ms=planned_ms,
             )
             observations.append(obs)
+            _record(observations, emit)
             if not _register_outcome(budget, obs):
-                return _finish_with_gate(
-                    gate, run_id, current_plan, "plan_step_mismatch", observations,
-                    verified_claims, published_tables, documents, budget,
-                    fallback_error_code="plan_step_mismatch",
-                )
+                return finish("plan_step_mismatch", fallback_error_code="plan_step_mismatch")
             continue
 
         # Step execution
@@ -642,22 +671,11 @@ def run_agent(
             if bool(newly_verified) or produced_required_col:
                 is_productive = True
 
-        emit(
-            AgentProgressEvent(
-                step_index=step_index,
-                stage="acting",
-                action=action.action,
-                thought_tr=action.thought_tr,
-                goal_tr=action.goal_tr,
-                status=outcome.observation.status,
-                detail_tr=_detail_tr(outcome.observation),
-            )
-        )
+        _record(observations, emit)
 
         if not _register_outcome(budget, outcome.observation, is_productive=is_productive):
-            return _finish_with_gate(
-                gate, run_id, current_plan, "execution_failed", observations,
-                verified_claims, published_tables, documents, budget,
+            return finish(
+                "execution_failed",
                 fallback_error_code=outcome.observation.error_code or "execution_failed",
             )
 
