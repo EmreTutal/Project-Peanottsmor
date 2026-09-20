@@ -271,28 +271,30 @@ EXPLANATIONS: dict[str, str] = {
     ),
     "join_semantics_incompatible": (
         "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor. "
-        "Uyumsuz ölçüleri aynı hesapta sessizce kullanmak sonucu yanıltıcı kılacağı için işlemi durdurdum."
+        "Uyumsuz serileri aynı hesapta sessizce kullanmadım."
     ),
     "multi_dataset_join_unsupported": (
         "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok. "
-        "İşlemin ikili ve ayrı ayrı doğrulanabilir join adımlarına bölünmesi gerekir."
+        "İşlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
     ),
     "multi_series_cross_dataset_unsupported": (
         "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor. "
         "Hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
     ),
     "approval_required": (
-        "Bu adım kaynağa canlı bir ağ çağrısı yapacaktı ve bunun için sizin onayınız gerekiyor. "
-        "Dışarıya giden isteği onay almadan başlatmıyorum; onaylarsanız aynı adımı kaldığı yerden sürdürebilirim."
+        "Bu adım dış kaynağa canlı bir ağ çağrısı yapmayı gerektiriyor ve önce "
+        "kullanıcı onayı istiyor. Onay verilmeden bu çağrıyı kendiliğimden "
+        "başlatmıyorum; onayladığınızda aynı istek çalışır."
     ),
     "source_policy_violation": (
-        "İstek, kaynak adaptörünün izin verdiği sınırların dışına çıkıyor; istenen dönem "
-        "veya kaynak kimliği politikayla uyuşmuyor. Sınırı aşan bir çağrıyı göndermek yerine "
-        "işlemi durdurdum."
+        "İstenen kaynak kimliği veya dönem, bu bağlayıcı için tanımlı kaynak "
+        "politikasının dışında kalıyor. Politika dışı bir istek göndermek yerine "
+        "durdum; kayıtlı kaynak ve dönem aralığıyla sorarsanız çalışır."
     ),
     "source_rate_limited": (
-        "Kaynağın hız sınırına takıldığım için veriyi bu denemede alamadım. "
-        "Sınır aşılmışken istek yinelemek erişimi büsbütün kapatabileceğinden bir süre sonra tekrar denemek gerekir."
+        "Dış veri kaynağının kendi hız sınırına ulaşıldı, bu yüzden yeni bir "
+        "çağrı başlatmadım. Sorunuzda bir sorun yok; kısa bir süre sonra aynı "
+        "istek çalışır."
     ),
     # --- Web boundary: what the caller asked for ---------------------------
     "url_invalid": (
