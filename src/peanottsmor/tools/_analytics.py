@@ -1,96 +1,89 @@
-"""The shared core of the three analytics tool handlers.
-
-`anomaly`, `change_detection` and `causality` are public tool names from the
-brief; each is served by one registered script (`anomaly@1.0.0`,
-`change_point@1.0.0`, `lagged_association@1.0.0`). What a handler adds over
-calling the recipe is the boundary and the order the runtime already imposes:
-validate the arguments with the recipe's own params model, execute through
-`execute_recipe`, verify with the verifiers the plan template binds, compose the
-answer from verified values, and only then publish when a store is given. No
-step is skipped and no new logic is introduced; a payload that fails
-verification never becomes an artifact and never reports `ok`.
-
-Refusals the runtime expresses as `RunFailure` carry their own status, so they
-are returned as outcomes rather than routed through the boundary's code table,
-which does not classify the analytics codes (`missing_observation`,
-`insufficient_data`, ...).
-"""
+"""Shared validate-execute-verify-render path for analytics tools."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-import time
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from ..analytics.runtime import AnalysisContext
 from ..contracts import (
     AnswerResponse,
-    ExecuteSelection,
     ExecutionStatus,
-    QuestionRequest,
-    RecipePayload,
+    AnalysisPayload,
     ScriptRef,
     ToolName,
     ToolResult,
     VerificationReport,
+    VerifiedValue,
 )
-from ..evidence import (
-    ArtifactStore,
-    LoadedArtifact,
-    UnsafeSynthesis,
-    add_required_caveats,
-    render_verified_payload,
-)
-from ..orchestration.engine import PLAN_TEMPLATES
-from ..orchestration.execution import RunFailure, execute_recipe, publish_recipe_payload
-from ..scripts.registry import ScriptRegistry
-from ..verification import verify_recipe_payload
+from ..evidence import ArtifactStore, LoadedArtifact, UnsafeSynthesis
+from ..evidence.claims import ClaimMaterial, render_verified_tool_result
+from ..verification import verify_tool_payload
 from .boundary import ToolOutcome, call_tool, invalid_arguments_summary
 
-#: The status a failed independent verification reports. The recipe ran and
-#: its numbers did not survive recomputation: that is a defect to look at, not
-#: a bad argument the planner could repair.
+
 VERIFICATION_FAILED_STATUS = ExecutionStatus.ERROR
 RENDERING_BLOCKED_ERROR_CODE = "claim_rendering_blocked"
+
+ValueExtractor = Callable[
+    [object, frozenset[str]],
+    tuple[dict[str, int | float | str | bool], dict[str, str]],
+]
+ClaimRenderer = Callable[[dict[str, VerifiedValue], AnalysisPayload], ClaimMaterial]
+AnalysisHandler = Callable[[BaseModel, AnalysisContext], AnalysisPayload]
+VerifierSelector = Callable[[AnalysisPayload], frozenset[str]]
+
+
+class ToolInvocation(BaseModel):
+    """Machine-readable record of the public tool call that produced an artifact."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tool_name: ToolName
+    arguments: dict[str, object]
 
 
 @dataclass(frozen=True)
 class AnalyticsCall:
-    """The envelope the agent sees, plus what the orchestrator needs to continue.
-
-    `payload` is the verified, rendered result held in memory; `answer` is set
-    only when a store was given and the version was published.
-    """
+    """The agent envelope plus independently verified in-memory material."""
 
     result: ToolResult
-    payload: RecipePayload | None = None
+    payload: AnalysisPayload | None = None
     report: VerificationReport | None = None
     answer: AnswerResponse | None = None
     verified_ms: float = 0.0
 
 
-def run_analytics_script(
+def run_analytics_tool(
     tool_name: ToolName,
-    script_ref: ScriptRef,
     arguments: Mapping[str, object],
     *,
-    registry: ScriptRegistry,
+    params_model: type[BaseModel],
+    handler: AnalysisHandler,
+    method_ref: ScriptRef,
+    verifier_ids: tuple[str, ...],
+    requirement_id: str,
+    value_extractor: ValueExtractor,
+    renderer: ClaimRenderer,
     repo_root: Path,
     active: LoadedArtifact,
     run_id: str,
+    claimable_statuses: frozenset[ExecutionStatus],
+    claim_verifier_selector: VerifierSelector | None = None,
     store: ArtifactStore | None = None,
 ) -> AnalyticsCall:
-    """Run one analytics script on the active table, inside the tool envelope."""
+    """Execute one explicitly wired analytics tool; no selector or registry exists."""
 
     held: dict[str, object] = {}
-    selection_arguments = dict(arguments)
+    raw_arguments = dict(arguments)
 
-    def handler() -> ToolOutcome:
-        registered = registry.lookup(script_ref)
+    def boundary_handler() -> ToolOutcome:
         try:
-            registered.params_model.model_validate(selection_arguments)
+            params = params_model.model_validate(raw_arguments)
         except ValidationError as exc:
             return ToolOutcome(
                 status=ExecutionStatus.INVALID,
@@ -98,42 +91,31 @@ def run_analytics_script(
                 summary={"error_code": "arguments_invalid", **invalid_arguments_summary(exc)},
                 warnings_tr=[f"{tool_name} parametreleri geçerli değil: {exc.error_count()} hata."],
             )
-        selection = ExecuteSelection(
-            decision="execute", script_ref=script_ref, arguments=selection_arguments
-        )
-        request = QuestionRequest(question_tr=f"[{tool_name}]", active_artifact=active.ref)
-        try:
-            payload = execute_recipe(
-                run_id=run_id,
-                selection=selection,
-                warnings_tr=(),
-                request=request,
-                active=active,
-                registry=registry,
-                repo_root=repo_root,
-            )
-        except RunFailure as failure:
-            return ToolOutcome(
-                status=failure.status,
-                error_code=failure.error_code,
-                summary={"error_code": failure.error_code},
-                warnings_tr=[failure.answer_tr],
-            )
 
-        payload = add_required_caveats(payload)
-        template = PLAN_TEMPLATES[script_ref.script_id]
-        t_verif_start = time.perf_counter()
-        report = verify_recipe_payload(
+        context = AnalysisContext(
+            repo_root=repo_root.resolve(),
+            active_artifact=active.ref,
+            active_rows=active.rows,
+            active_producer=active.producer,
+            active_evidence=active.evidence,
+        )
+        payload = handler(params, context)
+        if payload.result.script_ref != method_ref:
+            raise RuntimeError("Analytics implementation returned an unexpected method id")
+
+        t_verify = time.perf_counter()
+        report = verify_tool_payload(
             run_id=run_id,
-            script_ref=script_ref,
-            arguments=selection_arguments,
+            script_ref=method_ref,
+            arguments=raw_arguments,
             payload=payload,
-            verifier_ids=template.verifier_ids,
-            requirement_ids=template.satisfies_requirement_ids,
+            verifier_ids=verifier_ids,
+            requirement_ids=(requirement_id,),
+            value_extractor=value_extractor,
             parent_rows=tuple(dict(row) for row in active.rows),
             repo_root=repo_root,
         )
-        held["verified_ms"] = (time.perf_counter() - t_verif_start) * 1000.0
+        held["verified_ms"] = (time.perf_counter() - t_verify) * 1000.0
         held["report"] = report
         if not report.safe_to_synthesize:
             failing = [check for check in report.checks if check.failure_code]
@@ -145,8 +127,21 @@ def run_analytics_script(
                     f"{check.verifier_id}: {check.observed}" for check in failing[:3]
                 ],
             )
+
+        required = (
+            claim_verifier_selector(payload)
+            if claim_verifier_selector is not None
+            else frozenset(verifier_ids)
+        )
         try:
-            rendered = render_verified_payload(payload, report)
+            rendered = render_verified_tool_result(
+                payload,
+                report,
+                requirement_id=requirement_id,
+                required_verifiers=required,
+                renderer=renderer,
+                claimable_statuses=claimable_statuses,
+            )
         except UnsafeSynthesis as exc:
             return ToolOutcome(
                 status=ExecutionStatus.ERROR,
@@ -158,27 +153,15 @@ def run_analytics_script(
 
         artifact_ids: tuple[str, ...] = ()
         if store is not None:
-            try:
-                answer = publish_recipe_payload(
-                    run_id=run_id,
-                    selection=selection,
-                    payload=rendered,
-                    request=request,
-                    registry=registry,
-                    artifact_store=store,
-                )
-            except RunFailure as failure:
-                return ToolOutcome(
-                    status=failure.status,
-                    error_code=failure.error_code,
-                    summary={"error_code": failure.error_code},
-                    warnings_tr=[failure.answer_tr],
-                )
+            answer = store.publish_analysis(
+                run_id=run_id,
+                invocation=ToolInvocation(tool_name=tool_name, arguments=raw_arguments),
+                payload=rendered,
+                parent=active.ref,
+            )
             held["answer"] = answer
             artifact_ids = tuple(dict.fromkeys(item.artifact_id for item in answer.artifacts))
 
-        # The script summary is already written to the 1 KB budget; artifact
-        # identity travels in `artifact_ids`, not inside it.
         return ToolOutcome(
             summary=dict(rendered.result.summary),
             artifact_ids=artifact_ids,
@@ -188,7 +171,7 @@ def run_analytics_script(
             status=ExecutionStatus(rendered.result.status),
         )
 
-    result = call_tool(tool_name, handler)
+    result = call_tool(tool_name, boundary_handler)
     return AnalyticsCall(
         result=result,
         payload=held.get("payload"),  # type: ignore[arg-type]
@@ -196,4 +179,3 @@ def run_analytics_script(
         answer=held.get("answer"),  # type: ignore[arg-type]
         verified_ms=float(held.get("verified_ms", 0.0)),
     )
-

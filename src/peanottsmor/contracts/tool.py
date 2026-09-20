@@ -6,7 +6,7 @@ the model sees a schema, a short summary and an opaque artifact id.
 
 from __future__ import annotations
 
-from typing import Literal, TypeAlias
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,24 +28,8 @@ ToolName = Literal[
     "compute",
 ]
 
-InternalActionName = Literal[
-    # Orchestrator actions are not public tools and never enter ToolResult.tool_name.
-    "resolve_series",
-    "run_recipe",
-    # An operator is an internal script, not a public tool: section 1 keeps
-    # script names out of `ToolResult.tool_name`, so composing a pipeline is one
-    # orchestrator action rather than six new tools.
-    "apply_operator",
-    "inspect_artifact",
-    "build_chart",
-    "verify",
-]
-
-ActionName: TypeAlias = ToolName | InternalActionName
-
-
 class ToolRequest(BaseModel):
-    """What the orchestrator sends a tool. Arguments are validated per tool."""
+    """What the agent sends a tool. Arguments are validated per tool."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

@@ -42,8 +42,7 @@ from peanottsmor.verification.series import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-Q01 = ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0")
-Q18 = ScriptRef(script_id="analyze_bist_gold_web", version="1.0.0")
+TABLE_REF = ScriptRef(script_id="build_registered_series_table", version="1.0.0")
 
 
 def _series(
@@ -312,7 +311,7 @@ class TheVerifierGoesRedTests(unittest.TestCase):
         return verify(
             VerificationInput(
                 run_id="run_test",
-                script_ref=Q01,
+                script_ref=TABLE_REF,
                 table_rows=tuple({"month_start": f"{month}-01"} for month in months),
                 evidence={"series_ids": series_ids},
             )
@@ -345,7 +344,7 @@ class TheVerifierGoesRedTests(unittest.TestCase):
         check = verify(
             VerificationInput(
                 run_id="run_test",
-                script_ref=Q01,
+                script_ref=TABLE_REF,
                 table_rows=({"month_start": "2021-01-01"},),
                 evidence={},
             )
@@ -353,10 +352,16 @@ class TheVerifierGoesRedTests(unittest.TestCase):
         self.assertIs(check.status, AssertionStatus.NOT_TESTABLE)
         self.assertEqual(check.severity, "blocking")
 
-    def test_comparison_only_is_allowed_only_for_the_bist_gold_recipe(self) -> None:
-        self.assertEqual(
-            COMPARISON_ONLY_ALLOWED_SCRIPT_IDS, frozenset({"analyze_bist_gold_web"})
-        )
+    def test_no_recipe_may_publish_a_comparison_only_series(self) -> None:
+        """The allow-list is empty, so every registered recipe is refused.
+
+        A `comparison_only` series may back a published comparison and nothing
+        else. The one recipe that declared such a comparison was the hard-coded
+        BIST gold analysis; with it gone the list is empty by construction, and
+        a recipe re-entering it has to say what comparison it publishes.
+        """
+
+        self.assertEqual(COMPARISON_ONLY_ALLOWED_SCRIPT_IDS, frozenset())
         catalog = (
             _series(
                 "evds.gold",
@@ -365,26 +370,15 @@ class TheVerifierGoesRedTests(unittest.TestCase):
             ),
         )
         verify = build_series_binding(catalog)
-        months = (
-            {"month_start": "2026-07-01"},
-            {"month_start": "2026-08-01"},
-        )
-        evidence = {"series_ids": ["evds.gold"]}
-        allowed = verify(
-            VerificationInput(
-                run_id="run_q18",
-                script_ref=Q18,
-                table_rows=months,
-                evidence=evidence,
-            )
-        )
-        self.assertIs(allowed.status, AssertionStatus.PASSED)
         refused = verify(
             VerificationInput(
-                run_id="run_q01",
-                script_ref=Q01,
-                table_rows=months,
-                evidence=evidence,
+                run_id="run_table",
+                script_ref=TABLE_REF,
+                table_rows=(
+                    {"month_start": "2026-07-01"},
+                    {"month_start": "2026-08-01"},
+                ),
+                evidence={"series_ids": ["evds.gold"]},
             )
         )
         self.assertIs(refused.status, AssertionStatus.FAILED)
@@ -404,7 +398,7 @@ class TheLiveRecipesStillBindTests(unittest.TestCase):
                 check = verify(
                     VerificationInput(
                         run_id="run_live",
-                        script_ref=Q01,
+                        script_ref=TABLE_REF,
                         table_rows=(
                             {"month_start": "2021-01-01"},
                             {"month_start": "2025-12-01"},
@@ -413,30 +407,3 @@ class TheLiveRecipesStillBindTests(unittest.TestCase):
                     )
                 )
                 self.assertIs(check.status, AssertionStatus.PASSED)
-
-    def test_evds_bist_gold_binds_only_for_the_q18_recipe(self) -> None:
-        verify = build_series_binding(load_catalog(ROOT))
-        gold = ["evds.bist_gold_close.try_per_gram"]
-        months = (
-            {"month_start": "2026-07-01"},
-            {"month_start": "2026-08-01"},
-        )
-        allowed = verify(
-            VerificationInput(
-                run_id="run_q18",
-                script_ref=Q18,
-                table_rows=months,
-                evidence={"series_ids": gold},
-            )
-        )
-        self.assertIs(allowed.status, AssertionStatus.PASSED)
-        refused = verify(
-            VerificationInput(
-                run_id="run_q01",
-                script_ref=Q01,
-                table_rows=months,
-                evidence={"series_ids": gold},
-            )
-        )
-        self.assertIs(refused.status, AssertionStatus.FAILED)
-        self.assertIn("comparison_only", str(refused.observed))

@@ -25,8 +25,7 @@ from decimal import Decimal, InvalidOperation
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..contracts import ActiveArtifactRef, ScriptRef
-from ..scripts.spec import canonical_json
-from .artifacts import ArtifactStore, LoadedArtifact
+from .artifacts import ArtifactStore, LoadedArtifact, canonical_json
 
 #: A cell is a null when it is absent or blank. CSV has no other null.
 _MONTH = re.compile(r"^\d{4}-\d{2}$")

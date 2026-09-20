@@ -65,7 +65,6 @@ from peanottsmor.contracts import (
 )
 from peanottsmor.evidence.artifacts import LoadedArtifact
 from peanottsmor.evidence.claims import enforce_grade_language, UnsafeSynthesis
-from peanottsmor.scripts.registry import build_registry
 from peanottsmor.verification.base import VerificationInput
 from peanottsmor.verification.operators import verify_conditional_flag_recomputed
 
@@ -302,7 +301,6 @@ def test_scenario_3_real_transformation_preserves_old_columns(tmp_path: Path) ->
             "other_column": CPI_COL,
             "base_period": "2023-06",
         },
-        registry=runtime.registry,
         repo_root=runtime.repo_root,
         active=parent,
         run_id="run_deflate_test",

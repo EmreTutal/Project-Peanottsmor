@@ -2,8 +2,8 @@
 
 Section 4 of the tool contract called `save_table` "the first thing to
 implement; every tool depends on it", and section 5b recorded what was built
-instead: `ArtifactStore.publish`, which wants a `RecipePayload` and an
-`ExecuteSelection`. A tool has neither. The choice was between bending a tool
+instead: `ArtifactStore.publish_analysis`, which wants an `AnalysisPayload` and an
+`ToolInvocation`. A tool has neither. The choice was between bending a tool
 call into that record -- writing a `ScriptRef` for a recipe that never ran --
 and giving a published table its own description. The second, because the first
 would put a false producer into the artifact record and every reader downstream

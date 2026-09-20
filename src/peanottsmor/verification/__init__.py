@@ -1,11 +1,11 @@
-"""Independent property verification for recipe outputs."""
+"""Independent property verification for analytics tool outputs."""
 
 from .base import VerificationInput, Verifier
 from .registry import (
     VERIFIERS,
     VerifierRegistryError,
     require_registered_verifiers,
-    verify_recipe_payload,
+    verify_tool_payload,
 )
 
 __all__ = [
@@ -14,5 +14,5 @@ __all__ = [
     "Verifier",
     "VerifierRegistryError",
     "require_registered_verifiers",
-    "verify_recipe_payload",
+    "verify_tool_payload",
 ]

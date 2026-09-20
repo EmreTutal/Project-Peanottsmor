@@ -1,11 +1,9 @@
 """What the agent's tool actions need to actually run, built once per run.
 
-Today each domain recipe that touches the web builds its own `SafeFetcher` /
-`MiaOcrEngine` behind a `ContextVar` (e.g.
-`domains/finance/extract_bddk_monthly_web.py:63`). This is the first caller
-that owns one shared stack and hands it to every step of a run, the way the
-brief describes a single agentic engine reaching for tools rather than each
-recipe wiring its own.
+One shared `SafeFetcher` / `MiaOcrEngine` stack, owned here and handed to
+every step of a run. The alternative the brief rules out is each step wiring
+its own: a single agentic engine reaches for tools, rather than every tool
+carrying a private copy of the machinery that reaches the outside world.
 """
 
 from __future__ import annotations
@@ -17,7 +15,6 @@ from ..catalog import load_catalog
 from ..config import Settings
 from ..contracts import SeriesMeta
 from ..evidence import ArtifactStore
-from ..scripts.registry import ScriptRegistry, build_registry
 from ..web.candidates import CandidateStore, candidate_store_at
 from ..web.fetch import SafeFetcher
 from ..web.ocr import MiaOcrEngine
@@ -30,7 +27,6 @@ class ToolRuntime:
 
     repo_root: Path
     artifact_store: ArtifactStore
-    registry: ScriptRegistry
     catalog: tuple[SeriesMeta, ...]
     fetcher: SafeFetcher
     search_backend: SearchBackend
@@ -58,7 +54,6 @@ def build_tool_runtime(
     *,
     run_id: str,
     artifact_store: ArtifactStore | None = None,
-    registry: ScriptRegistry | None = None,
 ) -> ToolRuntime:
     """Build the one tool stack a run's every step shares.
 
@@ -77,7 +72,6 @@ def build_tool_runtime(
     return ToolRuntime(
         repo_root=repo_root,
         artifact_store=store,
-        registry=registry or build_registry(),
         catalog=load_catalog(repo_root),
         fetcher=SafeFetcher(enabled=settings.web_url_enabled),
         search_backend=search_backend,

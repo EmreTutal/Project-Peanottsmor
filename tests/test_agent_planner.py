@@ -16,7 +16,17 @@ from types import SimpleNamespace
 import pytest
 from openai import APITimeoutError
 
-from peanottsmor.agent.contracts import AnswerAgentAction, ToolAgentAction
+from peanottsmor.agent.contracts import (
+    AgentActionError,
+    AnalysisPlan,
+    AnswerAgentAction,
+    ColumnAcceptance,
+    DeliverableSpec,
+    PlannedStep,
+    TableAcceptance,
+    TOOL_ACTION_NAMES,
+    ToolAgentAction,
+)
 from peanottsmor.agent.planner import MiaAgentPlanner, PlannerUnavailableError
 from peanottsmor.config import Settings
 from peanottsmor.config.settings import (
@@ -90,6 +100,176 @@ def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
     assert action.planned_step_id == "step_1"
     assert action.satisfies == ("deliv_1",)
     assert action.arguments["series_ids"] == ["x"]
+
+
+def test_missing_tool_envelope_is_bound_from_the_unique_ready_plan_step() -> None:
+    """Plan-owned metadata must not make a valid tool choice model-dependent.
+
+    This is the failure shape from ``docs/logs/log.md``: after lakehouse
+    succeeded, MIA selected ``compute`` with valid arguments but omitted both
+    ``planned_step_id`` and ``satisfies``.  The validated plan has exactly one
+    ready compute step, so the harness can bind both fields without guessing.
+    """
+
+    plan = AnalysisPlan(
+        question_summary_tr="Kredi ve faiz tablosunu işaretle",
+        deliverables=(
+            DeliverableSpec(
+                id="table",
+                description_tr="Ham tablo",
+                acceptance=TableAcceptance(),
+            ),
+            DeliverableSpec(
+                id="flag",
+                description_tr="Koşul işareti",
+                acceptance=ColumnAcceptance(output_column="isaret"),
+            ),
+        ),
+        steps=(
+            PlannedStep(
+                id="s1",
+                tool="lakehouse",
+                goal_tr="Tabloyu getir",
+                satisfies=("table",),
+            ),
+            PlannedStep(
+                id="s2",
+                tool="compute",
+                goal_tr="Koşulu hesapla",
+                satisfies=("flag",),
+                depends_on=("s1",),
+            ),
+        ),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "compute",
+                "thought_tr": "Planın ikinci adımını çalıştırıyorum",
+                "goal_tr": "Koşul sütununu üret",
+                "arguments": {"operation": "delta", "column": "credit"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru",
+        active_metadata={"columns": ["credit"]},
+        observations=(),
+        step_index=3,
+        current_plan=plan,
+        completed_step_ids=("s1",),
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.planned_step_id == "s2"
+    assert action.satisfies == ("flag",)
+    assert action.arguments == {"operation": "delta", "column": "credit"}
+
+
+@pytest.mark.parametrize("tool_name", sorted(TOOL_ACTION_NAMES))
+def test_plan_binding_applies_to_every_tool_action(tool_name: str) -> None:
+    """The fallback is a plan-envelope rule, not a Q1/compute special case."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="Tek araç adımı",
+        deliverables=(
+            DeliverableSpec(
+                id="result",
+                description_tr="Araç sonucu",
+                acceptance=TableAcceptance(),
+            ),
+        ),
+        steps=(
+            PlannedStep(
+                id="only_step",
+                tool=tool_name,
+                goal_tr="Sonucu üret",
+                satisfies=("result",),
+            ),
+        ),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": tool_name,
+                "thought_tr": "Planın tek adımını çalıştırıyorum",
+                "goal_tr": "Sonucu üret",
+                "arguments": {},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru",
+        active_metadata=None,
+        observations=(),
+        step_index=2,
+        current_plan=plan,
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.action == tool_name
+    assert action.planned_step_id == "only_step"
+    assert action.satisfies == ("result",)
+
+
+def test_missing_step_id_is_not_guessed_when_multiple_tool_steps_are_ready() -> None:
+    """Two ready steps for the same tool are genuinely ambiguous."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="İki hesap yap",
+        deliverables=(
+            DeliverableSpec(
+                id="first",
+                description_tr="İlk sütun",
+                acceptance=ColumnAcceptance(output_column="first"),
+            ),
+            DeliverableSpec(
+                id="second",
+                description_tr="İkinci sütun",
+                acceptance=ColumnAcceptance(output_column="second"),
+            ),
+        ),
+        steps=(
+            PlannedStep(
+                id="s1",
+                tool="compute",
+                goal_tr="İlk hesabı yap",
+                satisfies=("first",),
+            ),
+            PlannedStep(
+                id="s2",
+                tool="compute",
+                goal_tr="İkinci hesabı yap",
+                satisfies=("second",),
+            ),
+        ),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "compute",
+                "thought_tr": "Bir hesap yapıyorum",
+                "goal_tr": "Bir sütun üret",
+                "arguments": {"operation": "delta", "column": "credit"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    with pytest.raises(AgentActionError) as excinfo:
+        planner.plan(
+            question_tr="soru",
+            active_metadata={"columns": ["credit"]},
+            observations=(),
+            step_index=2,
+            current_plan=plan,
+        )
+
+    assert "planned_step_id" in str(excinfo.value)
 
 
 def test_plan_accepts_the_flat_shape_mia_actually_returns() -> None:

@@ -8,18 +8,66 @@ import random
 from pathlib import Path
 
 from peanottsmor.contracts import ActiveArtifactRef, ScriptRef
-from peanottsmor.scripts.spec import ExecutionContext
+from peanottsmor.analytics.runtime import AnalysisContext as ExecutionContext
 
 
 ROOT = Path(__file__).resolve().parents[2]
-Q01_REF = ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0")
-Q02_REF = ScriptRef(script_id="deflate_housing_credit", version="1.0.0")
+#: The two recipes that produce a table for the analytics tools to continue
+#: from. `TABLE_REF` reads registered series; `CONTINUATION_REF` derives a
+#: column onto an existing table. Both are generic: neither knows what a
+#: housing loan is.
+TABLE_REF = ScriptRef(script_id="build_registered_series_table", version="1.0.0")
+CONTINUATION_REF = ScriptRef(script_id="apply_operator_to_active_table", version="1.0.0")
 RATE = "housing_loan_rate_percent"
 LOANS = "housing_loans_total_try_million"
 SALES = "housing_sales_total_count"
 #: A Q01-derived column name: unregistered (so `auto` is refused) but with a
 #: lineage, so synthetic series published under it still bind to evidence.
 DERIVED = "housing_credit_change_percent"
+
+
+#: The registered stock/rate pair the tool tests read through the lakehouse.
+HOUSING_SERIES = ("bddk.housing_loans.total", "evds.housing_loan_rate")
+#: What the lakehouse tool names those two columns on the table it publishes:
+#: the series id, not the dataset's own column name.
+PUBLISHED_LOANS = "bddk_housing_loans_total"
+PUBLISHED_RATE = "evds_housing_loan_rate"
+
+
+def publish_lakehouse_table(
+    store,
+    series_ids: tuple[str, ...] = HOUSING_SERIES,
+    *,
+    start_month: str = "2021-01",
+    end_month: str = "2025-12",
+    run_id: str = "run_lakehouse",
+):
+    """Publish a real table through the lakehouse tool and load it back.
+
+    The analytics tools continue from a published table. Building it with the
+    tool the agent actually calls keeps these tests on the product's own path:
+    the column names, the artifact bytes and the hash are the ones a run would
+    produce, not a fixture's idea of them.
+    """
+
+    from peanottsmor.catalog import load_catalog
+    from peanottsmor.contracts import ActiveArtifactRef
+    from peanottsmor.tools import LakehouseToolRequest
+    from peanottsmor.tools.lakehouse import run_lakehouse
+
+    call = run_lakehouse(
+        LakehouseToolRequest(
+            series_ids=series_ids, start_month=start_month, end_month=end_month
+        ),
+        catalog=load_catalog(ROOT),
+        repo_root=ROOT,
+        store=store,
+        run_id=run_id,
+    )
+    assert call.artifact is not None, call.result.error_code
+    return call, store.load(
+        ActiveArtifactRef(artifact_id=call.artifact.artifact_id, version=1)
+    )
 
 
 def dataset_rows() -> tuple[dict[str, str], ...]:
@@ -122,16 +170,21 @@ def pair_rows(cause: list[object], effect: list[object]):
 
 def context(
     rows: tuple[dict[str, str], ...],
-    producer: ScriptRef = Q01_REF,
+    producer: ScriptRef = TABLE_REF,
     *,
     artifact_id: str = "artifact_test",
     version: int = 1,
+    evidence: dict[str, object] | None = None,
 ) -> ExecutionContext:
+    """`evidence` carries what a continuation inherits, chiefly the runtime
+    column semantics a derived column needs to be resolvable at all."""
+
     return ExecutionContext(
         repo_root=ROOT,
         active_artifact=ActiveArtifactRef(artifact_id=artifact_id, version=version),
         active_rows=rows,
         active_producer=producer,
+        active_evidence=evidence,
     )
 
 

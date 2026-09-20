@@ -30,8 +30,8 @@ from .measures import delta_output
 
 SCRIPT_REF = ScriptRef(script_id="delta", version="1.0.0")
 
-#: Q01's rounding for the same quantity (`housing_credit_rate.py`), kept so the
-#: operator and the recipe it generalises agree digit for digit.
+#: Two decimal places, matching the level columns a delta is computed from, so
+#: a difference never carries more precision than its inputs.
 PLACES = "0.01"
 
 SUFFIX = "delta"

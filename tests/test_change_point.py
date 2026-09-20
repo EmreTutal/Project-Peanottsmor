@@ -16,13 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from peanottsmor.analytics.recipes import (
-    ChangePointParams,
-    HousingCreditRateParams,
-    analyze_housing_credit_rate,
-    detect_change_points,
-)
-from peanottsmor.analytics.recipes.change_point import (
+from peanottsmor.analytics.change_detection import ChangePointParams, detect_change_points
+from peanottsmor.analytics.change_detection import (
     CAUSE_DISCLAIMER_TR,
     DROPPED_FIRST_ROW_WARNING_TR,
     MAX_SUMMARY_BREAKPOINTS,
@@ -33,19 +28,21 @@ from peanottsmor.analytics.recipes.change_point import (
 )
 from peanottsmor.contracts import (
     ActiveArtifactRef,
-    ExecuteSelection,
     ExecutionStatus,
-    RecipePayload,
+    AnalysisPayload,
     ScriptRef,
 )
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.scripts.registry import build_registry
-from peanottsmor.scripts.spec import ExecutionContext, ScriptExecutionError
+from peanottsmor.tools._analytics import ToolInvocation
+from peanottsmor.analytics.runtime import AnalysisContext as ExecutionContext
+from peanottsmor.analytics.runtime import AnalysisError as ScriptExecutionError
+
+from support.analytics import PUBLISHED_RATE, publish_lakehouse_table
 
 
 ROOT = Path(__file__).resolve().parents[1]
-Q01_REF = ScriptRef(script_id="analyze_housing_credit_rate", version="1.0.0")
-Q02_REF = ScriptRef(script_id="deflate_housing_credit", version="1.0.0")
+TABLE_REF = ScriptRef(script_id="build_registered_series_table", version="1.0.0")
+CONTINUATION_REF = ScriptRef(script_id="apply_operator_to_active_table", version="1.0.0")
 RATE = "housing_loan_rate_percent"
 LOANS = "housing_loans_total_try_million"
 SYNTHETIC = "synthetic_value"
@@ -81,7 +78,7 @@ def noise(seed: int = 7, count: int = 66) -> list[float]:
 
 
 def context(
-    rows: tuple[dict[str, str], ...], producer: ScriptRef = Q01_REF
+    rows: tuple[dict[str, str], ...], producer: ScriptRef = TABLE_REF
 ) -> ExecutionContext:
     return ExecutionContext(
         repo_root=ROOT,
@@ -91,7 +88,7 @@ def context(
     )
 
 
-def run(rows: tuple[dict[str, str], ...], **params: object) -> RecipePayload:
+def run(rows: tuple[dict[str, str], ...], **params: object) -> AnalysisPayload:
     return detect_change_points(ChangePointParams(**params), context(rows))
 
 
@@ -243,7 +240,7 @@ def test_missing_active_table_is_a_context_error() -> None:
 
 def test_any_producer_is_accepted_and_a_second_run_on_its_own_output_is_refused() -> None:
     rows = dataset_rows()
-    first = detect_change_points(ChangePointParams(column=RATE), context(rows, Q02_REF))
+    first = detect_change_points(ChangePointParams(column=RATE), context(rows, CONTINUATION_REF))
     assert first.result.status is ExecutionStatus.OK
     second_input = tuple(
         {key: "" if value is None else str(value) for key, value in row.items()}
@@ -326,24 +323,15 @@ def test_derived_column_evidence_carries_its_lineage() -> None:
 
 
 def test_input_table_sha256_equals_the_hash_of_the_file_the_store_wrote() -> None:
-    q01 = analyze_housing_credit_rate(
-        HousingCreditRateParams(start_month="2021-01", end_month="2025-12"),
-        ExecutionContext(repo_root=ROOT),
-    )
     with tempfile.TemporaryDirectory() as directory:
         store = ArtifactStore(
             ROOT, artifact_root=Path(directory) / "artifacts", temp_root=Path(directory) / "tmp"
         )
-        selection = ExecuteSelection(
-            decision="execute", script_ref=Q01_REF,
-            arguments={"start_month": "2021-01", "end_month": "2025-12"},
-        )
-        published = store.publish(run_id="run_q01", selection=selection, payload=q01)
-        table = next(ref for ref in published.artifacts if ref.kind == "table")
-        loaded = store.load(ActiveArtifactRef(artifact_id=table.artifact_id, version=1))
+        call, loaded = publish_lakehouse_table(store)
+        table = call.artifact.table
 
         payload = detect_change_points(
-            ChangePointParams(column=RATE),
+            ChangePointParams(column=PUBLISHED_RATE),
             ExecutionContext(
                 repo_root=ROOT, active_artifact=loaded.ref,
                 active_rows=loaded.rows, active_producer=loaded.producer,
@@ -351,33 +339,23 @@ def test_input_table_sha256_equals_the_hash_of_the_file_the_store_wrote() -> Non
         )
         assert payload.evidence["input_table_sha256"] == table.sha256
 
-        second = store.publish(
+        second = store.publish_analysis(
             run_id="run_cp",
-            selection=ExecuteSelection(
-                decision="execute", script_ref=SCRIPT_REF, arguments={"column": RATE}
+            invocation=ToolInvocation(
+                tool_name="change_detection", arguments={"column": PUBLISHED_RATE}
             ),
             payload=payload, parent=loaded.ref,
         )
-        version_two = store.load(ActiveArtifactRef(artifact_id=table.artifact_id, version=2))
+        version_two = store.load(ActiveArtifactRef(artifact_id=loaded.ref.artifact_id, version=2))
         assert version_two.producer == SCRIPT_REF
-        assert version_two.columns == (*loaded.columns, f"regime_{RATE}")
+        assert version_two.columns == (*loaded.columns, f"regime_{PUBLISHED_RATE}")
         for before, after in zip(loaded.rows, version_two.rows, strict=True):
             assert {key: after[key] for key in before} == before
         assert second.status is ExecutionStatus.OK
 
 
-def test_registry_entry_follows_the_existing_recipes() -> None:
-    registered = build_registry().lookup(SCRIPT_REF)
-    spec = registered.spec
-    assert spec.requires_active_artifact is True
-    assert spec.description_tr == (
-        "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği "
-        "tarihleri bulur. Neden belirtmez. Aktif tablodaki bir sütunun 'seviyesi ne "
-        "zaman değişti', 'ne zaman kırıldı' veya 'rejim değiştirdi' soruları bu tarife "
-        "gider; tabloyu yeniden üretmez."
-    )
-    assert spec.allowed_phases == ("recipe_execution",)
-    schema = spec.parameters_schema
+def test_tool_parameters_are_closed_and_bounded() -> None:
+    schema = ChangePointParams.model_json_schema()
     assert schema["additionalProperties"] is False
     assert schema["required"] == ["column"]
     assert schema["properties"]["penalty"]["minimum"] == 1.0
@@ -385,4 +363,3 @@ def test_registry_entry_follows_the_existing_recipes() -> None:
     assert set(schema["properties"]) == {
         "column", "transform", "penalty", "min_segment_months", "start_month", "end_month",
     }
-    assert registered.handler is detect_change_points

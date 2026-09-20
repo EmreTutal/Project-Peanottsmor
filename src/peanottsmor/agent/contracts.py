@@ -44,7 +44,7 @@ ToolActionName = Literal[
     "causality",
 ]
 
-#: Actions that dispatch to a real tool/recipe call. `answer` and `stop` are
+#: Actions that dispatch to a real tool call. `answer` and `stop` are
 #: control actions the loop itself resolves.
 TOOL_ACTION_NAMES: frozenset[str] = frozenset(
     {
@@ -263,7 +263,7 @@ class AnswerAgentAction(_BaseAction):
 class StopAgentAction(_BaseAction):
     """Declares the question cannot be answered with what is registered.
 
-    `reason_code` is a closed set, the same shape `UnsupportedSelection`
+    `reason_code` is a closed set so planner failures remain machine-readable
     already uses one bar up -- a free-text reason would be model prose
     standing in for a routing decision."""
 
@@ -456,7 +456,63 @@ def _truncate_prose_fields(action: dict[str, object]) -> dict[str, object]:
     return action
 
 
-def parse_agent_action(raw: str) -> AgentAction:
+def _bind_missing_tool_plan_fields(
+    action: dict[str, object],
+    *,
+    current_plan: AnalysisPlan | None,
+    completed_step_ids: tuple[str, ...],
+) -> dict[str, object]:
+    """Fill redundant tool-envelope fields from one unambiguous plan step.
+
+    ``planned_step_id`` and ``satisfies`` are execution metadata already owned
+    by the validated server-side plan.  A small model may omit them while still
+    choosing the right tool and arguments.  Rejecting that call throws away a
+    verified table before the tool boundary is reached, as happened in the Q1
+    live run recorded in ``docs/logs/log.md``.
+
+    Binding is deliberately narrow: the action must name a registered tool and
+    there must be exactly one not-yet-completed step for that tool whose
+    dependencies are complete.  An explicit model value is never overwritten,
+    and an ambiguous plan remains invalid instead of choosing a step by order.
+    The resulting action still passes through ``ToolAgentAction`` and later
+    through ``validate_plan_step`` unchanged.
+    """
+
+    action_name = action.get("action")
+    if current_plan is None or action_name not in TOOL_ACTION_NAMES:
+        return action
+
+    bound = dict(action)
+    completed = set(completed_step_ids)
+    step_by_id = {step.id: step for step in current_plan.steps}
+    planned_step_id = bound.get("planned_step_id")
+
+    if "planned_step_id" not in bound:
+        eligible = [
+            step
+            for step in current_plan.steps
+            if step.tool == action_name
+            and step.id not in completed
+            and set(step.depends_on).issubset(completed)
+        ]
+        if len(eligible) == 1:
+            planned_step_id = eligible[0].id
+            bound["planned_step_id"] = planned_step_id
+
+    if "satisfies" not in bound and isinstance(planned_step_id, str):
+        planned_step = step_by_id.get(planned_step_id)
+        if planned_step is not None:
+            bound["satisfies"] = list(planned_step.satisfies)
+
+    return bound
+
+
+def parse_agent_action(
+    raw: str,
+    *,
+    current_plan: AnalysisPlan | None = None,
+    completed_step_ids: tuple[str, ...] = (),
+) -> AgentAction:
     """Parse one planner turn's raw text into a validated `AgentAction`.
 
     Mirrors `llm/selector.py:parse_selection` field for field: a JSON decode
@@ -477,6 +533,11 @@ def parse_agent_action(raw: str) -> AgentAction:
     `{"action": {...}}` wrapper `action_output_schema()` used to describe.
     Both are accepted here; nothing about the discriminator, `Literal` action
     names or `extra="forbid"` loosens for either one.
+
+    When the caller supplies the current plan, missing tool-step metadata may
+    be bound by `_bind_missing_tool_plan_fields`.  That is not a schema repair:
+    it copies server-owned values only from one unambiguous ready step, after
+    which the ordinary action and runtime plan validators still apply.
     """
 
     try:
@@ -495,6 +556,11 @@ def parse_agent_action(raw: str) -> AgentAction:
         wrapped = payload.get("action") if isinstance(payload, dict) else None
         action = wrapped if isinstance(wrapped, dict) else payload
         if isinstance(action, dict):
+            action = _bind_missing_tool_plan_fields(
+                action,
+                current_plan=current_plan,
+                completed_step_ids=completed_step_ids,
+            )
             action = _truncate_prose_fields(action)
         return AgentActionEnvelope.model_validate(action).root
     except ValidationError as exc:
@@ -549,7 +615,7 @@ class AgentObservation(BaseModel):
     warnings_tr: tuple[str, ...] = ()
     artifact_ids: tuple[str, ...] = ()
     sources: tuple[str, ...] = ()
-    #: Set only for a step whose recipe rendered a verified sentence
+    #: Set only for a step whose tool rendered a verified sentence
     #: (`compute`/`anomaly`/`change_detection`/`causality` on success). This is
     #: the only text the final answer may quote.
     verified_answer_tr: str | None = None

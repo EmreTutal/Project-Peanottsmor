@@ -15,7 +15,6 @@ from pathlib import Path
 
 from peanottsmor.agent.catalogue import ACTIONS_TR, ready_series_catalogue
 from peanottsmor.contracts import WebSearchArgs, WebUrlArgs
-from peanottsmor.scripts.registry import build_registry
 from peanottsmor.tools import LakehouseToolRequest
 from peanottsmor.tools.anomaly import RequestParams as AnomalyParams
 from peanottsmor.tools.causality import RequestParams as CausalityParams
@@ -39,7 +38,6 @@ _PARAMS_MODELS = {
 
 
 def test_every_tool_actions_required_fields_are_named_in_the_catalogue() -> None:
-    build_registry()  # Fails loudly first if a script's own registration is broken.
     for action_name, model in _PARAMS_MODELS.items():
         schema = model.model_json_schema()
         required = set(schema.get("required", ()))
@@ -175,7 +173,7 @@ def test_the_menu_states_which_measure_types_each_compute_operator_accepts() -> 
 def test_compute_operation_argument_lists_share_the_runtime_contract() -> None:
     """The flat schema must still tell the planner each operation's exact subset."""
 
-    from peanottsmor.analytics.recipes.operator_continuation import (
+    from peanottsmor.analytics.compute import (
         OPERATION_OPTIONAL_FIELDS,
         OPERATION_REQUIRED_FIELDS,
     )

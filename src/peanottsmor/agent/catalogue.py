@@ -17,10 +17,10 @@ from ..analytics.operators import delta as delta_operator
 from ..analytics.operators import pct_change as pct_change_operator
 from ..analytics.operators import ratio as ratio_operator
 from ..analytics.operators import rebase_index as rebase_index_operator
-from ..analytics.recipes.anomaly import AnomalyParams
-from ..analytics.recipes.change_point import ChangePointParams
-from ..analytics.recipes.lagged_association import LaggedAssociationParams
-from ..analytics.recipes.operator_continuation import (
+from ..analytics.anomaly import AnomalyParams
+from ..analytics.change_detection import ChangePointParams
+from ..analytics.causality import LaggedAssociationParams
+from ..analytics.compute import (
     OPERATION_OPTIONAL_FIELDS,
     OPERATION_REQUIRED_FIELDS,
     ApplyOperatorParams,

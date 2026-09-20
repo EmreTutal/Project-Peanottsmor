@@ -22,7 +22,6 @@ from peanottsmor.agent.contracts import (
 from peanottsmor.agent.runtime import ToolRuntime
 from peanottsmor.catalog import load_catalog
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.scripts.registry import build_registry
 from peanottsmor.web.fetch import SafeFetcher
 from peanottsmor.web.search import SearchBackend, UnavailableSearchBackend
 
@@ -45,7 +44,6 @@ def make_runtime(
     return ToolRuntime(
         repo_root=ROOT,
         artifact_store=store,
-        registry=build_registry(),
         catalog=load_catalog(ROOT),
         fetcher=fetcher or SafeFetcher(enabled=False),
         search_backend=search_backend or UnavailableSearchBackend(),

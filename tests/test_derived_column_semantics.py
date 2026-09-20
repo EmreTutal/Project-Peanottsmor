@@ -19,22 +19,24 @@ from pathlib import Path
 import pytest
 
 from peanottsmor.analytics.column_semantics import derived_semantics, lineage, resolve
-from peanottsmor.analytics.recipes.banking_ratios import (
-    CREDIT_DEPOSIT_RATIO_COLUMN,
-    NPL_RATIO_COLUMN,
-    NPL_RATIO_DELTA_COLUMN,
-    NPL_NUMERATOR_CONTRIBUTION_COLUMN,
-)
-from peanottsmor.analytics.recipes.mortgaged_sales_share import SHARE_COLUMN
-from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, ExecutionStatus, QuestionRequest, ScriptRef
-from peanottsmor.evidence.artifacts import LoadedArtifact
-from peanottsmor.orchestration.execution import execute_recipe
-from peanottsmor.scripts.registry import build_registry
-
-from test_banking_ratio_recipes import q09_payload
 
 ROOT = Path(__file__).resolve().parents[1]
-REGISTRY = build_registry()
+
+#: Names `config/domains/finance/column_semantics.json` gives a lineage but no
+#: registration. Written out rather than imported from the code that produces
+#: them: a derived column's semantics must come from the reviewed record, and a
+#: test that took the producer's word for the name would agree by construction.
+CREDIT_DEPOSIT_RATIO_COLUMN = (
+    "bddk_total_credit_month_end_share_of_bddk_total_deposits_month_end"
+)
+NPL_RATIO_COLUMN = (
+    "bddk_nonperforming_loans_month_end_share_of_bddk_total_credit_month_end"
+)
+NPL_RATIO_DELTA_COLUMN = f"{NPL_RATIO_COLUMN}_delta"
+NPL_NUMERATOR_CONTRIBUTION_COLUMN = (
+    "npl_ratio_numerator_contribution_percentage_point"
+)
+SHARE_COLUMN = "mortgaged_housing_sales_share_percent"
 
 
 @pytest.mark.parametrize(
@@ -75,74 +77,10 @@ def test_an_unknown_derived_column_still_has_no_semantics(column) -> None:
     assert derived_semantics(column, repo_root=ROOT) is None
 
 
-def _active_from(payload) -> LoadedArtifact:
-    rows = tuple(
-        {key: "" if value is None else str(value) for key, value in row.items()}
-        for row in payload.table_rows
-    )
-    return LoadedArtifact(
-        ref=ActiveArtifactRef(artifact_id="artifact_ratio", version=1),
-        producer=payload.result.script_ref,
-        columns=tuple(payload.table_rows[0]),
-        rows=rows,
-    )
+def test_the_agent_executor_imports_no_recipe_module_and_rewrites_no_argument() -> None:
+    """The agent dispatches public tools without a recipe selector."""
 
-
-def _run(script_id: str, arguments: dict[str, object], active: LoadedArtifact):
-    return execute_recipe(
-        run_id="run_derived",
-        selection=ExecuteSelection(
-            decision="execute",
-            script_ref=ScriptRef(script_id=script_id, version="1.0.0"),
-            arguments=arguments,
-        ),
-        warnings_tr=(),
-        request=QuestionRequest(question_tr="devam sorusu", active_artifact=active.ref),
-        active=active,
-        registry=REGISTRY,
-        repo_root=ROOT,
-    )
-
-
-def test_every_analytics_tool_accepts_the_ratio_and_its_delta_with_transform_left_at_auto() -> None:
-    """The three refusals measured on 0390859, now all accepted, with `auto` untouched."""
-
-    active = _active_from(q09_payload())
-
-    ratio = _run("change_point", {"column": NPL_RATIO_COLUMN}, active)
-    assert ratio.result.summary["transform"] == "none"
-    assert ratio.result.summary["column"] == NPL_RATIO_COLUMN
-
-    # A delta column is empty in the table's first month by construction, and the
-    # recipes never fill a gap, so the window has to start one month later.
-    delta = _run(
-        "change_point", {"column": NPL_RATIO_DELTA_COLUMN, "start_month": "2021-02"}, active
-    )
-    assert delta.result.summary["transform"] == "none"
-
-    flagged = _run("anomaly", {"column": NPL_RATIO_COLUMN}, active)
-    assert flagged.result.status in {ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}
-    assert flagged.result.summary["transform"] == "none"
-
-    lagged = _run(
-        "lagged_association",
-        {
-            "cause_column": "bddk_total_credit_month_end",
-            "effect_column": NPL_RATIO_COLUMN,
-            "claim_level": "association",
-            "hypothesis_tr": "Kredi büyümesi takipteki alacak oranını değiştirir",
-        },
-        active,
-    )
-    assert lagged.result.status in {ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}
-    assert lagged.evidence["series_ids"][:1] == ["bddk.total_credit.month_end"]
-    assert "bddk.nonperforming_loans.month_end" in lagged.evidence["series_ids"]
-
-
-def test_the_orchestrator_imports_no_recipe_module_and_rewrites_no_argument() -> None:
-    """`orchestration/execution.py` reaches recipes only through the registry."""
-
-    source = (ROOT / "src" / "peanottsmor" / "orchestration" / "execution.py").read_text(
+    source = (ROOT / "src" / "peanottsmor" / "agent" / "executor.py").read_text(
         encoding="utf-8"
     )
     tree = ast.parse(source)
@@ -152,5 +90,6 @@ def test_the_orchestrator_imports_no_recipe_module_and_rewrites_no_argument() ->
         if isinstance(node, ast.ImportFrom) and node.module is not None
     }
     assert not any("analytics.recipes" in module for module in imported), sorted(imported)
+    assert "scripts.registry" not in source
     assert "RATIO_COLUMN_TRANSFORM_HINTS" not in source
     assert "_apply_known_transform_default" not in source

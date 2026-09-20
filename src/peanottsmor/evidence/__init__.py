@@ -6,10 +6,7 @@ from .projection import (
     ArtifactProjection, ColumnProjection, MonthCoverage, build_projection,
     project_artifact,
 )
-from .claims import (
-    UnsafeSynthesis, add_required_caveats, enforce_grade_language,
-    render_verified_payload,
-)
+from .claims import UnsafeSynthesis, enforce_grade_language, render_verified_tool_result
 
 __all__ = [
     "ArtifactProjection",
@@ -20,8 +17,7 @@ __all__ = [
     "MonthCoverage",
     "UnsafeSynthesis",
     "build_projection",
-    "add_required_caveats",
     "enforce_grade_language",
     "project_artifact",
-    "render_verified_payload",
+    "render_verified_tool_result",
 ]

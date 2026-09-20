@@ -36,13 +36,11 @@ REBASE_INDEX_ID = "operator.rebase_index_recomputed"
 RATIO_ID = "operator.ratio_recomputed"
 DEFLATE_ID = "operator.deflate_recomputed"
 CONDITIONAL_FLAG_ID = "operator.conditional_flag_recomputed"
-FILTER_MONTHS_ID = "operator.filter_months_applied"
 LINEAGE_ID = "operator.lineage_intact"
 
 MISMATCH_CODE = "operator_value_mismatch"
 LINEAGE_CODE = "operator_lineage_broken"
 UNREADABLE_CODE = "operator_table_unreadable"
-FILTER_CODE = "operator_filter_mismatch"
 
 #: Published rounding, restated rather than imported. See the module docstring.
 DELTA_PLACES = "0.01"
@@ -501,107 +499,6 @@ def verify_conditional_flag_recomputed(data: VerificationInput) -> VerificationC
         data.derived_table,
         "conditional_flag",
         check,
-    )
-
-
-FILTER_RULE = (
-    "filter_months adımından sonra kalan her dönem koşulu sağlamalı; ana tablo "
-    "biliniyorsa koşulu sağlayan hiçbir dönem düşmüş olmamalı"
-)
-
-#: The predicates, restated. Importing `PREDICATES` would make this agree with
-#: the operator whatever either of them does.
-_PREDICATES = {
-    "above": lambda value, threshold: value > threshold,
-    "below": lambda value, threshold: value < threshold,
-    "at_least": lambda value, threshold: value >= threshold,
-    "at_most": lambda value, threshold: value <= threshold,
-    "increased": lambda value, _threshold: value > 0,
-    "decreased": lambda value, _threshold: value < 0,
-}
-
-
-def verify_filter_months_applied(data: VerificationInput) -> VerificationCheck:
-    """Check the surviving periods, and -- given the parent -- the dropped ones.
-
-    Kept rows alone can only prove nothing wrong survived. Whether something
-    right was dropped needs the table before the filter, which is exactly what
-    `parent_rows` is for; without it the check still runs and says which half it
-    could establish, rather than claiming both.
-    """
-
-    table = data.derived_table
-    steps = (
-        []
-        if table is None
-        else [
-            step
-            for step in table.lineage
-            if step.producer.script_id == "filter_months"
-        ]
-    )
-    if table is None or not steps:
-        return not_applicable(
-            FILTER_MONTHS_ID, FILTER_RULE, observed="filter_months adımı yok"
-        )
-
-    try:
-        for step in steps:
-            column = str(step.arguments.get("column", ""))
-            predicate_id = str(step.arguments.get("predicate_id", ""))
-            predicate = _PREDICATES.get(predicate_id)
-            if predicate is None:
-                return not_testable(
-                    FILTER_MONTHS_ID,
-                    FILTER_RULE,
-                    failure_code=UNREADABLE_CODE,
-                    observed=f"tanınmayan koşul: {predicate_id!r}",
-                )
-            raw_threshold = step.arguments.get("threshold")
-            threshold = None if raw_threshold is None else Decimal(str(raw_threshold))
-
-            for row in table.rows:
-                value = _cell(row, column)
-                if value is None or not predicate(value, threshold):
-                    return failed(
-                        FILTER_MONTHS_ID,
-                        FILTER_RULE,
-                        failure_code=FILTER_CODE,
-                        observed=(
-                            f"{row.get(table.period_column)} koşulu sağlamıyor "
-                            f"ama tabloda duruyor"
-                        ),
-                    )
-
-            if data.parent_rows is not None:
-                kept = {str(row.get(table.period_column)) for row in table.rows}
-                for row in data.parent_rows:
-                    value = _cell(row, column)
-                    period = str(row.get(table.period_column))
-                    if (
-                        value is not None
-                        and predicate(value, threshold)
-                        and period not in kept
-                    ):
-                        return failed(
-                            FILTER_MONTHS_ID,
-                            FILTER_RULE,
-                            failure_code=FILTER_CODE,
-                            observed=f"{period} koşulu sağlıyor ama düşürülmüş",
-                        )
-    except ValueError as exc:
-        return not_testable(
-            FILTER_MONTHS_ID,
-            FILTER_RULE,
-            failure_code=UNREADABLE_CODE,
-            observed=f"sayıya çevrilemeyen hücre: {exc}",
-        )
-
-    scope = "kalan ve düşen dönemler" if data.parent_rows else "yalnız kalan dönemler"
-    return passed(
-        FILTER_MONTHS_ID,
-        FILTER_RULE,
-        observed=f"{len(steps)} süzme adımı, {scope} kontrol edildi",
     )
 
 

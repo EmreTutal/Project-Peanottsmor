@@ -9,18 +9,15 @@ show nothing (the spurious-correlation case); too little overlap is
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from peanottsmor.analytics.recipes import (
-    DeflateHousingCreditParams,
-    HousingCreditRateParams,
-    LaggedAssociationParams,
-    analyze_housing_credit_rate,
-    analyze_lagged_association,
-    deflate_housing_credit,
-)
-from peanottsmor.analytics.recipes.lagged_association import (
+from peanottsmor.analytics.compute import ApplyOperatorParams, apply_operator_to_active_table
+from peanottsmor.analytics.causality import LaggedAssociationParams, analyze_lagged_association
+from peanottsmor.analytics.causality import (
     CONFOUNDER_WARNING_TR,
     DISCLAIMER_TR,
     EDGE_TRIM_WARNING_TR,
@@ -28,21 +25,22 @@ from peanottsmor.analytics.recipes.lagged_association import (
     GUARD_FAILED_WARNING_TR,
     SCRIPT_REF,
 )
-from peanottsmor.analytics.recipes._common import table_sha256
+from peanottsmor.analytics._series import table_sha256
+from peanottsmor.analytics.runtime import AnalysisContext as ExecutionContext
+from peanottsmor.analytics.runtime import AnalysisError as ScriptExecutionError
 from peanottsmor.contracts import EvidenceGrade, ExecutionStatus
-from peanottsmor.scripts.registry import build_registry
-from peanottsmor.scripts.spec import ExecutionContext, ScriptExecutionError
+from peanottsmor.evidence import ArtifactStore
 
 from support.analytics import (
     CAUSE,
     EFFECT,
     HYPOTHESIS,
     LOANS,
-    Q01_REF,
     RATE,
     ROOT,
     compact_size,
     context,
+    publish_lakehouse_table,
     dataset_rows,
     lagged_pair,
     noise_pair,
@@ -53,12 +51,14 @@ from support.analytics import (
 )
 
 
-def run(rows, **params):
+def run(rows, *, evidence=None, **params):
     params.setdefault("hypothesis_tr", HYPOTHESIS)
     params.setdefault("cause_column", CAUSE)
     params.setdefault("effect_column", EFFECT)
     params.setdefault("claim_level", "association")
-    return analyze_lagged_association(LaggedAssociationParams(**params), context(rows))
+    return analyze_lagged_association(
+        LaggedAssociationParams(**params), context(rows, evidence=evidence)
+    )
 
 
 def test_a_planted_three_month_lead_is_found_and_graded_by_claim_level() -> None:
@@ -89,14 +89,15 @@ def test_a_planted_three_month_lead_is_found_and_graded_by_claim_level() -> None
     assert causal.result.summary["best_lag"] == 3
 
 
-def test_the_recipe_and_its_verifier_write_nothing_to_stdout(capsys) -> None:
+def test_the_tool_and_its_verifier_write_nothing_to_stdout(capsys) -> None:
     """Measured live on 18 Sept: a lagged
     association came back as 10.8 KB of statsmodels Granger tables followed by
     the JSON, because statsmodels 0.15 prints them unconditionally. stdout is
     the CLI's answer channel, so both recomputations must stay silent."""
 
-    from peanottsmor.orchestration.engine import PLAN_TEMPLATES
-    from peanottsmor.verification import verify_recipe_payload
+    from peanottsmor.tools.causality import VERIFIER_IDS
+    from peanottsmor.verification import verify_tool_payload
+    from peanottsmor.verification.values import lagged_association_values
 
     rows = dataset_rows()
     payload = analyze_lagged_association(
@@ -106,12 +107,13 @@ def test_the_recipe_and_its_verifier_write_nothing_to_stdout(capsys) -> None:
         ),
         context(rows),
     )
-    template = PLAN_TEMPLATES["lagged_association"]
-    verify_recipe_payload(
+    verify_tool_payload(
         run_id="run_silent", script_ref=SCRIPT_REF,
         arguments={"cause_column": RATE, "effect_column": LOANS, "claim_level": "causal", "hypothesis_tr": "x"},
-        payload=payload, verifier_ids=template.verifier_ids,
-        requirement_ids=template.satisfies_requirement_ids, parent_rows=rows,
+        payload=payload, verifier_ids=VERIFIER_IDS,
+        requirement_ids=("R_lagged_association",),
+        value_extractor=lagged_association_values,
+        parent_rows=rows,
     )
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -195,21 +197,35 @@ def test_real_rate_to_loans_runs_with_the_confounder_warning() -> None:
     assert payload.evidence["parent"] == {"artifact_id": "artifact_test", "version": 1}
 
 
-def test_the_q02_real_credit_column_resolves_through_its_lineage() -> None:
-    q01 = analyze_housing_credit_rate(
-        HousingCreditRateParams(start_month="2021-01", end_month="2025-12"),
-        ExecutionContext(repo_root=ROOT),
-    )
-    q02 = deflate_housing_credit(
-        DeflateHousingCreditParams(),
-        ExecutionContext(
-            repo_root=ROOT, active_artifact=context(()).active_artifact,
-            active_rows=stringified(q01.table_rows), active_producer=Q01_REF,
-        ),
-    )
-    real_column = q02.result.summary["real_column"]
+def test_a_deflated_column_resolves_through_its_lineage() -> None:
+    """A column the operator derived is analysable, and carries its sources."""
+
+    with tempfile.TemporaryDirectory() as directory:
+        store = ArtifactStore(
+            ROOT, artifact_root=Path(directory) / "artifacts", temp_root=Path(directory) / "tmp"
+        )
+        _, loaded = publish_lakehouse_table(
+            store, ("bddk.housing_loans.total", "evds.cpi", "bddk.consumer_loans.total")
+        )
+        deflated = apply_operator_to_active_table(
+            ApplyOperatorParams(
+                operation="deflate",
+                column="bddk_housing_loans_total",
+                other_column="evds_cpi",
+                base_period="2025-12",
+            ),
+            ExecutionContext(
+                repo_root=ROOT, active_artifact=loaded.ref,
+                active_rows=loaded.rows, active_producer=loaded.producer,
+            ),
+        )
+
+    real_column = deflated.result.summary["new_column"]
     payload = run(
-        stringified(q02.table_rows), cause_column=RATE, effect_column=real_column,
+        stringified(deflated.table_rows),
+        evidence=deflated.evidence,
+        cause_column="bddk_consumer_loans_total",
+        effect_column=real_column,
         claim_level="causal",
     )
     assert payload.result.summary["transforms"]["effect"] == "pct_change"
@@ -287,17 +303,9 @@ def test_summary_stays_under_one_kilobyte_at_the_longest_lag() -> None:
     assert compact_size(long_run.result.summary) <= 1024
 
 
-def test_registry_entry_follows_the_existing_recipes() -> None:
-    registered = build_registry().lookup(SCRIPT_REF)
-    spec = registered.spec
-    assert spec.requires_active_artifact is True
-    assert spec.description_tr == (
-        "İki seri arasında gecikmeli ilişkiyi varsayım kontrolleriyle tarar ve "
-        "dereceli bir hüküm verir. Nedensellik kanıtlamaz."
-    )
-    schema = spec.parameters_schema
+def test_tool_parameters_are_closed_and_bounded() -> None:
+    schema = LaggedAssociationParams.model_json_schema()
     assert schema["additionalProperties"] is False
     assert set(schema["required"]) == {"cause_column", "effect_column", "hypothesis_tr", "claim_level"}
     assert schema["properties"]["max_lag"]["maximum"] == 12
     assert schema["properties"]["hypothesis_tr"]["maxLength"] == 500
-    assert registered.handler is analyze_lagged_association

@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from ..contracts import (
-    AssertionStatus, EvidenceGrade, RecipePayload, ReportedClaim,
+    AnalysisPayload, AssertionStatus, EvidenceGrade, ExecutionStatus, ReportedClaim,
     VerificationReport, VerifiedValue, verification_subject_sha256,
 )
-from ..scripts.spec import ClaimMaterial, RecipeDefinition
-
-
-RENDERER_VERSION = "q01_q02_q05_q13_q14_q15_q17_q18_q19_q21@1.6.0"
+RENDERER_VERSION = "agent-tools@1.0.0"
 NOMINAL_CAVEAT_TR = (
     "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
 )
@@ -42,6 +41,21 @@ class UnsafeSynthesis(RuntimeError):
     """The material result or proposed output does not authorise publication."""
 
 
+@dataclass(frozen=True)
+class ClaimMaterial:
+    """A deterministic answer composed only from independently verified values."""
+
+    answer_tr: str
+    used_value_names: tuple[str, ...]
+    caveats_tr: tuple[str, ...]
+    grade: EvidenceGrade = EvidenceGrade.DESCRIPTIVE
+
+
+ClaimRenderer = Callable[
+    [dict[str, VerifiedValue], AnalysisPayload], ClaimMaterial
+]
+
+
 def enforce_grade_language(text_tr: str, grade: EvidenceGrade) -> None:
     """Refuse positive causal language for every currently supported grade."""
 
@@ -56,29 +70,8 @@ def enforce_grade_language(text_tr: str, grade: EvidenceGrade) -> None:
         raise UnsafeSynthesis(f"{grade.value} grade'i nedensellik iddiasına izin vermiyor")
 
 
-def add_required_caveats(payload: RecipePayload) -> RecipePayload:
-    """Supply mandatory nonnumeric caveats before property verification.
-
-    A recipe forgetting its warning should not destroy a valid calculation.
-    The warning verifier still checks the material that will be published.
-    """
-
-    from ..scripts.registry import RegistryError, build_registry
-
-    try:
-        registered = build_registry().lookup(payload.result.script_ref)
-    except RegistryError as exc:
-        raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok") from exc
-    if not isinstance(registered, RecipeDefinition):
-        raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
-    required = registered.caveat_provider(payload)
-    warnings = list(dict.fromkeys([*payload.result.warnings_tr, *required]))
-    result = payload.result.model_copy(update={"warnings_tr": warnings})
-    return payload.model_copy(update={"result": result})
-
-
 def _verified_values(
-    payload: RecipePayload, report: VerificationReport,
+    payload: AnalysisPayload, report: VerificationReport,
     *, requirement_id: str, required_verifiers: set[str],
 ) -> dict[str, VerifiedValue]:
     if not report.safe_to_synthesize:
@@ -244,13 +237,13 @@ def _continuation_answer(values: dict[str, VerifiedValue]) -> tuple[str, tuple[s
 
 
 def _publish_claim_material(
-    payload: RecipePayload,
+    payload: AnalysisPayload,
     report: VerificationReport,
     *,
     requirement_id: str,
     values: dict[str, VerifiedValue],
     material: ClaimMaterial,
-) -> RecipePayload:
+) -> AnalysisPayload:
     """Apply the shared warning, grade and evidence guards to recipe-owned text."""
 
     extra_warnings: list[str] = []
@@ -294,41 +287,36 @@ def _publish_claim_material(
     )
 
 
-def render_verified_payload(
-    payload: RecipePayload, report: VerificationReport
-) -> RecipePayload:
-    """Build registered answer text from VerifiedValue records; never pass recipe prose."""
+def render_verified_tool_result(
+    payload: AnalysisPayload,
+    report: VerificationReport,
+    *,
+    requirement_id: str,
+    required_verifiers: frozenset[str],
+    renderer: ClaimRenderer,
+    claimable_statuses: frozenset[ExecutionStatus],
+) -> AnalysisPayload:
+    """Build answer text from verified values without a selector or registry."""
 
-    script = payload.result.script_ref
-    if script.version != "1.0.0":
-        raise UnsafeSynthesis("Bu script sürümü için kayıtlı claim renderer yok")
-    from ..scripts.registry import RegistryError, build_registry
-
-    try:
-        registered = build_registry().lookup(script)
-    except RegistryError as exc:
-        raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok") from exc
-    if not isinstance(registered, RecipeDefinition):
-        raise UnsafeSynthesis("Bu script için kayıtlı claim renderer yok")
     if (
-        payload.result.status not in registered.claimable_statuses
+        payload.result.status not in claimable_statuses
         or payload.result.error_code
     ):
-        raise UnsafeSynthesis("Başarılı olmayan recipe sonucu claim olarak yayımlanamaz")
+        raise UnsafeSynthesis("Başarılı olmayan araç sonucu claim olarak yayımlanamaz")
     values = _verified_values(
         payload,
         report,
-        requirement_id=registered.requirement_ids[0],
-        required_verifiers=set(registered.claim_verifier_ids(payload)),
+        requirement_id=requirement_id,
+        required_verifiers=set(required_verifiers),
     )
     try:
-        material = registered.claim_renderer(values, payload)
+        material = renderer(values, payload)
     except (KeyError, TypeError, ValueError) as exc:
         raise UnsafeSynthesis(str(exc)) from exc
     return _publish_claim_material(
         payload,
         report,
-        requirement_id=registered.requirement_ids[0],
+        requirement_id=requirement_id,
         values=values,
         material=material,
     )

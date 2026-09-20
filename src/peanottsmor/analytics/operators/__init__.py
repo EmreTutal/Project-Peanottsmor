@@ -36,22 +36,11 @@ from .conditional_flag import (
 )
 from .deflate import DeflateParams, SCRIPT_REF as DEFLATE_REF, apply_deflate
 from .delta import DeltaParams, SCRIPT_REF as DELTA_REF, apply_delta
-from .filter_months import (
-    PREDICATES,
-    FilterMonthsParams,
-    SCRIPT_REF as FILTER_MONTHS_REF,
-    apply_filter_months,
-)
 from .measures import PERCENT, PERCENTAGE_POINT
 from .pct_change import (
     PctChangeParams,
     SCRIPT_REF as PCT_CHANGE_REF,
     apply_pct_change,
-)
-from .panel_hhi import (
-    PanelHHIParams,
-    SCRIPT_REF as PANEL_HHI_REF,
-    apply_panel_hhi,
 )
 from .ratio import RatioParams, SCRIPT_REF as RATIO_REF, apply_ratio
 from .rebase_index import (
@@ -74,21 +63,16 @@ __all__ = [
     "DeflateParams",
     "DeltaParams",
     "FILTER_MATCHED_NO_PERIOD",
-    "FILTER_MONTHS_REF",
-    "FilterMonthsParams",
     "LiteralOperand",
     "MEASURE_TYPE_UNSUPPORTED",
     "NotPredicate",
     "OperatorError",
     "OperatorOutcome",
     "PCT_CHANGE_REF",
-    "PANEL_HHI_REF",
     "PERCENT",
     "PERCENTAGE_POINT",
-    "PREDICATES",
     "PREDICATE_UNKNOWN",
     "PctChangeParams",
-    "PanelHHIParams",
     "Predicate",
     "RATIO_REF",
     "REBASE_INDEX_REF",
@@ -98,9 +82,7 @@ __all__ = [
     "apply_conditional_flag",
     "apply_deflate",
     "apply_delta",
-    "apply_filter_months",
     "apply_pct_change",
-    "apply_panel_hhi",
     "apply_ratio",
     "apply_rebase_index",
     "derived_name",

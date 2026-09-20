@@ -1,30 +1,32 @@
-"""`causality`: the public tool name for `lagged_association@1.0.0`.
-
-Mirrors `tools/lakehouse.py`: a typed entry point, the boundary from
-`tools/boundary.py`, and a call record the orchestrator can continue from. The
-method, its parameters and the verifiers are the recipe's; this file only
-gives it the name the brief uses.
-"""
+"""Public ``causality`` tool for bounded lagged-association analysis."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
 
-from ..analytics.recipes.lagged_association import SCRIPT_REF, LaggedAssociationParams
+from ..analytics.causality import SCRIPT_REF, LaggedAssociationParams, analyze_lagged_association
+from ..contracts import ExecutionStatus
 from ..evidence import ArtifactStore, LoadedArtifact
-from ..scripts.registry import ScriptRegistry
-from ._analytics import AnalyticsCall, run_analytics_script
+from ..evidence.tool_claims import causality_claim
+from ..verification.values import lagged_association_values
+from ._analytics import AnalyticsCall, run_analytics_tool
 
 TOOL_NAME = "causality"
-#: The recipe's params model; `run_causality` validates arguments with it.
 RequestParams = LaggedAssociationParams
+
+VERIFIER_IDS = (
+    "causality.recompute",
+    "causality.table_unchanged",
+    "causality.vocabulary",
+    "common.evidence_binding",
+    "common.series_binding",
+)
 
 
 def run_causality(
     arguments: Mapping[str, object],
     *,
-    registry: ScriptRegistry,
     repo_root: Path,
     active: LoadedArtifact,
     run_id: str = "run_causality",
@@ -32,13 +34,19 @@ def run_causality(
 ) -> AnalyticsCall:
     """Scan a lagged association between two columns and grade it, or refuse inside the envelope."""
 
-    return run_analytics_script(
+    return run_analytics_tool(
         TOOL_NAME,
-        SCRIPT_REF,
         arguments,
-        registry=registry,
+        params_model=LaggedAssociationParams,
+        handler=analyze_lagged_association,
+        method_ref=SCRIPT_REF,
+        verifier_ids=VERIFIER_IDS,
+        requirement_id="R_lagged_association",
+        value_extractor=lagged_association_values,
+        renderer=causality_claim,
         repo_root=repo_root,
         active=active,
         run_id=run_id,
+        claimable_statuses=frozenset({ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}),
         store=store,
     )

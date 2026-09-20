@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from peanottsmor.orchestration.refusal import (
+from peanottsmor.agent.refusal import (
     EXPLANATIONS,
     GENERIC_EXPLANATION,
     explain_refusal,

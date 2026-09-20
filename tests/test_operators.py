@@ -25,17 +25,14 @@ from peanottsmor.analytics.operators import (
     MEASURE_TYPE_UNSUPPORTED,
     PERCENT,
     PERCENTAGE_POINT,
-    PREDICATES,
     DeflateParams,
     DeltaParams,
-    FilterMonthsParams,
     OperatorError,
     PctChangeParams,
     RatioParams,
     RebaseIndexParams,
     apply_deflate,
     apply_delta,
-    apply_filter_months,
     apply_pct_change,
     apply_ratio,
     apply_rebase_index,
@@ -45,12 +42,10 @@ from peanottsmor.contracts import (
     DerivedTable,
     Frequency,
     MeasureType,
-    ScriptRef,
     TableColumn,
     lift_series_table,
 )
 from peanottsmor.lakehouse import build_series_table, column_name
-from peanottsmor.scripts.registry import RegistryError, build_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 CREDIT = "bddk.housing_loans.total"
@@ -549,141 +544,6 @@ class DeflateTests(unittest.TestCase):
             self.assertNotIn("pathlib", line, line)
 
 
-class FilterMonthsTests(unittest.TestCase):
-    def test_only_the_periods_meeting_the_condition_survive(self) -> None:
-        table = a_made_up_table([10.0, 40.0, 25.0, 5.0])
-
-        result = apply_filter_months(
-            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
-            table,
-        ).table
-
-        self.assertEqual([row["period"] for row in result.rows], ["2021-02", "2021-03"])
-
-    def test_the_period_list_shrinks_with_the_rows(self) -> None:
-        # A `periods` that still listed dropped months would make
-        # `rebase_index` report a base period as covered after the filter
-        # removed it.
-        table = a_made_up_table([10.0, 40.0, 25.0])
-
-        result = apply_filter_months(
-            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
-            table,
-        ).table
-
-        self.assertEqual(result.periods, ("2021-02", "2021-03"))
-
-    def test_it_records_a_step_that_produced_no_column(self) -> None:
-        # The reason `OperatorStep` exists apart from `DerivedColumn`.
-        table = a_made_up_table([10.0, 40.0])
-
-        result = apply_filter_months(
-            FilterMonthsParams(column="value", predicate_id="above", threshold=20.0),
-            table,
-        ).table
-
-        self.assertEqual(result.lineage[-1].produced_column, "")
-        self.assertEqual(result.lineage[-1].producer.script_id, "filter_months")
-        self.assertEqual(result.derived_columns, ())
-
-    def test_decreased_reads_a_delta_column(self) -> None:
-        # How Q01's "faiz kaç ayda düştü" is expressed by composition.
-        table = a_made_up_table([100.0, 90.0, 95.0, 80.0])
-
-        changed = apply_delta(DeltaParams(column="value"), table).table
-        fell = apply_filter_months(
-            FilterMonthsParams(column="value_delta", predicate_id="decreased"),
-            changed,
-        ).table
-
-        self.assertEqual([row["period"] for row in fell.rows], ["2021-02", "2021-04"])
-
-    def test_a_period_with_no_value_is_dropped_and_counted(self) -> None:
-        # It cannot satisfy the condition, and keeping it would put a row in a
-        # "months where X" table that does not meet X.
-        table = a_made_up_table([10.0, None, 40.0])
-
-        outcome = apply_filter_months(
-            FilterMonthsParams(column="value", predicate_id="above", threshold=5.0),
-            table,
-        )
-
-        self.assertEqual(
-            [row["period"] for row in outcome.table.rows], ["2021-01", "2021-03"]
-        )
-        self.assertEqual(len(outcome.warnings_tr), 1)
-
-    def test_an_unknown_predicate_names_the_ones_that_exist(self) -> None:
-        with self.assertRaises(OperatorError) as caught:
-            apply_filter_months(
-                FilterMonthsParams(column="value", predicate_id="between"),
-                a_made_up_table([1.0]),
-            )
-
-        self.assertEqual(caught.exception.error_code, "predicate_unknown")
-        self.assertIn("at_least", str(caught.exception))
-
-    def test_a_predicate_needing_a_threshold_refuses_without_one(self) -> None:
-        with self.assertRaises(OperatorError) as caught:
-            apply_filter_months(
-                FilterMonthsParams(column="value", predicate_id="above"),
-                a_made_up_table([1.0]),
-            )
-
-        self.assertEqual(caught.exception.error_code, "arguments_invalid")
-
-    def test_a_threshold_given_to_a_predicate_that_ignores_it_is_refused(self) -> None:
-        # An ignored argument is how a planner comes to believe a threshold was
-        # applied when it never was.
-        with self.assertRaises(OperatorError) as caught:
-            apply_filter_months(
-                FilterMonthsParams(
-                    column="value", predicate_id="decreased", threshold=3.0
-                ),
-                a_made_up_table([1.0]),
-            )
-
-        self.assertEqual(caught.exception.error_code, "arguments_invalid")
-
-    def test_matching_nothing_is_a_named_refusal_carrying_the_count(self) -> None:
-        # A zero-row table breaks every operator after this one and the store
-        # cannot hold it, so "nowhere" is reported rather than returned.
-        table = a_made_up_table([1.0, 2.0, 3.0])
-
-        with self.assertRaises(OperatorError) as caught:
-            apply_filter_months(
-                FilterMonthsParams(
-                    column="value", predicate_id="above", threshold=100.0
-                ),
-                table,
-            )
-
-        self.assertEqual(caught.exception.error_code, "filter_matched_no_period")
-        self.assertIn("3 dönem", str(caught.exception))
-
-    def test_every_predicate_is_reachable(self) -> None:
-        table = a_made_up_table([-5.0, 0.0, 5.0])
-        cases = {
-            "above": 0.0,
-            "below": 0.0,
-            "at_least": 0.0,
-            "at_most": 0.0,
-            "increased": None,
-            "decreased": None,
-        }
-
-        self.assertEqual(set(cases), set(PREDICATES))
-        for predicate_id, threshold in cases.items():
-            with self.subTest(predicate_id):
-                outcome = apply_filter_months(
-                    FilterMonthsParams(
-                        column="value", predicate_id=predicate_id, threshold=threshold
-                    ),
-                    table,
-                )
-                self.assertTrue(outcome.table.rows)
-
-
 class RefusalsEveryOperatorSharesTests(unittest.TestCase):
     def test_an_unknown_column_names_the_ones_that_are_there(self) -> None:
         # The refusal a planner is most likely to hit and most able to repair:
@@ -775,57 +635,6 @@ class WhatEveryOperatorMustPreserveTests(unittest.TestCase):
             [row["period"] for row in result.rows],
             [row["period"] for row in table.rows],
         )
-
-
-class RegistrationTests(unittest.TestCase):
-    def test_recipe_and_operator_registry_views_do_not_overlap(self) -> None:
-        registry = build_registry()
-
-        # The claim is about what is absent, not about how many recipes there
-        # happen to be: a new recipe should not touch this test, and an
-        # operator leaking into the menu must.
-        recipes = {spec.script_ref.script_id for spec in registry.descriptors()}
-        operators = {
-            spec.script_ref.script_id
-            for spec in registry.descriptors(kind="operator")
-        }
-
-        self.assertEqual(recipes & operators, set())
-        self.assertEqual(
-            [
-                spec.script_ref.script_id
-                for spec in registry.descriptors(kind="operator")
-            ],
-            [
-                "deflate",
-                "delta",
-                "filter_months",
-                "pct_change",
-                "ratio",
-                "rebase_index",
-            ],
-        )
-
-    def test_an_operator_cannot_be_looked_up_as_a_recipe(self) -> None:
-        registry = build_registry()
-
-        with self.assertRaises(RegistryError):
-            registry.lookup(ScriptRef(script_id="delta", version="1.0.0"))
-
-    def test_a_recipe_cannot_be_looked_up_as_an_operator(self) -> None:
-        registry = build_registry()
-
-        with self.assertRaises(RegistryError):
-            registry.lookup_operator(
-                ScriptRef(script_id="deflate_housing_credit", version="1.0.0")
-            )
-
-    def test_no_operator_asks_for_an_active_artifact(self) -> None:
-        # An operator is handed its table by the step before it; one that
-        # reached for the session's active artifact would read a table nobody
-        # in this plan produced.
-        for spec in build_registry().descriptors(kind="operator"):
-            self.assertFalse(spec.requires_active_artifact, spec.script_ref.script_id)
 
 
 if __name__ == "__main__":  # pragma: no cover

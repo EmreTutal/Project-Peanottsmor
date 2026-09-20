@@ -1,7 +1,7 @@
 {
   "record_kind": "capability_matrix",
   "schema_version": "1.0",
-  "as_of": "2026-09-17T18:00:00+03:00",
+  "as_of": "2026-09-20T12:00:00+03:00",
   "baseline": {
     "branch": "main",
     "commit": "8082a7d",
@@ -16,11 +16,11 @@
   },
   "summary": {
     "question_count": 21,
-    "supported": 7,
+    "supported": 2,
     "guardrail": 1,
-    "blocked": 13,
+    "blocked": 18,
     "unsupported": 0,
-    "active_behavior_count": 8,
+    "active_behavior_count": 3,
     "full_q01_q21_release": false
   },
   "questions": [
@@ -32,7 +32,6 @@
         "D2-D039"
       ],
       "evidence_refs": [
-        "config/acceptance/D01_Q01_BDDK_WEEKLY_ACCEPTANCE.json",
         "tests/test_agent_scenarios.py"
       ]
     },
@@ -65,13 +64,13 @@
     },
     {
       "id": "Q05",
-      "status": "supported",
+      "status": "blocked",
       "wave": "W2",
       "decision_refs": [
         "D2-D029"
       ],
-      "evidence_refs": [
-        "tests/test_q05_consumer_loan_composition.py"
+      "blockers": [
+        "the hard-coded per-question recipe that carried this was removed; support returns when the generic tool chain is shown to answer it end to end"
       ]
     },
     {
@@ -132,38 +131,38 @@
     },
     {
       "id": "Q13",
-      "status": "supported",
+      "status": "blocked",
       "wave": "W2",
       "decision_refs": [
         "D2-D030",
         "D2-D037"
       ],
-      "evidence_refs": [
-        "tests/test_q13_province_credit_deposit.py"
+      "blockers": [
+        "the hard-coded per-question recipe that carried this was removed; support returns when the generic tool chain is shown to answer it end to end"
       ]
     },
     {
       "id": "Q14",
-      "status": "supported",
+      "status": "blocked",
       "wave": "W2",
       "decision_refs": [
         "D2-D040",
         "D2-D049"
       ],
-      "evidence_refs": [
-        "tests/test_q14_province_real_per_capita_growth.py"
+      "blockers": [
+        "the hard-coded per-question recipe that carried this was removed; support returns when the generic tool chain is shown to answer it end to end"
       ]
     },
     {
       "id": "Q15",
-      "status": "supported",
+      "status": "blocked",
       "wave": "W2",
       "decision_refs": [
         "D2-D050",
         "D2-D063"
       ],
-      "evidence_refs": [
-        "tests/test_q15_province_sector_concentration.py"
+      "blockers": [
+        "the hard-coded per-question recipe that carried this was removed; support returns when the generic tool chain is shown to answer it end to end"
       ]
     },
     {
@@ -179,7 +178,7 @@
       "status": "blocked",
       "wave": "W4",
       "blockers": [
-        "agentic yeniden yapılandırmada uçtan uca web belge testleri kaldırıldı; tarif kayıtlı ancak doğrulanmış destek kanıtı yok"
+        "agentic yeniden yapılandırmada uçtan uca web belge testleri kaldırıldı; generic web araç zinciri için doğrulanmış destek kanıtı yok"
       ]
     },
     {
@@ -187,7 +186,7 @@
       "status": "blocked",
       "wave": "W4",
       "blockers": [
-        "agentic yeniden yapılandırmada uçtan uca web belge testleri kaldırıldı; tarif kayıtlı ancak doğrulanmış destek kanıtı yok"
+        "agentic yeniden yapılandırmada uçtan uca web belge testleri kaldırıldı; generic web araç zinciri için doğrulanmış destek kanıtı yok"
       ]
     },
     {
@@ -195,7 +194,7 @@
       "status": "blocked",
       "wave": "W4",
       "blockers": [
-        "agentic yeniden yapılandırmada uçtan uca web belge testleri kaldırıldı; tarif kayıtlı ancak doğrulanmış destek kanıtı yok"
+        "agentic yeniden yapılandırmada uçtan uca web belge testleri kaldırıldı; generic web araç zinciri için doğrulanmış destek kanıtı yok"
       ]
     },
     {
@@ -211,13 +210,13 @@
     },
     {
       "id": "Q21",
-      "status": "supported",
+      "status": "blocked",
       "wave": "W1",
       "decision_refs": [
         "D2-D028"
       ],
-      "evidence_refs": [
-        "tests/test_q21_mortgaged_share.py"
+      "blockers": [
+        "the hard-coded per-question recipe that carried this was removed; support returns when the generic tool chain is shown to answer it end to end"
       ]
     }
   ],

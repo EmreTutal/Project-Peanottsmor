@@ -18,8 +18,8 @@ The table does not travel inside the result. `ToolResult.summary` is the only
 part that enters model context, so it carries shape -- row count, window, units,
 snapshots -- and the table itself goes to disk. Given a store the tool publishes
 a version through `publish_table` and reports its id; without one it still hands
-the table back in-process, the same way `execute_recipe` returns a payload held
-until verification passes. Both paths exist because the orchestrator sometimes
+the table back in-process, the same way analytics tools hold a payload until
+verification passes. Both paths exist because the agent sometimes
 needs the table before it is willing to publish anything at all.
 """
 

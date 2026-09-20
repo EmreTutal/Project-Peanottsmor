@@ -30,7 +30,6 @@ from peanottsmor.contracts import (
     DerivedTable,
     Frequency,
     MeasureType,
-    OperatorStep,
     ScriptRef,
     TableColumn,
     lift_series_table,
@@ -181,18 +180,6 @@ class WhatADerivedColumnMustCarryTests(unittest.TestCase):
                 frequency=Frequency.MONTHLY,
                 dataset_id="bddk_monthly",
             )
-
-
-class LineageStepTests(unittest.TestCase):
-    def test_a_step_may_produce_no_column(self) -> None:
-        # A row filter changes rows and adds nothing; a lineage that only listed
-        # columns would lose that step without a trace.
-        step = OperatorStep(
-            producer=ScriptRef(script_id="filter_months", version="1.0.0"),
-            arguments={"predicate_id": "rate_decreased"},
-        )
-
-        self.assertEqual(step.produced_column, "")
 
 
 class ImmutabilityTests(unittest.TestCase):

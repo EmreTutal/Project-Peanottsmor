@@ -25,7 +25,7 @@ from peanottsmor.analytics.operators.conditional_flag import (
     apply_conditional_flag,
     extract_predicate_columns,
 )
-from peanottsmor.analytics.recipes.operator_continuation import (
+from peanottsmor.analytics.compute import (
     ApplyOperatorParams,
     apply_operator_to_active_table,
 )
@@ -178,15 +178,24 @@ def test_null_policy_behavior() -> None:
 
 
 def test_apply_operator_to_active_table_conditional_flag() -> None:
-    from test_banking_ratio_recipes import q09_payload
-
-    active = _as_loaded(q09_payload())
+    import tempfile
 
     from peanottsmor.contracts import ExecutionStatus
-    from peanottsmor.scripts.registry import build_registry
+    from peanottsmor.evidence import ArtifactStore
     from peanottsmor.tools.compute import run_compute
+    from support.analytics import publish_lakehouse_table
 
-    registry = build_registry()
+    with tempfile.TemporaryDirectory() as directory:
+        store = ArtifactStore(
+            ROOT,
+            artifact_root=Path(directory) / "artifacts",
+            temp_root=Path(directory) / "tmp",
+        )
+        _, active = publish_lakehouse_table(
+            store,
+            ("bddk.nonperforming_loans.month_end", "bddk.total_credit.month_end"),
+        )
+
     call = run_compute(
         {
             "operation": "conditional_flag",
@@ -202,7 +211,6 @@ def test_apply_operator_to_active_table_conditional_flag() -> None:
             # default as true omission rather than refusing before execution.
             "null_policy": None,
         },
-        registry=registry,
         repo_root=ROOT,
         active=active,
         run_id="run_test",

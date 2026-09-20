@@ -1,37 +1,31 @@
-"""`compute`: the public tool name for `apply_operator_to_active_table@1.0.0`.
-
-Mirrors `tools/anomaly.py`, `tools/causality.py` and `tools/change_detection.py`:
-a typed entry point, the boundary from `tools/boundary.py`, and a call record
-the orchestrator can continue from. The method, its parameters and the
-verifiers are the recipe's; this file only gives it the name the agentic loop
-(`src/peanottsmor/agent/`) reaches for when a question needs a derived column
-(ratio, percent change, delta, rebase, deflate) rather than a raw series.
-
-Unlike the other three, `compute` is not one of the brief's original six tool
-names -- it exists because without it the loop can fetch data but never derive
-the column most questions actually ask about. See `contracts/tool.py`'s
-`ToolName` for the same note.
-"""
+"""Public ``compute`` tool for typed operations on the active table."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
 
-from ..analytics.recipes.operator_continuation import SCRIPT_REF, ApplyOperatorParams
+from ..analytics.compute import (
+    PLAN_VERIFIER_IDS,
+    REQUIREMENT_ID,
+    SCRIPT_REF,
+    ApplyOperatorParams,
+    apply_operator_to_active_table,
+    claim_verifiers,
+)
+from ..contracts import ExecutionStatus
 from ..evidence import ArtifactStore, LoadedArtifact
-from ..scripts.registry import ScriptRegistry
-from ._analytics import AnalyticsCall, run_analytics_script
+from ..evidence.tool_claims import operator_continuation_claim
+from ..verification.values import operator_continuation_values
+from ._analytics import AnalyticsCall, run_analytics_tool
 
 TOOL_NAME = "compute"
-#: The recipe's params model; `run_compute` validates arguments with it.
 RequestParams = ApplyOperatorParams
 
 
 def run_compute(
     arguments: Mapping[str, object],
     *,
-    registry: ScriptRegistry,
     repo_root: Path,
     active: LoadedArtifact,
     run_id: str = "run_compute",
@@ -39,13 +33,20 @@ def run_compute(
 ) -> AnalyticsCall:
     """Derive one new column on the active table, or refuse inside the envelope."""
 
-    return run_analytics_script(
+    return run_analytics_tool(
         TOOL_NAME,
-        SCRIPT_REF,
         arguments,
-        registry=registry,
+        params_model=ApplyOperatorParams,
+        handler=apply_operator_to_active_table,
+        method_ref=SCRIPT_REF,
+        verifier_ids=PLAN_VERIFIER_IDS,
+        requirement_id=REQUIREMENT_ID,
+        value_extractor=operator_continuation_values,
+        renderer=operator_continuation_claim,
         repo_root=repo_root,
         active=active,
         run_id=run_id,
+        claimable_statuses=frozenset({ExecutionStatus.OK}),
+        claim_verifier_selector=claim_verifiers,
         store=store,
     )

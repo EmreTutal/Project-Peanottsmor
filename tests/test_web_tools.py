@@ -4,9 +4,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
-from peanottsmor.contracts import ExecutionStatus, Phase, WebSearchArgs, WebUrlArgs
+from peanottsmor.contracts import ExecutionStatus, WebSearchArgs, WebUrlArgs
 from peanottsmor.evidence.artifacts import ArtifactStore
-from peanottsmor.orchestration.phases import ALLOWED_ACTIONS
 from peanottsmor.tools import run_web_search, run_web_url
 from peanottsmor.web.fetch import SafeFetcher, TransportResponse
 from peanottsmor.web.search import FixtureSearchBackend, UnavailableSearchBackend
@@ -106,16 +105,6 @@ def test_web_url_publishes_hash_bound_document_not_claim(tmp_path: Path) -> None
     assert (target / "metadata.json").is_file()
     assert call.parsed is not None
     assert "call another tool" in call.parsed.text
-
-
-def test_web_actions_have_one_phase_each() -> None:
-    assert "web_search" in ALLOWED_ACTIONS[Phase.SERIES_GROUNDING]
-    assert "web_url" not in ALLOWED_ACTIONS[Phase.SERIES_GROUNDING]
-    assert "web_url" in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
-    # `src/peanottsmor/agent/`'s loop drives every action -- including
-    # `web_search` -- from a single execution phase, since it has no separate
-    # grounding phase of its own; that is why `web_search` is allowed here too.
-    assert "web_search" in ALLOWED_ACTIONS[Phase.RECIPE_EXECUTION]
 
 
 def test_q19_local_http_fixture_uses_exact_injected_transport_and_ocr_is_data(

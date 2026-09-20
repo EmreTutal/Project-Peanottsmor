@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import unicodedata
-from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .common import ExecutionStatus
 from .operators import DerivedTable
@@ -16,17 +15,6 @@ from .script import ScriptRef, ScriptResult
 #: character -- everything else in category "Cc" (NUL, ESC, other C0/C1
 #: controls) is refused. GUVENLIK_GUARDRAIL_PLANI.md section 5.1.
 _ALLOWED_CONTROL_WHITESPACE = frozenset({"\n", "\r", "\t"})
-
-
-class StepLifecycleState(StrEnum):
-    """Lifecycle states of an execution step in the trace (C5)."""
-
-    PLANNED = "planned"
-    RUNNING = "running"
-    VERIFIED = "verified"
-    PUBLISHED = "published"
-    WAITING_FOR_APPROVAL = "waiting_for_approval"
-    REFUSED = "refused"
 
 
 class ActiveArtifactRef(BaseModel):
@@ -57,35 +45,6 @@ class QuestionRequest(BaseModel):
             ):
                 raise ValueError("question_tr kontrol karakteri içeremez")
         return self
-
-
-class ExecuteSelection(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    decision: Literal["execute"]
-    script_ref: ScriptRef
-    arguments: dict[str, object] = Field(default_factory=dict)
-
-
-class UnsupportedSelection(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    decision: Literal["unsupported"]
-    reason_code: Literal[
-        "no_matching_script",
-        "missing_context",
-        "unsupported_data",
-    ]
-
-
-SelectionDecision = Annotated[
-    ExecuteSelection | UnsupportedSelection,
-    Field(discriminator="decision"),
-]
-
-
-class SelectionEnvelope(RootModel[SelectionDecision]):
-    """Root wrapper used to generate and validate the model-facing JSON schema."""
 
 
 class ArtifactRef(BaseModel):
@@ -146,8 +105,8 @@ class AnswerResponse(BaseModel):
 CellValue = str | float | int | bool | None
 
 
-class RecipePayload(BaseModel):
-    """A script result plus the table/evidence waiting to be published."""
+class AnalysisPayload(BaseModel):
+    """A verified-analysis candidate plus table and evidence awaiting publication."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -156,11 +115,11 @@ class RecipePayload(BaseModel):
     table_rows: list[dict[str, CellValue]]
     evidence: dict[str, object]
 
-    #: The operator table behind these rows, when a recipe reached its numbers
+    #: The operator table behind these rows, when a tool reached its numbers
     #: through one.
     #:
     #: It is not what gets published -- `table_rows` is -- and it is here so
-    #: verification can see both. A recipe that calls an operator and hands on
+    #: verification can see both. A tool that calls an operator and hands on
     #: only its rows has moved the arithmetic somewhere checkable and then
     #: thrown away the thing that made it checkable: `operator.*` verifiers read
     #: `DerivedColumn`, and with this absent every one of them reports

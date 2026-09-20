@@ -10,6 +10,11 @@ anomali, değişim tespiti ve gecikmeli ilişki araçlarından gerekenleri planl
 Python sınırları her çağrının argümanlarını doğrular, bütçeyi uygular ve yalnız
 doğrulanmış çıktıları yayımlar.
 
+Motor genel amaçlıdır: hiçbir soruya özel tarif içermez. Neyin analiz
+edilebileceğini kod değil, `data/catalog/` altındaki gözden geçirilmiş katalog
+ve `config/domains/*` altındaki kolon kayıtları belirler; başka bir alanın
+verisi aynı çekirdekle çalışır.
+
 ## Kurulum ve çalıştırma
 
 Python 3.11 veya üzeri gerekir.
@@ -35,11 +40,31 @@ kullanılacaksa `WEB_SEARCH_BACKEND=searxng` ve `SEARXNG_BASE_URL` ayarlanır.
 6. Arayüz son doğrulanmış tabloyu oturum bağlamında tutar; takip sorusu bu tabloyu
    genişletebilir. “Yeni analiz” bağlamı temizler.
 
+## Araçlar
+
+Modelin çağırabileceği tool adları `src/peanottsmor/agent/catalogue.py` içinde
+tanımlıdır ve yalnız şunlardır:
+
+| Tool | Ne yapar |
+|---|---|
+| `lakehouse` | Kayıtlı seri id'lerini ve ay aralığını tek tabloya getirir |
+| `web_search` | Lakehouse'ta olmayan bilgi için aday kaynak listesi döner |
+| `web_url` | Bir adresi getirip okur; HTML, PDF, Excel ve görselden metin/tablo çıkarır |
+| `compute` | Aktif tablodan sütun türetir: oran, yüzde değişim, fark, baz endeks, reel dönüşüm, koşullu işaret |
+| `anomaly` | Bir sütunda aykırı ayları işaretler |
+| `change_detection` | Bir sütunda trend/seviye kırılmalarını bulur |
+| `causality` | İki sütun arasında gecikmeli ilişkiyi test eder |
+
+Yeni bir tool eklemek bu katalog ile `agent/executor.py` içindeki dağıtımı
+genişletmek demektir; çekirdeğin geri kalanı değişmez.
+
 ## Temel dizinler
 
 - `src/peanottsmor/agent/`: planlama, plan doğrulama, tool yürütme, bütçe ve tamamlama kapısı.
 - `src/peanottsmor/tools/`: lakehouse, web, compute, anomaly, change detection ve causality sınırları.
+- `src/peanottsmor/analytics/`: public tool'ların kullandığı operatörler ve analitik yöntemler.
 - `src/peanottsmor/lakehouse/`: katalogdaki serileri güvenli tablolara materialize eder.
+- `src/peanottsmor/verification/`: her yayımlanan sonucu üreticisinden bağımsız yeniden hesaplar.
 - `src/peanottsmor/web/`: güvenli fetch, kaynak politikası, parser izolasyonu ve OCR.
 - `src/peanottsmor/evidence/`: doğrulanmış tablo ve kanıt artifact'ları.
 - `src/peanottsmor/ui/app.py`: tek ürün yüzeyi.
@@ -65,19 +90,6 @@ anahtarlar ve indirilen ham dosyalar Git dışında tutulur.
 kayıtlardır; Markdown dosyaları runtime girdisi değildir.
 
 - Soru bazında destek durumu: `config/capabilities.v1.json`
-- D-gate durumları: `config/acceptance/d_gates.v1.json`
-- Script registry: `config/scripts/registry.v1.json`
+- Public tool sözleşmeleri: `src/peanottsmor/agent/catalogue.py`
+- Tool yürütme ve doğrulama: `src/peanottsmor/agent/executor.py` ve `src/peanottsmor/verification/`
 - Kanonik soru fixture'ı: `tests/fixtures/agent_questions_v1.json`
-
-## Arşiv belgeler
-
-Aşağıdaki planlar, agentic yeniden yapılandırmadan önceki recipe/selector ve
-LangGraph mimarisi döneminde yazıldı. Tarihsel gerekçe kaydı olarak tutuluyorlar;
-mevcut kodu tarif etmezler.
-
-- [Açık işler](docs/OPEN_WORK.md)
-- [Genel çekirdek/finans planı](docs/GENEL_CEKIRDEK_FINANS_FAZ_PLANI.md)
-- [Güvenlik planı](docs/GUVENLIK_GUARDRAIL_PLANI.md)
-- [Lakehouse planı](docs/LAKEHOUSE_CLOSURE_PLANI.md)
-- [Script registry planı](docs/SCRIPT_REGISTRY_PLANI.md)
-- [Araştırma dersleri](docs/DEEPAGENTS_VE_KUCUK_MODEL_DERSLERI.md)

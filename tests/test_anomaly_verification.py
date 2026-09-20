@@ -8,19 +8,20 @@ from pathlib import Path
 
 import pytest
 
-from peanottsmor.analytics.recipes import AnomalyParams, detect_anomalies
-from peanottsmor.analytics.recipes.anomaly import SCRIPT_REF
-from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, ExecutionStatus
+from peanottsmor.analytics.anomaly import AnomalyParams, SCRIPT_REF, detect_anomalies
+from peanottsmor.contracts import ActiveArtifactRef, ExecutionStatus
 from peanottsmor.contracts.common import AssertionStatus
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.orchestration.engine import PLAN_TEMPLATES
+from peanottsmor.tools.anomaly import VERIFIER_IDS
+from peanottsmor.tools._analytics import ToolInvocation
 from peanottsmor.verification import (
     VERIFIERS,
     require_registered_verifiers,
-    verify_recipe_payload,
+    verify_tool_payload,
 )
 from peanottsmor.verification import anomaly as an
 from peanottsmor.verification.base import VerificationInput
+from peanottsmor.verification.values import anomaly_values
 
 from support.analytics import (
     DERIVED, ROOT, SALES, SHIFT_INDEX, SPIKE_INDEX, context, dataset_rows, month_starts, noise,
@@ -31,6 +32,19 @@ from support.analytics import (
 SPIKE_MONTH = month_starts()[SPIKE_INDEX][:7]
 FLAG = f"anomaly_{DERIVED}"
 SCORE = f"anomaly_score_{DERIVED}"
+
+
+class _Template:
+    verifier_ids = VERIFIER_IDS
+    satisfies_requirement_ids = ("R_anomalies",)
+    requires_active_artifact = True
+
+
+PLAN_TEMPLATES = {"anomaly": _Template()}
+
+
+def verify_recipe_payload(**kwargs):
+    return verify_tool_payload(value_extractor=anomaly_values, **kwargs)
 
 
 def spike_rows():
@@ -298,9 +312,9 @@ def test_verifiers_pass_on_the_published_csv_and_fail_once_it_is_tampered(spike_
             ROOT, artifact_root=Path(directory) / "artifacts", temp_root=Path(directory) / "tmp"
         )
         parent = ActiveArtifactRef(artifact_id="artifact_an", version=1)
-        store.publish(
+        store.publish_analysis(
             run_id="run_an",
-            selection=ExecuteSelection(decision="execute", script_ref=SCRIPT_REF, arguments={"column": DERIVED}),
+            invocation=ToolInvocation(tool_name="anomaly", arguments={"column": DERIVED}),
             payload=spike_payload, parent=parent,
         )
         table_path = store.root / "artifact_an" / "v0002" / "table.csv"

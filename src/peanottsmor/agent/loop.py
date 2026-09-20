@@ -18,9 +18,8 @@ from typing import Literal, get_args
 
 from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
 from ..evidence.artifacts import LoadedArtifact
-from ..orchestration.execution import active_metadata
-from ..orchestration.refusal import explain_refusal
 from .completion import CompletionGate
+from .context import active_metadata
 from .contracts import (
     AgentActionError,
     AgentActionName,
@@ -42,6 +41,7 @@ from .executor import execute_action
 from .plan_validation import validate_analysis_plan, validate_plan_step
 from .planner import AgentPlanner, PlannerUnavailableError
 from .runtime import ToolRuntime
+from .refusal import explain_refusal
 
 logger = logging.getLogger(__name__)
 

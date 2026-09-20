@@ -22,27 +22,23 @@ from pydantic import ValidationError
 from ..contracts import (
     ActiveArtifactRef,
     ArtifactRef,
-    ExecuteSelection,
     ExecutionStatus,
-    Phase,
-    QuestionRequest,
     WebSearchArgs,
     WebUrlArgs,
 )
 from ..evidence.artifacts import LoadedArtifact
-from ..orchestration.execution import publish_recipe_payload
-from ..orchestration.materialise import materialise_series
-from ..orchestration.phases import PhaseViolation, require_action_allowed
 from ..tools import (
     LakehouseToolRequest,
     run_anomaly,
     run_causality,
     run_change_detection,
     run_compute,
+    run_lakehouse,
     run_web_search,
     run_web_url,
 )
 from ..tools.boundary import invalid_arguments_summary
+from ..tools._analytics import ToolInvocation
 from .catalogue import TOOL_CAPABILITIES
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
@@ -294,13 +290,12 @@ def _lakehouse_outcome(
         )
 
     t_exec_start = time.perf_counter()
-    call = materialise_series(
+    call = run_lakehouse(
         request=request,
         catalog=runtime.catalog,
         repo_root=runtime.repo_root,
-        phase=Phase.RECIPE_EXECUTION,
         run_id=run_id,
-        artifact_store=runtime.artifact_store,
+        store=runtime.artifact_store,
         parent=None,
     )
     result = call.result
@@ -494,14 +489,10 @@ _ANALYTICS_RUNNERS = {
 }
 
 
-def _worker_exec(pipe, runner, arguments, registry, repo_root, active, run_id):
+def _worker_exec(pipe, runner, arguments, repo_root, active, run_id):
     try:
-        if registry is None:
-            from ..scripts.registry import build_registry
-            registry = build_registry()
         call = runner(
             arguments,
-            registry=registry,
             repo_root=repo_root,
             active=active,
             run_id=run_id,
@@ -550,7 +541,7 @@ def _analytics_outcome(
     parent_conn, child_conn = ctx.Pipe()
     p = ctx.Process(
         target=_worker_exec,
-        args=(child_conn, runner, action.arguments, None, runtime.repo_root, active, run_id),
+        args=(child_conn, runner, action.arguments, runtime.repo_root, active, run_id),
     )
     p.start()
     child_conn.close()
@@ -654,20 +645,15 @@ def _analytics_outcome(
 
     t_pub_start = time.perf_counter()
     if result.status is ExecutionStatus.OK and call.payload is not None:
-        selection = ExecuteSelection(
-            decision="execute",
-            script_ref=call.payload.result.script_ref,
-            arguments=dict(action.arguments),
-        )
-        request = QuestionRequest(question_tr=f"[{action.action}]", active_artifact=active.ref)
         try:
-            answer = publish_recipe_payload(
+            answer = runtime.artifact_store.publish_analysis(
                 run_id=run_id,
-                selection=selection,
+                invocation=ToolInvocation(
+                    tool_name=action.action,
+                    arguments=dict(action.arguments),
+                ),
                 payload=call.payload,
-                request=request,
-                registry=runtime.registry,
-                artifact_store=runtime.artifact_store,
+                parent=active.ref,
             )
             table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
             if table is not None:
@@ -733,21 +719,6 @@ def execute_action(
 ) -> ActionOutcome:
     """Run one action for real, or refuse it inside an observation."""
     action = _normalise_optional_null_arguments(action)
-    try:
-        require_action_allowed(Phase.RECIPE_EXECUTION, action.action)
-    except PhaseViolation as exc:
-        return ActionOutcome(
-            observation=_observation(
-                action,
-                step_index=step_index,
-                status=ExecutionStatus.ERROR,
-                error_code="execution_failed",
-                warnings_tr=(str(exc),),
-                planned_ms=planned_ms,
-            ),
-            active=active,
-        )
-
     fingerprint = _fingerprint(action, active)
     if fingerprint in budget.spent_fingerprints:
         return _repeated_call_outcome(

@@ -1,4 +1,4 @@
-"""Command-line entry points for the first BDDK/EVDS raw data slice."""
+"""Command-line entry points for archiving BDDK/EVDS responses unchanged."""
 
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ def _month(value: str) -> tuple[int, int]:
 
 def _repo_root(value: str) -> Path:
     root = Path(value).resolve()
-    if not (root / "config" / "sources").is_dir() or not (root / "data").is_dir():
-        raise argparse.ArgumentTypeError("Repo kökü config/sources ve data içermelidir")
+    if not (root / "config").is_dir() or not (root / "data").is_dir():
+        raise argparse.ArgumentTypeError("Repo kökü config ve data içermelidir")
     return root
 
 
@@ -53,11 +53,6 @@ def parser() -> argparse.ArgumentParser:
     evds.add_argument("--start", required=True, metavar="GG-AA-YYYY")
     evds.add_argument("--end", required=True, metavar="GG-AA-YYYY")
 
-    first = commands.add_parser(
-        "first-slice", help="İlk konut örneği için BDDK bakiye + EVDS faiz verisini çek"
-    )
-    first.add_argument("--start", type=_month, default=(2021, 1), metavar="YYYY-AA")
-    first.add_argument("--end", type=_month, default=(2026, 6), metavar="YYYY-AA")
     return result
 
 
@@ -81,54 +76,16 @@ def main(argv: list[str] | None = None) -> int:
             _print_result(stored)
             return 0
 
-        if args.command == "evds":
-            api_key = _resolve_api_key()
-            stored = fetch_series_raw(
-                repo_root=root,
-                dataset_id=args.dataset_id,
-                series=args.series,
-                start_date=args.start,
-                end_date=args.end,
-                api_key=api_key,
-            )
-            _print_result(stored)
-            return 0
-
         api_key = _resolve_api_key()
-        config = json.loads(
-            (root / "config" / "metrics" / "housing_first_slice.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        bddk = config["bddk"]
-        stored = fetch_monthly_raw(
+        stored = fetch_series_raw(
             repo_root=root,
-            dataset_id=bddk["dataset_id"],
-            start_year=args.start[0],
-            start_month=args.start[1],
-            end_year=args.end[0],
-            end_month=args.end[1],
-            item_column=bddk["column_selector"],
-            party=bddk["party"],
-            period=bddk["period"],
-            currency=bddk["currency"],
+            dataset_id=args.dataset_id,
+            series=args.series,
+            start_date=args.start,
+            end_date=args.end,
+            api_key=api_key,
         )
         _print_result(stored)
-        start_date = f"01-{args.start[1]:02d}-{args.start[0]}"
-        end_day = monthrange(args.end[0], args.end[1])[1]
-        end_date = f"{end_day:02d}-{args.end[1]:02d}-{args.end[0]}"
-        for metric in config["evds"]:
-            if not metric.get("ingest_in_first_slice", False):
-                continue
-            stored = fetch_series_raw(
-                repo_root=root,
-                dataset_id=metric["dataset_id"],
-                series=[metric["series_code"]],
-                start_date=start_date,
-                end_date=end_date,
-                api_key=api_key,
-            )
-            _print_result(stored)
         return 0
     except Exception as exc:  # CLI boundary: return a concise, non-secret error.
         print(f"HATA: {exc}", file=sys.stderr)

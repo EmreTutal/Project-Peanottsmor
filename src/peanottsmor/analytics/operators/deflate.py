@@ -39,8 +39,8 @@ from .measures import deflate_output
 
 SCRIPT_REF = ScriptRef(script_id="deflate", version="1.0.0")
 
-#: Q02's rounding for the same quantity (`deflate_housing_credit.py`), so the
-#: recipe and the operator that generalises it agree digit for digit.
+#: Two decimal places, so a real value and the nominal one it is derived from
+#: agree digit for digit rather than differing only by rounding.
 PLACES = "0.01"
 
 

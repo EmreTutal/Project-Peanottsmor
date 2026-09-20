@@ -16,7 +16,7 @@ from typing import Literal
 
 from ..contracts import AnswerResponse, ArtifactRef, ExecutionStatus
 from ..evidence.artifacts import LoadedArtifact
-from ..orchestration.refusal import explain_refusal
+from .refusal import explain_refusal
 from .contracts import (
     AgentBudget,
     AgentObservation,

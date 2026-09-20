@@ -70,21 +70,14 @@ class DerivedColumn(BaseModel):
 
 
 class OperatorStep(BaseModel):
-    """One applied step, in the order it was applied.
-
-    Nearly redundant with `DerivedColumn`, and kept anyway: the column says what
-    a column is, the step says what the pipeline did. They come apart the moment
-    an operator produces no column -- a row filter, which `filter_months` will be
-    -- and a lineage that only listed columns would lose that step silently.
-    """
+    """One column-producing step, in the order it was applied."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     producer: ScriptRef
     arguments: dict[str, str | float | bool] = Field(default_factory=dict)
 
-    #: Empty when the step changed rows rather than adding a column.
-    produced_column: str = ""
+    produced_column: str = Field(min_length=1)
 
 
 class DerivedTable(BaseModel):

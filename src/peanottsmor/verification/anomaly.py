@@ -31,7 +31,7 @@ REGIME_PREFIX = "regime_"
 SCORE_TOLERANCE = 1e-3
 SEASONAL_PERIOD = 12
 MAD_TO_SIGMA = 1.4826
-#: Matches `analytics/recipes/anomaly.py::MIN_REGIME_GROUP_SIZE` -- written out
+#: Matches `analytics/anomaly.py::MIN_REGIME_GROUP_SIZE` -- written out
 #: again rather than imported, same as every other constant in this file. A
 #: group under this size is never scored by the recipe (too few points for a
 #: meaningful MAD); its score/flag cells are expected empty, not a value to

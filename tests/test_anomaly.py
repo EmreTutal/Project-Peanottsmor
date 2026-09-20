@@ -15,13 +15,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from peanottsmor.analytics.recipes import (
-    AnomalyParams,
-    HousingCreditRateParams,
-    analyze_housing_credit_rate,
-    detect_anomalies,
-)
-from peanottsmor.analytics.recipes.anomaly import (
+from peanottsmor.analytics.anomaly import AnomalyParams, detect_anomalies
+from peanottsmor.analytics.anomaly import (
     DESEASONALIZED_WARNING_TR,
     DISCLAIMER_TR,
     DROPPED_FIRST_ROW_WARNING_TR,
@@ -34,27 +29,30 @@ from peanottsmor.analytics.recipes.anomaly import (
     TRUNCATED_SUMMARY_WARNING_TR,
     UNLABELLED_REGIME_WARNING_TR,
 )
-from peanottsmor.analytics.recipes._common import table_sha256
-from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, ExecutionStatus
+from peanottsmor.analytics._series import table_sha256
+from peanottsmor.analytics.runtime import AnalysisContext as ExecutionContext
+from peanottsmor.analytics.runtime import AnalysisError as ScriptExecutionError
+from peanottsmor.contracts import ActiveArtifactRef, ExecutionStatus
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.scripts.registry import build_registry
-from peanottsmor.scripts.spec import ExecutionContext, ScriptExecutionError
+from peanottsmor.tools._analytics import ToolInvocation
 
 from support.analytics import (
+    CONTINUATION_REF,
     DERIVED,
     LOANS,
-    Q01_REF,
-    Q02_REF,
+    PUBLISHED_RATE,
     RATE,
     ROOT,
     SALES,
     SHIFT_INDEX,
     SPIKE_INDEX,
+    TABLE_REF,
     compact_size,
     context,
     dataset_rows,
     month_starts,
     noise,
+    publish_lakehouse_table,
     shifted_series,
     spike_series,
     stringified,
@@ -262,7 +260,7 @@ def test_a_second_run_on_its_own_output_is_refused_but_another_column_is_fine() 
     with pytest.raises(ScriptExecutionError) as caught:
         run(again, column=RATE)
     assert caught.value.error_code == "arguments_invalid"
-    other = detect_anomalies(AnomalyParams(column=LOANS), context(again, Q02_REF))
+    other = detect_anomalies(AnomalyParams(column=LOANS), context(again, CONTINUATION_REF))
     assert f"anomaly_{RATE}" in other.table_rows[0]
     assert f"anomaly_{LOANS}" in other.table_rows[0]
 
@@ -327,24 +325,15 @@ def test_derived_column_evidence_carries_its_lineage() -> None:
 
 
 def test_input_table_sha256_equals_the_hash_of_the_file_the_store_wrote() -> None:
-    q01 = analyze_housing_credit_rate(
-        HousingCreditRateParams(start_month="2021-01", end_month="2025-12"),
-        ExecutionContext(repo_root=ROOT),
-    )
     with tempfile.TemporaryDirectory() as directory:
         store = ArtifactStore(
             ROOT, artifact_root=Path(directory) / "artifacts", temp_root=Path(directory) / "tmp"
         )
-        selection = ExecuteSelection(
-            decision="execute", script_ref=Q01_REF,
-            arguments={"start_month": "2021-01", "end_month": "2025-12"},
-        )
-        published = store.publish(run_id="run_q01", selection=selection, payload=q01)
-        table = next(ref for ref in published.artifacts if ref.kind == "table")
-        loaded = store.load(ActiveArtifactRef(artifact_id=table.artifact_id, version=1))
+        call, loaded = publish_lakehouse_table(store)
+        table = call.artifact.table
 
         payload = detect_anomalies(
-            AnomalyParams(column=RATE),
+            AnomalyParams(column=PUBLISHED_RATE),
             ExecutionContext(
                 repo_root=ROOT, active_artifact=loaded.ref,
                 active_rows=loaded.rows, active_producer=loaded.producer,
@@ -352,30 +341,26 @@ def test_input_table_sha256_equals_the_hash_of_the_file_the_store_wrote() -> Non
         )
         assert payload.evidence["input_table_sha256"] == table.sha256
 
-        store.publish(
+        store.publish_analysis(
             run_id="run_anomaly",
-            selection=ExecuteSelection(
-                decision="execute", script_ref=SCRIPT_REF, arguments={"column": RATE}
+            invocation=ToolInvocation(
+                tool_name="anomaly", arguments={"column": PUBLISHED_RATE}
             ),
             payload=payload, parent=loaded.ref,
         )
         version_two = store.load(ActiveArtifactRef(artifact_id=table.artifact_id, version=2))
         assert version_two.producer == SCRIPT_REF
-        assert version_two.columns == (*loaded.columns, f"anomaly_{RATE}", f"anomaly_score_{RATE}")
+        assert version_two.columns == (
+            *loaded.columns,
+            f"anomaly_{PUBLISHED_RATE}",
+            f"anomaly_score_{PUBLISHED_RATE}",
+        )
         for before, after in zip(loaded.rows, version_two.rows, strict=True):
             assert {key: after[key] for key in before} == before
 
 
-def test_registry_entry_follows_the_existing_recipes() -> None:
-    registered = build_registry().lookup(SCRIPT_REF)
-    spec = registered.spec
-    assert spec.requires_active_artifact is True
-    assert spec.description_tr == (
-        "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez. "
-        "Değerleri düzeltmez veya temizlemez; aykırı ayları çıkarılmış ya da düzeltilmiş yeni "
-        "bir seri üretmez."
-    )
-    schema = spec.parameters_schema
+def test_tool_parameters_are_closed_and_bounded() -> None:
+    schema = AnomalyParams.model_json_schema()
     assert schema["additionalProperties"] is False
     assert schema["required"] == ["column"]
     assert schema["properties"]["threshold"]["minimum"] == 2.0
@@ -383,4 +368,3 @@ def test_registry_entry_follows_the_existing_recipes() -> None:
     assert set(schema["properties"]) == {
         "column", "transform", "threshold", "deseasonalize", "start_month", "end_month",
     }
-    assert registered.handler is detect_anomalies

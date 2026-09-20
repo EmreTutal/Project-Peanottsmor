@@ -15,14 +15,12 @@ katmanlarıdır.
 | `contracts/` | Modüller arası Pydantic sözleşmeleri |
 | `config/` | Ortam değişkenlerinden runtime ayarları |
 | `ingestion/`, `normalization/`, `curation/` | Bronze, Silver ve Gold veri hazırlama |
-| `scripts/` | Tool'ların kullandığı sürümlü analitik tanımların registry'si |
-| `orchestration/` | Agent tool'ları için yürütme, faz koruması ve ret açıklamaları |
 | `ui/` | Yalnız Agentic Data Analytics Streamlit yüzeyi |
 
 Temel kurallar:
 
 1. Model SQL, Python, dosya yolu veya fiziksel tablo adı üretemez.
 2. Büyük tablolar model bağlamına girmez; model yalnız şema ve özet görür.
-3. Her tool çağrısı tipli parametrelerle ve izin verilen fazda çalışır.
+3. Her tool çağrısı tipli parametrelerle ve doğrulanmış agent planındaki sırasıyla çalışır.
 4. Doğrulama geçmeden sonuç artifact olarak yayımlanmaz.
 5. Tamamlama kararını model değil `CompletionGate` verir.

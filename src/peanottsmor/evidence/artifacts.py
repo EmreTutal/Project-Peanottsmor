@@ -20,14 +20,26 @@ from ..contracts import (
     DerivedTable,
     ExecutionStatus,
     PREVIEW_ROWS,
-    RecipePayload,
+    AnalysisPayload,
     ScriptRef,
     SeriesTable,
     TableArtifactMetadata,
     VERIFIED_LIMITATION_CODES,
 )
-from ..scripts.spec import canonical_json
 from ..validation.dataset import file_sha256
+
+
+def canonical_json(payload: object) -> str:
+    """Stable, human-readable JSON for immutable artifact records."""
+
+    return json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        indent=2,
+        allow_nan=False,
+        separators=(",", ": "),
+    ) + "\n"
 
 
 class ArtifactStoreError(RuntimeError):
@@ -219,12 +231,12 @@ class ArtifactStore:
             evidence=evidence,
         )
 
-    def publish(
+    def publish_analysis(
         self,
         *,
         run_id: str,
-        selection: BaseModel,
-        payload: RecipePayload,
+        invocation: BaseModel,
+        payload: AnalysisPayload,
         parent: ActiveArtifactRef | None = None,
         artifact_id: str | None = None,
         answer_status: ExecutionStatus | None = None,
@@ -260,7 +272,7 @@ class ArtifactStore:
         try:
             table_path = temp / "table.csv"
             evidence_path = temp / "evidence.json"
-            selection_path = temp / "selection.json"
+            invocation_path = temp / "invocation.json"
             result_path = temp / "result.json"
             fieldnames = list(payload.table_rows[0])
             with table_path.open("w", encoding="utf-8", newline="") as handle:
@@ -270,8 +282,8 @@ class ArtifactStore:
             evidence_path.write_text(
                 canonical_json(payload.evidence), encoding="utf-8", newline="\n"
             )
-            selection_path.write_text(
-                canonical_json(selection.model_dump(mode="json")),
+            invocation_path.write_text(
+                canonical_json(invocation.model_dump(mode="json")),
                 encoding="utf-8",
                 newline="\n",
             )

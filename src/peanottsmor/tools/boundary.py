@@ -54,7 +54,7 @@ def invalid_arguments_summary(exc: ValidationError) -> dict[str, object]:
 
     Returned as `summary` (model-facing), never `warnings_tr` (user-facing):
     a field name like `claim_level` is an internal identifier, and
-    `orchestration/refusal.py`'s whole premise is that those never reach the
+    `agent/refusal.py`'s whole premise is that those never reach the
     person asking.
     """
 
@@ -236,8 +236,8 @@ def status_for_error_code(code: str) -> ExecutionStatus | None:
 def _summary_bytes(summary: dict[str, object]) -> int:
     """Size the summary as the model will receive it.
 
-    Deliberately not `scripts.registry.canonical_json`: that one indents for a
-    file someone reads, and charging the budget for indentation would refuse a
+    Deliberately not the artifact writer's indented JSON: charging the budget
+    for indentation would refuse a
     digest the model could hold. Compact, key-sorted, and counted in UTF-8
     bytes, so a Turkish warning costs what it actually costs.
     """

@@ -31,7 +31,7 @@ from ...contracts import (
     ScriptRef,
     TableColumn,
 )
-from ...scripts.spec import ScriptExecutionError
+from ..runtime import AnalysisError as ScriptExecutionError
 
 #: Refusals this package raises. All four are `invalid` at the boundary: each
 #: names something a planner can ask differently -- a column that exists, a name
@@ -166,37 +166,6 @@ def append_derived_column(
         update={
             "rows": rows,
             "derived_columns": (*table.derived_columns, column),
-            "lineage": (*table.lineage, step),
-        }
-    )
-
-
-def replace_rows(
-    table: DerivedTable,
-    *,
-    rows: Sequence[dict[str, str | float | None]],
-    producer: ScriptRef,
-    arguments: dict[str, str | float],
-) -> DerivedTable:
-    """Return the table with fewer rows, every column kept and the step logged.
-
-    The counterpart of `append_derived_column` for an operator that selects
-    periods instead of computing a column. `periods` is recomputed from the rows
-    that survived, because a table whose `periods` still listed the months it
-    dropped would make `rebase_index` report a base period as covered when the
-    filter had just removed it.
-
-    `OperatorStep.produced_column` stays empty here, which is the reason that
-    field exists separately from `DerivedColumn`: a lineage that only listed
-    columns would lose this step without a trace.
-    """
-
-    kept = tuple(dict(row) for row in rows)
-    step = OperatorStep(producer=producer, arguments=arguments)
-    return table.model_copy(
-        update={
-            "rows": kept,
-            "periods": tuple(str(row[table.period_column]) for row in kept),
             "lineage": (*table.lineage, step),
         }
     )

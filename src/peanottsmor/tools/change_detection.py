@@ -1,30 +1,32 @@
-"""`change_detection`: the public tool name for `change_point@1.0.0`.
-
-Mirrors `tools/lakehouse.py`: a typed entry point, the boundary from
-`tools/boundary.py`, and a call record the orchestrator can continue from. The
-method, its parameters and the verifiers are the recipe's; this file only
-gives it the name the brief uses.
-"""
+"""Public ``change_detection`` tool with explicit verification."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
 
-from ..analytics.recipes.change_point import SCRIPT_REF, ChangePointParams
+from ..analytics.change_detection import SCRIPT_REF, ChangePointParams, detect_change_points
+from ..contracts import ExecutionStatus
 from ..evidence import ArtifactStore, LoadedArtifact
-from ..scripts.registry import ScriptRegistry
-from ._analytics import AnalyticsCall, run_analytics_script
+from ..evidence.tool_claims import change_detection_claim
+from ..verification.values import change_point_values
+from ._analytics import AnalyticsCall, run_analytics_tool
 
 TOOL_NAME = "change_detection"
-#: The recipe's params model; `run_change_detection` validates arguments with it.
 RequestParams = ChangePointParams
+
+VERIFIER_IDS = (
+    "change_point.recompute",
+    "change_point.parent_columns_unchanged",
+    "change_point.regime_column_wellformed",
+    "common.evidence_binding",
+    "common.series_binding",
+)
 
 
 def run_change_detection(
     arguments: Mapping[str, object],
     *,
-    registry: ScriptRegistry,
     repo_root: Path,
     active: LoadedArtifact,
     run_id: str = "run_change_detection",
@@ -32,13 +34,19 @@ def run_change_detection(
 ) -> AnalyticsCall:
     """Find the months where one column's level or growth changed, or refuse inside the envelope."""
 
-    return run_analytics_script(
+    return run_analytics_tool(
         TOOL_NAME,
-        SCRIPT_REF,
         arguments,
-        registry=registry,
+        params_model=ChangePointParams,
+        handler=detect_change_points,
+        method_ref=SCRIPT_REF,
+        verifier_ids=VERIFIER_IDS,
+        requirement_id="R_change_points",
+        value_extractor=change_point_values,
+        renderer=change_detection_claim,
         repo_root=repo_root,
         active=active,
         run_id=run_id,
+        claimable_statuses=frozenset({ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}),
         store=store,
     )

@@ -27,6 +27,6 @@ class ScriptRef(BaseModel):
 
 
 class ScriptResult(ExecutionResult):
-    """Result of one primitive, recipe or operator-command execution."""
+    """Result of one analytics or operator execution."""
 
     script_ref: ScriptRef

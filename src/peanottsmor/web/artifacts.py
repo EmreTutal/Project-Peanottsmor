@@ -11,8 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..contracts import ArtifactRef, SourceLocation
-from ..evidence.artifacts import ArtifactStore, ArtifactStoreError
-from ..scripts.registry import canonical_json
+from ..evidence.artifacts import ArtifactStore, ArtifactStoreError, canonical_json
 from ..validation.dataset import file_sha256
 from .fetch import redact_url_for_storage
 from .parsers import ParsedDocument

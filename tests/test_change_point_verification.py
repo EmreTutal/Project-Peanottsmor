@@ -13,26 +13,40 @@ from pathlib import Path
 
 import pytest
 
-from peanottsmor.analytics.recipes import ChangePointParams, detect_change_points
-from peanottsmor.analytics.recipes.change_point import SCRIPT_REF
-from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection, ExecutionStatus
+from peanottsmor.analytics.change_detection import ChangePointParams, SCRIPT_REF, detect_change_points
+from peanottsmor.analytics.runtime import AnalysisContext as ExecutionContext
+from peanottsmor.contracts import ActiveArtifactRef, ExecutionStatus
 from peanottsmor.contracts.common import AssertionStatus
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.orchestration.engine import PLAN_TEMPLATES
-from peanottsmor.scripts.spec import ExecutionContext
+from peanottsmor.tools.change_detection import VERIFIER_IDS
+from peanottsmor.tools._analytics import ToolInvocation
 from peanottsmor.verification import (
     VERIFIERS,
     require_registered_verifiers,
-    verify_recipe_payload,
+    verify_tool_payload,
 )
 from peanottsmor.verification import change_point as cp
 from peanottsmor.verification.base import VerificationInput
+from peanottsmor.verification.values import change_point_values
 
 from test_change_point import LOANS, RATE, context, dataset_rows
 
 
 ROOT = Path(__file__).resolve().parents[1]
 REGIME = f"regime_{RATE}"
+
+
+class _Template:
+    verifier_ids = VERIFIER_IDS
+    satisfies_requirement_ids = ("R_change_points",)
+    requires_active_artifact = True
+
+
+PLAN_TEMPLATES = {"change_point": _Template()}
+
+
+def verify_recipe_payload(**kwargs):
+    return verify_tool_payload(value_extractor=change_point_values, **kwargs)
 
 
 @pytest.fixture(scope="module")
@@ -286,9 +300,9 @@ def test_verifiers_pass_on_the_published_csv_and_fail_once_it_is_tampered(rate_p
             ROOT, artifact_root=Path(directory) / "artifacts", temp_root=Path(directory) / "tmp"
         )
         parent = ActiveArtifactRef(artifact_id="artifact_cp", version=1)
-        store.publish(
+        store.publish_analysis(
             run_id="run_cp",
-            selection=ExecuteSelection(decision="execute", script_ref=SCRIPT_REF, arguments={"column": RATE}),
+            invocation=ToolInvocation(tool_name="change_detection", arguments={"column": RATE}),
             payload=rate_payload, parent=parent,
         )
         table_path = store.root / "artifact_cp" / "v0002" / "table.csv"

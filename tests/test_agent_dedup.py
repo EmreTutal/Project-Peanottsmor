@@ -11,7 +11,6 @@ from peanottsmor.contracts import (
     ExecutionStatus,
 )
 from peanottsmor.evidence.artifacts import LoadedArtifact
-from peanottsmor.scripts.registry import build_registry
 from support.agent import TOTAL_CREDIT, TOTAL_CREDIT_COL, make_runtime
 
 

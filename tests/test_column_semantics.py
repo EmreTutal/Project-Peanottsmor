@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -11,14 +12,25 @@ from peanottsmor.analytics.column_semantics import (
     lineage,
     resolve,
 )
-from peanottsmor.domains.finance import DATASET_COLUMN_SERIES
-from peanottsmor.analytics.recipes.banking_ratios import (
-    CREDIT_DEPOSIT_RATIO_COLUMN,
-    NPL_RATIO_COLUMN,
-)
-
 
 ROOT = Path(__file__).resolve().parents[1]
+
+#: The reviewed record the core discovers generically from `config/domains/*`.
+#: Read here as data rather than imported from a domain package, because the
+#: core must not depend on one and neither should its tests.
+DATASET_COLUMN_SERIES: dict[str, str] = json.loads(
+    (ROOT / "config" / "domains" / "finance" / "column_semantics.json").read_text(
+        encoding="utf-8"
+    )
+)["dataset_columns"]
+
+#: Two derived names the same record gives a lineage but no registration.
+CREDIT_DEPOSIT_RATIO_COLUMN = (
+    "bddk_total_credit_month_end_share_of_bddk_total_deposits_month_end"
+)
+NPL_RATIO_COLUMN = (
+    "bddk_nonperforming_loans_month_end_share_of_bddk_total_credit_month_end"
+)
 
 
 def test_every_numeric_dataset_column_resolves_to_a_ready_series() -> None:
@@ -127,9 +139,9 @@ def test_the_fallback_map_agrees_with_the_bindings_file() -> None:
 
 
 def test_a_series_that_is_not_ready_resolves_but_is_refused_by_a_recipe() -> None:
-    from peanottsmor.analytics.recipes import ChangePointParams, detect_change_points
+    from peanottsmor.analytics.change_detection import ChangePointParams, detect_change_points
     from peanottsmor.lakehouse import column_name
-    from peanottsmor.scripts.spec import ScriptExecutionError
+    from peanottsmor.analytics.runtime import AnalysisError as ScriptExecutionError
     from support.analytics import context, noise, synthetic_rows
 
     column = column_name("evds.bist_gold_close.try_per_gram")

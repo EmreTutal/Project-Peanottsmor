@@ -6,11 +6,7 @@ edilebilir komutları içerir. Ürün iş mantığı `src/peanottsmor/` altında
 - `build_agent_question_full_data.py`: lakehouse kataloğunun kullandığı geniş veri paketini üretir.
 - `build_catalog_bindings.py`: veri dosyaları ile seri kimlikleri arasındaki bağları üretir.
 - `build_medallion_evds_rate.py`: EVDS konut kredisi faiz serisinin Bronze → Silver → Gold dilimini kurar.
-- `validate_day1_handoff.py`, `validate_d01_bddk_gate.py`,
-  `validate_d02_evds_gate.py`, `validate_q01_bddk_weekly_gate.py`: veri kalite
-  ve teslim kapılarıdır.
-- `probe_mia_capabilities.py`: MIA uç noktasının agent planlayıcısı için gereken
-  temel yanıt kabiliyetini ölçer; normal test süitinin parçası değildir.
+- `validate_day1_handoff.py`: ilk veri paketinin checksum ve manifest bütünlüğünü doğrular.
 - `generate_q19_fixture.py`: güvenli web/OCR geliştirmesi için yerel fixture üretir.
 - `day1_handoff/`: ilk temiz veri paketini yeniden üretmeye yarayan tarihsel veri scriptleri.
 

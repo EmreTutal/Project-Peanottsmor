@@ -24,7 +24,6 @@ from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_blo
 QUESTION_WIDGET_KEY = "agent_question_input"
 _SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
 
-
 def _bridge_streamlit_secrets_into_env(st) -> None:
     """Expose deployment secrets to the environment-backed settings loader."""
 
@@ -140,6 +139,7 @@ def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
 def _clear_analysis(st) -> None:
     st.session_state.pop("agent_active_artifact", None)
     st.session_state.pop("agent_last_result", None)
+    st.session_state.pop(QUESTION_WIDGET_KEY, None)
 
 
 def _render_agent(st, settings: Settings) -> None:

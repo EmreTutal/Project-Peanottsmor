@@ -8,24 +8,38 @@ from pathlib import Path
 
 import pytest
 
-from peanottsmor.analytics.recipes import LaggedAssociationParams, analyze_lagged_association
-from peanottsmor.analytics.recipes.lagged_association import SCRIPT_REF
-from peanottsmor.contracts import ActiveArtifactRef, ExecuteSelection
+from peanottsmor.analytics.causality import LaggedAssociationParams, SCRIPT_REF, analyze_lagged_association
+from peanottsmor.contracts import ActiveArtifactRef
 from peanottsmor.contracts.common import AssertionStatus
 from peanottsmor.evidence import ArtifactStore
-from peanottsmor.orchestration.engine import PLAN_TEMPLATES
+from peanottsmor.tools.causality import VERIFIER_IDS
+from peanottsmor.tools._analytics import ToolInvocation
 from peanottsmor.verification import (
     VERIFIERS,
     require_registered_verifiers,
-    verify_recipe_payload,
+    verify_tool_payload,
 )
 from peanottsmor.verification import lagged_association as la
 from peanottsmor.verification.base import VerificationInput
+from peanottsmor.verification.values import lagged_association_values
 
 from support.analytics import (
     CAUSE, EFFECT, HYPOTHESIS, LOANS, RATE, ROOT, context, dataset_rows, lagged_pair,
     pair_rows as rows_of, stringified,
 )
+
+
+class _Template:
+    verifier_ids = VERIFIER_IDS
+    satisfies_requirement_ids = ("R_lagged_association",)
+    requires_active_artifact = True
+
+
+PLAN_TEMPLATES = {"lagged_association": _Template()}
+
+
+def verify_recipe_payload(**kwargs):
+    return verify_tool_payload(value_extractor=lagged_association_values, **kwargs)
 
 
 def _params(**overrides):
@@ -267,10 +281,10 @@ def test_verifiers_pass_on_the_published_csv_and_fail_once_it_is_tampered(suppor
             ROOT, artifact_root=Path(directory) / "artifacts", temp_root=Path(directory) / "tmp"
         )
         parent = ActiveArtifactRef(artifact_id="artifact_la", version=1)
-        store.publish(
+        store.publish_analysis(
             run_id="run_la",
-            selection=ExecuteSelection(
-                decision="execute", script_ref=SCRIPT_REF,
+            invocation=ToolInvocation(
+                tool_name="causality",
                 arguments={"cause_column": CAUSE, "effect_column": EFFECT,
                            "hypothesis_tr": HYPOTHESIS, "claim_level": "association"},
             ),

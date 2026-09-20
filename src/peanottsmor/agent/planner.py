@@ -179,12 +179,20 @@ class MiaAgentPlanner:
             ) from exc
         self.circuit_breaker.record_success()
         try:
-            return parse_agent_action(raw)
+            return parse_agent_action(
+                raw,
+                current_plan=current_plan,
+                completed_step_ids=completed_step_ids,
+            )
         except AgentActionError as exc:
             if not self.settings.enable_format_repair or not exc.repairable_format:
                 raise
         repaired = self._repair_format(raw, schema)
-        return parse_agent_action(repaired)
+        return parse_agent_action(
+            repaired,
+            current_plan=current_plan,
+            completed_step_ids=completed_step_ids,
+        )
 
     def _messages(
         self,

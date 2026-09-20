@@ -34,8 +34,12 @@ RULE = (
 FAILURE_CODE = "series_binding_rejected"
 
 #: ``comparison_only`` series may back a published comparison, not a standalone
-#: claim. Q18 is that comparison: EVDS BIST gold vs PDF quantity directions.
-COMPARISON_ONLY_ALLOWED_SCRIPT_IDS = frozenset({"analyze_bist_gold_web"})
+#: claim. The one recipe that was allowed to make that comparison was the
+#: hard-coded BIST gold analysis, removed with the rest of the per-question
+#: finance recipes; no registered recipe declares such a comparison today, so
+#: the allow-list is empty and every ``comparison_only`` series is refused. A
+#: recipe earns an entry here by making the comparison its published subject.
+COMPARISON_ONLY_ALLOWED_SCRIPT_IDS: frozenset[str] = frozenset()
 
 #: `.../src/peanottsmor/verification/series.py` -> repository root.
 _REPO_ROOT = Path(__file__).resolve().parents[3]

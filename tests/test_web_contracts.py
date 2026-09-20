@@ -101,7 +101,7 @@ def test_extracted_value_and_web_dataset_round_trip_decimal() -> None:
         currency="TRY",
         measure_type=MeasureType.STOCK,
         source=source,
-        extractor_ref=ScriptRef(script_id="extract_bddk_monthly_web", version="1.0.0"),
+        extractor_ref=ScriptRef(script_id="web_table_extract", version="1.0.0"),
     )
     dataset = WebDataset(
         document_artifact=ArtifactRef(

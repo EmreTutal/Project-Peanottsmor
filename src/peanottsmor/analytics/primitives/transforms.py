@@ -1,7 +1,7 @@
 """Deterministic series transforms shared by the analytics tools.
 
-Every analytics recipe (change_point, anomaly, lagged_association) brings a
-column onto a comparable scale through exactly these functions. No recipe
+Every analytics tool (change_detection, anomaly, causality) brings a
+column onto a comparable scale through exactly these functions. No tool
 re-implements a transform, so a rule such as "a stock is analysed as growth"
 lives in one place and is tested once.
 
