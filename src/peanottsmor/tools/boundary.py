@@ -1,7 +1,7 @@
 """The public tool boundary: where a raising library becomes a returned envelope.
 
-The public boundary returns `invalid` or `error` for expected failures and
-raises nothing at the orchestrator. Every library under
+`docs/TOOL_CONTRACT.md` section 2 says a tool returns `invalid` or `error` for
+expected failures and raises nothing at the orchestrator. Every library under
 `src/peanottsmor/` does the opposite, correctly: `LakehouseError` and
 `ArtifactStoreError` raise, because a library that returns a status object for
 each refusal makes its own callers write a status check around every line. This
@@ -25,10 +25,44 @@ import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
+from pydantic import ValidationError
+
 from ..contracts import ExecutionStatus, ScriptResult, ToolName, ToolResult
 
 # Section 2: "Keep it under roughly 1 KB." Made exact so it can be tested.
 SUMMARY_BYTE_LIMIT = 1024
+
+#: How many of a `ValidationError`'s own errors `invalid_arguments_summary`
+#: keeps. A handful is always enough for a planner to act on the first one,
+#: and keeping the list short is what makes the digest safe to hand to
+#: `summary` -- a wide-open list could itself trip `SUMMARY_BYTE_LIMIT` and
+#: get dropped whole by `_checked_summary`, throwing away the one piece of
+#: feedback this function exists to preserve.
+_INVALID_FIELDS_LIMIT = 5
+
+
+def invalid_arguments_summary(exc: ValidationError) -> dict[str, object]:
+    """Turn a params model's `ValidationError` into a planner-actionable digest.
+
+    Before this, every call site collapsed a `ValidationError` into its own
+    count (`f"... geçerli değil: {exc.error_count()} hata."`) or, for the
+    three envelope-only checks in `agent/executor.py`, nothing at all. Both
+    told the planner a call failed without ever naming the field, so a model
+    stuck on a missing or malformed argument had no way to repair it -- it
+    could only vary something else and try again, blind, which is exactly
+    the loop that leaves a run stuck on the same refusal every turn.
+
+    Returned as `summary` (model-facing), never `warnings_tr` (user-facing):
+    a field name like `claim_level` is an internal identifier, and
+    `orchestration/refusal.py`'s whole premise is that those never reach the
+    person asking.
+    """
+
+    fields = [
+        {"field": ".".join(str(part) for part in error["loc"]) or "(kök)", "problem": error["msg"]}
+        for error in exc.errors()[:_INVALID_FIELDS_LIMIT]
+    ]
+    return {"invalid_fields": fields}
 
 CRASH_ERROR_CODE = "tool_crashed"
 SUMMARY_TOO_LARGE_ERROR_CODE = "summary_too_large"
@@ -68,6 +102,13 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "panel_entity_unknown": ExecutionStatus.INVALID,
     "data_out_of_range": ExecutionStatus.INVALID,
     "missing_context": ExecutionStatus.INVALID,
+    "approval_required": ExecutionStatus.INVALID,
+    "source_policy_violation": ExecutionStatus.INVALID,
+    "unknown_source_adapter": ExecutionStatus.INVALID,
+    "policy_denied": ExecutionStatus.INVALID,
+    "multi_dataset_join_unsupported": ExecutionStatus.INVALID,
+    "mixed_grain_unsupported": ExecutionStatus.INVALID,
+    "dataset_stale_refused": ExecutionStatus.INVALID,
     # Operator refusals. All four name something a planner can state
     # differently: a column that is actually in the table, an output name not
     # already taken, an operator whose measure type accepts this column, a base
@@ -87,39 +128,14 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     # Our storage or our repository, not the caller's request.
     "series_not_materialised": ExecutionStatus.ERROR,
     "data_precondition_failed": ExecutionStatus.ERROR,
-    "execution_failed": ExecutionStatus.ERROR,
-    "schema_tampered_or_drifted": ExecutionStatus.ERROR,
-    "schema_drift_detected": ExecutionStatus.INVALID,
-    "dataset_stale_refused": ExecutionStatus.INVALID,
-    "quality_gate_failed": ExecutionStatus.ERROR,
-    # A source whose declared policy cannot be read is our repository's
-    # defect, not the caller's request: the fetch is refused rather than
-    # run under whatever defaults the adapter class happens to carry.
     "source_config_unreadable": ExecutionStatus.ERROR,
     "source_config_missing": ExecutionStatus.ERROR,
     "source_config_ambiguous": ExecutionStatus.ERROR,
     "source_config_invalid": ExecutionStatus.ERROR,
-    "unknown_source_adapter": ExecutionStatus.INVALID,
-    "dataset_not_found": ExecutionStatus.INVALID,
-    "policy_denied": ExecutionStatus.INVALID,
-    "coverage_incomplete": ExecutionStatus.INVALID,
-    "join_key_missing": ExecutionStatus.INVALID,
-    "join_cardinality_violation": ExecutionStatus.INVALID,
-    "series_binding_mismatch": ExecutionStatus.INVALID,
-    "mixed_grain_unsupported": ExecutionStatus.INVALID,
-    "join_semantics_incompatible": ExecutionStatus.INVALID,
-    "multi_dataset_join_unsupported": ExecutionStatus.INVALID,
-    "multi_series_cross_dataset_unsupported": ExecutionStatus.INVALID,
-    "approval_required": ExecutionStatus.INVALID,
-    "source_policy_violation": ExecutionStatus.INVALID,
-    # A route exists for the phrase, but nobody has confirmed that its
-    # series codes are the series its name claims. Fetching anyway is how
-    # an authoritative source publishes the wrong number.
-    "source_route_unverified": ExecutionStatus.INVALID,
-    "source_rate_limited": ExecutionStatus.INVALID,
-    "source_not_mapped": ExecutionStatus.INVALID,
-    "acquisition_budget_exhausted": ExecutionStatus.INVALID,
-    "acquisition_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "dataset_not_found": ExecutionStatus.ERROR,
+    "schema_drift_detected": ExecutionStatus.ERROR,
+    "schema_tampered_or_drifted": ExecutionStatus.ERROR,
+    "execution_failed": ExecutionStatus.ERROR,
     # Web boundary: caller-policy refusals.
     "url_invalid": ExecutionStatus.INVALID,
     "url_policy_denied": ExecutionStatus.INVALID,
@@ -135,19 +151,16 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     # honest; the bytes or the budget did not yield a claim. Mapping either to
     # `invalid` would invite a planner repair; mapping a timeout to `error`
     # would dress a limit as a defect.
-    # Bytes arrived and did not yield a usable series. Like a malformed
-    # document, that is the outside world failing to answer, not our storage
-    # failing: calling it an error would dress a source's bad month as a defect.
-    "acquisition_quality_failed": ExecutionStatus.INCONCLUSIVE,
-    # Same reasoning for a promoted document: the bytes were read and did
-    # not yield a series worth keeping. Nothing in our storage failed.
-    "promotion_quality_failed": ExecutionStatus.INCONCLUSIVE,
     "malformed_document": ExecutionStatus.INCONCLUSIVE,
     "parser_timeout": ExecutionStatus.INCONCLUSIVE,
     "search_backend_unavailable": ExecutionStatus.INCONCLUSIVE,
     "web_url_disabled": ExecutionStatus.INCONCLUSIVE,
     "search_no_results": ExecutionStatus.INCONCLUSIVE,
     "resource_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "source_rate_limited": ExecutionStatus.INCONCLUSIVE,
+    "acquisition_quality_failed": ExecutionStatus.INCONCLUSIVE,
+    "promotion_quality_failed": ExecutionStatus.INCONCLUSIVE,
+    "quality_gate_failed": ExecutionStatus.INCONCLUSIVE,
     "fetch_timeout": ExecutionStatus.INCONCLUSIVE,
     "content_too_large": ExecutionStatus.INCONCLUSIVE,
     "ocr_unavailable": ExecutionStatus.INCONCLUSIVE,

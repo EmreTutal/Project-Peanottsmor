@@ -84,6 +84,7 @@ _CONTINUATION_PHRASES = {
         "{column} sütununun {other_column} fiyat endeksiyle {base_period} "
         "fiyatlarına çevrilmiş reel değeri"
     ),
+    "conditional_flag": "{column} koşullu işareti",
 }
 
 

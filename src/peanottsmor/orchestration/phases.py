@@ -25,7 +25,6 @@ from ..contracts.evidence import AnalysisAssertion, Finding
 ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
     Phase.CLASSIFY: frozenset(),
     Phase.SERIES_GROUNDING: frozenset({"resolve_series", "lakehouse", "web_search"}),
-    Phase.DATA_ACQUISITION: frozenset({"acquire_source_series", "resolve_series", "lakehouse"}),
     Phase.METHOD_GROUNDING: frozenset({"resolve_series", "inspect_artifact"}),
     Phase.PLAN_VALIDATION: frozenset(),
     # `apply_operator` is here and nowhere else. An operator produces a derived
@@ -41,6 +40,14 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
             "change_detection",
             "lakehouse",
             "web_url",
+            # Agentic loop (src/peanottsmor/agent/): the model reaches these two
+            # from the same phase a plan already executes recipes in, rather
+            # than through a new phase. `compute` is the public name for
+            # `apply_operator` reached this way; `web_search` was previously
+            # unreachable outside SERIES_GROUNDING, but the loop treats it as
+            # ordinary evidence-gathering during execution, not grounding.
+            "compute",
+            "web_search",
         }
     ),
     Phase.RESULT_VERIFICATION: frozenset({"verify", "inspect_artifact"}),
@@ -58,7 +65,6 @@ ALLOWED_ACTIONS: dict[Phase, frozenset[ActionName]] = {
 PHASE_ORDER: tuple[Phase, ...] = (
     Phase.CLASSIFY,
     Phase.SERIES_GROUNDING,
-    Phase.DATA_ACQUISITION,
     Phase.METHOD_GROUNDING,
     Phase.PLAN_VALIDATION,
     Phase.RECIPE_EXECUTION,
@@ -77,14 +83,6 @@ ALLOWED_TRANSITIONS: dict[Phase, frozenset[Phase]] = {
         {Phase.SERIES_GROUNDING, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
     ),
     Phase.SERIES_GROUNDING: frozenset(
-        {
-            Phase.DATA_ACQUISITION,
-            Phase.METHOD_GROUNDING,
-            Phase.WAITING_FOR_USER,
-            Phase.INCONCLUSIVE,
-        }
-    ),
-    Phase.DATA_ACQUISITION: frozenset(
         {Phase.METHOD_GROUNDING, Phase.WAITING_FOR_USER, Phase.INCONCLUSIVE}
     ),
     Phase.METHOD_GROUNDING: frozenset(
@@ -112,7 +110,6 @@ ALLOWED_TRANSITIONS: dict[Phase, frozenset[Phase]] = {
         {
             Phase.CLASSIFY,
             Phase.SERIES_GROUNDING,
-            Phase.DATA_ACQUISITION,
             Phase.METHOD_GROUNDING,
             Phase.PLAN_VALIDATION,
             Phase.RESULT_VERIFICATION,

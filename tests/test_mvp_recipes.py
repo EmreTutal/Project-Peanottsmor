@@ -22,10 +22,8 @@ from peanottsmor.validation import load_housing_dataset
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_registry_lists_every_selectable_recipe_and_exports_deterministically() -> None:
-    # Sorted by script_id, and the list is the selector's whole menu: an entry
-    # appearing here that no plan template can compile is a question the model
-    # may choose and the runtime cannot answer.
+def test_registry_lists_every_verified_recipe_and_exports_deterministically() -> None:
+    # Sorted by script_id so the generated registry remains deterministic.
     registry = build_registry()
     assert [spec.script_ref.script_id for spec in registry.descriptors()] == [
         "analyze_bist_gold_web",
@@ -121,7 +119,7 @@ def test_q02_defaults_to_active_tables_last_month_and_preserves_every_cell() -> 
 
 
 def test_defaulted_base_month_is_surfaced_in_answer_and_warnings() -> None:
-    """The selector can drop a stated month; the fallback must never stay silent."""
+    """A missing stated month must never stay silent."""
 
     q01 = analyze_housing_credit_rate(
         HousingCreditRateParams(start_month="2021-01", end_month="2025-12"),
@@ -192,7 +190,7 @@ def test_q01_reads_its_numbers_through_the_catalog_not_a_named_column() -> None:
 
 
 def test_q01_evidence_names_the_snapshot_and_keeps_the_pinned_dataset_hash() -> None:
-    # The hash is pinned by the registered Q01/Q03 evidence contract, so the
+    # The hash is pinned in the day 2 gate and in the L3 plan for Q03, so the
     # migration is only value-preserving if it survives unchanged.
     payload = analyze_housing_credit_rate(
         HousingCreditRateParams(start_month="2021-02", end_month="2026-06"),

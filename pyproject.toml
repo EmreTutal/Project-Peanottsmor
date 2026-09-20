@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "peanottsmor"
 version = "0.1.0"
-description = "Traceable financial data ingestion and analysis for BDDK and EVDS"
+description = "Plan-first agentic analytics over traceable public data"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
@@ -27,11 +27,6 @@ dev = [
 ui = [
     "streamlit>=1.40",
 ]
-orchestration = [
-    "langgraph==1.2.11",
-    "langgraph-checkpoint==4.2.0",
-    "langgraph-checkpoint-sqlite==3.1.1",
-]
 web = [
     "Pillow>=10.0",
     "PyMuPDF>=1.24",
@@ -40,7 +35,6 @@ web = [
 
 [project.scripts]
 peanottsmor-ingest = "peanottsmor.ingestion.cli:main"
-peanottsmor = "peanottsmor.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -49,34 +43,9 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.pytest.ini_options]
-# `pytest` is the short feedback loop.  The complete historical/regression
-# suite remains available explicitly with `pytest tests`.
-testpaths = [
-    "tests/test_contracts.py",
-    "tests/test_ingestion.py",
-    "tests/test_normalization.py",
-    "tests/test_operators.py",
-    "tests/test_verification.py",
-    "tests/test_orchestration_engine.py",
-    "tests/test_tool_boundary.py",
-    "tests/test_d_gate_acceptance.py",
-    "tests/test_security_validation.py",
-    "tests/test_security_ssrf.py",
-    "tests/test_lakehouse_action.py",
-    "tests/test_lakehouse_binding.py",
-    "tests/test_source_adapters.py",
-    "tests/test_acquisition.py",
-    "tests/test_catalog_registration.py",
-    "tests/test_acquisition_orchestration.py",
-    "tests/test_schema_drift.py",
-    "tests/test_external_promotion.py",
-    "tests/test_dataset_freshness.py",
-    "tests/test_mia_selector.py",
-    "tests/test_safe_fetch.py",
-    "tests/test_web_contracts.py",
-    "tests/test_web_extractors.py",
-    "tests/test_mvp_end_to_end.py",
-]
+# Only `tests/` is collected: runtime artifact folders at the repo root
+# (`runtime/pytest-*`) are not tests and some are not even readable.
+testpaths = ["tests"]
 markers = [
     "live_search: opt-in SearXNG live smoke; skipped unless PEANOTTSMOR_LIVE_SEARCH=1",
 ]

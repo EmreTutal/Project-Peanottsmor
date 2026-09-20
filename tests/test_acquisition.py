@@ -20,10 +20,6 @@ from peanottsmor.lakehouse.adapters.evds_adapter import EvdsSourceAdapter
 from peanottsmor.lakehouse.adapters.registry import get_source_adapter
 from peanottsmor.lakehouse.source_config import load_source_config, policy_overrides
 from peanottsmor.lakehouse.adapters.protocol import BronzeRef
-from peanottsmor.orchestration.langgraph_adapter import (
-    CONFIRMATION_SCRIPT_IDS,
-    _acquisition_confirmation_question,
-)
 from peanottsmor.tools.acquire import (
     TOOL_NAME,
     AcquireToolRequest,
@@ -368,27 +364,6 @@ class AcquisitionPipelineTests(unittest.TestCase):
         # world failing to establish a claim, not our storage failing.
         self.assertEqual(call.result.status, ExecutionStatus.INCONCLUSIVE)
         self.assertEqual(call.result.error_code, "acquisition_quality_failed")
-
-    def test_confirmation_integration(self) -> None:
-        # An acquisition is not a registered recipe, so it is not in the recipe
-        # confirmation set; it has a gate of its own.
-        self.assertNotIn("acquire_source_series", CONFIRMATION_SCRIPT_IDS)
-
-        proposal = {
-            "source_id": "evds",
-            "dataset_id": "evds_monthly",
-            "series_codes": ("TP.DK.USD.A.YTL",),
-            "start_date": "01-01-2022",
-            "end_date": "01-12-2022",
-            "unit": "try",
-        }
-        question_text = _acquisition_confirmation_question(proposal)
-        self.assertIn("Bu dış kaynaktan veri çekme işlemini onaylıyor musunuz?", question_text)
-        self.assertIn("Kaynak: evds", question_text)
-        self.assertIn("Veri kümesi: evds_monthly", question_text)
-        self.assertIn("Seri kodları: TP.DK.USD.A.YTL", question_text)
-
-
 
 class SourceConfigFailsClosedTests(unittest.TestCase):
     """A policy nobody can read is not permission to fetch without one."""

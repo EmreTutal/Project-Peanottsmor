@@ -6,12 +6,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Borsa İstanbul Altın İşlemleri PDF'inden miktar ve hacimleri çıkarır, EVDS BIST altın kapanışı ile örtüşen aylarda yön karşılaştırması yapar; nedensellik iddiası yoktur.",
-      "domain": "finance",
-      "input_kind": "web_document",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "BIST altın işlemleri ve EVDS fiyat yönü",
@@ -30,7 +25,6 @@
         "title": "AnalyzeBistGoldWebParams",
         "type": "object"
       },
-      "public_tool": "web_url",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -43,12 +37,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Tüketici kredisi kırılımını; konut, taşıt ve ihtiyaç kredilerinin ay sonu tüketici kredileri içindeki payını ve nominal/reel yıllık değişimini hesaplar. Payda toplam tüketici kredileridir; toplam kredi veya toplam kredi stoku içindeki pay sorularında bu tarif kullanılmaz.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Tüketici kredileri yıl sonu kırılımı ve dağılımı",
@@ -75,7 +64,6 @@
         "title": "ConsumerLoanCompositionParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -88,12 +76,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "BDDK aylık toplam kredi ve toplam mevduat stoklarını, kredi/mevduat oranını ve oranın aylık yüzde-puan farkını gösterir; en hızlı artış ve düşüş aylarını belirler.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Toplam kredi/mevduat oranı",
@@ -118,7 +101,6 @@
         "title": "CreditDepositRatioParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -131,12 +113,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Aylık konut kredisi stokunu (bakiye, TL) ve konut kredisi faiz oranını (%) gösterir; faiz düşüşlerini ve kredi stokunun artmadığı ayları işaretler.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Konut kredisi bakiyesi ve faiz oranı",
@@ -161,7 +138,6 @@
         "title": "HousingCreditRateParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -174,12 +150,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "BDDK aylık takipteki alacak ve toplam kredi stoklarından takipteki alacak oranını hesaplar; aylık oran değişimini pay ve payda katkılarına tam uzlaştırarak ayırır. Payda yalnız toplam kredilerdir; toplam aktif, menkul değer veya başka bir paydaya göre pay hesaplamaz.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Takipteki alacakların toplam kredilere oranı",
@@ -204,7 +175,6 @@
         "title": "NonperformingLoanRatioParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -217,12 +187,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Bir FinTürk çeyreğinde il bazında toplam nakdi kredi, toplam mevduat ve kredi/mevduat oranını hesaplayıp ilk ve son grupları gösterir.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İllere göre kredi/mevduat dengesi",
@@ -249,7 +214,6 @@
         "title": "ProvinceCreditDepositParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -262,12 +226,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "İki FinTürk çeyreği arasında illerin kişi başına kredi ve mevduatını ulusal TÜFE ile reel hale getirip ayrı büyüme sıralamaları ve kesişimlerini gösterir.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İllerde kişi başına reel kredi ve mevduat büyümesi",
@@ -306,7 +265,6 @@
         "title": "ProvinceRealPerCapitaGrowthParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -319,12 +277,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "İki FinTürk çeyreği arasında yalnızca turizm ve tarım kredi stoklarının 81 il içindeki paylarını, uç-dönem sıralamalarını, CR10 ve HHI yoğunlaşma ölçülerini karşılaştırır. İnşaat dahil başka bir sektörün ağırlığını veya yoğunlaşmasını hesaplamaz.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İllerde turizm ve tarım kredisi yoğunlaşması",
@@ -363,7 +316,6 @@
         "title": "ProvinceSectorConcentrationParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -376,12 +328,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "zaman serisi tanılama"
-      ],
       "description_tr": "Aylık bir seride kendi örüntüsüne uymayan ayları işaretler. Hata veya neden belirtmez. Değerleri düzeltmez veya temizlemez; aykırı ayları çıkarılmış ya da düzeltilmiş yeni bir seri üretmez.",
-      "domain": "core",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Aykırı ay tespiti",
@@ -458,7 +405,6 @@
         "title": "AnomalyParams",
         "type": "object"
       },
-      "public_tool": "anomaly",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -471,12 +417,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "aktif tabloya seri ekleme"
-      ],
       "description_tr": "Katalogda kayıtlı bir ila üç aylık seriyi, aktif tablonun aylarıyla eşleştirerek yeni sütun olarak ekler; önceki sütunları korur ve dönemi aktif tablodan alır. Seri tablonun bütün aylarını kapsamalıdır. Hesap yapmaz; aynı seriyi ekleyen daha dar bir tarif varsa o seçilir, aktif tablo yoksa kullanılmaz. Yalnız aylık seri ekler; günlük veya haftalık seriyi aylığa çevirmez, il veya bölge kırılımı eklemez.",
-      "domain": "core",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Aktif tabloya katalogdan seri ekleme",
@@ -501,7 +442,6 @@
         "title": "AppendCatalogSeriesParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -514,13 +454,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "aktif tabloya seri ekleme",
-        "onaylı dış kaynak serileri"
-      ],
       "description_tr": "Kullanıcının verdiği HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık seriyi, kullanıcı birim ve ölçü türünü onayladıktan sonra aktif tabloya aynı aylarla eşleştirerek yeni sütun olarak ekler. Varsayılan hizalama tam kapsamdır; kullanıcı iki seriyi ortak dönemde karşılaştırmak istediğini açıkça söylerse alignment_policy=intersection ile tablo ortak aylara kırpılır ve bu söylenir. Aktif tablo yoksa veya seri katalogdaysa kullanılmaz.",
-      "domain": "core",
-      "input_kind": "active_external_source",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Aktif tabloya dış kaynaktan seri ekleme",
@@ -602,7 +536,6 @@
         "title": "AppendExternalSeriesParams",
         "type": "object"
       },
-      "public_tool": "web_url",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -615,12 +548,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Yalnizca aktif Q02 reel konut kredisi tablosuna aylik Konut Fiyat Endeksini (KFE) yeni sutun olarak ekler ve onceki butun hucreleri korur. Kullanici mevcut tabloya KFE, konut fiyat endeksi veya konut fiyatlari sutunu eklemek istediginde bu tarif dogrudan ve tam eslesmedir; iliski veya nedensellik testi yapmaz. Yalniz Turkiye geneli KFE'yi ekler. Soru bir il, sehir veya bolge adi iceriyorsa (or. Istanbul, Ankara, Izmir, Ege) bu tarif secilmez; il veya bolge bazli endeks katalogda yoktur.",
-      "domain": "finance",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Konut Fiyat Endeksini aktif tabloya ekleme",
@@ -631,7 +559,6 @@
         "title": "HousingPriceIndexParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -644,12 +571,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Yalnızca aktif Q02 tablosuna ipotekli satışların toplam konut satışlarındaki payını, oranını veya yüzdesini yeni sütun olarak ekler; faiz düşüş aylarındaki yönü betimsel sayar. Kullanıcı aktif tabloya ipotekli satış payı/oranı/yüzdesi eklemeyi istediğinde bu tarif doğrudan ve tam eşleşmedir.",
-      "domain": "finance",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "İpotekli konut satış payını ekleme",
@@ -660,7 +582,6 @@
         "title": "MortgagedSalesShareParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -673,16 +594,204 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "aktif tablo dönüşümleri"
-      ],
       "description_tr": "Aktif tablodaki bir veya iki sütundan tek bir yeni sütun hesaplar: iki sütunun oranı (ratio), aylık fark (delta), aylık yüzde değişim (pct_change), bir baz ay = 100 endeks (rebase_index) veya tablodaki bir fiyat endeksiyle reel değer (deflate). Önceki sütunları korur, yeni veri getirmez. Aynı sütunu üreten daha dar bir tarif varsa o seçilir; kırılma, aykırı ay veya ilişki analizi yapmaz. Değişimi yalnız bir önceki aya göre hesaplar; yıllık (12 aylık) değişim, hareketli ortalama veya kümülatif toplam hesaplamaz.",
-      "domain": "core",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Aktif tabloya hesaplanmış sütun ekleme",
       "parameters_schema": {
+        "$defs": {
+          "BooleanPredicate": {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "discriminator": {
+                    "mapping": {
+                      "all": "#/$defs/BooleanPredicate",
+                      "any": "#/$defs/BooleanPredicate",
+                      "comparison": "#/$defs/ComparisonPredicate",
+                      "not": "#/$defs/NotPredicate"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/ComparisonPredicate"
+                    },
+                    {
+                      "$ref": "#/$defs/BooleanPredicate"
+                    },
+                    {
+                      "$ref": "#/$defs/NotPredicate"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "title": "Items",
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "all",
+                  "any"
+                ],
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "items"
+            ],
+            "title": "BooleanPredicate",
+            "type": "object"
+          },
+          "ColumnOperand": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "column",
+                "default": "column",
+                "title": "Kind",
+                "type": "string"
+              },
+              "name": {
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "title": "ColumnOperand",
+            "type": "object"
+          },
+          "ComparisonPredicate": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "comparison",
+                "default": "comparison",
+                "title": "Kind",
+                "type": "string"
+              },
+              "left": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ColumnOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/LiteralOperand"
+                  }
+                ],
+                "title": "Left"
+              },
+              "op": {
+                "enum": [
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte",
+                  "eq",
+                  "ne"
+                ],
+                "title": "Op",
+                "type": "string"
+              },
+              "right": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ColumnOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/LiteralOperand"
+                  }
+                ],
+                "title": "Right"
+              }
+            },
+            "required": [
+              "op",
+              "left",
+              "right"
+            ],
+            "title": "ComparisonPredicate",
+            "type": "object"
+          },
+          "LiteralOperand": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "literal",
+                "default": "literal",
+                "title": "Kind",
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ],
+                "title": "Value"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "title": "LiteralOperand",
+            "type": "object"
+          },
+          "NotPredicate": {
+            "additionalProperties": false,
+            "properties": {
+              "item": {
+                "discriminator": {
+                  "mapping": {
+                    "all": "#/$defs/BooleanPredicate",
+                    "any": "#/$defs/BooleanPredicate",
+                    "comparison": "#/$defs/ComparisonPredicate",
+                    "not": "#/$defs/NotPredicate"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/ComparisonPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/BooleanPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/NotPredicate"
+                  }
+                ],
+                "title": "Item"
+              },
+              "kind": {
+                "const": "not",
+                "default": "not",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item"
+            ],
+            "title": "NotPredicate",
+            "type": "object"
+          }
+        },
         "additionalProperties": false,
         "description": "Flat on purpose: a small model fills named optional fields more reliably\nthan it picks a branch of a union.",
         "properties": {
@@ -701,19 +810,39 @@
             "title": "Base Period"
           },
           "column": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Aktif tablodaki ana sütunun adı (oranda pay, deflate'te nominal seri).",
-            "minLength": 1,
-            "title": "Column",
+            "title": "Column"
+          },
+          "null_policy": {
+            "default": "propagate",
+            "description": "Yalnız conditional_flag için eksik değer politikası (propagate, false, true).",
+            "enum": [
+              "propagate",
+              "false",
+              "true"
+            ],
+            "title": "Null Policy",
             "type": "string"
           },
           "operation": {
-            "description": "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; delta: aylık fark; rebase_index: base_period = 100; deflate: other_column fiyat endeksiyle base_period fiyatlarına çevirme",
+            "description": "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; delta: aylık fark; rebase_index: base_period = 100; deflate: other_column fiyat endeksiyle base_period fiyatlarına çevirme; conditional_flag: predicate AST ile koşullu işaret",
             "enum": [
               "ratio",
               "pct_change",
               "delta",
               "rebase_index",
-              "deflate"
+              "deflate",
+              "conditional_flag"
             ],
             "title": "Operation",
             "type": "string"
@@ -731,16 +860,60 @@
             "default": null,
             "description": "Yalnız ratio (payda) ve deflate (fiyat endeksi) için; diğerlerinde boş.",
             "title": "Other Column"
+          },
+          "output_column": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız conditional_flag için üretilecek boolean sütunun adı.",
+            "title": "Output Column"
+          },
+          "predicate": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "all": "#/$defs/BooleanPredicate",
+                    "any": "#/$defs/BooleanPredicate",
+                    "comparison": "#/$defs/ComparisonPredicate",
+                    "not": "#/$defs/NotPredicate"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/ComparisonPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/BooleanPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/NotPredicate"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız conditional_flag için koşul ağacı (AST).",
+            "title": "Predicate"
           }
         },
         "required": [
-          "operation",
-          "column"
+          "operation"
         ],
         "title": "ApplyOperatorParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -753,12 +926,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "katalog serilerinden genel tablolar"
-      ],
       "description_tr": "Yalnızca katalogda hazır ve tekil biçimde eşleşen aylık serileri kullanıcının dönem aralığında tek tabloya getirir. Oran, reel seri, ilişki veya nedensellik üretmez; soruya özel tariflerin yerine seçilmez.",
-      "domain": "core",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Katalogdaki serilerden genel aylık tablo",
@@ -793,7 +961,6 @@
         "title": "RegisteredSeriesTableParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -806,12 +973,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "zaman serisi tanılama"
-      ],
       "description_tr": "Aylık bir serinin ortalama seviyesinin veya büyüme hızının değiştiği tarihleri bulur. Neden belirtmez. Aktif tablodaki bir sütunun 'seviyesi ne zaman değişti', 'ne zaman kırıldı' veya 'rejim değiştirdi' soruları bu tarife gider; tabloyu yeniden üretmez.",
-      "domain": "core",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Kırılma noktası tespiti",
@@ -884,7 +1046,6 @@
         "title": "ChangePointParams",
         "type": "object"
       },
-      "public_tool": "change_detection",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -897,10 +1058,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [],
       "description_tr": "Nominal bir kolonu, tabloda bulunan bir fiyat endeksi kolonunu kullanarak seçilen baz dönemin fiyatlarıyla ifade eder.",
-      "domain": "core",
-      "input_kind": "step_table",
       "kind": "operator",
       "lifecycle": "stable",
       "name_tr": "Reel hale getirme",
@@ -943,12 +1101,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Aktif Q01 tablosunun nominal kolonlarını korur ve seçilen referans ay TÜFE'siyle reel konut kredisi kolonu ekler.",
-      "domain": "finance",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Konut kredisini reel hale getirme",
@@ -973,7 +1126,6 @@
         "title": "DeflateHousingCreditParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -986,10 +1138,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [],
       "description_tr": "Seçilen kolonun bir önceki döneme göre farkını ekler; faiz kolonlarında birim yüzde puandır.",
-      "domain": "core",
-      "input_kind": "step_table",
       "kind": "operator",
       "lifecycle": "stable",
       "name_tr": "Dönemlik değişim",
@@ -1020,12 +1169,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "BDDK Aylık Bülten Excel'inden 2024 konut kredisi ay sonu stoklarını hücre konumlarıyla okur; yeni kullandırım üretmez, stok/akım sınırını doğrulanmış limitation olarak yayımlar.",
-      "domain": "finance",
-      "input_kind": "web_document",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "BDDK aylık konut kredisi stoku (web)",
@@ -1066,7 +1210,6 @@
         "title": "ExtractBddkMonthlyWebParams",
         "type": "object"
       },
-      "public_tool": "web_url",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -1079,10 +1222,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [],
       "description_tr": "Adlandırılmış bir koşulu sağlayan dönemleri tutar; koşul kümesi kapalıdır, serbest ifade kabul edilmez.",
-      "domain": "core",
-      "input_kind": "step_table",
       "kind": "operator",
       "lifecycle": "stable",
       "name_tr": "Dönem süzme",
@@ -1131,12 +1271,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Konut kredisi stokunun toplam kredi stokuna oranını yüzde olarak verir ve payın aydan aya farkını yüzde puan olarak ekler. Aktif tablo gerektirmez.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Konut kredisinin toplam kredi içindeki payı",
@@ -1161,7 +1296,6 @@
         "title": "HousingCreditShareParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -1174,12 +1308,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "zaman serileri arası ilişki"
-      ],
       "description_tr": "İki seri arasında gecikmeli ilişkiyi varsayım kontrolleriyle tarar ve dereceli bir hüküm verir. Nedensellik kanıtlamaz.",
-      "domain": "core",
-      "input_kind": "active_artifact",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Gecikmeli ilişki taraması",
@@ -1270,7 +1399,6 @@
         "title": "LaggedAssociationParams",
         "type": "object"
       },
-      "public_tool": "causality",
       "requires_active_artifact": true,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -1283,12 +1411,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "onaylı dış kaynak serileri"
-      ],
       "description_tr": "Yeni bir HTTPS URL, PDF, Excel, metin veya görseldeki tek aylık seriyi; dönem/değer etiketleri, birim ve ölçü türü kullanıcıca açıkça onaylandıysa tabloya alır. Bilinen BDDK/EVDS sorularını veya mevcut web tariflerini devralmaz ve semantik tahmin etmez.",
-      "domain": "core",
-      "input_kind": "external_source",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Onaylı dış kaynaktan aylık seri alma",
@@ -1370,7 +1493,6 @@
         "title": "ExternalMonthlySeriesParams",
         "type": "object"
       },
-      "public_tool": "web_url",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -1383,10 +1505,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [],
       "description_tr": "Seçilen seviye kolonunun bir önceki döneme göre yüzde değişimini ekler; oran ve faiz kolonlarına uygulanamaz.",
-      "domain": "core",
-      "input_kind": "step_table",
       "kind": "operator",
       "lifecycle": "stable",
       "name_tr": "Dönemlik yüzde değişim",
@@ -1417,10 +1536,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [],
       "description_tr": "Bir kolonun diğerine oranını yüzde olarak ekler; iki kolon aynı ölçü tipinde ve aynı birimde olmalıdır.",
-      "domain": "core",
-      "input_kind": "step_table",
       "kind": "operator",
       "lifecycle": "stable",
       "name_tr": "Pay hesaplama",
@@ -1457,12 +1573,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Konut kredisi stokunu seçilen baz ayın TÜFE'siyle reel hale getirir, baz ay 100 olacak şekilde endeksler ve reel stokun aylık yüzde değişimini ekler. Baz ay zorunludur.",
-      "domain": "finance",
-      "input_kind": "catalog",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "Reel konut kredisi endeksi",
@@ -1493,7 +1604,6 @@
         "title": "RealHousingCreditIndexParams",
         "type": "object"
       },
-      "public_tool": "lakehouse",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
@@ -1506,10 +1616,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [],
       "description_tr": "Seçilen seviye kolonunu verilen baz dönem 100 olacak şekilde endeksler; baz dönem tabloda olmalıdır.",
-      "domain": "core",
-      "input_kind": "step_table",
       "kind": "operator",
       "lifecycle": "stable",
       "name_tr": "Baz döneme endeksleme",
@@ -1546,12 +1653,7 @@
         "recipe_execution"
       ],
       "audience": "planner",
-      "capability_categories": [
-        "finans analizleri"
-      ],
       "description_tr": "Görselden etiketli toplam kredi stoklarını okur, BDDK aylık lakehouse serisiyle uzlaştırır ve eşleşirse yüzde değişimi bağımsız hesaplar.",
-      "domain": "finance",
-      "input_kind": "web_document",
       "kind": "recipe",
       "lifecycle": "stable",
       "name_tr": "OCR toplam kredi ve lakehouse uzlaştırması",
@@ -1595,56 +1697,10 @@
         "title": "Params",
         "type": "object"
       },
-      "public_tool": "web_url",
       "requires_active_artifact": false,
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "reconcile_ocr_credit_web",
-        "version": "1.0.0"
-      }
-    },
-    {
-      "allowed_phases": [
-        "recipe_execution"
-      ],
-      "audience": "planner",
-      "capability_categories": [
-        "bankacılık oranları",
-        "zaman serisi tanılama"
-      ],
-      "description_tr": "Tek soruda dört doğrulanmış adımı sırayla çalıştırır: takipteki alacaklar ile toplam kredileri tek tabloya getirir, takipteki alacakların toplam kredilere oranını kurar, oranın aylık değişimini (yüzde puan) hesaplar ve bu değişimde sıra dışı ayları işaretler. Soru oran, değişim ve sıra dışı ayların üçünü birlikte istiyorsa seçilir; yalnız oran veya yalnız oran değişimi isteniyorsa ilgili tarif seçilir.",
-      "domain": "finance",
-      "input_kind": "catalog",
-      "kind": "workflow",
-      "lifecycle": "stable",
-      "name_tr": "Oran, aylık değişim ve sıra dışı aylar (4 adımlı iş akışı)",
-      "parameters_schema": {
-        "additionalProperties": false,
-        "description": "The only choice left to the model: the window, when the user states one.",
-        "properties": {
-          "end_month": {
-            "default": "2026-06",
-            "description": "Kullanıcı bir bitiş ayı söylediyse (YYYY-MM); yoksa boş bırak.",
-            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
-            "title": "End Month",
-            "type": "string"
-          },
-          "start_month": {
-            "default": "2021-01",
-            "description": "Kullanıcı bir başlangıç ayı söylediyse (YYYY-MM); yoksa boş bırak.",
-            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
-            "title": "Start Month",
-            "type": "string"
-          }
-        },
-        "title": "RatioChangeAnomalyParams",
-        "type": "object"
-      },
-      "public_tool": "anomaly",
-      "requires_active_artifact": false,
-      "result_contract": "ScriptResult",
-      "script_ref": {
-        "script_id": "workflow_ratio_change_anomaly",
         "version": "1.0.0"
       }
     }

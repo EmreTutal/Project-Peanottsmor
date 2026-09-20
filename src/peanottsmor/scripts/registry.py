@@ -110,15 +110,12 @@ from ..analytics.recipes.change_point import (
 from ..analytics.recipes.lagged_association import (
     DEFINITION as LAGGED_ASSOCIATION_DEFINITION,
 )
-from ..contracts import ScriptRef, ToolName
+from ..contracts import ScriptRef
 from ..domains.finance.definitions import promote_finance_recipes
 from .spec import (
-    DomainId,
-    InputKind,
     RecipeDefinition,
     RegisteredOperator,
     RegisteredScript,
-    RegisteredWorkflow,
     ScriptSpec,
     canonical_json,
 )
@@ -130,33 +127,16 @@ class RegistryError(RuntimeError):
 
 class ScriptRegistry:
     def __init__(
-        self, entries: tuple[RegisteredScript | RegisteredOperator | RegisteredWorkflow, ...]
+        self, entries: tuple[RegisteredScript | RegisteredOperator, ...]
     ) -> None:
         by_key: dict[
-            tuple[str, str], RegisteredScript | RegisteredOperator | RegisteredWorkflow
+            tuple[str, str], RegisteredScript | RegisteredOperator
         ] = {}
         for entry in entries:
             key = (entry.spec.script_ref.script_id, entry.spec.script_ref.version)
             if key in by_key:
                 raise RegistryError(f"Duplicate script registration: {key}")
             by_key[key] = entry
-            if entry.spec.kind in ("recipe", "workflow"):
-                if entry.spec.public_tool is None:
-                    raise RegistryError(f"Selectable script lacks public_tool metadata: {key}")
-                if not entry.spec.capability_categories:
-                    raise RegistryError(
-                        f"Selectable script lacks capability metadata: {key}"
-                    )
-            elif entry.spec.public_tool is not None:
-                raise RegistryError(f"Operator cannot expose a public tool: {key}")
-            active_input = entry.spec.input_kind in {
-                "active_artifact",
-                "active_external_source",
-            }
-            if entry.spec.requires_active_artifact != active_input:
-                raise RegistryError(
-                    f"Active-artifact routing metadata disagrees for script: {key}"
-                )
         self._by_key = by_key
 
     def lookup(self, ref: ScriptRef) -> RegisteredScript:
@@ -184,55 +164,17 @@ class ScriptRegistry:
             )
         return entry
 
-    def lookup_workflow(self, ref: ScriptRef) -> RegisteredWorkflow | None:
-        """The bounded workflow registered under `ref`, or None if it is not one.
-
-        Returns None rather than raising: callers ask this to decide which path a
-        selection takes, and "not a workflow" is the ordinary answer.
-        """
-
-        entry = self._by_key.get((ref.script_id, ref.version))
-        return entry if isinstance(entry, RegisteredWorkflow) else None
-
-    def resolve_ref(self, script_id: str) -> ScriptRef:
-        """The registered ref for `script_id`, version included.
-
-        A caller that needs a specific script by name -- a deterministic
-        fallback, say -- must not spell its version itself: a hand-written
-        `"1.0.0"` keeps compiling after the script is versioned up and then
-        fails at plan compilation with a reference to a script that no longer
-        exists under that number.
-        """
-
-        matches = sorted(
-            {key for key in self._by_key if key[0] == script_id}
-        )
-        if not matches:
-            raise RegistryError(f"Script is not registered: {script_id}")
-        if len(matches) > 1:
-            versions = ", ".join(version for _, version in matches)
-            raise RegistryError(
-                f"{script_id} birden fazla sürümle kayıtlı ({versions}); "
-                "sürüm açıkça belirtilmeli"
-            )
-        return ScriptRef(script_id=matches[0][0], version=matches[0][1])
-
-    def selectable(self) -> tuple[ScriptSpec, ...]:
-        """The selector's whole menu: recipes and bounded workflows, never operators.
-
-        Kept apart from `descriptors()`, whose recipe-only default other callers
-        rely on. A workflow is on the menu because the model may pick it; what it
-        runs is still decided by its `build_steps`, not by the model.
-        """
-
-        return tuple(
-            entry.spec
-            for _, entry in sorted(self._by_key.items(), key=lambda item: item[0])
-            if entry.spec.kind in ("recipe", "workflow")
-        )
+    def _entry(
+        self, ref: ScriptRef
+    ) -> RegisteredScript | RegisteredOperator:
+        key = (ref.script_id, ref.version)
+        try:
+            return self._by_key[key]
+        except KeyError as exc:
+            raise RegistryError(f"Script is not registered: {ref.script_id}@{ref.version}") from exc
 
     def capability_categories(self) -> tuple[str, ...]:
-        """User-facing capability groups declared by registered recipes."""
+        """User-facing capability groups declared by verified recipes."""
 
         categories = {
             category
@@ -242,26 +184,10 @@ class ScriptRegistry:
         }
         return tuple(sorted(categories, key=str.casefold))
 
-    def _entry(
-        self, ref: ScriptRef
-    ) -> RegisteredScript | RegisteredOperator | RegisteredWorkflow:
-        key = (ref.script_id, ref.version)
-        try:
-            return self._by_key[key]
-        except KeyError as exc:
-            raise RegistryError(f"Script is not registered: {ref.script_id}@{ref.version}") from exc
-
     def descriptors(
-        self, *, kind: Literal["recipe", "operator", "workflow"] | None = "recipe"
+        self, *, kind: Literal["recipe", "operator"] | None = "recipe"
     ) -> tuple[ScriptSpec, ...]:
-        """Registered specs, recipes only unless asked otherwise.
-
-        The default is not a convenience. Every existing caller feeds this to
-        the selector, which must choose exactly one recipe for a question; an
-        operator appearing in that list is an option the selector would take and
-        the run has no way to execute. Operators are composed by a plan, not
-        picked by the selector, so they are opt-in here.
-        """
+        """Registered specs, recipes only unless another kind is requested."""
 
         return tuple(
             entry.spec
@@ -307,23 +233,13 @@ def _spec(
     description_tr: str,
     params_model: type,
     requires_active_artifact: bool = False,
-    public_tool: ToolName = "lakehouse",
-    domain: DomainId = "finance",
-    input_kind: InputKind | None = None,
 ) -> ScriptSpec:
-    routed_input_kind: InputKind = input_kind or (
-        "active_artifact" if requires_active_artifact else "catalog"
-    )
     return ScriptSpec(
         script_ref=script_ref,
         name_tr=name_tr,
         description_tr=description_tr,
         allowed_phases=("recipe_execution",),
         parameters_schema=params_model.model_json_schema(mode="validation"),
-        public_tool=public_tool,
-        domain=domain,
-        input_kind=routed_input_kind,
-        capability_categories=(),
         requires_active_artifact=requires_active_artifact,
     )
 
@@ -350,51 +266,6 @@ def _operator_spec(
         description_tr=description_tr,
         allowed_phases=("recipe_execution",),
         parameters_schema=params_model.model_json_schema(mode="validation"),
-        public_tool=None,
-        domain="core",
-        input_kind="step_table",
-        capability_categories=(),
-    )
-
-
-def _ratio_change_anomaly_workflow() -> RegisteredWorkflow:
-    """Faz 2: table → ratio → monthly change → unusual months, in one question.
-
-    Imported here rather than at module top so workflow registration remains a
-    composition-root concern. The workflow reads recipe definitions directly;
-    it does not reach back into the orchestration plan registry.
-    """
-
-    from ..workflows.ratio_change_anomaly import (
-        REQUIREMENT_ID,
-        SCRIPT_REF,
-        RatioChangeAnomalyParams,
-        build_steps,
-    )
-
-    return RegisteredWorkflow(
-        spec=ScriptSpec(
-            kind="workflow",
-            script_ref=SCRIPT_REF,
-            name_tr="Oran, aylık değişim ve sıra dışı aylar (4 adımlı iş akışı)",
-            description_tr=(
-                "Tek soruda dört doğrulanmış adımı sırayla çalıştırır: takipteki alacaklar "
-                "ile toplam kredileri tek tabloya getirir, takipteki alacakların toplam "
-                "kredilere oranını kurar, oranın aylık değişimini (yüzde puan) hesaplar ve "
-                "bu değişimde sıra dışı ayları işaretler. Soru oran, değişim ve sıra dışı "
-                "ayların üçünü birlikte istiyorsa seçilir; yalnız oran veya yalnız oran "
-                "değişimi isteniyorsa ilgili tarif seçilir."
-            ),
-            allowed_phases=("recipe_execution",),
-            parameters_schema=RatioChangeAnomalyParams.model_json_schema(mode="validation"),
-            public_tool="anomaly",
-            domain="finance",
-            input_kind="catalog",
-            capability_categories=("bankacılık oranları", "zaman serisi tanılama"),
-        ),
-        params_model=RatioChangeAnomalyParams,
-        build_steps=build_steps,
-        requirement_ids=(REQUIREMENT_ID,),
     )
 
 
@@ -702,8 +573,6 @@ def build_registry() -> ScriptRegistry:
                         "yayımlar."
                     ),
                     params_model=ExtractBddkMonthlyWebParams,
-                    public_tool="web_url",
-                    input_kind="web_document",
                 ),
                 params_model=ExtractBddkMonthlyWebParams,
                 handler=extract_bddk_monthly_web,
@@ -718,8 +587,6 @@ def build_registry() -> ScriptRegistry:
                         "karşılaştırması yapar; nedensellik iddiası yoktur."
                     ),
                     params_model=AnalyzeBistGoldWebParams,
-                    public_tool="web_url",
-                    input_kind="web_document",
                 ),
                 params_model=AnalyzeBistGoldWebParams,
                 handler=analyze_bist_gold_web,
@@ -734,13 +601,10 @@ def build_registry() -> ScriptRegistry:
                         "bağımsız hesaplar."
                     ),
                     params_model=ReconcileOcrCreditWebParams,
-                    public_tool="web_url",
-                    input_kind="web_document",
                 ),
                 params_model=ReconcileOcrCreditWebParams,
                 handler=reconcile_ocr_credit_web,
             ),
-            _ratio_change_anomaly_workflow(),
         ))
     )
     registry.require_mvp_composition()

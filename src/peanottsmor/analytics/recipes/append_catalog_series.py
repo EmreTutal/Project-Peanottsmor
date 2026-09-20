@@ -200,9 +200,6 @@ DEFINITION = recipe_definition(
     verified_value_extractor=append_catalog_series_values,
     claim_renderer=append_catalog_series_claim,
     caveat_provider=descriptive_caveats,
-    public_tool="lakehouse",
-    domain="core",
-    input_kind="active_artifact",
     capability_categories=("aktif tabloya seri ekleme",),
     requires_active_artifact=True,
 )

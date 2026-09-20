@@ -1,5 +1,6 @@
 # Shared with teammates so a clone runs: catalog CSVs, reviewed handoff
-# packages, .env.example and web fixtures. Everything else under data/
+# packages, .env.example, deploy/searxng compose+settings, web fixtures,
+# and the M00 probe JSON under runtime/logs/. Everything else under data/
 # and runtime/ is regenerated locally.
 
 # Downloaded/generated data: retain only the documented directory skeleton.
@@ -28,13 +29,13 @@
 !/data/manifests/ingestion/20260915T130224Z_1d809b37.json
 !/data/normalized/evds/20260915T130224Z_1d809b37/**
 !/data/curated/evds/housing_loan_rate_monthly/**
-# The locked Day 2 feature mart and its quality record are small reviewed analysis artifacts.
-!/data/features/day2_feature_matrix.csv
-!/data/quality/day2_feature_quality.json
-
-# Local databases, logs, test sandboxes and temporary files are disposable.
-/runtime/
-
+# Local databases, logs and temporary files.
+# Orchestrator sqlite, search_candidates.sqlite and DuckDB are created at
+# runtime under this tree; teammates do not need someone else's copy.
+/runtime/**
+!/runtime/**/
+!/runtime/**/.gitkeep
+!/runtime/README.md
 # Local credentials and environment. Copy .env.example to .env on each machine.
 # WEB_CA_BUNDLE is a local file path; do not commit the bundle.
 /.env
@@ -44,10 +45,14 @@
 .direnv/
 /config/*.local.*
 /config/**/*local.*
+/deploy/**/*.local.*
 *.pem
 !config/web/globalsign-rsa-ov-ssl-ca-2018.pem
 *.key
 .streamlit/secrets.toml
+
+# SearXNG container writable state. compose.yaml and settings.yml stay tracked.
+/deploy/searxng/data/
 
 # Python environments and generated files.
 __pycache__/
@@ -65,7 +70,7 @@ htmlcov/
 build/
 dist/
 
-# Editor/OS local state.
+# Editor/OS local state. Project agent skills live in .agents/ and stay tracked.
 .idea/
 .vscode/
 .DS_Store

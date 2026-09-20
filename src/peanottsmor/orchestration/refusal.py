@@ -68,6 +68,31 @@ EXPLANATIONS: dict[str, str] = {
         "başlatılmadı. Verilerde ya da sorunuzda bir sorun yok; bağlantı "
         "düzeldiğinde aynı soru olduğu gibi çalışır."
     ),
+    # --- Agentic mod: adım adım planlayan ikinci bar ------------------------
+    "action_invalid": (
+        "Ajan bu adımda okunabilir bir sonraki aksiyon üretemedi, o yüzden "
+        "adımı çalıştırmadım. Tahminle bir aksiyon seçmek, yanlış aracı yanlış "
+        "veride çalıştırıp sessizce hatalı bir sonuç üretebilirdi. Soruyu biraz "
+        "daha açık yazarsanız yeniden deneyebilirim."
+    ),
+    "planner_unavailable": (
+        "Ajanın bir sonraki adımı seçmesini sağlayan modele şu an ulaşamıyorum, "
+        "bu yüzden çalışma başlatılmadı. Verilerde ya da sorunuzda bir sorun "
+        "yok; bağlantı düzeldiğinde aynı soru olduğu gibi çalışır."
+    ),
+    "plan_unchanged": (
+        "Ajan analiz planını değiştirmeden yeniden bildirdi, bu yüzden turu "
+        "revizyon saymadım ve adımı çalıştırmadım. Değişmeyen bir planı yeniden "
+        "onaylamak, kalan adımları çalıştırmadan bütçeyi tüketirdi. Aynı soruyu "
+        "yeniden sorabilirsiniz."
+    ),
+    "planner_timeout": (
+        "Ajanın bir sonraki adımı seçmesi için tanınan süre doldu, bu yüzden "
+        "adımı çalıştırmadım. Model yanıt veriyordu ama beklenenden yavaştı; "
+        "verilerde ya da sorunuzda bir sorun yok. Aynı soruyu yeniden "
+        "sorabilir, ya da kapsamı biraz daraltarak daha kısa bir plan "
+        "isteyebilirsiniz."
+    ),
     "script_not_registered": (
         "Bu soru için seçilen tarif kayıtlı tarifler arasında bulunmuyor, o "
         "yüzden çalıştırmadım. Kayıt dışı bir hesabı çalıştırmak, sonucunu "
@@ -204,141 +229,6 @@ EXPLANATIONS: dict[str, str] = {
         "Hesap sırasında beklemediğim bir durumla karşılaştım ve yarım kalmış bir "
         "sonucu size vermedim. Bu bizim tarafımızdaki bir sorun; düzeltildikten "
         "sonra aynı soru çalışır."
-    ),
-    "dataset_not_found": (
-        "İstenen veri kümesi katalogda kayıtlı değil, bu yüzden okuma yapamadım. "
-        "Yalnızca doğrulanmış ve kataloğa alınmış veri kümelerini kullanıyorum; "
-        "kayıtlı veri adlarını kontrol ederseniz yeniden deneyebilirim."
-    ),
-    "policy_denied": (
-        "Bu işlem güvenlik ya da onay politikası gereği durduruldu. "
-        "Onay gerektiren adımlarda izin almadan ilerlemiyorum; "
-        "işlem parametrelerini değiştirerek yeniden deneyebilirsiniz."
-    ),
-    "schema_tampered_or_drifted": (
-        "Veri tablosunun yapısı ya da içeriği doğrulandığı andan sonra değiştiği "
-        "için işlem durduruldu. Değişmiş veya müdahale edilmiş veriden hesap "
-        "yapmıyorum; verinin yeniden doğrulanması gerekir."
-    ),
-    "schema_drift_detected": (
-        "Dış kaynaktan gelen veri kümesinin sütun veya tip yapısı kayıtlı temel şemadan "
-        "farklı çıktı (şema kayması tespit edildi). Güvenlik ve veri tutarlılığı gereği "
-        "bu veri karantinaya alındı ve kataloğa işlenmedi."
-    ),
-    "dataset_stale_refused": (
-        "Veri kümesinin son gözlem tarihi belirlenen tazelik politikasını aşarak bayatlamıştır. "
-        "Güvenilirlik ve güncellik kuralları gereği aşırı bayatlamış veriden hesap yapılmaz; "
-        "kaynağın yenilenmesi beklenmeli veya daha yeni bir dönem belirtilmelidir."
-    ),
-    "quality_gate_failed": (
-        "Veri kümesinin kalite ve doğrulama raporu beklenen standartları sağlamıyor veya bozulmuş görünüyor. "
-        "Güvenlik ve veri tutarlılığı ilkeleri gereği doğrulanmamış veriyle işlem yürütülmez."
-    ),
-    # Dış kaynaktan veri edinmenin refüzleri. Üçü isteğin kendisiyle ilgili
-    # (onay, politika sınırı, istek hızı), üçü kaynağın beyan ettiği kuralların
-    # okunamamasıyla: kuralı göremediğimiz bir kaynak, kuralsız bir kaynak
-    # değildir, o yüzden hepsi çekimi durdurur.
-    "approval_required": (
-        "Bu adım dış bir kaynağa ağ isteği yapacağı için önce onayınızı bekliyorum. "
-        "Onayınız olmadan dışarıdan veri çekmiyorum; öneriyi onaylarsanız aynı "
-        "istekle kaldığım yerden devam ederim."
-    ),
-    "source_route_unverified": (
-        "Bu ifade için tanımlı bir dış kaynak var, ancak hangi seri kodunun "
-        "istendiği henüz kimse tarafından doğrulanmadı. Adı doğru görünen "
-        "yanlış bir seriyi çekmektense beklemeyi tercih ediyorum; kod "
-        "doğrulandığında bu soru çalışır."
-    ),
-    "source_policy_violation": (
-        "İstenen çekim, kaynağın izin verilen sunucu, veri kümesi ya da dönem "
-        "sınırlarının dışında kalıyor. Bu sınırlar kaynağın kendi yapılandırmasında "
-        "yazılı; izin verilen bir veri kümesi ve daha dar bir dönem aralığıyla "
-        "yeniden deneyebilirsiniz."
-    ),
-    "source_rate_limited": (
-        "Kaynağa kısa sürede çok fazla istek gittiği için bu çekimi durdurdum. "
-        "Kaynağın istek sınırını aşmamak beklemeyi gerektiriyor; bir süre sonra "
-        "aynı soruyu yineleyebilirsiniz."
-    ),
-    "unknown_source_adapter": (
-        "İstenen veriyi hangi kaynaktan alacağımı bilmiyorum, çünkü bu kaynak "
-        "tanıdığım kaynaklar arasında değil. Yalnızca kuralları önceden belirlenmiş "
-        "kaynaklardan veri çekiyorum; tanıdığım bir kaynağı adlandırırsanız devam ederim."
-    ),
-    "source_not_mapped": (
-        "Sorunuzdaki seri veri kataloğunda kayıtlı değil ve tanımlı bir dış veri "
-        "kaynağıyla da eşleştirilemedi. Tahminle veri çekmiyorum; eşleşen bir dış "
-        "kaynak kuralı eklendiğinde bu seri otomatik olarak edinilebilir."
-    ),
-    "acquisition_unavailable": (
-        "Dış veri kaynağından veri alma servisine şu anda ulaşılamıyor veya kaynak "
-        "isteği reddetti. Veri edinilemediği için analiz başlatılmadı."
-    ),
-    "acquisition_budget_exhausted": (
-        "Bu analiz çalıştırması için belirlenen dış veri edinme deneme sınırına ulaşıldı. "
-        "Sonsuz döngüleri ve mükerrer istekleri önlemek için işlem durduruldu."
-    ),
-    "promotion_quality_failed": (
-        "Kalıcı hale getirilmek istenen dış seri kalite kontrolünden geçemedi, "
-        "bu yüzden kataloğa yazmadım. Yinelenen dönem ya da okunamayan değer "
-        "içeren bir seriyi kalıcı kılmak, sonraki her soruya aynı hatayı taşır."
-    ),
-    "acquisition_quality_failed": (
-        "Kaynaktan çekilen veri kalite kontrolünden geçemedi, bu yüzden onu ne "
-        "kataloğa ne de hesaba aldım. Eksik, yinelenmiş ya da şüpheli görünen "
-        "gözlemlerden sayı üretmiyorum."
-    ),
-    "source_config_unreadable": (
-        "Kaynağın hangi kurallarla çekilebileceğini bildiren yapılandırma okunamadı. "
-        "Sınırlarını göremediğim bir kaynağa istek yapmıyorum; bu bizim tarafımızdaki "
-        "bir sorun ve düzeltilmesi gerekiyor."
-    ),
-    "source_config_missing": (
-        "Bu kaynak için hangi veri kümelerinin çekilebileceğini bildiren bir "
-        "yapılandırma bulunmuyor. Tanımlı sınırı olmayan bir kaynaktan veri almıyorum; "
-        "bu bizim tarafımızda tamamlanması gereken bir eksik."
-    ),
-    "source_config_ambiguous": (
-        "Aynı kaynağı birden fazla yapılandırma sahipleniyor ve hangisinin geçerli "
-        "olduğunu kendi başıma seçmiyorum. İki farklı kural arasından seçim yapmak, "
-        "veriyi yanlış sınırlarla çekmenin en sessiz yolu."
-    ),
-    "source_config_invalid": (
-        "Kaynağın yapılandırması, izin verilen veri kümesi listesi ya da seri kodu "
-        "kuralı bakımından eksik. Sınırları tam yazılmamış bir kaynaktan veri "
-        "çekmiyorum; önce yapılandırmanın tamamlanması gerekiyor."
-    ),
-    "coverage_incomplete": (
-        "Birleştirilmek istenen serilerin dönem kapsamları tam olarak örtüşmüyor. "
-        "Tam kapsam kuralı seçildiğinde eksik dönemlerin sessizce düşürülmesine izin verilmez."
-    ),
-    "join_key_missing": (
-        "Tabloları birleştirmek için belirlenen zaman veya varlık anahtarları veri şemasında bulunamadı. "
-        "Birleştirme işleminin yapılabilmesi için ortak anahtar kolonlarının tanımlı olması gerekir."
-    ),
-    "join_cardinality_violation": (
-        "Birleştirme yapılacak tablolarda mükerrer anahtarlar tespit edildi ve beklenen bire bir eşleşme sağlanamadı. "
-        "Kartezyen çoğalma ve hatalı toplamları önlemek için işlem durduruldu."
-    ),
-    "series_binding_mismatch": (
-        "İstenen seri ilgili veri kümesinin kayıtlı kolon bağlamaları arasında yer almıyor. "
-        "Şema ile veri içeriği arasındaki uyumsuzluk nedeniyle işlem güvenli biçimde sonlandırıldı."
-    ),
-    "mixed_grain_unsupported": (
-        "Birleştirilmek istenen serilerin zaman aralıkları ve frekansları birbiriyle örtüşmüyor. "
-        "Farklı sıklıktaki serileri dönüştürme kuralı olmadan yan yana getirmek yanıltıcı sonuç doğurur."
-    ),
-    "join_semantics_incompatible": (
-        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor. "
-        "Uyumsuz serileri aynı hesapta sessizce kullanmadım."
-    ),
-    "multi_dataset_join_unsupported": (
-        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok. "
-        "İşlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
-    ),
-    "multi_series_cross_dataset_unsupported": (
-        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor. "
-        "Hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
     ),
     # --- Web boundary: what the caller asked for ---------------------------
     "url_invalid": (
@@ -506,6 +396,78 @@ EXPLANATIONS: dict[str, str] = {
     "duplicate_command": (
         "Bu isteği daha önce almıştım ve ikinci kez çalıştırmadım. Aynı komutun "
         "tekrarı, ilk çalıştırmanın sonucunu sessizce değiştirebilirdi."
+    ),
+    "approval_required": (
+        "Dış kaynaktan veri almadan önce kullanıcı onayı gerekiyor. "
+        "Kaynağı ve seriyi onaylarsanız işlem yeniden başlatılabilir."
+    ),
+    "source_policy_violation": (
+        "İstenen kaynak veya seri, tanımlı kaynak politikasının dışında kaldı. "
+        "Kayıtlı bir kaynak ve izin verilen bir seriyle yeniden deneyebilirsiniz."
+    ),
+    "unknown_source_adapter": (
+        "Bu kaynak için kayıtlı bir veri adaptörü bulunmuyor. "
+        "Kayıtlı kaynaklardan birini belirtirseniz veri alınabilir."
+    ),
+    "policy_denied": (
+        "İstenen işlem tanımlı veri ve güvenlik politikası tarafından reddedildi. "
+        "İzin verilen kapsamı belirtip yeniden deneyebilirsiniz."
+    ),
+    "source_config_unreadable": (
+        "Kaynağın yapılandırması okunamadığı için veri alınmadı. "
+        "Yapılandırma düzeltildiğinde aynı istek yeniden çalıştırılabilir."
+    ),
+    "source_config_missing": (
+        "Kaynak için gerekli yapılandırma bulunamadığı için veri alınmadı. "
+        "Kaynak kaydı eklendiğinde aynı istek yeniden çalıştırılabilir."
+    ),
+    "source_config_ambiguous": (
+        "Kaynak birden fazla yapılandırmayla eşleştiği için güvenli bir seçim yapılamadı. "
+        "Tek bir kaynak kaydı bırakıldığında işlem yeniden denenebilir."
+    ),
+    "source_config_invalid": (
+        "Kaynak yapılandırması geçersiz olduğu için veri alınmadı. "
+        "Eksik alanlar düzeltildiğinde aynı istek yeniden çalıştırılabilir."
+    ),
+    "source_rate_limited": (
+        "Kaynak hız sınırına ulaştı. "
+        "Kısa bir süre sonra aynı isteği yeniden deneyebilirsiniz."
+    ),
+    "acquisition_quality_failed": (
+        "Alınan veri kalite kontrolünü geçmediği için kullanılmadı. "
+        "Kaynak düzeldiğinde veya başka bir kaynak seçildiğinde yeniden denenebilir."
+    ),
+    "promotion_quality_failed": (
+        "Dış seri kalite kontrolünü geçmediği için kataloğa eklenmedi. "
+        "Düzeltilmiş veriyle yeniden deneyebilirsiniz."
+    ),
+    "quality_gate_failed": (
+        "Veri kalite kapısını geçmediği için sonuç üretilmedi. "
+        "Kalite sorunları giderildiğinde işlem yeniden çalıştırılabilir."
+    ),
+    "dataset_not_found": (
+        "Gerekli veri kümesi bulunamadığı için işlem tamamlanamadı. "
+        "Veri kümesi kaydedildiğinde aynı soru yeniden sorulabilir."
+    ),
+    "dataset_stale_refused": (
+        "Veri kümesi izin verilen güncellik sınırını aştığı için kullanılmadı. "
+        "Kaynak yenilendiğinde aynı analiz yeniden çalıştırılabilir."
+    ),
+    "schema_drift_detected": (
+        "Kaynağın şeması beklenen yapıdan saptığı için veri kullanılmadı. "
+        "Yeni şema incelenip onaylandıktan sonra yeniden deneyebilirsiniz."
+    ),
+    "schema_tampered_or_drifted": (
+        "Kaydedilmiş veri şeması doğrulanamadığı için işlem durduruldu. "
+        "Kayıt yeniden doğrulandığında analiz tekrarlanabilir."
+    ),
+    "multi_dataset_join_unsupported": (
+        "Bu kadar çok veri kümesini tek adımda birleştirmek desteklenmiyor. "
+        "En fazla iki veri kümesiyle daha dar bir tablo isteyebilirsiniz."
+    ),
+    "mixed_grain_unsupported": (
+        "Farklı zaman sıklıkları dönüşüm kuralı olmadan birleştirilemez. "
+        "Aynı sıklıktaki serileri seçerek yeniden deneyebilirsiniz."
     ),
 }
 

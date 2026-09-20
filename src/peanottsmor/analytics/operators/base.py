@@ -137,9 +137,9 @@ def append_derived_column(
     table: DerivedTable,
     *,
     column: DerivedColumn,
-    values: Sequence[float | None],
+    values: Sequence[float | bool | None],
     producer: ScriptRef,
-    arguments: dict[str, str | float],
+    arguments: dict[str, str | float | bool],
 ) -> DerivedTable:
     """Return the table with one more column, its input kept and the step logged.
 

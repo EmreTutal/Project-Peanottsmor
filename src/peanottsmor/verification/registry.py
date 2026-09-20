@@ -76,6 +76,7 @@ from .flexible_series import (
     verify_registered_table,
 )
 from .operators import (
+    CONDITIONAL_FLAG_ID,
     DEFLATE_ID as OPERATOR_DEFLATE_ID,
     DELTA_ID,
     FILTER_MONTHS_ID,
@@ -83,6 +84,7 @@ from .operators import (
     PCT_CHANGE_ID,
     RATIO_ID,
     REBASE_INDEX_ID,
+    verify_conditional_flag_recomputed,
     verify_deflate_recomputed,
     verify_delta_recomputed,
     verify_filter_months_applied,
@@ -262,6 +264,7 @@ VERIFIERS: dict[str, Verifier] = {
     REBASE_INDEX_ID: verify_rebase_index_recomputed,
     RATIO_ID: verify_ratio_recomputed,
     OPERATOR_DEFLATE_ID: verify_deflate_recomputed,
+    CONDITIONAL_FLAG_ID: verify_conditional_flag_recomputed,
     FILTER_MONTHS_ID: verify_filter_months_applied,
     LINEAGE_ID: verify_lineage_intact,
     CONTINUATION_PARENT_ID: verify_continuation_parent_preserved,
@@ -299,6 +302,7 @@ OPERATOR_RECOMPUTE_IDS: dict[str, str] = {
     "delta": DELTA_ID,
     "rebase_index": REBASE_INDEX_ID,
     "deflate": OPERATOR_DEFLATE_ID,
+    "conditional_flag": CONDITIONAL_FLAG_ID,
 }
 
 

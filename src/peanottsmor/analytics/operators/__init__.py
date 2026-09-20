@@ -22,6 +22,18 @@ from .base import (
     OperatorOutcome,
     derived_name,
 )
+from .conditional_flag import (
+    BooleanPredicate,
+    ColumnOperand,
+    ComparisonPredicate,
+    ConditionalFlagParams,
+    LiteralOperand,
+    NotPredicate,
+    Predicate,
+    SCRIPT_REF as CONDITIONAL_FLAG_REF,
+    apply_conditional_flag,
+    extract_predicate_columns,
+)
 from .deflate import DeflateParams, SCRIPT_REF as DEFLATE_REF, apply_deflate
 from .delta import DeltaParams, SCRIPT_REF as DELTA_REF, apply_delta
 from .filter_months import (
@@ -50,8 +62,13 @@ from .rebase_index import (
 
 __all__ = [
     "BASE_PERIOD_OUT_OF_RANGE",
+    "BooleanPredicate",
     "COLUMN_ALREADY_EXISTS",
     "COLUMN_NOT_FOUND",
+    "CONDITIONAL_FLAG_REF",
+    "ColumnOperand",
+    "ComparisonPredicate",
+    "ConditionalFlagParams",
     "DEFLATE_REF",
     "DELTA_REF",
     "DeflateParams",
@@ -59,7 +76,9 @@ __all__ = [
     "FILTER_MATCHED_NO_PERIOD",
     "FILTER_MONTHS_REF",
     "FilterMonthsParams",
+    "LiteralOperand",
     "MEASURE_TYPE_UNSUPPORTED",
+    "NotPredicate",
     "OperatorError",
     "OperatorOutcome",
     "PCT_CHANGE_REF",
@@ -70,11 +89,13 @@ __all__ = [
     "PREDICATE_UNKNOWN",
     "PctChangeParams",
     "PanelHHIParams",
+    "Predicate",
     "RATIO_REF",
     "REBASE_INDEX_REF",
     "RatioParams",
     "RebaseIndexParams",
     "UNIT_MISMATCH",
+    "apply_conditional_flag",
     "apply_deflate",
     "apply_delta",
     "apply_filter_months",
@@ -83,4 +104,5 @@ __all__ = [
     "apply_ratio",
     "apply_rebase_index",
     "derived_name",
+    "extract_predicate_columns",
 ]

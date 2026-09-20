@@ -24,20 +24,8 @@ from ..contracts import (
     ExecutionStatus,
     RecipePayload,
     ScriptRef,
-    ToolName,
     VerifiedValue,
 )
-
-
-DomainId = Literal["core", "finance"]
-InputKind = Literal[
-    "catalog",
-    "active_artifact",
-    "external_source",
-    "active_external_source",
-    "web_document",
-    "step_table",
-]
 
 
 def canonical_json(payload: object) -> str:
@@ -56,7 +44,7 @@ def canonical_json(payload: object) -> str:
 class ScriptSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["recipe", "operator", "workflow"] = "recipe"
+    kind: Literal["recipe", "operator"] = "recipe"
     script_ref: ScriptRef
     name_tr: str = Field(min_length=3)
     description_tr: str = Field(min_length=20)
@@ -65,10 +53,6 @@ class ScriptSpec(BaseModel):
     result_contract: Literal["ScriptResult"] = "ScriptResult"
     allowed_phases: tuple[Literal["recipe_execution"], ...] = Field(min_length=1)
     parameters_schema: dict[str, object]
-    public_tool: ToolName | None
-    domain: DomainId
-    input_kind: InputKind
-    capability_categories: tuple[str, ...]
     requires_active_artifact: bool = False
 
 
@@ -158,10 +142,6 @@ class RecipeDefinition(RegisteredScript):
             not item.strip() for item in self.capability_categories
         ):
             raise ValueError("RecipeDefinition capability categories must be non-empty")
-        if self.spec.capability_categories != self.capability_categories:
-            raise ValueError(
-                "RecipeDefinition capability categories must match its selector spec"
-            )
         if not self.claimable_statuses:
             raise ValueError("RecipeDefinition claimable statuses must be non-empty")
         if self.claim_verifier_selector is not None and not callable(
@@ -188,9 +168,6 @@ def recipe_definition(
     claim_renderer: ClaimRenderer,
     caveat_provider: CaveatProvider,
     capability_categories: tuple[str, ...],
-    public_tool: ToolName,
-    domain: DomainId,
-    input_kind: InputKind,
     claimable_statuses: frozenset[ExecutionStatus] = frozenset({ExecutionStatus.OK}),
     claim_verifier_selector: ClaimVerifierSelector | None = None,
     requires_active_artifact: bool = False,
@@ -204,10 +181,6 @@ def recipe_definition(
             description_tr=description_tr,
             allowed_phases=("recipe_execution",),
             parameters_schema=params_model.model_json_schema(mode="validation"),
-            public_tool=public_tool,
-            domain=domain,
-            input_kind=input_kind,
-            capability_categories=capability_categories,
             requires_active_artifact=requires_active_artifact,
         ),
         params_model=params_model,
@@ -236,28 +209,6 @@ class RegisteredOperator:
     spec: ScriptSpec
     params_model: type[BaseModel]
     handler: OperatorHandler
-
-
-@dataclass(frozen=True)
-class RegisteredWorkflow:
-    """A bounded multi-step workflow: selectable, but never executed as one handler.
-
-    The model may pick it and fill its closed parameters (a window). What runs is
-    decided here, in code: `build_steps` turns the validated parameters into
-    registered recipe plan steps, each verified and published before the next
-    one reads it. Hiding the steps inside one composite handler would be a fixed
-    pipeline recipe, not orchestration; this keeps every step its own verified
-    artifact version.
-
-    `build_steps` returns `RecipePlanStep`s and is typed `object` here for the
-    same reason `OperatorHandler` is: naming the type would make this module
-    import the orchestration package that imports it.
-    """
-
-    spec: ScriptSpec
-    params_model: type[BaseModel]
-    build_steps: Callable[[BaseModel], tuple[object, ...]]
-    requirement_ids: tuple[str, ...]
 
 
 class ScriptExecutionError(RuntimeError):
