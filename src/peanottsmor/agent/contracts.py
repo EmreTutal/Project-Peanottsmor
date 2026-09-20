@@ -17,7 +17,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, ValidationError, model_validator
 
-from ..analytics.operators.conditional_flag import Predicate
 from ..contracts import ActiveArtifactRef, ExecutionStatus
 
 AgentActionName = Literal[
@@ -75,82 +74,18 @@ _PLAN_THOUGHT_MAX = 800
 
 
 # =============================================================================
-# Deliverable Acceptance Models
+# Deliverable and Plan Models
 # =============================================================================
 
-class TableAcceptance(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["table"] = "table"
-    start_month: str | None = None
-    end_month: str | None = None
-    frequency: str = "monthly"
-    min_row_count: int | None = None
-    expected_row_count: int | None = None
-    required_columns: tuple[str, ...] = ()
-    sort_by: str | None = None
-    unique_key: str | None = None
-
-
-class ColumnAcceptance(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["column"] = "column"
-    output_column: str
-    data_type: str = "numeric"
-    input_columns: tuple[str, ...] = ()
-    operation_id: str | None = None
-    null_policy: Literal["propagate", "false", "true"] = "propagate"
-
-
-class FlagAcceptance(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["flag"] = "flag"
-    output_column: str
-    predicate: Predicate
-    null_policy: Literal["propagate", "false", "true"] = "propagate"
-
-
-class SummaryAcceptance(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["summary"] = "summary"
-    metrics: tuple[str, ...] = ()
-    expected_values: dict[str, object] = Field(default_factory=dict)
-
-
-class AnalysisAcceptance(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["analysis"] = "analysis"
-    analysis_type: Literal["anomaly", "change_detection", "causality", "relationship"]
-    columns: tuple[str, ...] = ()
-    window: str | None = None
-    required_verifiers: tuple[str, ...] = ()
-
-
-class EvidenceAcceptance(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["evidence"] = "evidence"
-    sources_required: bool = True
-    snapshots_required: bool = True
-    series_required: bool = True
-    transformations_required: bool = True
-
-
-AcceptanceSpec = Annotated[
-    TableAcceptance
-    | ColumnAcceptance
-    | FlagAcceptance
-    | SummaryAcceptance
-    | AnalysisAcceptance
-    | EvidenceAcceptance,
-    Field(discriminator="kind"),
-]
-
-DeliverableKind = Literal["table", "column", "flag", "summary", "analysis", "evidence"]
+#: What a deliverable *is*, not how it will be checked. Section 4.1 of the
+#: implementation plan drops the old per-kind acceptance object (hash,
+#: predicate AST, expected values, output_column name) from the model-facing
+#: contract entirely: a deliverable is evaluated from the real artifact the
+#: step(s) bound to it actually produced (`deliverables.py`), never from a
+#: name the model promised in advance. `chart`/`report` are reserved for a
+#: later phase; no tool produces them yet, so `plan_validation.py` never sees
+#: a step claim to satisfy one.
+DeliverableKind = Literal["table", "summary", "analysis", "evidence", "chart", "report"]
 
 
 class DeliverableSpec(BaseModel):
@@ -159,21 +94,32 @@ class DeliverableSpec(BaseModel):
     id: str = Field(min_length=1)
     description_tr: str = Field(min_length=1)
     required: bool = True
-    acceptance: AcceptanceSpec
+    kind: DeliverableKind
 
 
-# =============================================================================
-# Plan Models
-# =============================================================================
+#: A first plan may name at most this many deliverables/steps
+#: (`config/agent/runtime.v1.json`'s `max_plan_deliverables`/`max_plan_steps`).
+_MAX_PLAN_DELIVERABLES = 6
+_MAX_PLAN_STEPS = 8
+
 
 class PlannedStep(BaseModel):
+    """One entry in the model's sequential to-do list.
+
+    `outputs_for` may be empty: a discovery/preparation step (for example a
+    `web_search` that only narrows a later `web_url` call) does not have to
+    invent a deliverable id to satisfy. Execution itself stays strictly
+    sequential -- one step at a time, chosen by the model turn by turn -- so
+    there is no `depends_on` graph to declare or validate; a tool that needs
+    an active table simply refuses (`executor.py`) until one exists.
+    """
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str = Field(min_length=1)
     tool: ToolActionName
-    goal_tr: str = Field(min_length=1, max_length=_GOAL_MAX)
-    satisfies: tuple[str, ...] = Field(min_length=1)  # DeliverableSpec.id values
-    depends_on: tuple[str, ...] = ()
+    purpose_tr: str = Field(min_length=1, max_length=_GOAL_MAX)
+    outputs_for: tuple[str, ...] = ()  # DeliverableSpec.id values, may be empty
 
 
 class AnalysisPlan(BaseModel):
@@ -181,8 +127,8 @@ class AnalysisPlan(BaseModel):
 
     version: int = Field(default=1, ge=1)
     question_summary_tr: str = Field(min_length=1)
-    deliverables: tuple[DeliverableSpec, ...] = Field(min_length=1)
-    steps: tuple[PlannedStep, ...] = Field(min_length=1)
+    deliverables: tuple[DeliverableSpec, ...] = Field(min_length=1, max_length=_MAX_PLAN_DELIVERABLES)
+    steps: tuple[PlannedStep, ...] = Field(min_length=1, max_length=_MAX_PLAN_STEPS)
 
     @model_validator(mode="after")
     def _validate_unique_ids(self) -> AnalysisPlan:
@@ -245,7 +191,7 @@ class ToolAgentAction(_BaseAction):
         "causality",
     ]
     planned_step_id: str = Field(min_length=1)
-    satisfies: tuple[str, ...] = Field(min_length=1)
+    outputs_for: tuple[str, ...] = ()
     arguments: dict[str, object] = Field(default_factory=dict)
 
 
@@ -471,11 +417,11 @@ def _bind_missing_tool_plan_fields(
     live run recorded in ``docs/logs/log.md``.
 
     Binding is deliberately narrow: the action must name a registered tool and
-    there must be exactly one not-yet-completed step for that tool whose
-    dependencies are complete.  An explicit model value is never overwritten,
-    and an ambiguous plan remains invalid instead of choosing a step by order.
-    The resulting action still passes through ``ToolAgentAction`` and later
-    through ``validate_plan_step`` unchanged.
+    there must be exactly one not-yet-completed step for that tool. An
+    explicit model value is never overwritten, and an ambiguous plan (more
+    than one pending step for the same tool) remains invalid instead of
+    choosing a step by order. The resulting action still passes through
+    ``ToolAgentAction`` and later through ``validate_plan_step`` unchanged.
     """
 
     action_name = action.get("action")
@@ -491,18 +437,16 @@ def _bind_missing_tool_plan_fields(
         eligible = [
             step
             for step in current_plan.steps
-            if step.tool == action_name
-            and step.id not in completed
-            and set(step.depends_on).issubset(completed)
+            if step.tool == action_name and step.id not in completed
         ]
         if len(eligible) == 1:
             planned_step_id = eligible[0].id
             bound["planned_step_id"] = planned_step_id
 
-    if "satisfies" not in bound and isinstance(planned_step_id, str):
+    if "outputs_for" not in bound and isinstance(planned_step_id, str):
         planned_step = step_by_id.get(planned_step_id)
         if planned_step is not None:
-            bound["satisfies"] = list(planned_step.satisfies)
+            bound["outputs_for"] = list(planned_step.outputs_for)
 
     return bound
 
@@ -620,7 +564,7 @@ class AgentObservation(BaseModel):
     #: the only text the final answer may quote.
     verified_answer_tr: str | None = None
     planned_step_id: str | None = None
-    satisfies: tuple[str, ...] = ()
+    outputs_for: tuple[str, ...] = ()
 
     # Step runtime measurements (in milliseconds)
     planned_ms: float = 0.0
@@ -696,21 +640,23 @@ class AgentBudget(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    max_agent_steps: int = Field(default=12, ge=1)
-    max_planner_turns: int = Field(default=12, ge=1)
-    max_tool_calls: int = Field(default=8, ge=1)
+    #: Defaults below mirror `config/agent/runtime.v1.json` (`agent/runtime.py:
+    #: load_agent_budget`). They are adjustable starting limits, not a claim
+    #: about model capability (Goal_Uygulama_Plani.md P01 item 9).
+    max_agent_steps: int = Field(default=24, ge=1)
+    max_planner_turns: int = Field(default=24, ge=1)
+    max_tool_calls: int = Field(default=18, ge=1)
     #: Measured live on Q1 (2026-09-20): the run needed exactly two revisions,
     #: both genuine discoveries the plan could not have known in advance
     #: (`pct_change` refused on a rate column, then a `lag1` column the flag's
-    #: predicate assumed but the table did not have). At a cap of two it
-    #: finished with no slack at all. `loop.py` now refuses a revision that
-    #: changes nothing (`plan_unchanged`) without charging it here, so the cap
-    #: bounds real re-planning only.
-    max_plan_revisions: int = Field(default=3, ge=0)
+    #: predicate assumed but the table did not have). `loop.py` refuses a
+    #: revision that changes nothing (`plan_unchanged`) without charging it
+    #: here, so the cap bounds real re-planning only.
+    max_plan_revisions: int = Field(default=4, ge=0)
     max_runtime_seconds: float = Field(default=900.0, gt=0.0)
     max_tool_runtime_seconds: float = Field(default=30.0, gt=0.0)
-    max_search_calls: int = Field(default=1, ge=0)
-    max_document_fetches: int = Field(default=3, ge=0)
+    max_search_calls: int = Field(default=3, ge=0)
+    max_document_fetches: int = Field(default=6, ge=0)
     max_ocr_pages: int = Field(default=5, ge=0)
     #: Consecutive non-`ok` steps (a parse failure counts as one) before the
     #: loop gives up rather than let the model spin. Reset on any `ok` step.

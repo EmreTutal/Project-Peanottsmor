@@ -42,7 +42,6 @@ from .executor import execute_action
 from .plan_validation import validate_analysis_plan, validate_plan_step
 from .planner import AgentPlanner, PlannerUnavailableError
 from .runtime import ToolRuntime
-from .refusal import explain_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -81,48 +80,6 @@ def _detail_tr(observation: AgentObservation) -> str | None:
     if observation.warnings_tr:
         return observation.warnings_tr[0]
     return None
-
-
-def _acceptance_mismatch_warning(
-    plan: AnalysisPlan, action: ToolAgentAction, observation: AgentObservation
-) -> str | None:
-    """A same-turn warning when an `OK` step's produced column does not match
-    what a `column`/`flag` deliverable it claims to satisfy actually expects.
-
-    Measured live on Q1 (2026-09-20): a `revise_plan` swapped the operation a
-    step ran (`pct_change` for `delta`) without updating the deliverable's
-    `acceptance.output_column` to match. Every remaining step still reported
-    `OK`; the mismatch stayed invisible until `CompletionGate` discovered it
-    after the run had already ended, too late for the model to act on. This
-    puts the same fact in front of the model on the very turn it happens, so
-    it can `revise_plan` the acceptance immediately instead of finding out
-    only when it tries to `answer` (see the `AnswerAgentAction` handling
-    below, which is the backstop for whenever this warning goes unread).
-    """
-
-    if observation.status is not ExecutionStatus.OK:
-        return None
-    produced = observation.summary.get("new_column") or observation.summary.get("output_column")
-    if not produced:
-        return None
-    deliverable_map = {d.id: d for d in plan.deliverables}
-    mismatched = [
-        (deliv_id, getattr(deliverable_map[deliv_id].acceptance, "output_column", None))
-        for deliv_id in action.satisfies
-        if deliv_id in deliverable_map
-        and deliverable_map[deliv_id].acceptance.kind in ("column", "flag")
-        and getattr(deliverable_map[deliv_id].acceptance, "output_column", None) != produced
-    ]
-    if not mismatched:
-        return None
-    expectations = "; ".join(
-        f"{deliv_id} teslimi {expected!r} bekliyor" for deliv_id, expected in mismatched
-    )
-    return (
-        f"Bu adım {produced!r} sütununu üretti; {expectations}. Sütun adı "
-        "acceptance.output_column ile eşleşmiyor -- devam etmeden önce "
-        "revise_plan ile acceptance'ı güncelleyin."
-    )
 
 
 def _record(observations: list[AgentObservation], emit: ProgressCallback) -> None:
@@ -240,7 +197,7 @@ def advance_conversation_state(
                 completed.append(
                     DeliverableSummary(
                         deliverable_id=d.id,
-                        kind=d.acceptance.kind,
+                        kind=d.kind,
                         description_tr=d.description_tr,
                         status="verified",
                         artifact_id=active_ref.artifact_id if active_ref else None,
@@ -280,8 +237,6 @@ def _finish_with_gate(
         action=action,
         observations=observations,
         claims=claims,
-        published_tables=published_tables,
-        documents=documents,
         budget=budget,
         fallback_error_code=fallback_error_code,
         reason_code=reason_code,
@@ -396,6 +351,11 @@ def run_agent(
                 # transcript, and `plan_step_mismatch` is what that costs.
                 current_plan=current_plan,
                 completed_step_ids=tuple(sorted(completed_step_ids)),
+                deliverable_statuses=(
+                    compute_deliverable_statuses(current_plan, observations, verified_claims)
+                    if current_plan is not None
+                    else None
+                ),
             )
         except (AgentActionError, PlannerUnavailableError) as exc:
             planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
@@ -552,7 +512,14 @@ def run_agent(
 
             # Validate revised plan
             is_valid, err_msg = validate_analysis_plan(action.plan, has_active_table=(active is not None))
-            # Revision cannot remove verified required deliverables or demote required deliverables
+            # A revision may freely change steps that have not yet run, but it
+            # may never make an accepted required deliverable disappear or go
+            # optional -- whether or not it was verified yet. Dropping an
+            # unverified required deliverable used to slip through here (the
+            # old check only protected deliverables already in
+            # `verified_deliverable_ids`), which is exactly the "revision
+            # deletes the missing item to fake success" failure
+            # Goal_Uygulama_Plani.md P01 item 6 rules out.
             if is_valid and current_plan is not None:
                 rev_deliv_map = {d.id: d for d in action.plan.deliverables}
                 for v_id in verified_deliverable_ids:
@@ -565,7 +532,14 @@ def run_agent(
                     for old_id, old_d in old_deliv_map.items():
                         if old_d.required:
                             rev_d = rev_deliv_map.get(old_id)
-                            if rev_d is not None and not rev_d.required:
+                            if rev_d is None:
+                                is_valid = False
+                                err_msg = (
+                                    f"Plan revizyonu kabul edilmiş zorunlu teslimi "
+                                    f"({old_id!r}) silemez."
+                                )
+                                break
+                            if not rev_d.required:
                                 is_valid = False
                                 err_msg = (
                                     f"Plan revizyonunda zorunlu teslim ({old_id!r}) "
@@ -624,9 +598,7 @@ def run_agent(
             # premature `answer` costs a turn and names what is missing, and
             # the model can revise the plan or run the missing step instead.
             assert current_plan is not None
-            statuses = compute_deliverable_statuses(
-                current_plan, observations, verified_claims, published_tables, documents
-            )
+            statuses = compute_deliverable_statuses(current_plan, observations, verified_claims)
             missing = [
                 d
                 for d in current_plan.deliverables
@@ -709,7 +681,7 @@ def run_agent(
                 error_code="plan_step_mismatch",
                 warnings_tr=(step_err or "Adım planla uyuşmuyor.",),
                 planned_step_id=action.planned_step_id,
-                satisfies=action.satisfies,
+                outputs_for=action.outputs_for,
                 planned_ms=planned_ms,
                 total_ms=planned_ms,
             )
@@ -743,11 +715,6 @@ def run_agent(
         active = outcome.active
         observations.append(outcome.observation)
         assert current_plan is not None
-        mismatch_note = _acceptance_mismatch_warning(current_plan, action, outcome.observation)
-        if mismatch_note is not None:
-            observations[-1] = observations[-1].model_copy(
-                update={"warnings_tr": (*observations[-1].warnings_tr, mismatch_note)}
-            )
         if outcome.published_table is not None:
             published_tables[outcome.published_table.artifact_id] = outcome.published_table
         if outcome.document is not None:
@@ -755,7 +722,7 @@ def run_agent(
 
         if outcome.observation.status is ExecutionStatus.OK:
             completed_step_ids.add(action.planned_step_id)
-            for deliv_id in action.satisfies:
+            for deliv_id in action.outputs_for:
                 verified_deliverable_ids.add(deliv_id)
                 if outcome.observation.verified_answer_tr:
                     if outcome.published_table is not None:

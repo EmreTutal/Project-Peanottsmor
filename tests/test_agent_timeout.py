@@ -1,4 +1,5 @@
 import time
+from dataclasses import replace
 import pytest
 from unittest.mock import patch
 
@@ -6,7 +7,6 @@ from peanottsmor.agent.completion import CompletionGate
 from peanottsmor.agent.contracts import (
     AgentBudget,
     DeliverableSpec,
-    TableAcceptance,
     AnalysisPlan,
     PlannedStep,
     ToolAgentAction,
@@ -17,6 +17,7 @@ from peanottsmor.contracts import (
     ExecutionStatus,
 )
 from peanottsmor.evidence.artifacts import LoadedArtifact
+from peanottsmor.tools.registry import TOOL_REGISTRY
 from support.agent import make_runtime
 
 
@@ -44,7 +45,7 @@ def test_child_worker_timeout_and_cleanup(tmp_path) -> None:
         thought_tr="Hesapla",
         goal_tr="Oran hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={
             "operation": "ratio",
             "column": "col_a",
@@ -52,7 +53,8 @@ def test_child_worker_timeout_and_cleanup(tmp_path) -> None:
         },
     )
 
-    with patch.dict("peanottsmor.agent.executor._ANALYTICS_RUNNERS", {"compute": _hanging_runner}):
+    hanging_compute = replace(TOOL_REGISTRY["compute"], handler=_hanging_runner)
+    with patch.dict("peanottsmor.tools.registry.TOOL_REGISTRY", {"compute": hanging_compute}):
         t0 = time.time()
         outcome = execute_action(
             action,
@@ -83,17 +85,14 @@ def test_child_worker_timeout_and_cleanup(tmp_path) -> None:
             DeliverableSpec(
                 id="d1",
                 description_tr="Tablo",
-                required=True,
-                acceptance=TableAcceptance(kind="table", required_columns=("col_a",)),
-            ),
+                required=True, kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="compute",
-                goal_tr="Hesapla",
-                satisfies=("d1",),
-            ),
+                purpose_tr="Hesapla",
+                outputs_for=("d1",)),
         ),
     )
     gate = CompletionGate()
@@ -103,8 +102,6 @@ def test_child_worker_timeout_and_cleanup(tmp_path) -> None:
         action="timeout",
         observations=[outcome.observation],
         claims=[],
-        published_tables={},
-        documents=[],
         budget=budget,
     )
     assert gate_outcome.status is ExecutionStatus.INCONCLUSIVE

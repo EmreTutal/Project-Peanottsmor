@@ -26,7 +26,7 @@ def test_lakehouse_then_compute_produces_a_verified_chained_answer(tmp_path: Pat
             thought_tr="Oranı kurmak için önce iki seriyi aynı tabloya getiriyorum",
             goal_tr="66 aylık ham tablo",
             planned_step_id="step_lakehouse",
-            satisfies=("ham_tablo",),
+            outputs_for=("ham_tablo",),
             arguments={
                 "series_ids": [NPL, TOTAL_CREDIT],
                 "start_month": "2021-01",
@@ -38,7 +38,7 @@ def test_lakehouse_then_compute_produces_a_verified_chained_answer(tmp_path: Pat
             thought_tr="Soru oranı sorduğu için takipteki krediyi toplam krediye bölüyorum",
             goal_tr="Oran sütunu",
             planned_step_id="step_compute",
-            satisfies=("oran_kolonu",),
+            outputs_for=("oran_kolonu",),
             arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
         ),
     ]
@@ -77,7 +77,7 @@ def test_three_step_chain_keeps_only_the_latest_table_version(tmp_path: Path) ->
             thought_tr="t1",
             goal_tr="g1",
             planned_step_id="step_lakehouse",
-            satisfies=("ham_tablo",),
+            outputs_for=("ham_tablo",),
             arguments={"series_ids": [NPL, TOTAL_CREDIT], "start_month": "2021-01", "end_month": "2023-12"},
         ),
         ToolAgentAction(
@@ -85,7 +85,7 @@ def test_three_step_chain_keeps_only_the_latest_table_version(tmp_path: Path) ->
             thought_tr="t2",
             goal_tr="g2",
             planned_step_id="step_ratio",
-            satisfies=("oran_kolonu",),
+            outputs_for=("oran_kolonu",),
             arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
         ),
         ToolAgentAction(
@@ -93,7 +93,7 @@ def test_three_step_chain_keeps_only_the_latest_table_version(tmp_path: Path) ->
             thought_tr="t3",
             goal_tr="g3",
             planned_step_id="step_pct",
-            satisfies=("degisim_kolonu",),
+            outputs_for=("degisim_kolonu",),
             arguments={"operation": "pct_change", "column": TOTAL_CREDIT_COL},
         ),
     ]

@@ -20,10 +20,8 @@ from peanottsmor.agent.contracts import (
     AgentActionError,
     AnalysisPlan,
     AnswerAgentAction,
-    ColumnAcceptance,
     DeliverableSpec,
     PlannedStep,
-    TableAcceptance,
     TOOL_ACTION_NAMES,
     ToolAgentAction,
 )
@@ -86,7 +84,7 @@ def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
             "thought_tr": "t",
             "goal_tr": "g",
             "planned_step_id": "step_1",
-            "satisfies": ["deliv_1"],
+            "outputs_for": ["deliv_1"],
             "arguments": {"series_ids": ["x"], "start_month": "2021-01", "end_month": "2021-02"},
         }
     }
@@ -98,7 +96,7 @@ def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
     assert isinstance(action, ToolAgentAction)
     assert action.action == "lakehouse"
     assert action.planned_step_id == "step_1"
-    assert action.satisfies == ("deliv_1",)
+    assert action.outputs_for == ("deliv_1",)
     assert action.arguments["series_ids"] == ["x"]
 
 
@@ -116,29 +114,22 @@ def test_missing_tool_envelope_is_bound_from_the_unique_ready_plan_step() -> Non
         deliverables=(
             DeliverableSpec(
                 id="table",
-                description_tr="Ham tablo",
-                acceptance=TableAcceptance(),
-            ),
+                description_tr="Ham tablo", kind="table"),
             DeliverableSpec(
                 id="flag",
-                description_tr="Koşul işareti",
-                acceptance=ColumnAcceptance(output_column="isaret"),
-            ),
+                description_tr="Koşul işareti", kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="lakehouse",
-                goal_tr="Tabloyu getir",
-                satisfies=("table",),
-            ),
+                purpose_tr="Tabloyu getir",
+                outputs_for=("table",)),
             PlannedStep(
                 id="s2",
                 tool="compute",
-                goal_tr="Koşulu hesapla",
-                satisfies=("flag",),
-                depends_on=("s1",),
-            ),
+                purpose_tr="Koşulu hesapla",
+                outputs_for=("flag",)),
         ),
     )
     client = FakeClient(
@@ -164,7 +155,7 @@ def test_missing_tool_envelope_is_bound_from_the_unique_ready_plan_step() -> Non
 
     assert isinstance(action, ToolAgentAction)
     assert action.planned_step_id == "s2"
-    assert action.satisfies == ("flag",)
+    assert action.outputs_for == ("flag",)
     assert action.arguments == {"operation": "delta", "column": "credit"}
 
 
@@ -177,17 +168,14 @@ def test_plan_binding_applies_to_every_tool_action(tool_name: str) -> None:
         deliverables=(
             DeliverableSpec(
                 id="result",
-                description_tr="Araç sonucu",
-                acceptance=TableAcceptance(),
-            ),
+                description_tr="Araç sonucu", kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="only_step",
                 tool=tool_name,
-                goal_tr="Sonucu üret",
-                satisfies=("result",),
-            ),
+                purpose_tr="Sonucu üret",
+                outputs_for=("result",)),
         ),
     )
     client = FakeClient(
@@ -213,7 +201,7 @@ def test_plan_binding_applies_to_every_tool_action(tool_name: str) -> None:
     assert isinstance(action, ToolAgentAction)
     assert action.action == tool_name
     assert action.planned_step_id == "only_step"
-    assert action.satisfies == ("result",)
+    assert action.outputs_for == ("result",)
 
 
 def test_missing_step_id_is_not_guessed_when_multiple_tool_steps_are_ready() -> None:
@@ -224,28 +212,22 @@ def test_missing_step_id_is_not_guessed_when_multiple_tool_steps_are_ready() -> 
         deliverables=(
             DeliverableSpec(
                 id="first",
-                description_tr="İlk sütun",
-                acceptance=ColumnAcceptance(output_column="first"),
-            ),
+                description_tr="İlk sütun", kind="table"),
             DeliverableSpec(
                 id="second",
-                description_tr="İkinci sütun",
-                acceptance=ColumnAcceptance(output_column="second"),
-            ),
+                description_tr="İkinci sütun", kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="compute",
-                goal_tr="İlk hesabı yap",
-                satisfies=("first",),
-            ),
+                purpose_tr="İlk hesabı yap",
+                outputs_for=("first",)),
             PlannedStep(
                 id="s2",
                 tool="compute",
-                goal_tr="İkinci hesabı yap",
-                satisfies=("second",),
-            ),
+                purpose_tr="İkinci hesabı yap",
+                outputs_for=("second",)),
         ),
     )
     client = FakeClient(
@@ -286,7 +268,7 @@ def test_plan_accepts_the_flat_shape_mia_actually_returns() -> None:
         'toplam krediler serilerini 2021-2024 aralığında '
         'lakehouse\'a çekmem gerekiyor.",\n  "goal_tr": "İlgili iki '
         'seriyi tek tablo halinde aktif tablo olarak oluşturmak.",\n  '
-        '"action": "lakehouse",\n  "planned_step_id": "step_1",\n  "satisfies": ["deliv_1"],\n  "arguments": {\n    "series_ids": [\n      '
+        '"action": "lakehouse",\n  "planned_step_id": "step_1",\n  "outputs_for": ["deliv_1"],\n  "arguments": {\n    "series_ids": [\n      '
         '"bddk.nonperforming_loans.month_end",\n      '
         '"bddk.total_credit.month_end"\n    ],\n    "start_month": "2021-01",\n'
         '    "end_month": "2024-12",\n    "entity": null\n  }\n}'
@@ -302,7 +284,7 @@ def test_plan_accepts_the_flat_shape_mia_actually_returns() -> None:
     assert isinstance(action, ToolAgentAction)
     assert action.action == "lakehouse"
     assert action.planned_step_id == "step_1"
-    assert action.satisfies == ("deliv_1",)
+    assert action.outputs_for == ("deliv_1",)
     assert action.arguments["series_ids"] == [
         "bddk.nonperforming_loans.month_end", "bddk.total_credit.month_end",
     ]
@@ -404,7 +386,7 @@ def test_the_system_prompt_states_the_plan_first_protocol_the_loop_enforces() ->
     system_prompt = client.chat.completions.calls[0]["messages"][0]["content"]
     assert 'action="plan"' in system_prompt
     assert "planned_step_id" in system_prompt
-    assert "satisfies" in system_prompt
+    assert "outputs_for" in system_prompt
     assert "revise_plan" in system_prompt
 
 
@@ -420,15 +402,14 @@ def test_the_prompt_carries_the_plan_the_loop_validates_against() -> None:
         AnalysisPlan,
         DeliverableSpec,
         PlannedStep,
-        TableAcceptance,
     )
 
     plan = AnalysisPlan(
         question_summary_tr="ozet",
         deliverables=(
-            DeliverableSpec(id="tbl", description_tr="tablo", acceptance=TableAcceptance()),
+            DeliverableSpec(id="tbl", description_tr="tablo", kind="table"),
         ),
-        steps=(PlannedStep(id="s1", tool="lakehouse", goal_tr="getir", satisfies=("tbl",)),),
+        steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="getir", outputs_for=("tbl",)),),
     )
     client = FakeClient(_answer_action_json())
     planner = MiaAgentPlanner(_settings(), client=client)
@@ -440,7 +421,7 @@ def test_the_prompt_carries_the_plan_the_loop_validates_against() -> None:
 
     context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
     assert context["current_plan"]["deliverables"][0]["id"] == "tbl"
-    assert context["current_plan"]["steps"][0]["satisfies"] == ["tbl"]
+    assert context["current_plan"]["steps"][0]["outputs_for"] == ["tbl"]
     assert context["completed_step_ids"] == ["s1"]
 
 

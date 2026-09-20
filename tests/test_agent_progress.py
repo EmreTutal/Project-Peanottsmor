@@ -68,7 +68,7 @@ def test_run_emits_planning_then_acting_for_every_step_and_a_final_done(tmp_path
             thought_tr="İki seriyi getiriyorum",
             goal_tr="Ham tablo",
             planned_step_id="step_lakehouse",
-            satisfies=("ham_tablo",),
+            outputs_for=("ham_tablo",),
             arguments={"series_ids": [NPL, TOTAL_CREDIT], "start_month": "2021-01", "end_month": "2021-06"},
         ),
     ]
@@ -111,7 +111,7 @@ def test_a_rejected_turn_still_emits_a_status_filled_event(tmp_path: Path) -> No
         thought_tr="Plansız doğrudan veri çekmeyi deniyorum",
         goal_tr="Ham tablo",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"series_ids": [NPL], "start_month": "2021-01", "end_month": "2021-02"},
     )
     events: list[AgentProgressEvent] = []
@@ -142,7 +142,7 @@ def test_every_terminal_path_ends_on_a_done_event_with_a_status(tmp_path: Path) 
         thought_tr="Veri çekiyorum",
         goal_tr="Ham tablo",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"series_ids": [NPL], "start_month": "2021-01", "end_month": "2021-02"},
     )
     events: list[AgentProgressEvent] = []

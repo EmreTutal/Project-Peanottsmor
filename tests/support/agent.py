@@ -9,14 +9,10 @@ from pathlib import Path
 
 from peanottsmor.agent.contracts import (
     AgentAction,
-    AnalysisAcceptance,
     AnalysisPlan,
-    ColumnAcceptance,
     DeliverableSpec,
-    EvidenceAcceptance,
     PlannedStep,
     PlanAgentAction,
-    TableAcceptance,
     ToolAgentAction,
 )
 from peanottsmor.agent.runtime import ToolRuntime
@@ -61,50 +57,29 @@ def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction |
     seen_delivs: set[str] = set()
     steps: list[PlannedStep] = []
 
-    for i, act in enumerate(tool_actions):
+    for act in tool_actions:
         step_id = act.planned_step_id
-        for d_id in act.satisfies:
+        for d_id in act.outputs_for:
             if d_id not in seen_delivs:
                 seen_delivs.add(d_id)
-                if act.action == "lakehouse":
-                    acc = TableAcceptance(min_row_count=1)
-                elif act.action == "compute":
-                    col = act.arguments.get("column")
-                    other = act.arguments.get("other_column")
-                    op = act.arguments.get("operation")
-                    out_col = act.arguments.get("output_column")
-                    if not out_col:
-                        if op == "ratio" and col and other:
-                            out_col = f"{col}_share_of_{other}"
-                        elif op == "pct_change" and col:
-                            out_col = f"{col}_pct_change"
-                        elif op == "delta" and col:
-                            out_col = f"{col}_delta"
-                        elif op == "rebase_index" and col:
-                            out_col = f"{col}_rebased"
-                        elif op == "deflate" and col:
-                            out_col = f"{col}_deflated"
-                        else:
-                            out_col = "result"
-                    acc = ColumnAcceptance(output_column=str(out_col))
+                if act.action in ("lakehouse", "compute"):
+                    kind = "table"
                 elif act.action in ("causality", "anomaly", "change_detection"):
-                    acc = AnalysisAcceptance(analysis_type=act.action)
+                    kind = "analysis"
                 elif act.action in ("web_search", "web_url"):
-                    acc = EvidenceAcceptance()
+                    kind = "evidence"
                 else:
-                    acc = TableAcceptance()
+                    kind = "table"
                 deliverables.append(
-                    DeliverableSpec(id=d_id, description_tr=f"{d_id} ciktisi", required=True, acceptance=acc)
+                    DeliverableSpec(id=d_id, description_tr=f"{d_id} ciktisi", required=True, kind=kind)
                 )
 
-        dep = (tool_actions[i - 1].planned_step_id,) if i > 0 else ()
         steps.append(
             PlannedStep(
                 id=step_id,
                 tool=act.action,
-                goal_tr=act.goal_tr,
-                satisfies=act.satisfies,
-                depends_on=dep,
+                purpose_tr=act.goal_tr,
+                outputs_for=act.outputs_for,
             )
         )
 

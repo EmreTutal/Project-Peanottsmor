@@ -58,7 +58,7 @@ def test_semantic_fingerprint_identical_across_table_versions() -> None:
         thought_tr="Oran hesapla",
         goal_tr="Oran hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={
             "operation": "ratio",
             "column": "col_a",
@@ -88,7 +88,7 @@ def test_repeated_call_blocked_across_versions(tmp_path) -> None:
         thought_tr="Oran hesapla",
         goal_tr="Oran hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={
             "operation": "ratio",
             "column": "col_a",
@@ -138,7 +138,7 @@ def test_arguments_invalid_call_does_not_spend_its_fingerprint(tmp_path) -> None
         thought_tr="Delta hesapla",
         goal_tr="Delta hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"operation": "delta", "column": "col_a", "null_policy": "invalid_choice"},
     )
 
@@ -165,7 +165,7 @@ def test_arguments_invalid_call_does_not_spend_its_fingerprint(tmp_path) -> None
         thought_tr="Delta hesapla",
         goal_tr="Delta hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"operation": "delta", "column": "col_a"},
     )
     third = execute_action(
@@ -198,7 +198,7 @@ def test_optional_null_placeholders_are_omitted_for_every_tool(
         thought_tr="Opsiyonel alanı kullanmıyorum",
         goal_tr="Araç çağrısı",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={optional_field: None, "unknown_field": None},
     )
 
@@ -218,7 +218,7 @@ def test_required_null_is_not_normalised_away() -> None:
         thought_tr="Eksik zorunlu alan",
         goal_tr="Ret",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"start_month": None},
     )
 
@@ -236,7 +236,7 @@ def test_null_placeholder_and_omitted_field_share_one_executed_call(tmp_path) ->
             thought_tr="Kayıtlı seriyi getir",
             goal_tr="Aktif tablo",
             planned_step_id="fetch",
-            satisfies=("table",),
+            outputs_for=("table",),
             arguments={
                 "series_ids": [TOTAL_CREDIT],
                 "start_month": "2021-01",
@@ -257,7 +257,7 @@ def test_null_placeholder_and_omitted_field_share_one_executed_call(tmp_path) ->
         thought_tr="Delta hesapla",
         goal_tr="Delta sütunu",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={
             "operation": "delta",
             "column": TOTAL_CREDIT_COL,
@@ -302,7 +302,7 @@ def test_repeated_call_message_names_the_step_it_repeats(tmp_path) -> None:
         thought_tr="Delta hesapla",
         goal_tr="Delta hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"operation": "delta", "column": "col_a"},
     )
 
@@ -334,7 +334,7 @@ def test_semantic_fingerprint_changes_when_data_changes() -> None:
         thought_tr="Oran hesapla",
         goal_tr="Oran hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={
             "operation": "ratio",
             "column": "col_a",
@@ -375,7 +375,7 @@ def test_unrelated_column_lineage_does_not_affect_fingerprint() -> None:
         thought_tr="Oran hesapla",
         goal_tr="Oran hesapla",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={
             "operation": "ratio",
             "column": "col_a",

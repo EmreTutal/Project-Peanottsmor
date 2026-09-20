@@ -52,6 +52,7 @@ class AgentPlanner(Protocol):
         step_index: int,
         current_plan: AnalysisPlan | None = None,
         completed_step_ids: tuple[str, ...] = (),
+        deliverable_statuses: dict[str, str] | None = None,
     ) -> AgentAction: ...
 
 
@@ -68,26 +69,31 @@ _SYSTEM_PROMPT = (
     "sarmalın) içine koyma. JSON'u tek parça ve dengeli parantezlerle bitir; "
     "nesne veya dizi kapanışlarını fazladan yazma.\n"
     "İLK TUR (steps_so_far boşken) yalnız action=\"plan\" olabilir: sorunun "
-    "gerektirdiği teslimleri (deliverables) ve bunları üretecek adımları (steps) "
-    "bildirirsin. Planı kısa tut -- en çok 6 teslim ve 8 adım, açıklamalar tek "
-    "cümle. Her zorunlu teslim en az bir adımla karşılanmalı; her adımın "
-    "satisfies alanı o adımın ürettiği teslim id'lerini verir ve depends_on "
-    "alanı önce çalışması gereken adımları sayar. Aktif tablo yokken planın ilk "
-    "adımı lakehouse (veya web_url) olmalı; compute/anomaly/change_detection/"
-    "causality adımları tabloyu üreten adıma depends_on ile bağlanmalı. "
-    "anomaly/change_detection/causality araçlarını ancak planda buna karşılık "
-    "gelen analysis teslimi varsa kullan; soru yalnız tablo/sütun/işaret "
-    "istiyorsa bu araçları ek zenginleştirme olarak ekleme.\n"
+    "gerektirdiği teslimleri (deliverables) ve bunları üretecek sıralı adımları "
+    "(steps) bildirirsin. Planı kısa tut -- en çok 6 teslim ve 8 adım, "
+    "açıklamalar tek cümle. Her deliverable id, description_tr, required ve "
+    "kind=table|summary|analysis|evidence taşır; hash, beklenen değer veya "
+    "sütun adı gibi teknik doğrulama alanı yazmazsın, teslim gerçekte hangi "
+    "adımın ürettiği çıktıdan değerlendirilir. Her step id, tool, purpose_tr ve "
+    "outputs_for taşır; outputs_for o adımın hangi deliverable id'lerini "
+    "ürettiğini sayar ve henüz bir keşif/hazırlık adımıysa (örneğin sonraki "
+    "adımı daraltan bir web_search) boş liste olabilir. Adımların sırası "
+    "yürütme sırasıdır; ayrı bir bağımlılık alanı yoktur. Aktif tablo yokken "
+    "planın bir yerinde lakehouse (veya web_url) adımı olmalı; compute/anomaly/"
+    "change_detection/causality adımları tablo henüz yokken çalıştırılırsa "
+    "araç kendisi reddeder. anomaly/change_detection/causality araçlarını "
+    "ancak planda kind=analysis olan bir teslim varsa kullan; soru yalnız "
+    "tablo/özet istiyorsa bu araçları ek zenginleştirme olarak ekleme.\n"
     "SONRAKİ TURLAR planın bir adımını çalıştırır. Yürürlükteki plan "
-    "current_plan alanında verilir; adım ve teslim id'lerini oradan olduğu gibi "
-    "kopyala, yenisini uydurma. Araç aksiyonlarında planned_step_id ve "
-    "satisfies alanları HER ZAMAN zorunludur ve aksiyon nesnesinin en üst "
-    "düzeyinde bulunur; aracın kendi parametreleri ise arguments nesnesinin "
-    "içine girer (actions[...].zarf_alanlari bunu tarif eder). planned_step_id "
-    "o adımın id'si, satisfies ise o adımın satisfies listesiyle birebir aynı "
-    "olmalıdır. Plan revizyonundan sonra da bu iki alanı yazmayı unutma. "
-    "Bağımlılıkları tamamlanmamış bir adımı seçme; completed_step_ids içinde "
-    "geçen bir adımı tekrar seçme.\n"
+    "current_plan alanında, her deliverable'ın son durumu deliverable_statuses "
+    "alanında verilir; adım ve teslim id'lerini current_plan'dan olduğu gibi "
+    "kopyala, yenisini uydurma. Araç aksiyonlarında planned_step_id HER ZAMAN "
+    "zorunludur ve aksiyon nesnesinin en üst düzeyinde bulunur; outputs_for o "
+    "adımın outputs_for listesiyle birebir aynı olmalı (boşsa boş kalır). "
+    "Aracın kendi parametreleri ise arguments nesnesinin içine girer "
+    "(actions[...].zarf_alanlari bunu tarif eder). Plan revizyonundan sonra da "
+    "planned_step_id ve outputs_for alanlarını current_plan'daki yeni haliyle "
+    "yaz. completed_step_ids içinde geçen bir adımı tekrar seçme.\n"
     "Sayı hesaplama, SQL, Python veya dosya yolu üretme; yalnız verilen "
     "aksiyonlardan birini, verilen alanlarla kullan. Seri seçerken yalnız "
     "series_catalogue içindeki id'leri kullan. Bir adımın status alanı invalid "
@@ -110,18 +116,18 @@ _SYSTEM_PROMPT = (
     "bakiye artmadı'), her koşulu ayrı bir conditional_flag adımıyla ayrı bir "
     "flag sütununda üret; tek bir bileşik flag, kaç ayın hangi tek koşulu "
     "sağladığını ayrı ayrı söylemene izin vermez.\n"
-    "Plan veri gerçeğiyle çelişiyorsa action=revise_plan ile reason_code vererek "
-    "planı güncelle; revizyonda yalnız adımları değil, teslimlerin acceptance "
-    "alanlarını da düzelt. Bir column/flag teslimi ancak acceptance.output_column "
-    "değeri adımın gerçekte ürettiği sütun adıyla birebir aynıysa doğrulanmış "
-    "sayılır; compute'un üreteceği ad actions.compute.uretilen_sutun_adi "
-    "altında verilmiştir. Planın doğrulanmış adımları bittiğinde action=answer seç. "
-    "Soru hiçbir kayıtlı veri veya araçla cevaplanamıyorsa action=stop seç ve "
-    "reason_code ver. thought_tr alanına bu adımı neden seçtiğini, goal_tr "
-    "alanına bu adımdan ne beklediğini kısa birer Türkçe cümleyle yaz: "
-    "thought_tr en çok 2 cümle (400 karakter; plan turunda 800), goal_tr tek "
-    "cümle (200 karakter). Planın içeriğini thought_tr'de tekrarlama; onun yeri "
-    "question_summary_tr alanıdır."
+    "Plan veri gerçeğiyle çelişiyorsa action=revise_plan ile reason_code "
+    "vererek planı güncelle; henüz çalışmamış adımları serbestçe değiştirebilirsin, "
+    "tamamlanmış adımları geriye almazsın. Bir deliverable, ona bağlı adım "
+    "gerçekten çalışıp gerçek bir çıktı ürettiğinde doğrulanmış sayılır -- bunu "
+    "deliverable_statuses alanından takip et. Planın zorunlu teslimleri "
+    "verified olduğunda action=answer seç. Soru hiçbir kayıtlı veri veya "
+    "araçla cevaplanamıyorsa action=stop seç ve reason_code ver. thought_tr "
+    "alanına bu adımı neden seçtiğini, goal_tr alanına bu adımdan ne "
+    "beklediğini kısa birer Türkçe cümleyle yaz: thought_tr en çok 2 cümle "
+    "(400 karakter; plan turunda 800), goal_tr tek cümle (200 karakter). "
+    "Planın içeriğini thought_tr'de tekrarlama; onun yeri question_summary_tr "
+    "alanıdır."
 )
 
 
@@ -160,6 +166,7 @@ class MiaAgentPlanner:
         step_index: int,
         current_plan: AnalysisPlan | None = None,
         completed_step_ids: tuple[str, ...] = (),
+        deliverable_statuses: dict[str, str] | None = None,
     ) -> AgentAction:
         schema = action_output_schema()
         messages = self._messages(
@@ -170,6 +177,7 @@ class MiaAgentPlanner:
             schema,
             current_plan,
             completed_step_ids,
+            deliverable_statuses,
         )
         try:
             self.circuit_breaker.before_call()
@@ -208,6 +216,13 @@ class MiaAgentPlanner:
             completed_step_ids=completed_step_ids,
         )
 
+    #: How many raw observations travel in full on every turn
+    #: (Goal_Uygulama_Plani.md P01 item 8: "son 3 gözlem"). Older ones are
+    #: still summarised in `completed_steps_tr` below, just without their
+    #: full `summary`/`warnings_tr` payload -- a run ten steps in must not
+    #: resend ten full tool results every remaining turn.
+    _RECENT_OBSERVATIONS = 3
+
     def _messages(
         self,
         question_tr: str,
@@ -217,15 +232,25 @@ class MiaAgentPlanner:
         schema: dict[str, object],
         current_plan: AnalysisPlan | None = None,
         completed_step_ids: tuple[str, ...] = (),
+        deliverable_statuses: dict[str, str] | None = None,
     ) -> list[dict[str, str]]:
         # The plan has to travel back on every turn. `loop.py` validates each
         # tool action against it by exact ids -- `planned_step_id` must name a
-        # step, `satisfies` must equal that step's `satisfies` set -- and the
-        # plan observation's summary keeps only counts. Without this field the
-        # model was re-deriving ids it had written two turns earlier: measured
-        # live on Q1, it wrote a plan with a deliverable called `tbl`, then
-        # called `lakehouse` claiming `d1`, and spent a plan revision plus two
-        # ~30 s turns recovering from its own forgetfulness.
+        # step, `outputs_for` must equal that step's `outputs_for` set -- and
+        # the plan observation's summary keeps only counts. Without this field
+        # the model was re-deriving ids it had written two turns earlier:
+        # measured live on Q1, it wrote a plan with a deliverable called
+        # `tbl`, then called `lakehouse` claiming `d1`, and spent a plan
+        # revision plus two ~30 s turns recovering from its own forgetfulness.
+        completed_steps_tr = [
+            {
+                "step_id": observation.planned_step_id,
+                "tool": observation.action,
+                "status": observation.status.value,
+            }
+            for observation in observations
+            if observation.status.value == "ok"
+        ]
         context = {
             "question_tr": question_tr,
             "active_table": active_metadata,
@@ -235,9 +260,12 @@ class MiaAgentPlanner:
             "current_plan": (
                 current_plan.model_dump(mode="json") if current_plan is not None else None
             ),
+            "deliverable_statuses": deliverable_statuses,
             "completed_step_ids": list(completed_step_ids),
+            "completed_steps_tr": completed_steps_tr,
             "steps_so_far": [
-                observation.model_dump(mode="json") for observation in observations
+                observation.model_dump(mode="json")
+                for observation in observations[-self._RECENT_OBSERVATIONS :]
             ],
             "output_schema": schema,
         }

@@ -1,0 +1,21 @@
+{
+  "description": "Goal_Uygulama_Plani.md bolum 7'deki G02-G04 sayisal oracle sabiti. Aylik, eksiksiz, tek entity'li fixture. SQL araci (P02) ve compute/deflate zincirleri (G02-G04) bu tabloyu kullanir; runtime soru esleme veya hazir sorgu secimi icin kullanilmaz.",
+  "frequency": "monthly",
+  "rows": [
+    {"period": "2021-01", "credit": 100, "rate": 10, "cpi": 100, "price_index": 100},
+    {"period": "2021-02", "credit": 110, "rate": 9, "cpi": 110, "price_index": 105},
+    {"period": "2021-03", "credit": 108, "rate": 8, "cpi": 120, "price_index": 110},
+    {"period": "2021-04", "credit": 108, "rate": 8, "cpi": 120, "price_index": 115},
+    {"period": "2021-05", "credit": 120, "rate": 7, "cpi": 125, "price_index": 120},
+    {"period": "2021-06", "credit": 118, "rate": 6, "cpi": 125, "price_index": 125}
+  ],
+  "expected": {
+    "rate_diffs": [null, -1, -1, 0, -1, -1],
+    "credit_diffs": [null, 10, -2, 0, 12, -2],
+    "rate_down_period_count": 4,
+    "rate_down_credit_not_up_period_count": 2,
+    "rate_down_credit_not_up_periods": ["2021-03", "2021-06"],
+    "unknown_first_period_count": 1,
+    "real_credit_jan_base": [100, 100, 90, 90, 96, 94.4]
+  }
+}

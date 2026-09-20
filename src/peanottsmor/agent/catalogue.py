@@ -1,14 +1,11 @@
-"""The model-facing menu: action descriptions derived from tool capabilities,
+"""The model-facing menu: action descriptions derived from the tool registry,
 and the ready slice of the series catalog.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-from pydantic import BaseModel
 
 from ..analytics.operators import base as operator_base
 from ..analytics.operators import measures as operator_measures
@@ -17,129 +14,16 @@ from ..analytics.operators import delta as delta_operator
 from ..analytics.operators import pct_change as pct_change_operator
 from ..analytics.operators import ratio as ratio_operator
 from ..analytics.operators import rebase_index as rebase_index_operator
-from ..analytics.anomaly import AnomalyParams
-from ..analytics.change_detection import ChangePointParams
-from ..analytics.causality import LaggedAssociationParams
-from ..analytics.compute import (
-    OPERATION_OPTIONAL_FIELDS,
-    OPERATION_REQUIRED_FIELDS,
-    ApplyOperatorParams,
-)
+from ..analytics.compute import OPERATION_OPTIONAL_FIELDS, OPERATION_REQUIRED_FIELDS
 from ..catalog import load_catalog
-from ..contracts import CatalogStatus, MeasureType, SeriesMeta, WebSearchArgs, WebUrlArgs
-from ..tools import LakehouseToolRequest
-from .contracts import DeliverableKind, ToolActionName
+from ..contracts import CatalogStatus, MeasureType, SeriesMeta
+from ..tools.registry import TOOL_REGISTRY
 
-
-@dataclass(frozen=True)
-class ToolCapability:
-    action: ToolActionName
-    description_tr: str
-    params_model: type[BaseModel]
-    requires_active_table: bool
-    produces: frozenset[DeliverableKind]
-    intent_tags: frozenset[str]
-    negative_intent_tags: frozenset[str]
-    default_timeout_seconds: float
-    mutates_table: bool
-
-
-TOOL_CAPABILITIES: dict[ToolActionName, ToolCapability] = {
-    "lakehouse": ToolCapability(
-        action="lakehouse",
-        description_tr="Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir.",
-        params_model=LakehouseToolRequest,
-        requires_active_table=False,
-        produces=frozenset({"table", "evidence"}),
-        intent_tags=frozenset({"fetch", "raw_data", "table", "series"}),
-        negative_intent_tags=frozenset({"analysis", "flag", "ratio"}),
-        default_timeout_seconds=30.0,
-        mutates_table=True,
-    ),
-    "web_search": ToolCapability(
-        action="web_search",
-        description_tr="Lakehouse'ta olmayan bir bilgiyi web'de arar; kanıt üretmez, yalnız aday listesi döner.",
-        params_model=WebSearchArgs,
-        requires_active_table=False,
-        produces=frozenset({"evidence"}),
-        intent_tags=frozenset({"search", "candidates", "query"}),
-        negative_intent_tags=frozenset({"table", "compute"}),
-        default_timeout_seconds=15.0,
-        mutates_table=False,
-    ),
-    "web_url": ToolCapability(
-        action="web_url",
-        description_tr=(
-            "Bir web sayfasını veya bir önceki web_search adımının adayını "
-            "getirip okur; HTML, PDF, Excel, görsel içerikten metin/tablo çıkarır."
-        ),
-        params_model=WebUrlArgs,
-        requires_active_table=False,
-        produces=frozenset({"evidence", "table", "summary"}),
-        intent_tags=frozenset({"fetch_document", "extract", "url"}),
-        negative_intent_tags=frozenset({"compute"}),
-        default_timeout_seconds=30.0,
-        mutates_table=False,
-    ),
-    "compute": ToolCapability(
-        action="compute",
-        description_tr=(
-            "Aktif tablodaki sütunlardan yeni bir sütun türetir: oran (ratio), "
-            "yüzde değişim (pct_change), fark (delta), baz endeks (rebase_index), "
-            "reel dönüşüm (deflate) veya koşullu işaret (conditional_flag)."
-        ),
-        params_model=ApplyOperatorParams,
-        requires_active_table=True,
-        produces=frozenset({"column", "flag", "evidence"}),
-        intent_tags=frozenset(
-            {
-                "derive",
-                "ratio",
-                "pct_change",
-                "delta",
-                "rebase_index",
-                "deflate",
-                "conditional_flag",
-            }
-        ),
-        negative_intent_tags=frozenset({"anomaly", "causality", "break"}),
-        default_timeout_seconds=15.0,
-        mutates_table=True,
-    ),
-    "anomaly": ToolCapability(
-        action="anomaly",
-        description_tr="Aktif tablodaki bir sütunda sıra dışı (aykırı) ayları işaretler.",
-        params_model=AnomalyParams,
-        requires_active_table=True,
-        produces=frozenset({"analysis", "flag", "evidence"}),
-        intent_tags=frozenset({"anomaly", "outlier", "unusual"}),
-        negative_intent_tags=frozenset({"ratio", "deflate"}),
-        default_timeout_seconds=20.0,
-        mutates_table=True,
-    ),
-    "change_detection": ToolCapability(
-        action="change_detection",
-        description_tr="Aktif tablodaki bir sütunda trend/seviye kırılma noktalarını bulur.",
-        params_model=ChangePointParams,
-        requires_active_table=True,
-        produces=frozenset({"analysis", "evidence"}),
-        intent_tags=frozenset({"change_point", "regime", "break", "structural_change"}),
-        negative_intent_tags=frozenset({"ratio", "deflate"}),
-        default_timeout_seconds=20.0,
-        mutates_table=True,
-    ),
-    "causality": ToolCapability(
-        action="causality",
-        description_tr="Aktif tablodaki iki sütun arasında gecikmeli (lagged) ilişkiyi test eder.",
-        params_model=LaggedAssociationParams,
-        requires_active_table=True,
-        produces=frozenset({"analysis", "evidence"}),
-        intent_tags=frozenset({"lagged_association", "causality", "relationship", "granger"}),
-        negative_intent_tags=frozenset({"ratio", "growth"}),
-        default_timeout_seconds=25.0,
-        mutates_table=False,
-    ),
-}
+#: Re-exported under the name the rest of `agent/` already imports (plan
+#: validation, executor dispatch): the registry itself now lives in
+#: `tools/registry.py`, one dict instead of a menu-side and a dispatch-side
+#: copy of the same tool metadata.
+TOOL_CAPABILITIES = TOOL_REGISTRY
 
 _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
     "lakehouse": {
@@ -267,7 +151,7 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             # The envelope, stated per tool. `alanlar` lists what goes *inside*
             # `arguments`; on its own that reads as a flat action whose fields
             # are these, which is exactly what MIA produced -- a `compute` call
-            # with no `planned_step_id` and no `satisfies`, refused by
+            # with no `planned_step_id` and no `outputs_for`, refused by
             # `ToolAgentAction` before any tool ran. Measured live on Q1
             # (2026-09-20): twice in a row after a plan revision, which ended
             # the run. The menu now says the envelope out loud rather than
@@ -277,8 +161,9 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
                 "planned_step_id": (
                     "current_plan içindeki, şimdi çalıştırdığın adımın id'si (zorunlu)"
                 ),
-                "satisfies": (
-                    "o adımın satisfies listesiyle birebir aynı teslim id listesi (zorunlu)"
+                "outputs_for": (
+                    "o adımın outputs_for listesiyle birebir aynı teslim id listesi; "
+                    "adım bir keşif/hazırlık adımıysa boş liste de geçerlidir (zorunlu alan, boş olabilir)"
                 ),
                 "arguments": "aşağıdaki 'alanlar' anahtarlarından oluşan nesne (zorunlu)",
                 "thought_tr": "neden bu adım (zorunlu)",
@@ -292,8 +177,14 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
         "aciklama": "Soruyu yanıtlamak için gereken teslimler ve adımlardan oluşan tipli bir analiz planı bildirir.",
         "alanlar": {
             "question_summary_tr": "sorunun Türkçe özeti (zorunlu)",
-            "deliverables": "teslim listesi (DeliverableSpec) (zorunlu)",
-            "steps": "planlanan adımlar listesi (PlannedStep) (zorunlu)",
+            "deliverables": (
+                "en çok 6 teslim; her biri id, description_tr, required, "
+                "kind=table|summary|analysis|evidence (zorunlu)"
+            ),
+            "steps": (
+                "en çok 8 planlanan adım; her biri id, tool, purpose_tr, "
+                "outputs_for (boş olabilir) (zorunlu)"
+            ),
         },
     }
     menu["revise_plan"] = {
@@ -323,14 +214,12 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
 def _compute_output_column_rules_tr() -> dict[str, str]:
     """What `compute` will actually name the column it adds.
 
-    Read off the operators themselves rather than restated by hand, so this can
-    never drift from `derived_name`. The model needs it because a plan declares
-    the column *before* the step runs: a `column`/`flag` deliverable is only
-    counted verified when its `acceptance.output_column` equals the name the
-    step produced (`completion.py`). Measured live on Q1 (2026-09-20): a
-    revision swapped `pct_change` for `delta` in the step but left the
-    deliverable naming `..._pct_change`, and a run whose every step succeeded
-    still finished `data_limitation`.
+    Read off the operators themselves rather than restated by hand, so this
+    can never drift from `derived_name`. This is purely informational: a
+    `table` deliverable extended by `compute` is verified from the step's own
+    real output (`deliverables.py`), never from a name the model promised in
+    the plan, so a revision that swaps operators no longer has an acceptance
+    field to keep in sync.
     """
 
     sample = "<column>"

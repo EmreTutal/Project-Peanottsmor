@@ -15,12 +15,9 @@ from peanottsmor.agent.answer_composition import compose_answer_tr
 from peanottsmor.agent.contracts import (
     AgentObservation,
     AnalysisPlan,
-    ColumnAcceptance,
     DeliverableSpec,
     ExecutionStatus,
-    FlagAcceptance,
     PlannedStep,
-    TableAcceptance,
     VerifiedClaimRef,
 )
 from peanottsmor.analytics.operators.conditional_flag import (
@@ -54,30 +51,16 @@ def _plan() -> AnalysisPlan:
         question_summary_tr="Test sorusu",
         deliverables=(
             DeliverableSpec(
-                id="tablo", description_tr="Tablo", required=True,
-                acceptance=TableAcceptance(min_row_count=1),
-            ),
+                id="tablo", description_tr="Tablo", required=True, kind="table"),
             DeliverableSpec(
-                id="degisim", description_tr="Değişim", required=True,
-                acceptance=ColumnAcceptance(output_column="x_delta"),
-            ),
+                id="degisim", description_tr="Değişim", required=True, kind="table"),
             DeliverableSpec(
-                id="isaret", description_tr="İşaret", required=True,
-                acceptance=FlagAcceptance(
-                    kind="flag",
-                    output_column="flag_col",
-                    predicate=ComparisonPredicate(
-                        kind="comparison", op="lt",
-                        left=ColumnOperand(kind="column", name="x_delta"),
-                        right=LiteralOperand(kind="literal", value=0.0),
-                    ),
-                ),
-            ),
+                id="isaret", description_tr="İşaret", required=True, kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g1", satisfies=("tablo",)),
-            PlannedStep(id="s2", tool="compute", goal_tr="g2", satisfies=("degisim",), depends_on=("s1",)),
-            PlannedStep(id="s3", tool="compute", goal_tr="g3", satisfies=("isaret",), depends_on=("s2",)),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="g1", outputs_for=("tablo",)),
+            PlannedStep(id="s2", tool="compute", purpose_tr="g2", outputs_for=("degisim",)),
+            PlannedStep(id="s3", tool="compute", purpose_tr="g3", outputs_for=("isaret",)),
         ),
     )
 

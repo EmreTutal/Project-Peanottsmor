@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "description": "Starting runtime limits for the agentic loop (Goal_Uygulama_Plani.md P01 item 9). Adjustable defaults, not a claim about model capability.",
+  "max_plan_steps": 8,
+  "max_plan_deliverables": 6,
+  "max_planner_turns": 24,
+  "max_tool_calls": 18,
+  "max_plan_revisions": 4,
+  "max_runtime_seconds": 900.0,
+  "agent_planner_timeout_seconds": 180.0,
+  "agent_planner_max_tokens": 3072,
+  "max_planner_context_bytes": 49152,
+  "max_consecutive_unproductive": 3,
+  "max_search_calls": 3,
+  "max_document_fetches": 6,
+  "max_ocr_pages": 5
+}

@@ -14,10 +14,8 @@ from __future__ import annotations
 from peanottsmor.agent.contracts import (
     AgentConversationState,
     AnalysisPlan,
-    ColumnAcceptance,
     DeliverableSpec,
     PlannedStep,
-    TableAcceptance,
 )
 from peanottsmor.agent.loop import AgentRunResult, advance_conversation_state
 from peanottsmor.contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
@@ -39,17 +37,13 @@ def _plan() -> AnalysisPlan:
         question_summary_tr="Test",
         deliverables=(
             DeliverableSpec(
-                id="tablo", description_tr="Tablo", required=True,
-                acceptance=TableAcceptance(min_row_count=1),
-            ),
+                id="tablo", description_tr="Tablo", required=True, kind="table"),
             DeliverableSpec(
-                id="degisim", description_tr="Değişim", required=True,
-                acceptance=ColumnAcceptance(output_column="x_delta"),
-            ),
+                id="degisim", description_tr="Değişim", required=True, kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g1", satisfies=("tablo",)),
-            PlannedStep(id="s2", tool="compute", goal_tr="g2", satisfies=("degisim",), depends_on=("s1",)),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="g1", outputs_for=("tablo",)),
+            PlannedStep(id="s2", tool="compute", purpose_tr="g2", outputs_for=("degisim",)),
         ),
     )
 

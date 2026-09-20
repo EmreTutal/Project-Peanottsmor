@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..contracts import AnswerResponse, ArtifactRef, ExecutionStatus
+from ..contracts import ExecutionStatus
 from .answer_composition import compose_answer_tr
 from .deliverables import compute_deliverable_statuses
 from .refusal import explain_refusal
@@ -48,8 +48,6 @@ class CompletionGate:
         action: str,  # "answer", "stop", or reason for termination like "budget_exhausted", "timeout"
         observations: list[AgentObservation],
         claims: list[VerifiedClaimRef],
-        published_tables: dict[str, ArtifactRef],
-        documents: list[ArtifactRef],
         budget: AgentBudget,
         fallback_error_code: str | None = None,
         reason_code: str | None = None,
@@ -57,9 +55,7 @@ class CompletionGate:
         # 1. Determine status of each deliverable -- shared with `loop.py`, so
         # an `answer` action and the gate that judges it agree on what
         # "verified" means (`deliverables.py` says why this must be one place).
-        deliverable_statuses = compute_deliverable_statuses(
-            plan, observations, claims, published_tables, documents
-        )
+        deliverable_statuses = compute_deliverable_statuses(plan, observations, claims)
 
         # Deduplicate verified claims by claim_id
         unique_claims: list[VerifiedClaimRef] = []
@@ -145,7 +141,12 @@ class CompletionGate:
         # - Model explicitly answered
         # - Plan exists
         # - All required=True deliverables are verified
-        # - No unverified mandatory deliverables
+        # A pure-table plan (no compute/analysis deliverable) never produces
+        # a `VerifiedClaimRef` -- claims exist only for a step whose tool
+        # rendered its own verified sentence -- so requiring one here would
+        # make "fetch a table, answer" structurally unable to finish OK.
+        # `deliverable_statuses` already requires the bound step's own real
+        # artifact (`deliverables.py`), which is the actual grounding.
         can_be_ok = (
             action == "answer"
             and plan is not None
@@ -154,7 +155,6 @@ class CompletionGate:
                 for d in plan.deliverables
                 if d.required
             )
-            and len(unique_claims) > 0
         )
 
         if can_be_ok:
@@ -321,45 +321,17 @@ def _missing_required_error_code(
 ) -> str:
     """The most specific reason a required deliverable is not verified.
 
-    Measured live on Q1 (2026-09-20): every step succeeded, all 60 months
-    were in the table, and the run still finished with "the data I'd need is
-    missing" -- because a `revise_plan` swapped the operation a step ran
-    (`pct_change` for `delta`) without updating the deliverable's
-    `acceptance.output_column` to match. That is a plan defect the model can
-    fix with another `revise_plan`, not an absent series; naming it
-    `acceptance_column_mismatch` instead of `data_limitation` is what makes
-    the difference visible to whoever reads the refusal.
-
-    "failed" from `compute_deliverable_statuses` covers two different causes
-    that must not share a code: a step that ran `OK` but produced a column
-    the acceptance no longer names (a plan defect), and a step that itself
-    errored or was rejected (a genuine execution failure). `_ran_ok` tells
-    them apart by looking for an actual `OK` observation on the deliverable's
-    own step, which `statuses` alone does not preserve.
+    "failed" from `compute_deliverable_statuses` now means one thing only: the
+    deliverable's own bound step ran and either errored/was rejected, or ran
+    `OK` without producing the kind of real artifact that deliverable needs.
+    There is no more acceptance object a revision can silently desync from
+    (`deliverables.py`), so there is no longer a separate
+    "ran fine but the wrong column" code to distinguish here.
     """
-
-    steps_by_deliverable: dict[str, set[str]] = {}
-    for step in plan.steps if plan else ():
-        for deliv_id in step.satisfies:
-            steps_by_deliverable.setdefault(deliv_id, set()).add(step.id)
-
-    def _ran_ok(deliverable_id: str) -> bool:
-        step_ids = steps_by_deliverable.get(deliverable_id, set())
-        return any(
-            obs.status is ExecutionStatus.OK and obs.planned_step_id in step_ids
-            for obs in observations
-        )
 
     ids = {d.id for d in missing}
     if all(statuses.get(deliverable_id) == "pending" for deliverable_id in ids):
         return "deliverable_pending"
-    if any(
-        statuses.get(d.id) == "failed"
-        and d.acceptance.kind in ("column", "flag")
-        and _ran_ok(d.id)
-        for d in missing
-    ):
-        return "acceptance_column_mismatch"
     if any(
         obs.error_code in ("data_limitation", "missing_context", "no_matching_data")
         for obs in observations

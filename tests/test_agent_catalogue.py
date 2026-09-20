@@ -114,7 +114,7 @@ def test_every_tool_entry_states_the_envelope_fields_not_only_its_arguments() ->
     for action_name in TOOL_ACTION_NAMES:
         envelope = ACTIONS_TR[action_name]["zarf_alanlari"]
         assert "planned_step_id" in envelope, action_name
-        assert "satisfies" in envelope, action_name
+        assert "outputs_for" in envelope, action_name
         assert "arguments" in envelope, action_name
         # The tool's own parameters stay where they belong: inside `arguments`,
         # never promoted into the envelope.

@@ -2,12 +2,17 @@
 
 Verifies:
 1. Unique IDs check (deliverable and step IDs).
-2. DAG cycle detection (self-loops, multi-node cycles, dangling dependency).
-3. Every required deliverable must be satisfied by at least one step.
-4. Active table requirements: first data step must produce a table (lakehouse/web_url) if no active table exists.
-5. Active table tools (compute, anomaly, change_detection, causality) require data dependency on a table producer.
-6. Analytical tools (causality, change_detection, anomaly) cannot be added without matching analysis deliverables.
-7. Runtime step validation: matching tool, exact satisfies match, and completed dependencies.
+2. Every required deliverable must be named by at least one step's `outputs_for`.
+3. Active table requirement: plan must include a table-fetching step
+   (lakehouse/web_url) if no active table exists.
+4. Analytical tools (causality, change_detection, anomaly) cannot be added
+   without a matching `analysis` deliverable.
+5. Runtime step validation: matching tool and exact `outputs_for` match.
+
+Execution is strictly sequential and there is no `depends_on` graph
+(Goal_Uygulama_Plani.md P01): a step's own tool refuses to run without an
+active table at execution time (`executor.py`), so plan validation does not
+duplicate that as a plan-time dependency check.
 """
 
 from __future__ import annotations
@@ -15,24 +20,14 @@ from __future__ import annotations
 import pytest
 
 from peanottsmor.agent.contracts import (
-    AnalysisAcceptance,
     AnalysisPlan,
-    ColumnAcceptance,
     DeliverableSpec,
-    EvidenceAcceptance,
-    FlagAcceptance,
     PlannedStep,
-    TableAcceptance,
     ToolAgentAction,
 )
 from peanottsmor.agent.plan_validation import (
     validate_analysis_plan,
     validate_plan_step,
-)
-from peanottsmor.analytics.operators.conditional_flag import (
-    ColumnOperand,
-    ComparisonPredicate,
-    LiteralOperand,
 )
 
 
@@ -43,30 +38,23 @@ def test_valid_plan_passes_validation() -> None:
             DeliverableSpec(
                 id="raw_table",
                 description_tr="Ham veri tablosu",
-                required=True,
-                acceptance=TableAcceptance(min_row_count=1),
-            ),
+                required=True, kind="table"),
             DeliverableSpec(
                 id="ratio_col",
                 description_tr="Oran kolonu",
-                required=True,
-                acceptance=ColumnAcceptance(output_column="ratio"),
-            ),
+                required=True, kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="step_lakehouse",
                 tool="lakehouse",
-                goal_tr="Veri getir",
-                satisfies=("raw_table",),
-            ),
+                purpose_tr="Veri getir",
+                outputs_for=("raw_table",)),
             PlannedStep(
                 id="step_compute",
                 tool="compute",
-                goal_tr="Oran hesapla",
-                satisfies=("ratio_col",),
-                depends_on=("step_lakehouse",),
-            ),
+                purpose_tr="Oran hesapla",
+                outputs_for=("ratio_col",)),
         ),
     )
     valid, err = validate_analysis_plan(plan, has_active_table=False)
@@ -74,121 +62,128 @@ def test_valid_plan_passes_validation() -> None:
     assert err is None
 
 
-def test_cycle_detection_in_plan_dependencies() -> None:
-    # 1. Self dependency
-    plan_self = AnalysisPlan(
-        question_summary_tr="Döngü testi self",
-        deliverables=(DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),),
-        steps=(PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",), depends_on=("s1",)),),
-    )
-    valid, err = validate_analysis_plan(plan_self)
-    assert valid is False
-    assert "kendisine bağımlı olamaz" in (err or "")
+def test_a_discovery_step_with_empty_outputs_for_is_valid() -> None:
+    """A preparation step (here: a `web_search` that only narrows a later
+    `web_url` call) does not have to invent a deliverable it does not
+    produce -- empty `outputs_for` is valid (P01 item 3)."""
 
-    # 2. Multi-step cycle: s1 -> s2 -> s3 -> s1
-    plan_cycle = AnalysisPlan(
-        question_summary_tr="Döngü testi cycle",
-        deliverables=(
-            DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),
-            DeliverableSpec(id="d2", description_tr="d2", acceptance=ColumnAcceptance(output_column="c2")),
-            DeliverableSpec(id="d3", description_tr="d3", acceptance=ColumnAcceptance(output_column="c3")),
-        ),
-        steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",), depends_on=("s3",)),
-            PlannedStep(id="s2", tool="compute", goal_tr="g", satisfies=("d2",), depends_on=("s1",)),
-            PlannedStep(id="s3", tool="compute", goal_tr="g", satisfies=("d3",), depends_on=("s2",)),
-        ),
-    )
-    valid, err = validate_analysis_plan(plan_cycle)
-    assert valid is False
-    assert "bağımlılık döngüsü" in (err or "")
-
-
-def test_dangling_dependency_is_rejected() -> None:
     plan = AnalysisPlan(
-        question_summary_tr="Bilinmeyen bağımlılık",
-        deliverables=(DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),),
-        steps=(PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",), depends_on=("non_existent",)),),
+        question_summary_tr="Keşif adımı",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Sayfa", kind="evidence"),),
+        steps=(
+            PlannedStep(id="s1", tool="web_search", purpose_tr="Kaynak ara", outputs_for=()),
+            PlannedStep(id="s2", tool="web_url", purpose_tr="Sayfayı getir", outputs_for=("d1",)),
+        ),
     )
-    valid, err = validate_analysis_plan(plan)
-    assert valid is False
-    assert "bilinmeyen bağımlılık" in (err or "")
+    valid, err = validate_analysis_plan(plan, has_active_table=False)
+    assert valid is True
+    assert err is None
 
 
 def test_required_deliverable_must_be_satisfied() -> None:
     plan = AnalysisPlan(
         question_summary_tr="Eksik teslim",
         deliverables=(
-            DeliverableSpec(id="d1", description_tr="d1", required=True, acceptance=TableAcceptance()),
-            DeliverableSpec(id="d2", description_tr="d2", required=True, acceptance=ColumnAcceptance(output_column="c")),
+            DeliverableSpec(id="d1", description_tr="d1", required=True, kind="table"),
+            DeliverableSpec(id="d2", description_tr="d2", required=True, kind="table"),
         ),
-        steps=(PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",)),),
+        steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="g", outputs_for=("d1",)),),
     )
     valid, err = validate_analysis_plan(plan)
     assert valid is False
     assert "Zorunlu teslim 'd2'" in (err or "")
 
 
+def test_outputs_for_referencing_unknown_deliverable_is_rejected() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="Bilinmeyen teslim",
+        deliverables=(DeliverableSpec(id="d1", description_tr="d1", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="g", outputs_for=("d1", "ghost")),),
+    )
+    valid, err = validate_analysis_plan(plan)
+    assert valid is False
+    assert "tanımsız bir teslimi işaret ediyor" in (err or "")
+
+
 def test_active_table_requiring_tool_needs_table_source_when_none_active() -> None:
     # No active table, compute is planned without lakehouse
     plan = AnalysisPlan(
         question_summary_tr="Tablosuz compute",
-        deliverables=(DeliverableSpec(id="d1", description_tr="d1", acceptance=ColumnAcceptance(output_column="c")),),
-        steps=(PlannedStep(id="s1", tool="compute", goal_tr="g", satisfies=("d1",)),),
+        deliverables=(DeliverableSpec(id="d1", description_tr="d1", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="compute", purpose_tr="g", outputs_for=("d1",)),),
     )
     valid, err = validate_analysis_plan(plan, has_active_table=False)
     assert valid is False
     assert "en az bir veri getirme adımı" in (err or "")
 
 
-def test_analytical_tools_require_matching_analysis_deliverable() -> None:
-    # Plan has causality tool, but deliverable is only ColumnAcceptance
+def test_analytical_tools_require_a_matching_analysis_deliverable() -> None:
+    # No `analysis`-kind deliverable anywhere in the plan: causality is
+    # refused as unrequested enrichment.
     plan = AnalysisPlan(
         question_summary_tr="İlişki teslimi eksik",
         deliverables=(
-            DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),
-            DeliverableSpec(id="d2", description_tr="d2", acceptance=ColumnAcceptance(output_column="c")),
+            DeliverableSpec(id="d1", description_tr="d1", kind="table"),
+            DeliverableSpec(id="d2", description_tr="d2", kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",)),
-            PlannedStep(id="s2", tool="causality", goal_tr="g", satisfies=("d2",), depends_on=("s1",)),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="g", outputs_for=("d1",)),
+            PlannedStep(id="s2", tool="causality", purpose_tr="g", outputs_for=("d2",)),
         ),
     )
     valid, err = validate_analysis_plan(plan, has_active_table=False)
     assert valid is False
     assert "causality" in (err or "")
 
-    # Plan has anomaly tool, but deliverable is change_detection
-    plan_mismatch = AnalysisPlan(
-        question_summary_tr="Anomali teslimi uyuşmazlığı",
-        deliverables=(
-            DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),
-            DeliverableSpec(
-                id="d2",
-                description_tr="d2",
-                acceptance=AnalysisAcceptance(analysis_type="change_detection"),
-            ),
-        ),
-        steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",)),
-            PlannedStep(id="s2", tool="anomaly", goal_tr="g", satisfies=("d2",), depends_on=("s1",)),
-        ),
+    # Same plan shape with `anomaly` instead of `causality`: also refused,
+    # for the same reason -- no `analysis` deliverable declared at all.
+    plan_anomaly = plan.model_copy(
+        update={
+            "steps": (
+                plan.steps[0],
+                PlannedStep(id="s2", tool="anomaly", purpose_tr="g", outputs_for=("d2",)),
+            )
+        }
     )
-    valid, err = validate_analysis_plan(plan_mismatch, has_active_table=False)
+    valid, err = validate_analysis_plan(plan_anomaly, has_active_table=False)
     assert valid is False
     assert "anomaly" in (err or "")
 
 
-def test_runtime_step_validation_checks_id_tool_and_satisfies() -> None:
+def test_any_analysis_kind_deliverable_allows_any_analytical_tool() -> None:
+    """Section 4.1/P01 drops the old per-sub-type acceptance
+    (`AnalysisAcceptance.analysis_type`): a plan declaring one generic
+    `analysis` deliverable may satisfy it with any of `causality`,
+    `change_detection`, or `anomaly` -- the model no longer has to pick a
+    matching sub-type label the schema no longer carries."""
+
+    for tool_name in ("causality", "change_detection", "anomaly"):
+        plan = AnalysisPlan(
+            question_summary_tr=f"{tool_name} testi",
+            deliverables=(
+                DeliverableSpec(id="d1", description_tr="d1", kind="table"),
+                DeliverableSpec(id="d2", description_tr="d2", kind="analysis"),
+            ),
+            steps=(
+                PlannedStep(id="s1", tool="lakehouse", purpose_tr="g", outputs_for=("d1",)),
+                PlannedStep(id="s2", tool=tool_name, purpose_tr="g", outputs_for=("d2",)),
+            ),
+        )
+        valid, err = validate_analysis_plan(plan, has_active_table=False)
+        assert valid is True, (tool_name, err)
+        assert err is None
+
+
+def test_runtime_step_validation_checks_id_tool_and_outputs_for() -> None:
     plan = AnalysisPlan(
         question_summary_tr="Adım yürütme doğrulama testi",
         deliverables=(
-            DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),
-            DeliverableSpec(id="d2", description_tr="d2", acceptance=ColumnAcceptance(output_column="c")),
+            DeliverableSpec(id="d1", description_tr="d1", kind="table"),
+            DeliverableSpec(id="d2", description_tr="d2", kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g1", satisfies=("d1",)),
-            PlannedStep(id="s2", tool="compute", goal_tr="g2", satisfies=("d2",), depends_on=("s1",)),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="g1", outputs_for=("d1",)),
+            PlannedStep(id="s2", tool="compute", purpose_tr="g2", outputs_for=("d2",)),
         ),
     )
 
@@ -198,7 +193,7 @@ def test_runtime_step_validation_checks_id_tool_and_satisfies() -> None:
         thought_tr="t",
         goal_tr="g",
         planned_step_id="unknown_step",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={},
     )
     valid, err = validate_plan_step(action_unknown, plan, completed_step_ids=set(), verified_deliverables=set())
@@ -211,59 +206,53 @@ def test_runtime_step_validation_checks_id_tool_and_satisfies() -> None:
         thought_tr="t",
         goal_tr="g",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={},
     )
     valid, err = validate_plan_step(action_tool_mismatch, plan, completed_step_ids=set(), verified_deliverables=set())
     assert valid is False
     assert "Aksiyon adı" in (err or "")
 
-    # 3. Satisfies mismatch (subset or different)
-    action_satisfies_mismatch = ToolAgentAction(
+    # 3. outputs_for mismatch (subset or different)
+    action_outputs_for_mismatch = ToolAgentAction(
         action="lakehouse",
         thought_tr="t",
         goal_tr="g",
         planned_step_id="s1",
-        satisfies=("d2",),
+        outputs_for=("d2",),
         arguments={},
     )
-    valid, err = validate_plan_step(action_satisfies_mismatch, plan, completed_step_ids=set(), verified_deliverables=set())
+    valid, err = validate_plan_step(
+        action_outputs_for_mismatch, plan, completed_step_ids=set(), verified_deliverables=set()
+    )
     assert valid is False
     assert "birebir eşleşmiyor" in (err or "")
 
-    # 4. Dependency not satisfied
-    action_dep_not_ready = ToolAgentAction(
-        action="compute",
-        thought_tr="t",
-        goal_tr="g",
-        planned_step_id="s2",
-        satisfies=("d2",),
-        arguments={},
-    )
-    valid, err = validate_plan_step(action_dep_not_ready, plan, completed_step_ids=set(), verified_deliverables=set())
-    assert valid is False
-    assert "henüz tamamlanmadı" in (err or "")
-
-    # 5. Valid step when dependencies satisfied
+    # 4. Valid step
     valid_step1 = ToolAgentAction(
         action="lakehouse",
         thought_tr="t",
         goal_tr="g",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={},
     )
     valid, err = validate_plan_step(valid_step1, plan, completed_step_ids=set(), verified_deliverables=set())
     assert valid is True
     assert err is None
 
-    # After s1 completed, s2 becomes valid
+    # 5. Already-completed step is rejected
+    valid, err = validate_plan_step(valid_step1, plan, completed_step_ids={"s1"}, verified_deliverables=set())
+    assert valid is False
+    assert "daha önce tamamlanmış" in (err or "")
+
+    # 6. A second, independent step remains valid regardless of order
     valid_step2 = ToolAgentAction(
         action="compute",
         thought_tr="t",
         goal_tr="g",
         planned_step_id="s2",
-        satisfies=("d2",),
+        outputs_for=("d2",),
         arguments={},
     )
     valid, err = validate_plan_step(valid_step2, plan, completed_step_ids={"s1"}, verified_deliverables={"d1"})
@@ -272,30 +261,29 @@ def test_runtime_step_validation_checks_id_tool_and_satisfies() -> None:
 
 
 def test_tool_capability_produces_mismatch_rejected() -> None:
-    # 1. Plan validation: lakehouse cannot produce 'column'
+    # `lakehouse` cannot produce an `analysis` deliverable.
     plan = AnalysisPlan(
         question_summary_tr="Uygunsuz teslim türü",
         deliverables=(
-            DeliverableSpec(id="d1", description_tr="d1", acceptance=ColumnAcceptance(output_column="c1")),
+            DeliverableSpec(id="d1", description_tr="d1", kind="analysis"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="g1", satisfies=("d1",)),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="g1", outputs_for=("d1",)),
         ),
     )
     valid, err = validate_analysis_plan(plan, has_active_table=False)
     assert valid is False
     assert "türünde teslim üretemez" in (err or "")
 
-    # 2. Runtime step validation: lakehouse cannot satisfy column deliverable
+    # Runtime step validation rejects the same mismatch.
     action = ToolAgentAction(
         action="lakehouse",
         thought_tr="t",
         goal_tr="g",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={},
     )
     valid_step, err_step = validate_plan_step(action, plan, completed_step_ids=set(), verified_deliverables=set())
     assert valid_step is False
     assert "türünde teslim üretemez" in (err_step or "")
-

@@ -13,17 +13,13 @@ import pytest
 
 from peanottsmor.agent.contracts import (
     AgentActionError,
-    AnalysisAcceptance,
     AnalysisPlan,
     AnswerAgentAction,
-    ColumnAcceptance,
     DeliverableSpec,
-    FlagAcceptance,
     PlanAgentAction,
     PlannedStep,
     RevisePlanAgentAction,
     StopAgentAction,
-    TableAcceptance,
     ToolAgentAction,
     action_output_schema,
     parse_agent_action,
@@ -42,7 +38,7 @@ def test_a_well_formed_tool_action_parses() -> None:
                 "thought_tr": "İki seriyi tabloya getiriyorum",
                 "goal_tr": "Ham tablo",
                 "planned_step_id": "step_1",
-                "satisfies": ["deliv_1"],
+                "outputs_for": ["deliv_1"],
                 "arguments": {"series_ids": ["x"], "start_month": "2021-01", "end_month": "2021-02"},
             }
         )
@@ -50,7 +46,7 @@ def test_a_well_formed_tool_action_parses() -> None:
     assert isinstance(action, ToolAgentAction)
     assert action.action == "lakehouse"
     assert action.planned_step_id == "step_1"
-    assert action.satisfies == ("deliv_1",)
+    assert action.outputs_for == ("deliv_1",)
     assert action.arguments["series_ids"] == ["x"]
 
 
@@ -65,7 +61,7 @@ def test_a_flat_tool_action_parses_the_same_as_the_wrapped_shape() -> None:
             "thought_tr": "İki seriyi tabloya getiriyorum",
             "goal_tr": "Ham tablo",
             "planned_step_id": "step_1",
-            "satisfies": ["deliv_1"],
+            "outputs_for": ["deliv_1"],
             "arguments": {"series_ids": ["x"], "start_month": "2021-01", "end_month": "2021-02"},
         },
         ensure_ascii=False,
@@ -74,7 +70,7 @@ def test_a_flat_tool_action_parses_the_same_as_the_wrapped_shape() -> None:
     assert isinstance(action, ToolAgentAction)
     assert action.action == "lakehouse"
     assert action.planned_step_id == "step_1"
-    assert action.satisfies == ("deliv_1",)
+    assert action.outputs_for == ("deliv_1",)
     assert action.arguments["series_ids"] == ["x"]
 
 
@@ -102,16 +98,15 @@ def test_plan_and_revise_plan_parse() -> None:
                     "id": "deliv_1",
                     "description_tr": "Ham tablo",
                     "required": True,
-                    "acceptance": {"kind": "table", "min_row_count": 1},
+                    "kind": "table",
                 }
             ],
             "steps": [
                 {
                     "id": "step_1",
                     "tool": "lakehouse",
-                    "goal_tr": "Tablo çek",
-                    "satisfies": ["deliv_1"],
-                    "depends_on": [],
+                    "purpose_tr": "Tablo çek",
+                    "outputs_for": ["deliv_1"],
                 }
             ],
         },
@@ -119,7 +114,7 @@ def test_plan_and_revise_plan_parse() -> None:
     action = parse_agent_action(json.dumps(plan_dict))
     assert isinstance(action, PlanAgentAction)
     assert action.plan.deliverables[0].id == "deliv_1"
-    assert isinstance(action.plan.deliverables[0].acceptance, TableAcceptance)
+    assert action.plan.deliverables[0].kind == "table"
 
     revise_dict = {
         "action": "revise_plan",
@@ -139,20 +134,20 @@ def test_analysis_plan_rejects_duplicate_ids() -> None:
         AnalysisPlan(
             question_summary_tr="test",
             deliverables=(
-                DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),
-                DeliverableSpec(id="d1", description_tr="d1 duplicate", acceptance=TableAcceptance()),
+                DeliverableSpec(id="d1", description_tr="d1", kind="table"),
+                DeliverableSpec(id="d1", description_tr="d1 duplicate", kind="table"),
             ),
-            steps=(PlannedStep(id="s1", tool="lakehouse", goal_tr="g", satisfies=("d1",)),),
+            steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="g", outputs_for=("d1",)),),
         )
 
     # Duplicate step ID
     with pytest.raises(Exception):
         AnalysisPlan(
             question_summary_tr="test",
-            deliverables=(DeliverableSpec(id="d1", description_tr="d1", acceptance=TableAcceptance()),),
+            deliverables=(DeliverableSpec(id="d1", description_tr="d1", kind="table"),),
             steps=(
-                PlannedStep(id="s1", tool="lakehouse", goal_tr="g1", satisfies=("d1",)),
-                PlannedStep(id="s1", tool="lakehouse", goal_tr="g2", satisfies=("d1",)),
+                PlannedStep(id="s1", tool="lakehouse", purpose_tr="g1", outputs_for=("d1",)),
+                PlannedStep(id="s1", tool="lakehouse", purpose_tr="g2", outputs_for=("d1",)),
             ),
         )
 
@@ -167,10 +162,10 @@ def test_analysis_plan_rejects_duplicate_ids() -> None:
         {"action": "answer", "thought_tr": "", "goal_tr": "g"},
         # A too-long thought_tr is silently truncated, not refused -- see
         # test_an_overlong_thought_tr_is_truncated_not_refused below.
-        # ToolAgentAction missing required planned_step_id or satisfies
+        # ToolAgentAction missing required planned_step_id. `outputs_for` is
+        # not required (a discovery step may leave it empty), so a call
+        # missing only that field parses fine and is not tested here.
         {"action": "lakehouse", "thought_tr": "t", "goal_tr": "g", "arguments": {}},
-        {"action": "lakehouse", "thought_tr": "t", "goal_tr": "g", "planned_step_id": "s1", "arguments": {}},
-        {"action": "lakehouse", "thought_tr": "t", "goal_tr": "g", "satisfies": ["d1"], "arguments": {}},
     ],
 )
 def test_malformed_actions_are_refused(action: dict[str, object]) -> None:
@@ -207,10 +202,9 @@ def test_one_extra_closing_bracket_is_repaired_without_an_llm_round_trip() -> No
     raw = (
         '{"thought_tr": "t", "goal_tr": "g", "action": "plan", "plan": '
         '{"question_summary_tr": "ozet", "deliverables": ['
-        '{"id": "d1", "description_tr": "tablo", '
-        '"acceptance": {"kind": "table", "min_row_count": 60}}], '
-        '"steps": [{"id": "s1", "tool": "lakehouse", "goal_tr": "getir", '
-        '"satisfies": ["d1"]}]}]}}'  # <- the stray "]" MIA wrote
+        '{"id": "d1", "description_tr": "tablo", "kind": "table"}], '
+        '"steps": [{"id": "s1", "tool": "lakehouse", "purpose_tr": "getir", '
+        '"outputs_for": ["d1"]}]}]}}'  # <- the stray "]" MIA wrote
     )
 
     action = parse_agent_action(raw)
@@ -289,8 +283,8 @@ def test_a_rejected_action_says_which_field_was_wrong() -> None:
                     {
                         "id": "s1",
                         "tool": "lakehouse",
-                        "goal_tr": "getir",
-                        "satisfies": ["d1"],
+                        "purpose_tr": "getir",
+                        "outputs_for": ["d1"],
                     }
                 ],
             },
@@ -323,7 +317,7 @@ def test_an_overlong_thought_tr_is_truncated_not_refused() -> None:
                 "thought_tr": "t" * 500,
                 "goal_tr": "g" * 300,
                 "planned_step_id": "s1",
-                "satisfies": ["d1"],
+                "outputs_for": ["d1"],
                 "arguments": {"operation": "delta", "column": "c"},
             }
         )
@@ -341,12 +335,11 @@ def test_an_overlong_thought_tr_is_truncated_not_refused() -> None:
                 "plan": {
                     "question_summary_tr": "ozet",
                     "deliverables": [
-                        {"id": "d1", "description_tr": "tablo",
-                         "acceptance": {"kind": "table"}}
+                        {"id": "d1", "description_tr": "tablo", "kind": "table"}
                     ],
                     "steps": [
-                        {"id": "s1", "tool": "lakehouse", "goal_tr": "getir",
-                         "satisfies": ["d1"]}
+                        {"id": "s1", "tool": "lakehouse", "purpose_tr": "getir",
+                         "outputs_for": ["d1"]}
                     ],
                 },
             }
@@ -374,12 +367,11 @@ def test_a_planning_turn_may_explain_itself_at_more_than_tool_call_length() -> N
                 "plan": {
                     "question_summary_tr": "ozet",
                     "deliverables": [
-                        {"id": "d1", "description_tr": "tablo",
-                         "acceptance": {"kind": "table"}}
+                        {"id": "d1", "description_tr": "tablo", "kind": "table"}
                     ],
                     "steps": [
-                        {"id": "s1", "tool": "lakehouse", "goal_tr": "getir",
-                         "satisfies": ["d1"]}
+                        {"id": "s1", "tool": "lakehouse", "purpose_tr": "getir",
+                         "outputs_for": ["d1"]}
                     ],
                 },
             }
@@ -399,7 +391,7 @@ def test_a_planning_turn_may_explain_itself_at_more_than_tool_call_length() -> N
                 "goal_tr": "g",
                 "action": "lakehouse",
                 "planned_step_id": "s1",
-                "satisfies": ["d1"],
+                "outputs_for": ["d1"],
                 "arguments": {},
             }
         )

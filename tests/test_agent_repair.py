@@ -16,13 +16,11 @@ from peanottsmor.agent.contracts import (
     AgentAction,
     AgentBudget,
     AnalysisPlan,
-    ColumnAcceptance,
     DeliverableSpec,
     ExecutionStatus,
     PlanAgentAction,
     PlannedStep,
     RevisePlanAgentAction,
-    TableAcceptance,
     ToolAgentAction,
 )
 from peanottsmor.agent.loop import run_agent
@@ -50,30 +48,23 @@ class RepairingPlanner:
                     DeliverableSpec(
                         id="ham_tablo",
                         description_tr="Ham veri tablosu",
-                        required=True,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=True, kind="table"),
                     DeliverableSpec(
                         id="oran_kolonu",
                         description_tr="Hesaplanan oran",
-                        required=True,
-                        acceptance=ColumnAcceptance(output_column=f"{NPL_COL}_share_of_{TOTAL_CREDIT_COL}"),
-                    ),
+                        required=True, kind="table"),
                 ),
                 steps=(
                     PlannedStep(
                         id="step_lakehouse",
                         tool="lakehouse",
-                        goal_tr="Ham tablo",
-                        satisfies=("ham_tablo",),
-                    ),
+                        purpose_tr="Ham tablo",
+                        outputs_for=("ham_tablo",)),
                     PlannedStep(
                         id="step_compute",
                         tool="compute",
-                        goal_tr="Oran sütunu",
-                        satisfies=("oran_kolonu",),
-                        depends_on=("step_lakehouse",),
-                    ),
+                        purpose_tr="Oran sütunu",
+                        outputs_for=("oran_kolonu",)),
                 ),
             )
             return PlanAgentAction(thought_tr="Plan oluşturuyorum", goal_tr="Analiz planı", plan=plan)
@@ -84,7 +75,7 @@ class RepairingPlanner:
                 thought_tr="Takipteki alacaklar serisini getiriyorum",
                 goal_tr="Ham tablo",
                 planned_step_id="step_lakehouse",
-                satisfies=("ham_tablo",),
+                outputs_for=("ham_tablo",),
                 arguments={
                     "series_ids": ["takipteki_alacaklar"],  # not a registered id
                     "start_month": "2021-01",
@@ -99,7 +90,7 @@ class RepairingPlanner:
                 thought_tr="Kayıtlı gerçek seri id'siyle tekrar deniyorum",
                 goal_tr="Ham tablo",
                 planned_step_id="step_lakehouse",
-                satisfies=("ham_tablo",),
+                outputs_for=("ham_tablo",),
                 arguments={
                     "series_ids": [NPL, TOTAL_CREDIT],
                     "start_month": "2021-01",
@@ -113,7 +104,7 @@ class RepairingPlanner:
                 thought_tr="Oranı hesaplıyorum",
                 goal_tr="Oran sütunu",
                 planned_step_id="step_compute",
-                satisfies=("oran_kolonu",),
+                outputs_for=("oran_kolonu",),
                 arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
             )
         assert observations[-1].status is ExecutionStatus.OK
@@ -161,17 +152,14 @@ class DemotingPlanner:
                     DeliverableSpec(
                         id="tablo",
                         description_tr="Tablo",
-                        required=True,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=True, kind="table"),
                 ),
                 steps=(
                     PlannedStep(
                         id="s1",
                         tool="lakehouse",
-                        goal_tr="Veri",
-                        satisfies=("tablo",),
-                    ),
+                        purpose_tr="Veri",
+                        outputs_for=("tablo",)),
                 ),
             )
             return PlanAgentAction(thought_tr="İlk plan", goal_tr="Plan", plan=plan)
@@ -184,17 +172,14 @@ class DemotingPlanner:
                     DeliverableSpec(
                         id="tablo",
                         description_tr="Tablo",
-                        required=False,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=False, kind="table"),
                 ),
                 steps=(
                     PlannedStep(
                         id="s1",
                         tool="lakehouse",
-                        goal_tr="Veri",
-                        satisfies=("tablo",),
-                    ),
+                        purpose_tr="Veri",
+                        outputs_for=("tablo",)),
                 ),
             )
             return RevisePlanAgentAction(

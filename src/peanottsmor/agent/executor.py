@@ -27,19 +27,10 @@ from ..contracts import (
     WebUrlArgs,
 )
 from ..evidence.artifacts import LoadedArtifact
-from ..tools import (
-    LakehouseToolRequest,
-    run_anomaly,
-    run_causality,
-    run_change_detection,
-    run_compute,
-    run_lakehouse,
-    run_web_search,
-    run_web_url,
-)
+from ..tools import LakehouseToolRequest, run_lakehouse, run_web_search, run_web_url
 from ..tools.boundary import invalid_arguments_summary
 from ..tools._analytics import ToolInvocation
-from .catalogue import TOOL_CAPABILITIES
+from ..tools.registry import TOOL_REGISTRY as TOOL_CAPABILITIES
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
 
@@ -201,7 +192,7 @@ def _observation(
         sources=sources,
         verified_answer_tr=verified_answer_tr,
         planned_step_id=action.planned_step_id,
-        satisfies=action.satisfies,
+        outputs_for=action.outputs_for,
         planned_ms=planned_ms,
         executed_ms=executed_ms,
         verified_ms=verified_ms,
@@ -481,14 +472,6 @@ def _web_url_outcome(
     )
 
 
-_ANALYTICS_RUNNERS = {
-    "compute": run_compute,
-    "anomaly": run_anomaly,
-    "change_detection": run_change_detection,
-    "causality": run_causality,
-}
-
-
 def _worker_exec(pipe, runner, arguments, repo_root, active, run_id):
     try:
         call = runner(
@@ -535,7 +518,7 @@ def _analytics_outcome(
             active=active,
         )
 
-    runner = _ANALYTICS_RUNNERS[action.action]
+    runner = TOOL_CAPABILITIES[action.action].handler
 
     ctx = mp.get_context("spawn")
     parent_conn, child_conn = ctx.Pipe()

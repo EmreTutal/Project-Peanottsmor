@@ -13,11 +13,9 @@ from peanottsmor.agent.contracts import (
     AgentBudget,
     AnalysisPlan,
     DeliverableSpec,
-    EvidenceAcceptance,
     ExecutionStatus,
     PlanAgentAction,
     PlannedStep,
-    SummaryAcceptance,
     ToolAgentAction,
 )
 from peanottsmor.agent.loop import run_agent
@@ -52,7 +50,7 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
         thought_tr="Lakehouse'ta faiz serisi olmadığı için web'de arıyorum",
         goal_tr="İlgili kaynak adayları",
         planned_step_id="step_search",
-        satisfies=("arama",),
+        outputs_for=("arama",),
         arguments={"query": QUERY},
     )
 
@@ -69,36 +67,27 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
                         DeliverableSpec(
                             id="arama",
                             description_tr="Kaynak arama",
-                            required=False,
-                            acceptance=EvidenceAcceptance(),
-                        ),
+                            required=False, kind="evidence"),
                         DeliverableSpec(
                             id="icerik",
                             description_tr="Sayfa içeriği",
-                            required=False,
-                            acceptance=EvidenceAcceptance(),
-                        ),
+                            required=False, kind="evidence"),
                         DeliverableSpec(
                             id="faiz_verisi",
                             description_tr="Faiz oranı yanıtı",
-                            required=True,
-                            acceptance=SummaryAcceptance(),
-                        ),
+                            required=True, kind="summary"),
                     ),
                     steps=(
                         PlannedStep(
                             id="step_search",
                             tool="web_search",
-                            goal_tr="Kaynak adayları",
-                            satisfies=("arama",),
-                        ),
+                            purpose_tr="Kaynak adayları",
+                            outputs_for=("arama",)),
                         PlannedStep(
                             id="step_url",
                             tool="web_url",
-                            goal_tr="Sayfa içeriği",
-                            satisfies=("icerik", "faiz_verisi"),
-                            depends_on=("step_search",),
-                        ),
+                            purpose_tr="Sayfa içeriği",
+                            outputs_for=("icerik", "faiz_verisi")),
                     ),
                 )
                 return PlanAgentAction(thought_tr="Plan", goal_tr="Web araştırma planı", plan=plan)
@@ -114,17 +103,36 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
                     thought_tr="En üstteki adayı okuyorum",
                     goal_tr="Sayfa içeriği",
                     planned_step_id="step_url",
-                    satisfies=("icerik", "faiz_verisi"),
+                    outputs_for=("icerik", "faiz_verisi"),
                     arguments={"candidate_id": candidate_id},
                 )
-            from peanottsmor.agent.contracts import AnswerAgentAction
+            from peanottsmor.agent.contracts import AnswerAgentAction, StopAgentAction
 
-            return AnswerAgentAction(thought_tr="Sayfayı okudum, cevap veriyorum", goal_tr="Cevap")
+            if self.calls == 4:
+                # Premature: nothing rendered a verified sentence from the
+                # fetched page text yet (there is no document-extraction
+                # recipe in this slice), so `faiz_verisi` is not verified and
+                # the loop refuses this `answer` and keeps running instead
+                # of ending the run right here.
+                return AnswerAgentAction(
+                    thought_tr="Sayfayı okudum, cevap veriyorum", goal_tr="Cevap"
+                )
+            # The model now sees the refusal and gives up honestly rather than
+            # repeating the same premature `answer`.
+            return StopAgentAction(
+                thought_tr="Sayfadaki sayıyı doğrulayacak bir araç yok",
+                goal_tr="Dur",
+                reason_code="unsupported_question",
+            )
 
     result = run_agent(QUERY, planner=WebPlanner(), runtime=runtime, budget=AgentBudget())
 
-    assert [obs.action for obs in result.transcript] == ["plan", "web_search", "web_url", "answer"]
-    assert all(obs.status is ExecutionStatus.OK for obs in result.transcript)
+    assert [obs.action for obs in result.transcript] == [
+        "plan", "web_search", "web_url", "answer", "stop",
+    ]
+    assert [obs.status for obs in result.transcript[:3]] == [ExecutionStatus.OK] * 3
+    assert result.transcript[3].status is ExecutionStatus.INVALID
+    assert result.transcript[3].error_code == "deliverable_not_verified"
     # No recipe verified a number from the fetched page, so the run is honest
     # about not having a claim -- not a guess dressed as one.
     assert result.answer.status is ExecutionStatus.INCONCLUSIVE

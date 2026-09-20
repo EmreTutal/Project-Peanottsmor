@@ -232,17 +232,10 @@ EXPLANATIONS: dict[str, str] = {
     ),
     #: `data_limitation` used to be the answer for every reason a required
     #: deliverable stayed unverified, whether or not data was actually
-    #: missing. These three name the other ways that happens: a plan defect,
-    #: a deliverable whose step never ran, and a deliverable whose step ran
-    #: and failed -- none of which is "the data is missing" when the data was
-    #: there the whole time.
-    "acceptance_column_mismatch": (
-        "Planın bir teslimi belirli bir sütun adı bekliyordu, ama ilgili adım "
-        "gerçekte başka bir sütun üretti -- büyük olasılıkla plan revize "
-        "edilirken teslimin beklediği ad güncellenmedi. Veri eksik değil; "
-        "plan ile üretilen sütun birbirini tutmuyor. Aynı soruyu yeniden "
-        "sorarsanız plan baştan kurulur."
-    ),
+    #: missing. These name the other ways that happens: a deliverable whose
+    #: step never ran, and a deliverable whose step ran and failed -- neither
+    #: of which is "the data is missing" when the data was there the whole
+    #: time.
     "deliverable_not_verified": (
         "Planın en az bir zorunlu teslimi, ilgili adım çalışmasına rağmen "
         "gereken biçimde doğrulanamadı. Doğrulanmamış bir teslimi tamamlanmış "

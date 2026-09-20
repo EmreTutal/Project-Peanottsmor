@@ -6,17 +6,10 @@ from peanottsmor.agent.contracts import (
     AgentObservation,
     AnalysisPlan,
     DeliverableSpec,
-    TableAcceptance,
-    FlagAcceptance,
     PlannedStep,
     VerifiedClaimRef,
 )
-from peanottsmor.analytics.operators.conditional_flag import (
-    ColumnOperand,
-    ComparisonPredicate,
-    LiteralOperand,
-)
-from peanottsmor.contracts import ArtifactRef, ExecutionStatus
+from peanottsmor.contracts import ExecutionStatus
 
 
 def _sample_plan() -> AnalysisPlan:
@@ -26,51 +19,24 @@ def _sample_plan() -> AnalysisPlan:
             DeliverableSpec(
                 id="d1",
                 description_tr="Tablo",
-                required=True,
-                acceptance=TableAcceptance(kind="table", required_columns=("col_a",)),
-            ),
+                required=True, kind="table"),
             DeliverableSpec(
                 id="d2",
                 description_tr="Bayrak",
-                required=True,
-                acceptance=FlagAcceptance(
-                    kind="flag",
-                    output_column="flag_col",
-                    predicate=ComparisonPredicate(
-                        kind="comparison",
-                        op="gt",
-                        left=ColumnOperand(kind="column", name="col_a"),
-                        right=LiteralOperand(kind="literal", value=0.0),
-                    ),
-                ),
-            ),
+                required=True, kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="lakehouse",
-                goal_tr="Tablo oluştur",
-                satisfies=("d1",),
-            ),
+                purpose_tr="Tablo oluştur",
+                outputs_for=("d1",)),
             PlannedStep(
                 id="s2",
                 tool="compute",
-                goal_tr="Bayrak hesapla",
-                satisfies=("d2",),
-                depends_on=("s1",),
-            ),
+                purpose_tr="Bayrak hesapla",
+                outputs_for=("d2",)),
         ),
-    )
-
-
-def _make_art_ref(artifact_id: str, version: int = 1) -> ArtifactRef:
-    return ArtifactRef(
-        artifact_id=artifact_id,
-        version=version,
-        kind="table",
-        relative_path=f"data/artifacts/{artifact_id}/v{version:04d}/table.parquet",
-        media_type="application/vnd.apache.parquet",
-        sha256="0" * 64,
     )
 
 
@@ -106,6 +72,7 @@ def test_completion_gate_ok_when_all_required_verified() -> None:
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
             warnings_tr=("Uyarı 1",),
         ),
         AgentObservation(
@@ -115,7 +82,7 @@ def test_completion_gate_ok_when_all_required_verified() -> None:
             goal_tr="Bayrak hesapla",
             planned_step_id="s2",
             status=ExecutionStatus.OK,
-            summary={"output_column": "flag_col"},
+            artifact_ids=("art_2",),
             warnings_tr=("Uyarı 2",),
         ),
     ]
@@ -125,8 +92,6 @@ def test_completion_gate_ok_when_all_required_verified() -> None:
         action="answer",
         observations=obs,
         claims=claims,
-        published_tables={"tab": _make_art_ref("art_2")},
-        documents=[],
         budget=budget,
     )
 
@@ -164,6 +129,7 @@ def test_completion_gate_inconclusive_when_deliverable_missing() -> None:
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
         ),
     ]
     outcome = gate.evaluate(
@@ -172,16 +138,13 @@ def test_completion_gate_inconclusive_when_deliverable_missing() -> None:
         action="answer",
         observations=obs,
         claims=claims,
-        published_tables={"tab": _make_art_ref("art_1")},
-        documents=[],
         budget=budget,
     )
 
     assert outcome.status is ExecutionStatus.INCONCLUSIVE
-    # d2's step never ran (it depends on s1's table and no s2 observation
-    # exists) -- the deliverable is not missing data, it is simply not
-    # attempted yet, which `deliverable_pending` says and `data_limitation`
-    # ("the data I'd need is missing") would misstate.
+    # d2's step never ran -- the deliverable is not missing data, it is
+    # simply not attempted yet, which `deliverable_pending` says and
+    # `data_limitation` ("the data I'd need is missing") would misstate.
     assert outcome.error_code == "deliverable_pending"
     assert "Tablo üretildi." in outcome.answer_tr
     assert "Çalışma tamamlanamadı" in outcome.answer_tr
@@ -201,6 +164,7 @@ def test_completion_gate_error_on_verification_failure() -> None:
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
         ),
         AgentObservation(
             step_index=2,
@@ -218,8 +182,6 @@ def test_completion_gate_error_on_verification_failure() -> None:
         action="answer",
         observations=obs,
         claims=[],
-        published_tables={},
-        documents=[],
         budget=budget,
     )
 
@@ -268,6 +230,7 @@ def test_completion_gate_claim_and_warning_deduplication() -> None:
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
             warnings_tr=("Uyarı A", "Uyarı B"),
         ),
         AgentObservation(
@@ -277,7 +240,7 @@ def test_completion_gate_claim_and_warning_deduplication() -> None:
             goal_tr="Bayrak hesapla",
             planned_step_id="s2",
             status=ExecutionStatus.OK,
-            summary={"output_column": "flag_col"},
+            artifact_ids=("art_2",),
             warnings_tr=("Uyarı B", "Uyarı C"),  # "Uyarı B" is duplicate
         ),
     ]
@@ -287,8 +250,6 @@ def test_completion_gate_claim_and_warning_deduplication() -> None:
         action="answer",
         observations=obs,
         claims=claims,
-        published_tables={"tab": _make_art_ref("art_2")},
-        documents=[],
         budget=budget,
     )
 
@@ -318,8 +279,9 @@ def test_completion_gate_never_forwards_a_raw_refusal_message_unrecovered() -> N
             thought_tr="Veri çek",
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
-            satisfies=("d1",),
+            outputs_for=("d1",),
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
         ),
         AgentObservation(
             step_index=2,
@@ -327,7 +289,7 @@ def test_completion_gate_never_forwards_a_raw_refusal_message_unrecovered() -> N
             thought_tr="Yüzde değişim dene",
             goal_tr="Bayrak hesapla",
             planned_step_id="s2",
-            satisfies=("d2",),
+            outputs_for=("d2",),
             status=ExecutionStatus.INVALID,
             error_code="measure_type_unsupported",
             warnings_tr=(raw_message,),
@@ -351,8 +313,6 @@ def test_completion_gate_never_forwards_a_raw_refusal_message_unrecovered() -> N
         action="answer",
         observations=observations,
         claims=claims,
-        published_tables={"tab": _make_art_ref("art_1")},
-        documents=[],
         budget=AgentBudget(),
     )
 
@@ -373,8 +333,9 @@ def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
             thought_tr="Veri çek",
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
-            satisfies=("d1",),
+            outputs_for=("d1",),
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
         ),
         AgentObservation(
             step_index=2,
@@ -382,7 +343,7 @@ def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
             thought_tr="İlk işlemi dene",
             goal_tr="Bayrak hesapla",
             planned_step_id="s2",
-            satisfies=("d2",),
+            outputs_for=("d2",),
             status=ExecutionStatus.INVALID,
             error_code="measure_type_unsupported",
             warnings_tr=("Bu ölçü tipi bu işlemi desteklemiyor.",),
@@ -393,9 +354,9 @@ def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
             thought_tr="Düzeltilmiş işlemi çalıştır",
             goal_tr="Bayrak hesapla",
             planned_step_id="s2",
-            satisfies=("d2",),
+            outputs_for=("d2",),
             status=ExecutionStatus.OK,
-            summary={"output_column": "flag_col"},
+            artifact_ids=("art_2",),
             warnings_tr=("Kalıcı analitik uyarı.",),
         ),
     ]
@@ -417,8 +378,6 @@ def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
         action="answer",
         observations=observations,
         claims=claims,
-        published_tables={"tab": _make_art_ref("art_2")},
-        documents=[],
         budget=AgentBudget(),
     )
 
@@ -441,8 +400,6 @@ def test_completion_gate_timeout_and_budget_exhaustion() -> None:
         action="timeout",
         observations=[],
         claims=[],
-        published_tables={},
-        documents=[],
         budget=budget,
     )
     assert outcome_timeout.status is ExecutionStatus.INCONCLUSIVE
@@ -455,8 +412,6 @@ def test_completion_gate_timeout_and_budget_exhaustion() -> None:
         action="budget_exhausted",
         observations=[],
         claims=[],
-        published_tables={},
-        documents=[],
         budget=budget,
     )
     assert outcome_budget.status is ExecutionStatus.INCONCLUSIVE
@@ -474,8 +429,6 @@ def test_completion_gate_stop_action() -> None:
         action="stop",
         observations=[],
         claims=[],
-        published_tables={},
-        documents=[],
         budget=budget,
         reason_code="clarification_needed",
     )
@@ -483,7 +436,13 @@ def test_completion_gate_stop_action() -> None:
     assert outcome.error_code == "clarification_needed"
 
 
-def test_completion_gate_fails_when_output_column_missing() -> None:
+def test_completion_gate_fails_when_step_ran_ok_but_produced_no_artifact() -> None:
+    """A `compute` step that reports `OK` but never actually publishes an
+    artifact (no `artifact_ids`) must not verify the table deliverable bound
+    to it -- there is no acceptance field left to check the column name
+    against, so the real produced artifact is the only signal left
+    (`deliverables.py`)."""
+
     gate = CompletionGate()
     plan = _sample_plan()
     budget = AgentBudget()
@@ -495,6 +454,7 @@ def test_completion_gate_fails_when_output_column_missing() -> None:
             goal_tr="Tablo oluştur",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
         ),
         AgentObservation(
             step_index=2,
@@ -503,7 +463,7 @@ def test_completion_gate_fails_when_output_column_missing() -> None:
             goal_tr="Bayrak hesapla",
             planned_step_id="s2",
             status=ExecutionStatus.OK,
-            summary={"output_column": "wrong_col_name"},  # Does not match flag_col
+            # No artifact_ids: nothing was actually published for d2.
         ),
     ]
     claims = [
@@ -516,14 +476,56 @@ def test_completion_gate_fails_when_output_column_missing() -> None:
             evidence_ids=("ev_1",),
             answer_tr="Tablo üretildi.",
         ),
+    ]
+    outcome = gate.evaluate(
+        run_id="run_1",
+        plan=plan,
+        action="answer",
+        observations=obs,
+        claims=claims,
+        budget=budget,
+    )
+    assert outcome.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.deliverable_statuses["d2"] == "failed"
+
+
+def test_completion_gate_other_deliverables_artifact_does_not_satisfy_this_one() -> None:
+    """d1's own real table must not stand in for d2 just because a table
+    exists somewhere in the run -- each deliverable is judged from its own
+    bound step only (Goal_Uygulama_Plani.md P01 item 4)."""
+
+    gate = CompletionGate()
+    plan = _sample_plan()
+    budget = AgentBudget()
+    obs = [
+        AgentObservation(
+            step_index=1,
+            action="lakehouse",
+            thought_tr="Veri çek",
+            goal_tr="Tablo oluştur",
+            planned_step_id="s1",
+            status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
+        ),
+        AgentObservation(
+            step_index=2,
+            action="compute",
+            thought_tr="Hesapla",
+            goal_tr="Bayrak hesapla",
+            planned_step_id="s2",
+            status=ExecutionStatus.INVALID,
+            error_code="arguments_invalid",
+        ),
+    ]
+    claims = [
         VerifiedClaimRef(
-            claim_id="c2",
-            deliverable_id="d2",
-            observation_step=2,
-            artifact_id="art_2",
+            claim_id="c1",
+            deliverable_id="d1",
+            observation_step=1,
+            artifact_id="art_1",
             artifact_version=1,
-            evidence_ids=("ev_2",),
-            answer_tr="Bayrak eklendi.",
+            evidence_ids=("ev_1",),
+            answer_tr="Tablo üretildi.",
         ),
     ]
     outcome = gate.evaluate(
@@ -532,9 +534,8 @@ def test_completion_gate_fails_when_output_column_missing() -> None:
         action="answer",
         observations=obs,
         claims=claims,
-        published_tables={"tab": _make_art_ref("art_2")},
-        documents=[],
         budget=budget,
     )
-    assert outcome.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.deliverable_statuses["d1"] == "verified"
     assert outcome.deliverable_statuses["d2"] == "failed"
+    assert outcome.status is ExecutionStatus.INCONCLUSIVE

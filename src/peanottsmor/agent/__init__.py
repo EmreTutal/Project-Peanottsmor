@@ -17,7 +17,7 @@ from .contracts import (
 )
 from .loop import AgentRunResult, run_agent
 from .planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
-from .runtime import ToolRuntime, build_tool_runtime
+from .runtime import ToolRuntime, build_tool_runtime, load_agent_budget
 
 __all__ = [
     "AgentAction",
@@ -36,6 +36,7 @@ __all__ = [
     "ToolAgentAction",
     "ToolRuntime",
     "build_tool_runtime",
+    "load_agent_budget",
     "parse_agent_action",
     "run_agent",
 ]

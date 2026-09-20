@@ -10,10 +10,10 @@ from pathlib import Path
 import polars as pl
 
 from peanottsmor.agent import (
-    AgentBudget,
     AgentProgressEvent,
     MiaAgentPlanner,
     build_tool_runtime,
+    load_agent_budget,
     run_agent,
 )
 from peanottsmor.agent.catalogue import ready_series_catalogue
@@ -247,7 +247,7 @@ def _render_agent(st, settings: Settings) -> None:
             question,
             planner=planner,
             runtime=runtime,
-            budget=AgentBudget(),
+            budget=load_agent_budget(settings.repo_root),
             run_id=run_id,
             on_progress=on_progress,
             initial_active_artifact=active,

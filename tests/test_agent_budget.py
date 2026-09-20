@@ -13,14 +13,12 @@ from pathlib import Path
 from peanottsmor.agent.contracts import (
     AgentAction,
     AgentBudget,
-    AnalysisAcceptance,
     AnalysisPlan,
     DeliverableSpec,
     ExecutionStatus,
     PlanAgentAction,
     PlannedStep,
     RevisePlanAgentAction,
-    TableAcceptance,
     ToolAgentAction,
 )
 from peanottsmor.agent.loop import run_agent
@@ -47,18 +45,15 @@ class NeverAnswerPlanner:
                     DeliverableSpec(
                         id="tablo",
                         description_tr="Tablo",
-                        required=True,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=True, kind="table"),
                 ),
                 steps=tuple(
                     PlannedStep(
                         id=f"step_{i}",
                         tool="lakehouse",
-                        goal_tr=f"Adım {i}",
-                        satisfies=("tablo",),
-                    )
-                    for i in range(1, 10)
+                        purpose_tr=f"Adım {i}",
+                        outputs_for=("tablo",))
+                    for i in range(1, 9)
                 ),
             )
             return PlanAgentAction(thought_tr="Plan", goal_tr="Analiz planı", plan=plan)
@@ -68,7 +63,7 @@ class NeverAnswerPlanner:
             thought_tr="Devam ediyorum",
             goal_tr="Yeni tablo",
             planned_step_id=f"step_{self.n - 1}",
-            satisfies=("tablo",),
+            outputs_for=("tablo",),
             arguments={
                 "series_ids": [NPL],
                 "start_month": "2021-01",
@@ -106,18 +101,15 @@ class RepeatingPlanner:
                     DeliverableSpec(
                         id="tablo",
                         description_tr="Tablo",
-                        required=True,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=True, kind="table"),
                 ),
                 steps=tuple(
                     PlannedStep(
                         id=f"step_{i}",
                         tool="lakehouse",
-                        goal_tr="t",
-                        satisfies=("tablo",),
-                    )
-                    for i in range(1, 10)
+                        purpose_tr="t",
+                        outputs_for=("tablo",))
+                    for i in range(1, 9)
                 ),
             )
             return PlanAgentAction(thought_tr="Plan", goal_tr="Analiz planı", plan=plan)
@@ -127,7 +119,7 @@ class RepeatingPlanner:
             thought_tr="t",
             goal_tr="g",
             planned_step_id=f"step_{self.n - 1}",
-            satisfies=("tablo",),
+            outputs_for=("tablo",),
             arguments={"series_ids": [NPL], "start_month": "2021-01", "end_month": "2021-06"},
         )
 
@@ -170,30 +162,23 @@ class AlwaysInvalidPlanner:
                     DeliverableSpec(
                         id="tablo",
                         description_tr="Tablo",
-                        required=True,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=True, kind="table"),
                     DeliverableSpec(
                         id="anomali",
                         description_tr="Anomali analizi",
-                        required=True,
-                        acceptance=AnalysisAcceptance(analysis_type="anomaly"),
-                    ),
+                        required=True, kind="analysis"),
                 ),
                 steps=(
                     PlannedStep(
                         id="step_lakehouse",
                         tool="lakehouse",
-                        goal_tr="Veri çek",
-                        satisfies=("tablo",),
-                    ),
+                        purpose_tr="Veri çek",
+                        outputs_for=("tablo",)),
                     PlannedStep(
                         id="step_anomaly",
                         tool="anomaly",
-                        goal_tr="Anomali bul",
-                        satisfies=("anomali",),
-                        depends_on=("step_lakehouse",),
-                    ),
+                        purpose_tr="Anomali bul",
+                        outputs_for=("anomali",)),
                 ),
             )
             return PlanAgentAction(thought_tr="Plan", goal_tr="Analiz planı", plan=plan)
@@ -204,7 +189,7 @@ class AlwaysInvalidPlanner:
                 thought_tr="t",
                 goal_tr="g",
                 planned_step_id="step_lakehouse",
-                satisfies=("tablo",),
+                outputs_for=("tablo",),
                 arguments={"series_ids": ["gecersiz_seri"], "start_month": "2021-01", "end_month": "2021-02"},
             )
 
@@ -213,7 +198,7 @@ class AlwaysInvalidPlanner:
             thought_tr="t",
             goal_tr="g",
             planned_step_id="step_anomaly",
-            satisfies=("anomali",),
+            outputs_for=("anomali",),
             arguments={"column": f"no_such_column_{self.n}"},
         )
 
@@ -254,31 +239,24 @@ class RepeatedDeliverableThenOffPlanPlanner:
                     DeliverableSpec(
                         id="tablo",
                         description_tr="Tablo",
-                        required=True,
-                        acceptance=TableAcceptance(min_row_count=1),
-                    ),
+                        required=True, kind="table"),
                 ),
                 steps=(
                     PlannedStep(
                         id="step_1",
                         tool="lakehouse",
-                        goal_tr="İlk veri",
-                        satisfies=("tablo",),
-                    ),
+                        purpose_tr="İlk veri",
+                        outputs_for=("tablo",)),
                     PlannedStep(
                         id="step_2",
                         tool="lakehouse",
-                        goal_tr="İkinci veri",
-                        satisfies=("tablo",),
-                        depends_on=("step_1",),
-                    ),
+                        purpose_tr="İkinci veri",
+                        outputs_for=("tablo",)),
                     PlannedStep(
                         id="step_3",
                         tool="lakehouse",
-                        goal_tr="Üçüncü veri",
-                        satisfies=("tablo",),
-                        depends_on=("step_2",),
-                    ),
+                        purpose_tr="Üçüncü veri",
+                        outputs_for=("tablo",)),
                 ),
             )
             return PlanAgentAction(thought_tr="Plan", goal_tr="Analiz planı", plan=plan)
@@ -291,7 +269,7 @@ class RepeatedDeliverableThenOffPlanPlanner:
             thought_tr="Veri",
             goal_tr="Veri çek",
             planned_step_id=f"step_{self.n - 1}",
-            satisfies=("tablo",),
+            outputs_for=("tablo",),
             arguments={
                 "series_ids": [NPL],
                 "start_month": "2021-01",
@@ -360,11 +338,10 @@ def test_a_revision_that_changes_nothing_is_refused_and_costs_no_revision(tmp_pa
         question_summary_tr="Aynı planı tekrarlayan koşu",
         deliverables=(
             DeliverableSpec(
-                id="d1", description_tr="Ham tablo", acceptance=TableAcceptance(min_row_count=1)
-            ),
+                id="d1", description_tr="Ham tablo", kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="Tabloyu getir", satisfies=("d1",)),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="Tabloyu getir", outputs_for=("d1",)),
         ),
     )
     budget = AgentBudget(max_agent_steps=8, max_plan_revisions=2, max_consecutive_unproductive=2)

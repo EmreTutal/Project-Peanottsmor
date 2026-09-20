@@ -28,15 +28,11 @@ from peanottsmor.agent.contracts import (
     AgentBudget,
     AgentConversationState,
     AgentObservation,
-    AnalysisAcceptance,
     AnalysisPlan,
-    ColumnAcceptance,
     DeliverableSpec,
     ExecutionStatus,
-    FlagAcceptance,
     PlannedStep,
     PlanAgentAction,
-    TableAcceptance,
     ToolAgentAction,
     VerifiedClaimRef,
 )
@@ -209,7 +205,7 @@ def test_scenario_2_two_level_ratio_and_monthly_change(tmp_path: Path) -> None:
             thought_tr="Veri getir",
             goal_tr="Ham tablo",
             planned_step_id="step_lakehouse",
-            satisfies=("raw_table",),
+            outputs_for=("raw_table",),
             arguments={
                 "series_ids": [NPL, TOTAL_CREDIT],
                 "start_month": "2022-01",
@@ -221,7 +217,7 @@ def test_scenario_2_two_level_ratio_and_monthly_change(tmp_path: Path) -> None:
             thought_tr="Oran hesapla",
             goal_tr="Oran kolonu",
             planned_step_id="step_ratio",
-            satisfies=("ratio_col",),
+            outputs_for=("ratio_col",),
             arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
         ),
         ToolAgentAction(
@@ -229,7 +225,7 @@ def test_scenario_2_two_level_ratio_and_monthly_change(tmp_path: Path) -> None:
             thought_tr="Aylık fark hesapla",
             goal_tr="Fark kolonu",
             planned_step_id="step_delta",
-            satisfies=("delta_col",),
+            outputs_for=("delta_col",),
             arguments={"operation": "delta", "column": ratio_column},
         ),
     ]
@@ -268,7 +264,7 @@ def test_scenario_3_real_transformation_preserves_old_columns(tmp_path: Path) ->
             thought_tr="Nominal ve TUFE getir",
             goal_tr="Ham tablo",
             planned_step_id="step_fetch",
-            satisfies=("ham_tablo",),
+            outputs_for=("ham_tablo",),
             arguments={
                 "series_ids": [TOTAL_CREDIT, CPI],
                 "start_month": "2023-01",
@@ -280,7 +276,7 @@ def test_scenario_3_real_transformation_preserves_old_columns(tmp_path: Path) ->
             thought_tr="Nominal serinin farkını hesapla",
             goal_tr="Fark",
             planned_step_id="step_delta",
-            satisfies=("delta_col",),
+            outputs_for=("delta_col",),
             arguments={
                 "operation": "delta",
                 "column": TOTAL_CREDIT_COL,
@@ -331,24 +327,19 @@ def test_scenario_4_anomaly_tool_only_when_requested() -> None:
             DeliverableSpec(
                 id="d1",
                 description_tr="Tablo",
-                required=True,
-                acceptance=TableAcceptance(),
-            ),
+                required=True, kind="table"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="lakehouse",
-                goal_tr="Tablo",
-                satisfies=("d1",),
-            ),
+                purpose_tr="Tablo",
+                outputs_for=("d1",)),
             PlannedStep(
                 id="s2",
                 tool="anomaly",
-                goal_tr="Aykırı analiz",
-                satisfies=("d1",),
-                depends_on=("s1",),
-            ),
+                purpose_tr="Aykırı analiz",
+                outputs_for=("d1",)),
         ),
     )
     ok, msg = validate_analysis_plan(invalid_plan, has_active_table=False)
@@ -362,30 +353,23 @@ def test_scenario_4_anomaly_tool_only_when_requested() -> None:
             DeliverableSpec(
                 id="d1",
                 description_tr="Tablo",
-                required=True,
-                acceptance=TableAcceptance(),
-            ),
+                required=True, kind="table"),
             DeliverableSpec(
                 id="d2",
                 description_tr="Aykırı aylar analizi",
-                required=True,
-                acceptance=AnalysisAcceptance(analysis_type="anomaly"),
-            ),
+                required=True, kind="analysis"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="lakehouse",
-                goal_tr="Tablo",
-                satisfies=("d1",),
-            ),
+                purpose_tr="Tablo",
+                outputs_for=("d1",)),
             PlannedStep(
                 id="s2",
                 tool="anomaly",
-                goal_tr="Aykırı analiz",
-                satisfies=("d2",),
-                depends_on=("s1",),
-            ),
+                purpose_tr="Aykırı analiz",
+                outputs_for=("d2",)),
         ),
     )
     v_ok, v_msg = validate_analysis_plan(valid_plan, has_active_table=False)
@@ -406,30 +390,23 @@ def test_scenario_5_change_detection_only_when_requested() -> None:
             DeliverableSpec(
                 id="d1",
                 description_tr="Tablo",
-                required=True,
-                acceptance=TableAcceptance(),
-            ),
+                required=True, kind="table"),
             DeliverableSpec(
                 id="d2",
                 description_tr="Kırılma analizi",
-                required=True,
-                acceptance=AnalysisAcceptance(analysis_type="change_detection"),
-            ),
+                required=True, kind="analysis"),
         ),
         steps=(
             PlannedStep(
                 id="s1",
                 tool="lakehouse",
-                goal_tr="Tablo",
-                satisfies=("d1",),
-            ),
+                purpose_tr="Tablo",
+                outputs_for=("d1",)),
             PlannedStep(
                 id="s2",
                 tool="change_detection",
-                goal_tr="Kırılma tespiti",
-                satisfies=("d2",),
-                depends_on=("s1",),
-            ),
+                purpose_tr="Kırılma tespiti",
+                outputs_for=("d2",)),
         ),
     )
     valid, msg = validate_analysis_plan(valid_plan, has_active_table=False)
@@ -487,7 +464,7 @@ def test_causality_claim_binds_to_active_artifact_ref(tmp_path: Path) -> None:
             thought_tr="Veri getir",
             goal_tr="Ham tablo",
             planned_step_id="step_lakehouse",
-            satisfies=("raw_table",),
+            outputs_for=("raw_table",),
             arguments={
                 "series_ids": [NPL, TOTAL_CREDIT],
                 "start_month": "2021-01",
@@ -499,7 +476,7 @@ def test_causality_claim_binds_to_active_artifact_ref(tmp_path: Path) -> None:
             thought_tr="Nedensellik analizi",
             goal_tr="İlişki analizi",
             planned_step_id="step_causality",
-            satisfies=("causality_res",),
+            outputs_for=("causality_res",),
             arguments={
                 "cause_column": NPL_COL,
                 "effect_column": TOTAL_CREDIT_COL,
@@ -634,7 +611,7 @@ def test_scenario_9_conversation_continuation_preserves_table(tmp_path: Path) ->
             thought_tr="Veri getir",
             goal_tr="Tablo",
             planned_step_id="s1",
-            satisfies=("t1",),
+            outputs_for=("t1",),
             arguments={
                 "series_ids": [TOTAL_CREDIT],
                 "start_month": "2023-01",
@@ -646,7 +623,7 @@ def test_scenario_9_conversation_continuation_preserves_table(tmp_path: Path) ->
             thought_tr="Fark hesapla",
             goal_tr="Delta kolonu",
             planned_step_id="s2",
-            satisfies=("t2",),
+            outputs_for=("t2",),
             arguments={"operation": "delta", "column": TOTAL_CREDIT_COL},
         ),
     ]
@@ -667,7 +644,7 @@ def test_scenario_9_conversation_continuation_preserves_table(tmp_path: Path) ->
             thought_tr="İkinci işlem",
             goal_tr="İkinci delta",
             planned_step_id="s3",
-            satisfies=("t3",),
+            outputs_for=("t3",),
             arguments={"operation": "delta", "column": f"{TOTAL_CREDIT_COL}_delta"},
         )
     ]
@@ -700,12 +677,17 @@ def test_scenario_10_timeout_preserves_active_table(tmp_path: Path) -> None:
         thought_tr="Hesap",
         goal_tr="Oran",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"operation": "delta", "column": "val"},
     )
     budget = AgentBudget(max_tool_runtime_seconds=0.1, max_runtime_seconds=0.5)
 
-    with patch.dict("peanottsmor.agent.executor._ANALYTICS_RUNNERS", {"compute": _hanging_runner}):
+    from dataclasses import replace as _replace
+
+    from peanottsmor.tools.registry import TOOL_REGISTRY
+
+    hanging_compute = _replace(TOOL_REGISTRY["compute"], handler=_hanging_runner)
+    with patch.dict("peanottsmor.tools.registry.TOOL_REGISTRY", {"compute": hanging_compute}):
         outcome = execute_action(action, step_index=1, active=active, runtime=runtime, budget=budget, run_id="run_t")
 
     assert outcome.observation.status is ExecutionStatus.ERROR
@@ -728,7 +710,7 @@ def test_scenario_11_semantic_dedup_blocks_repeated_action(tmp_path: Path) -> No
         thought_tr="Fark",
         goal_tr="Delta",
         planned_step_id="s1",
-        satisfies=("d1",),
+        outputs_for=("d1",),
         arguments={"operation": "delta", "column": "val"},
     )
 
@@ -754,28 +736,15 @@ def test_scenario_12_partial_results_yield_inconclusive() -> None:
             DeliverableSpec(
                 id="deliv_ratio",
                 description_tr="Oran kolonu",
-                required=True,
-                acceptance=ColumnAcceptance(output_column="ratio"),
-            ),
+                required=True, kind="table"),
             DeliverableSpec(
                 id="deliv_flag",
                 description_tr="Zorunlu bayrak",
-                required=True,
-                acceptance=FlagAcceptance(
-                    kind="flag",
-                    output_column="flag",
-                    predicate=ComparisonPredicate(
-                        kind="comparison",
-                        op="gt",
-                        left=ColumnOperand(kind="column", name="ratio"),
-                        right=LiteralOperand(kind="literal", value=0.0),
-                    ),
-                ),
-            ),
+                required=True, kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="compute", goal_tr="Oran", satisfies=("deliv_ratio",)),
-            PlannedStep(id="s2", tool="compute", goal_tr="Bayrak", satisfies=("deliv_flag",), depends_on=("s1",)),
+            PlannedStep(id="s1", tool="compute", purpose_tr="Oran", outputs_for=("deliv_ratio",)),
+            PlannedStep(id="s2", tool="compute", purpose_tr="Bayrak", outputs_for=("deliv_flag",)),
         ),
     )
 
@@ -798,12 +767,12 @@ def test_scenario_12_partial_results_yield_inconclusive() -> None:
             goal_tr="Oran",
             planned_step_id="s1",
             status=ExecutionStatus.OK,
-            # `deliv_ratio`'s acceptance is genuinely verified here: the
-            # produced column matches `output_column="ratio"`. Without this,
-            # `col_verified` would be false and this deliverable would also
-            # read "failed", muddying the scenario the test names --
-            # `deliv_flag`'s step itself erroring, not an acceptance mismatch.
-            summary={"new_column": "ratio"},
+            # `deliv_ratio` is genuinely verified here: its own bound step
+            # ran OK and actually published an artifact (`deliverables.py`
+            # judges a `table` deliverable from real `artifact_ids`, not a
+            # promised column name -- there is no acceptance object left to
+            # check against).
+            artifact_ids=("art_ratio",),
         ),
         AgentObservation(
             step_index=2,
@@ -822,8 +791,6 @@ def test_scenario_12_partial_results_yield_inconclusive() -> None:
         action="answer",
         observations=obs,
         claims=claims,
-        published_tables={},
-        documents=[],
         budget=AgentBudget(),
     )
 
@@ -863,7 +830,7 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
             thought_tr="Konut ve takipteki kredi serilerini ham tabloya çekiyorum",
             goal_tr="Ham BDDK tablosu",
             planned_step_id="step_lakehouse",
-            satisfies=("ham_tablo",),
+            outputs_for=("ham_tablo",),
             arguments={
                 "series_ids": [TOTAL_CREDIT, NPL],
                 "start_month": "2023-01",
@@ -875,7 +842,7 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
             thought_tr="Toplam kredi serisinin aylık farkını hesaplıyorum",
             goal_tr="Kredi farkı",
             planned_step_id="step_credit_delta",
-            satisfies=("kredi_fark",),
+            outputs_for=("kredi_fark",),
             arguments={
                 "operation": "delta",
                 "column": TOTAL_CREDIT_COL,
@@ -887,7 +854,7 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
             thought_tr="Takipteki kredi serisinin aylık farkını hesaplıyorum",
             goal_tr="Takipteki kredi farkı",
             planned_step_id="step_npl_delta",
-            satisfies=("takip_fark",),
+            outputs_for=("takip_fark",),
             arguments={
                 "operation": "delta",
                 "column": NPL_COL,
@@ -899,7 +866,7 @@ def test_q1_end_to_end_acceptance_flow(tmp_path: Path) -> None:
             thought_tr="Kredinin arttığı ama takibin artmadığı ayları koşullu bayrakla işaretliyorum",
             goal_tr="Koşullu işaret kolonu",
             planned_step_id="step_flag",
-            satisfies=("isaret_kolonu",),
+            outputs_for=("isaret_kolonu",),
             arguments={
                 "operation": "conditional_flag",
                 "output_column": FLAG_COL,
@@ -1031,35 +998,19 @@ def test_q1_regression_wrong_predicate_refused_then_corrected_finds_four_months(
         question_summary_tr="Konut kredisi ve faiz ana tablosu",
         deliverables=(
             DeliverableSpec(
-                id="ham_tablo", description_tr="Ham tablo", required=True,
-                acceptance=TableAcceptance(min_row_count=1),
-            ),
+                id="ham_tablo", description_tr="Ham tablo", required=True, kind="table"),
             DeliverableSpec(
-                id="faiz_farki", description_tr="Faiz farkı", required=True,
-                acceptance=ColumnAcceptance(output_column=RATE_DELTA),
-            ),
+                id="faiz_farki", description_tr="Faiz farkı", required=True, kind="table"),
             DeliverableSpec(
-                id="bakiye_degisim", description_tr="Bakiye değişimi", required=True,
-                acceptance=ColumnAcceptance(output_column=BALANCE_PCT_CHANGE),
-            ),
+                id="bakiye_degisim", description_tr="Bakiye değişimi", required=True, kind="table"),
             DeliverableSpec(
-                id="kosul", description_tr="Faiz düşerken bakiye artmayan aylar", required=True,
-                acceptance=FlagAcceptance(
-                    kind="flag",
-                    output_column=FLAG_COL,
-                    predicate=ComparisonPredicate(
-                        kind="comparison", op="lt",
-                        left=ColumnOperand(kind="column", name=RATE_DELTA),
-                        right=LiteralOperand(kind="literal", value=0.0),
-                    ),
-                ),
-            ),
+                id="kosul", description_tr="Faiz düşerken bakiye artmayan aylar", required=True, kind="table"),
         ),
         steps=(
-            PlannedStep(id="s1", tool="lakehouse", goal_tr="Ham tablo", satisfies=("ham_tablo",)),
-            PlannedStep(id="s2", tool="compute", goal_tr="Faiz farkı", satisfies=("faiz_farki",), depends_on=("s1",)),
-            PlannedStep(id="s3", tool="compute", goal_tr="Bakiye değişimi", satisfies=("bakiye_degisim",), depends_on=("s1",)),
-            PlannedStep(id="s4", tool="compute", goal_tr="Koşullu işaret", satisfies=("kosul",), depends_on=("s2", "s3")),
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="Ham tablo", outputs_for=("ham_tablo",)),
+            PlannedStep(id="s2", tool="compute", purpose_tr="Faiz farkı", outputs_for=("faiz_farki",)),
+            PlannedStep(id="s3", tool="compute", purpose_tr="Bakiye değişimi", outputs_for=("bakiye_degisim",)),
+            PlannedStep(id="s4", tool="compute", purpose_tr="Koşullu işaret", outputs_for=("kosul",)),
         ),
     )
 
@@ -1067,7 +1018,7 @@ def test_q1_regression_wrong_predicate_refused_then_corrected_finds_four_months(
         PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan),
         ToolAgentAction(
             action="lakehouse", thought_tr="Veri çekiyorum", goal_tr="Ham tablo",
-            planned_step_id="s1", satisfies=("ham_tablo",),
+            planned_step_id="s1", outputs_for=("ham_tablo",),
             arguments={
                 "series_ids": list(HOUSING_SERIES),
                 "start_month": "2021-01",
@@ -1076,18 +1027,18 @@ def test_q1_regression_wrong_predicate_refused_then_corrected_finds_four_months(
         ),
         ToolAgentAction(
             action="compute", thought_tr="Faiz farkını hesaplıyorum", goal_tr="Faiz farkı",
-            planned_step_id="s2", satisfies=("faiz_farki",),
+            planned_step_id="s2", outputs_for=("faiz_farki",),
             arguments={"operation": "delta", "column": PUBLISHED_RATE},
         ),
         ToolAgentAction(
             action="compute", thought_tr="Bakiye değişimini hesaplıyorum", goal_tr="Bakiye değişimi",
-            planned_step_id="s3", satisfies=("bakiye_degisim",),
+            planned_step_id="s3", outputs_for=("bakiye_degisim",),
             arguments={"operation": "pct_change", "column": PUBLISHED_LOANS},
         ),
         # Wrong: refused before any row is evaluated.
         ToolAgentAction(
             action="compute", thought_tr="Koşulu kuruyorum", goal_tr="Koşullu işaret",
-            planned_step_id="s4", satisfies=("kosul",),
+            planned_step_id="s4", outputs_for=("kosul",),
             arguments={
                 "operation": "conditional_flag",
                 "output_column": FLAG_COL,
@@ -1099,7 +1050,7 @@ def test_q1_regression_wrong_predicate_refused_then_corrected_finds_four_months(
         # because the first attempt was refused, not executed.
         ToolAgentAction(
             action="compute", thought_tr="Koşulu düzeltiyorum", goal_tr="Koşullu işaret",
-            planned_step_id="s4", satisfies=("kosul",),
+            planned_step_id="s4", outputs_for=("kosul",),
             arguments={
                 "operation": "conditional_flag",
                 "output_column": FLAG_COL,

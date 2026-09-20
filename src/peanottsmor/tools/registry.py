@@ -1,0 +1,155 @@
+"""The one place tool metadata is declared: name, description, parameter
+model, and the real handler that runs the call.
+
+`agent/catalogue.py` builds the model-facing menu from this dict and
+`agent/executor.py` dispatches through it, so there is exactly one list of
+"what tools exist and what they do" instead of the menu describing one set
+and the dispatcher switching on another. This module deliberately knows
+nothing about `agent/` (no plan, no deliverable, no observation) -- `tools/`
+sits below `agent/` in the dependency order, so `produces` is a plain
+`frozenset[str]` of deliverable-kind names, not the `DeliverableKind` type
+`agent/contracts.py` defines over the same strings.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel
+
+from ..analytics.anomaly import AnomalyParams
+from ..analytics.causality import LaggedAssociationParams
+from ..analytics.change_detection import ChangePointParams
+from ..analytics.compute import ApplyOperatorParams
+from ..contracts import WebSearchArgs, WebUrlArgs
+from . import (
+    LakehouseToolRequest,
+    run_anomaly,
+    run_causality,
+    run_change_detection,
+    run_compute,
+    run_lakehouse,
+    run_web_search,
+    run_web_url,
+)
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description_tr: str
+    params_model: type[BaseModel]
+    handler: Callable[..., Any]
+    requires_active_table: bool
+    produces: frozenset[str]
+    intent_tags: frozenset[str]
+    negative_intent_tags: frozenset[str]
+    default_timeout_seconds: float
+    mutates_table: bool
+
+
+TOOL_REGISTRY: dict[str, ToolSpec] = {
+    "lakehouse": ToolSpec(
+        name="lakehouse",
+        description_tr="Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir.",
+        params_model=LakehouseToolRequest,
+        handler=run_lakehouse,
+        requires_active_table=False,
+        produces=frozenset({"table", "evidence"}),
+        intent_tags=frozenset({"fetch", "raw_data", "table", "series"}),
+        negative_intent_tags=frozenset({"analysis", "flag", "ratio"}),
+        default_timeout_seconds=30.0,
+        mutates_table=True,
+    ),
+    "web_search": ToolSpec(
+        name="web_search",
+        description_tr="Lakehouse'ta olmayan bir bilgiyi web'de arar; kanıt üretmez, yalnız aday listesi döner.",
+        params_model=WebSearchArgs,
+        handler=run_web_search,
+        requires_active_table=False,
+        produces=frozenset({"evidence"}),
+        intent_tags=frozenset({"search", "candidates", "query"}),
+        negative_intent_tags=frozenset({"table", "compute"}),
+        default_timeout_seconds=15.0,
+        mutates_table=False,
+    ),
+    "web_url": ToolSpec(
+        name="web_url",
+        description_tr=(
+            "Bir web sayfasını veya bir önceki web_search adımının adayını "
+            "getirip okur; HTML, PDF, Excel, görsel içerikten metin/tablo çıkarır."
+        ),
+        params_model=WebUrlArgs,
+        handler=run_web_url,
+        requires_active_table=False,
+        produces=frozenset({"evidence", "table", "summary"}),
+        intent_tags=frozenset({"fetch_document", "extract", "url"}),
+        negative_intent_tags=frozenset({"compute"}),
+        default_timeout_seconds=30.0,
+        mutates_table=False,
+    ),
+    "compute": ToolSpec(
+        name="compute",
+        description_tr=(
+            "Aktif tablodaki sütunlardan yeni bir sütun türetir: oran (ratio), "
+            "yüzde değişim (pct_change), fark (delta), baz endeks (rebase_index), "
+            "reel dönüşüm (deflate) veya koşullu işaret (conditional_flag)."
+        ),
+        params_model=ApplyOperatorParams,
+        handler=run_compute,
+        requires_active_table=True,
+        produces=frozenset({"table", "evidence"}),
+        intent_tags=frozenset(
+            {
+                "derive",
+                "ratio",
+                "pct_change",
+                "delta",
+                "rebase_index",
+                "deflate",
+                "conditional_flag",
+            }
+        ),
+        negative_intent_tags=frozenset({"anomaly", "causality", "break"}),
+        default_timeout_seconds=15.0,
+        mutates_table=True,
+    ),
+    "anomaly": ToolSpec(
+        name="anomaly",
+        description_tr="Aktif tablodaki bir sütunda sıra dışı (aykırı) ayları işaretler.",
+        params_model=AnomalyParams,
+        handler=run_anomaly,
+        requires_active_table=True,
+        produces=frozenset({"analysis", "evidence"}),
+        intent_tags=frozenset({"anomaly", "outlier", "unusual"}),
+        negative_intent_tags=frozenset({"ratio", "deflate"}),
+        default_timeout_seconds=20.0,
+        mutates_table=True,
+    ),
+    "change_detection": ToolSpec(
+        name="change_detection",
+        description_tr="Aktif tablodaki bir sütunda trend/seviye kırılma noktalarını bulur.",
+        params_model=ChangePointParams,
+        handler=run_change_detection,
+        requires_active_table=True,
+        produces=frozenset({"analysis", "evidence"}),
+        intent_tags=frozenset({"change_point", "regime", "break", "structural_change"}),
+        negative_intent_tags=frozenset({"ratio", "deflate"}),
+        default_timeout_seconds=20.0,
+        mutates_table=True,
+    ),
+    "causality": ToolSpec(
+        name="causality",
+        description_tr="Aktif tablodaki iki sütun arasında gecikmeli (lagged) ilişkiyi test eder.",
+        params_model=LaggedAssociationParams,
+        handler=run_causality,
+        requires_active_table=True,
+        produces=frozenset({"analysis", "evidence"}),
+        intent_tags=frozenset({"lagged_association", "causality", "relationship", "granger"}),
+        negative_intent_tags=frozenset({"ratio", "growth"}),
+        default_timeout_seconds=25.0,
+        mutates_table=False,
+    ),
+}

@@ -8,6 +8,7 @@ carrying a private copy of the machinery that reaches the outside world.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,44 @@ from ..web.candidates import CandidateStore, candidate_store_at
 from ..web.fetch import SafeFetcher
 from ..web.ocr import MiaOcrEngine
 from ..web.search import SearchBackend, search_backend_from_settings
+from .contracts import AgentBudget
+
+AGENT_RUNTIME_CONFIG_PATH = "config/agent/runtime.v1.json"
+
+#: Fields of `config/agent/runtime.v1.json` that map straight onto
+#: `AgentBudget` field names of the same meaning.
+_BUDGET_FIELDS = (
+    "max_planner_turns",
+    "max_tool_calls",
+    "max_plan_revisions",
+    "max_runtime_seconds",
+    "max_consecutive_unproductive",
+    "max_search_calls",
+    "max_document_fetches",
+    "max_ocr_pages",
+)
+
+
+def load_agent_budget(repo_root: Path) -> AgentBudget:
+    """Build a fresh `AgentBudget` from `config/agent/runtime.v1.json`.
+
+    Adjustable starting limits, not a claim about model capability
+    (Goal_Uygulama_Plani.md P01 item 9). Falls back to `AgentBudget`'s own
+    defaults, which already mirror the same file, when it is missing --
+    tests build a runtime without touching disk.
+    """
+
+    path = repo_root / AGENT_RUNTIME_CONFIG_PATH
+    if not path.is_file():
+        return AgentBudget()
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    kwargs = {name: raw[name] for name in _BUDGET_FIELDS if name in raw}
+    # `loop.py` increments `agent_steps` and `planner_turns` together on every
+    # turn (there is no step the loop takes without a planning call), so the
+    # same limit governs both.
+    if "max_planner_turns" in raw:
+        kwargs["max_agent_steps"] = raw["max_planner_turns"]
+    return AgentBudget(**kwargs)
 
 
 @dataclass(frozen=True)
