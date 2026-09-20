@@ -28,13 +28,13 @@
 !/data/manifests/ingestion/20260915T130224Z_1d809b37.json
 !/data/normalized/evds/20260915T130224Z_1d809b37/**
 !/data/curated/evds/housing_loan_rate_monthly/**
-# The locked Day 2 feature mart and its quality record are small reviewed analysis artifacts.
-!/data/features/day2_feature_matrix.csv
-!/data/quality/day2_feature_quality.json
-
-# Local databases, logs, test sandboxes and temporary files are disposable.
-/runtime/
-
+# Local databases, logs and temporary files.
+# Orchestrator sqlite, search_candidates.sqlite and DuckDB are created at
+# runtime under this tree; teammates do not need someone else's copy.
+/runtime/**
+!/runtime/**/
+!/runtime/**/.gitkeep
+!/runtime/README.md
 # Local credentials and environment. Copy .env.example to .env on each machine.
 # WEB_CA_BUNDLE is a local file path; do not commit the bundle.
 /.env
@@ -65,7 +65,7 @@ htmlcov/
 build/
 dist/
 
-# Editor/OS local state.
+# Editor/OS local state. Project agent skills live in .agents/ and stay tracked.
 .idea/
 .vscode/
 .DS_Store

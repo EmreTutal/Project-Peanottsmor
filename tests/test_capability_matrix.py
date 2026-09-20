@@ -32,17 +32,17 @@ def test_matrix_summary_is_derived_from_question_statuses() -> None:
 
     assert set(counts) <= set(matrix["status_definitions"])
     assert counts == {
-        "supported": 9,
-        "guardrail": 2,
-        "blocked": 10,
+        "supported": 7,
+        "guardrail": 1,
+        "blocked": 13,
     }
     assert matrix["summary"] == {
         "question_count": 21,
-        "supported": 9,
-        "guardrail": 2,
-        "blocked": 10,
+        "supported": 7,
+        "guardrail": 1,
+        "blocked": 13,
         "unsupported": 0,
-        "active_behavior_count": 11,
+        "active_behavior_count": 8,
         "full_q01_q21_release": False,
     }
 
@@ -60,6 +60,9 @@ def test_only_verified_product_behaviors_are_active() -> None:
         if question["status"] == "blocked":
             assert question["blockers"], question["id"]
 
+    # Q17/Q18/Q19 lost their end-to-end web-document tests in the agentic
+    # rebuild. The recipes stay registered, but the matrix no longer claims
+    # verified support for them until agent-level coverage is written.
     assert by_status["supported"] == [
         "Q01",
         "Q02",
@@ -67,13 +70,10 @@ def test_only_verified_product_behaviors_are_active() -> None:
         "Q13",
         "Q14",
         "Q15",
-        "Q18",
-        "Q19",
         "Q21",
     ]
-    assert by_status["guardrail"] == ["Q17", "Q20"]
+    assert by_status["guardrail"] == ["Q20"]
     assert "Q15" not in by_status["blocked"]
-    assert "Q19" not in by_status["blocked"]
 
 
 def test_matrix_pins_the_phase_zero_repository_baseline() -> None:

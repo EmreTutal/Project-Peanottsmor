@@ -68,6 +68,31 @@ EXPLANATIONS: dict[str, str] = {
         "başlatılmadı. Verilerde ya da sorunuzda bir sorun yok; bağlantı "
         "düzeldiğinde aynı soru olduğu gibi çalışır."
     ),
+    # --- Agentic mod: adım adım planlayan ikinci bar ------------------------
+    "action_invalid": (
+        "Ajan bu adımda okunabilir bir sonraki aksiyon üretemedi, o yüzden "
+        "adımı çalıştırmadım. Tahminle bir aksiyon seçmek, yanlış aracı yanlış "
+        "veride çalıştırıp sessizce hatalı bir sonuç üretebilirdi. Soruyu biraz "
+        "daha açık yazarsanız yeniden deneyebilirim."
+    ),
+    "planner_unavailable": (
+        "Ajanın bir sonraki adımı seçmesini sağlayan modele şu an ulaşamıyorum, "
+        "bu yüzden çalışma başlatılmadı. Verilerde ya da sorunuzda bir sorun "
+        "yok; bağlantı düzeldiğinde aynı soru olduğu gibi çalışır."
+    ),
+    "plan_unchanged": (
+        "Ajan analiz planını değiştirmeden yeniden bildirdi, bu yüzden turu "
+        "revizyon saymadım ve adımı çalıştırmadım. Değişmeyen bir planı yeniden "
+        "onaylamak, kalan adımları çalıştırmadan bütçeyi tüketirdi. Aynı soruyu "
+        "yeniden sorabilirsiniz."
+    ),
+    "planner_timeout": (
+        "Ajanın bir sonraki adımı seçmesi için tanınan süre doldu, bu yüzden "
+        "adımı çalıştırmadım. Model yanıt veriyordu ama beklenenden yavaştı; "
+        "verilerde ya da sorunuzda bir sorun yok. Aynı soruyu yeniden "
+        "sorabilir, ya da kapsamı biraz daraltarak daha kısa bir plan "
+        "isteyebilirsiniz."
+    ),
     "script_not_registered": (
         "Bu soru için seçilen tarif kayıtlı tarifler arasında bulunmuyor, o "
         "yüzden çalıştırmadım. Kayıt dışı bir hesabı çalıştırmak, sonucunu "
@@ -245,16 +270,29 @@ EXPLANATIONS: dict[str, str] = {
         "Farklı sıklıktaki serileri dönüştürme kuralı olmadan yan yana getirmek yanıltıcı sonuç doğurur."
     ),
     "join_semantics_incompatible": (
-        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor; "
-        "uyumsuz serileri aynı hesapta sessizce kullanmadım."
+        "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor. "
+        "Uyumsuz ölçüleri aynı hesapta sessizce kullanmak sonucu yanıltıcı kılacağı için işlemi durdurdum."
     ),
     "multi_dataset_join_unsupported": (
-        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok; "
-        "işlemi ikili, doğrulanabilir join adımlarına bölmek gerekir."
+        "Tek adımda ikiden fazla veri kümesini güvenli biçimde birleştiren kayıtlı bir plan yok. "
+        "İşlemin ikili ve ayrı ayrı doğrulanabilir join adımlarına bölünmesi gerekir."
     ),
     "multi_series_cross_dataset_unsupported": (
-        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor; "
-        "hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
+        "Birden fazla veri kümesindeki çoklu seriler için açık bir join planı gerekiyor. "
+        "Hangi serilerin hangi anahtarla eşleşeceği belirtilmeden tablo üretmedim."
+    ),
+    "approval_required": (
+        "Bu adım kaynağa canlı bir ağ çağrısı yapacaktı ve bunun için sizin onayınız gerekiyor. "
+        "Dışarıya giden isteği onay almadan başlatmıyorum; onaylarsanız aynı adımı kaldığı yerden sürdürebilirim."
+    ),
+    "source_policy_violation": (
+        "İstek, kaynak adaptörünün izin verdiği sınırların dışına çıkıyor; istenen dönem "
+        "veya kaynak kimliği politikayla uyuşmuyor. Sınırı aşan bir çağrıyı göndermek yerine "
+        "işlemi durdurdum."
+    ),
+    "source_rate_limited": (
+        "Kaynağın hız sınırına takıldığım için veriyi bu denemede alamadım. "
+        "Sınır aşılmışken istek yinelemek erişimi büsbütün kapatabileceğinden bir süre sonra tekrar denemek gerekir."
     ),
     # --- Web boundary: what the caller asked for ---------------------------
     "url_invalid": (

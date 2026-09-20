@@ -683,6 +683,199 @@
       "lifecycle": "stable",
       "name_tr": "Aktif tabloya hesaplanmış sütun ekleme",
       "parameters_schema": {
+        "$defs": {
+          "BooleanPredicate": {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "discriminator": {
+                    "mapping": {
+                      "all": "#/$defs/BooleanPredicate",
+                      "any": "#/$defs/BooleanPredicate",
+                      "comparison": "#/$defs/ComparisonPredicate",
+                      "not": "#/$defs/NotPredicate"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/ComparisonPredicate"
+                    },
+                    {
+                      "$ref": "#/$defs/BooleanPredicate"
+                    },
+                    {
+                      "$ref": "#/$defs/NotPredicate"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "title": "Items",
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "all",
+                  "any"
+                ],
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "items"
+            ],
+            "title": "BooleanPredicate",
+            "type": "object"
+          },
+          "ColumnOperand": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "column",
+                "default": "column",
+                "title": "Kind",
+                "type": "string"
+              },
+              "name": {
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "title": "ColumnOperand",
+            "type": "object"
+          },
+          "ComparisonPredicate": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "comparison",
+                "default": "comparison",
+                "title": "Kind",
+                "type": "string"
+              },
+              "left": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ColumnOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/LiteralOperand"
+                  }
+                ],
+                "title": "Left"
+              },
+              "op": {
+                "enum": [
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte",
+                  "eq",
+                  "ne"
+                ],
+                "title": "Op",
+                "type": "string"
+              },
+              "right": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ColumnOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/LiteralOperand"
+                  }
+                ],
+                "title": "Right"
+              }
+            },
+            "required": [
+              "op",
+              "left",
+              "right"
+            ],
+            "title": "ComparisonPredicate",
+            "type": "object"
+          },
+          "LiteralOperand": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "literal",
+                "default": "literal",
+                "title": "Kind",
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ],
+                "title": "Value"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "title": "LiteralOperand",
+            "type": "object"
+          },
+          "NotPredicate": {
+            "additionalProperties": false,
+            "properties": {
+              "item": {
+                "discriminator": {
+                  "mapping": {
+                    "all": "#/$defs/BooleanPredicate",
+                    "any": "#/$defs/BooleanPredicate",
+                    "comparison": "#/$defs/ComparisonPredicate",
+                    "not": "#/$defs/NotPredicate"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/ComparisonPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/BooleanPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/NotPredicate"
+                  }
+                ],
+                "title": "Item"
+              },
+              "kind": {
+                "const": "not",
+                "default": "not",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item"
+            ],
+            "title": "NotPredicate",
+            "type": "object"
+          }
+        },
         "additionalProperties": false,
         "description": "Flat on purpose: a small model fills named optional fields more reliably\nthan it picks a branch of a union.",
         "properties": {
@@ -701,19 +894,46 @@
             "title": "Base Period"
           },
           "column": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Aktif tablodaki ana sütunun adı (oranda pay, deflate'te nominal seri).",
-            "minLength": 1,
-            "title": "Column",
-            "type": "string"
+            "title": "Column"
+          },
+          "null_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "propagate",
+                  "false",
+                  "true"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız conditional_flag için eksik değer politikası; verilmezse propagate kullanılır. Diğer operasyonlarda gönderilmez.",
+            "title": "Null Policy"
           },
           "operation": {
-            "description": "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; delta: aylık fark; rebase_index: base_period = 100; deflate: other_column fiyat endeksiyle base_period fiyatlarına çevirme",
+            "description": "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; delta: aylık fark; rebase_index: base_period = 100; deflate: other_column fiyat endeksiyle base_period fiyatlarına çevirme; conditional_flag: predicate AST ile koşullu işaret",
             "enum": [
               "ratio",
               "pct_change",
               "delta",
               "rebase_index",
-              "deflate"
+              "deflate",
+              "conditional_flag"
             ],
             "title": "Operation",
             "type": "string"
@@ -731,11 +951,56 @@
             "default": null,
             "description": "Yalnız ratio (payda) ve deflate (fiyat endeksi) için; diğerlerinde boş.",
             "title": "Other Column"
+          },
+          "output_column": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız conditional_flag için üretilecek boolean sütunun adı.",
+            "title": "Output Column"
+          },
+          "predicate": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "all": "#/$defs/BooleanPredicate",
+                    "any": "#/$defs/BooleanPredicate",
+                    "comparison": "#/$defs/ComparisonPredicate",
+                    "not": "#/$defs/NotPredicate"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/ComparisonPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/BooleanPredicate"
+                  },
+                  {
+                    "$ref": "#/$defs/NotPredicate"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Yalnız conditional_flag için koşul ağacı (AST).",
+            "title": "Predicate"
           }
         },
         "required": [
-          "operation",
-          "column"
+          "operation"
         ],
         "title": "ApplyOperatorParams",
         "type": "object"
@@ -1600,51 +1865,6 @@
       "result_contract": "ScriptResult",
       "script_ref": {
         "script_id": "reconcile_ocr_credit_web",
-        "version": "1.0.0"
-      }
-    },
-    {
-      "allowed_phases": [
-        "recipe_execution"
-      ],
-      "audience": "planner",
-      "capability_categories": [
-        "bankacılık oranları",
-        "zaman serisi tanılama"
-      ],
-      "description_tr": "Tek soruda dört doğrulanmış adımı sırayla çalıştırır: takipteki alacaklar ile toplam kredileri tek tabloya getirir, takipteki alacakların toplam kredilere oranını kurar, oranın aylık değişimini (yüzde puan) hesaplar ve bu değişimde sıra dışı ayları işaretler. Soru oran, değişim ve sıra dışı ayların üçünü birlikte istiyorsa seçilir; yalnız oran veya yalnız oran değişimi isteniyorsa ilgili tarif seçilir.",
-      "domain": "finance",
-      "input_kind": "catalog",
-      "kind": "workflow",
-      "lifecycle": "stable",
-      "name_tr": "Oran, aylık değişim ve sıra dışı aylar (4 adımlı iş akışı)",
-      "parameters_schema": {
-        "additionalProperties": false,
-        "description": "The only choice left to the model: the window, when the user states one.",
-        "properties": {
-          "end_month": {
-            "default": "2026-06",
-            "description": "Kullanıcı bir bitiş ayı söylediyse (YYYY-MM); yoksa boş bırak.",
-            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
-            "title": "End Month",
-            "type": "string"
-          },
-          "start_month": {
-            "default": "2021-01",
-            "description": "Kullanıcı bir başlangıç ayı söylediyse (YYYY-MM); yoksa boş bırak.",
-            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
-            "title": "Start Month",
-            "type": "string"
-          }
-        },
-        "title": "RatioChangeAnomalyParams",
-        "type": "object"
-      },
-      "public_tool": "anomaly",
-      "requires_active_artifact": false,
-      "result_contract": "ScriptResult",
-      "script_ref": {
-        "script_id": "workflow_ratio_change_anomaly",
         "version": "1.0.0"
       }
     }

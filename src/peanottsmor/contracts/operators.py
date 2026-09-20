@@ -36,7 +36,7 @@ from .script import ScriptRef
 #: What a derived cell may hold. A missing observation stays `None` here exactly
 #: as it does in a stored table: section 3 forbids filling a gap, and an
 #: operator that turned one into `0.0` would publish an invented number.
-DerivedCell = float | None
+DerivedCell = float | bool | None
 
 
 class DerivedColumn(BaseModel):
@@ -62,7 +62,7 @@ class DerivedColumn(BaseModel):
     #: series id at all.
     inputs: tuple[str, ...] = Field(min_length=1)
 
-    params: dict[str, str | float] = Field(default_factory=dict)
+    params: dict[str, str | float | bool] = Field(default_factory=dict)
 
     unit: str = Field(min_length=1)
     measure_type: MeasureType
@@ -81,7 +81,7 @@ class OperatorStep(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     producer: ScriptRef
-    arguments: dict[str, str | float] = Field(default_factory=dict)
+    arguments: dict[str, str | float | bool] = Field(default_factory=dict)
 
     #: Empty when the step changed rows rather than adding a column.
     produced_column: str = ""
@@ -101,7 +101,7 @@ class DerivedTable(BaseModel):
     periods: tuple[str, ...]
     source_columns: tuple[TableColumn, ...]
     derived_columns: tuple[DerivedColumn, ...] = ()
-    rows: tuple[dict[str, str | float | None], ...]
+    rows: tuple[dict[str, str | float | bool | None], ...]
 
     #: Carried from the table this was lifted from. An operator adds no bytes
     #: from disk, so these never grow along a pipeline -- and a published version

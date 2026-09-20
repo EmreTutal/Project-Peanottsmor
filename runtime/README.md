@@ -1,0 +1,11 @@
+# Yerel çalışma alanı
+
+Bu klasör uygulama çalışırken üretilecek geçici veya yeniden kurulabilir dosyalar içindir; içerikler Git'e girmez.
+
+- `db/`: yeniden oluşturulabilir yerel sorgu dosyaları için ayrılmıştır.
+- `state/`: web arama adaylarının yerel SQLite kaydıdır; Git'e girmez.
+- `logs/`: çalışma günlükleridir; anahtar, parola ve erişim tokenı içermez ve sürümlenmez.
+- `tmp/`: yarım indirmeler, geçici parse dosyaları ve tamamlanmamış işlemler.
+
+Kalıcı veri veya analizin tek kopyası burada tutulmaz. Doğrulanmış agent
+çıktıları `data/artifacts/` altında tutulur.

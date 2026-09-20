@@ -85,8 +85,7 @@
             "default": "recipe",
             "enum": [
               "recipe",
-              "operator",
-              "workflow"
+              "operator"
             ],
             "title": "Kind",
             "type": "string"
@@ -116,7 +115,8 @@
                   "web_url",
                   "anomaly",
                   "causality",
-                  "change_detection"
+                  "change_detection",
+                  "compute"
                 ],
                 "type": "string"
               },

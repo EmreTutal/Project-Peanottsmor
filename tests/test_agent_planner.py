@@ -1,0 +1,275 @@
+"""`MiaAgentPlanner` itself, with a fake OpenAI client standing in for MIA.
+
+Every other test in this package drives the loop with `ScriptedPlanner`, which
+never calls `MiaAgentPlanner._messages`/`_call` at all. That gap is exactly how
+a `NameError` in `_messages` (an unthreaded `step_index` parameter) reached a
+live run before it reached a test: nothing here exercised the real planner
+building its own prompt. This file closes that gap.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from openai import APITimeoutError
+
+from peanottsmor.agent.contracts import AnswerAgentAction, ToolAgentAction
+from peanottsmor.agent.planner import MiaAgentPlanner, PlannerUnavailableError
+from peanottsmor.config import Settings
+from peanottsmor.config.settings import (
+    DEFAULT_AGENT_PLANNER_MAX_TOKENS,
+    DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeCompletions:
+    def __init__(self, content: str) -> None:
+        self.content = content
+        self.calls: list[dict[str, object]] = []
+
+    def create(self, **kwargs: object):
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=self.content))]
+        )
+
+
+class FakeClient:
+    def __init__(self, content: str) -> None:
+        self.chat = SimpleNamespace(completions=FakeCompletions(content))
+
+
+def _settings() -> Settings:
+    return Settings(repo_root=ROOT, mia_api_key="fake-key")
+
+
+def _answer_action_json() -> str:
+    return json.dumps({"action": {"action": "answer", "thought_tr": "t", "goal_tr": "g"}})
+
+
+def test_plan_builds_a_real_prompt_and_parses_the_reply_at_every_step_index() -> None:
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    for step_index in (1, 2, 5):
+        action = planner.plan(
+            question_tr="test sorusu", active_metadata=None, observations=(), step_index=step_index
+        )
+        assert isinstance(action, AnswerAgentAction)
+
+    # Confirms `_messages` actually ran (and included `step_index`) for every
+    # call, rather than raising before the request was ever sent.
+    assert len(client.chat.completions.calls) == 3
+    sent_context = json.loads(client.chat.completions.calls[-1]["messages"][1]["content"])
+    assert sent_context["step_index"] == 5
+
+
+def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
+    payload = {
+        "action": {
+            "action": "lakehouse",
+            "thought_tr": "t",
+            "goal_tr": "g",
+            "planned_step_id": "step_1",
+            "satisfies": ["deliv_1"],
+            "arguments": {"series_ids": ["x"], "start_month": "2021-01", "end_month": "2021-02"},
+        }
+    }
+    client = FakeClient(json.dumps(payload))
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.action == "lakehouse"
+    assert action.planned_step_id == "step_1"
+    assert action.satisfies == ("deliv_1",)
+    assert action.arguments["series_ids"] == ["x"]
+
+
+def test_plan_accepts_the_flat_shape_mia_actually_returns() -> None:
+    """MIA, measured live against `MIA_MODEL`/`MIA_BASE_URL`, never wraps its
+    action in `{"action": {...}}` -- it answers with the action object itself.
+    Before `parse_agent_action` accepted this shape, every one of MIA's turns
+    failed with `action_invalid` and a run ended `inconclusive` /
+    `budget_exhausted` without a single tool ever running. This is the
+    verbatim shape of that live reply (series ids, field names, `null`
+    included) -- not a shape anyone here decided to write a test around."""
+
+    raw = (
+        '{\n  "thought_tr": "Soruyu cevaplamak için takipteki alacaklar ve '
+        'toplam krediler serilerini 2021-2024 aralığında '
+        'lakehouse\'a çekmem gerekiyor.",\n  "goal_tr": "İlgili iki '
+        'seriyi tek tablo halinde aktif tablo olarak oluşturmak.",\n  '
+        '"action": "lakehouse",\n  "planned_step_id": "step_1",\n  "satisfies": ["deliv_1"],\n  "arguments": {\n    "series_ids": [\n      '
+        '"bddk.nonperforming_loans.month_end",\n      '
+        '"bddk.total_credit.month_end"\n    ],\n    "start_month": "2021-01",\n'
+        '    "end_month": "2024-12",\n    "entity": null\n  }\n}'
+    )
+    client = FakeClient(raw)
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="Takipteki alacakların toplam kredilere oranı nasıl değişti?",
+        active_metadata=None, observations=(), step_index=1,
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.action == "lakehouse"
+    assert action.planned_step_id == "step_1"
+    assert action.satisfies == ("deliv_1",)
+    assert action.arguments["series_ids"] == [
+        "bddk.nonperforming_loans.month_end", "bddk.total_credit.month_end",
+    ]
+    assert action.arguments["start_month"] == "2021-01"
+    assert action.arguments["end_month"] == "2024-12"
+
+
+def test_plan_prompt_carries_the_series_catalogue_and_active_table() -> None:
+    client = FakeClient(_answer_action_json())
+    catalogue = ({"id": "evds.housing_loan_rate", "ad": "Konut kredisi faizi", "birim": "percent", "kapsam": "2021-01..2026-06"},)
+    planner = MiaAgentPlanner(_settings(), client=client, series_catalogue=catalogue)
+
+    planner.plan(
+        question_tr="soru", active_metadata={"columns": ["period", "x"]}, observations=(), step_index=1
+    )
+
+    sent = client.chat.completions.calls[0]["messages"][1]["content"]
+    context = json.loads(sent)
+    assert context["series_catalogue"] == list(catalogue)
+    assert context["active_table"] == {"columns": ["period", "x"]}
+
+
+class RaisingCompletions:
+    def __init__(self, exc: Exception) -> None:
+        self.exc = exc
+
+    def create(self, **kwargs: object):
+        raise self.exc
+
+
+class RaisingClient:
+    def __init__(self, exc: Exception) -> None:
+        self.chat = SimpleNamespace(completions=RaisingCompletions(exc))
+
+
+def test_the_token_budget_fits_a_whole_plan_not_just_one_tool_call() -> None:
+    """A plan-first turn emits an entire `AnalysisPlan`. Measured live against
+    MIA on 2026-09-20, Q1's plan was 904 completion tokens -- the previous
+    768-token cap truncated it mid-string on every attempt, so no run ever got
+    past its first turn. The cap costs nothing on short turns: a tool action
+    still stops at its own EOS."""
+
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    assert client.chat.completions.calls[0]["max_tokens"] == DEFAULT_AGENT_PLANNER_MAX_TOKENS
+    assert DEFAULT_AGENT_PLANNER_MAX_TOKENS >= 2048
+
+
+def test_the_request_deadline_is_long_enough_for_the_measured_decode_rate() -> None:
+    """MIA decodes at ~11 tokens/second regardless of prompt length. The
+    default budget must therefore leave room for a full-length reply; the old
+    30 s client timeout cut Q1's 93 s planning turn off three times over and
+    the run reported `planner_unavailable` against a provider that was up."""
+
+    settings = _settings()
+    assert (
+        settings.agent_planner_timeout_seconds
+        >= settings.agent_planner_max_tokens / 11.0
+    )
+    assert settings.agent_planner_timeout_seconds == DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
+
+
+def test_a_timeout_is_reported_as_a_timeout_not_as_an_unreachable_provider() -> None:
+    planner = MiaAgentPlanner(
+        _settings(), client=RaisingClient(APITimeoutError(request=None))
+    )
+
+    with pytest.raises(PlannerUnavailableError) as excinfo:
+        planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    assert excinfo.value.error_code == "planner_timeout"
+
+
+def test_a_transport_failure_is_still_reported_as_unavailable() -> None:
+    planner = MiaAgentPlanner(
+        _settings(), client=RaisingClient(RuntimeError("connection refused"))
+    )
+
+    with pytest.raises(PlannerUnavailableError) as excinfo:
+        planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    assert excinfo.value.error_code == "planner_unavailable"
+
+
+def test_the_system_prompt_states_the_plan_first_protocol_the_loop_enforces() -> None:
+    """`loop.py` refuses any first action that is not `plan`, and every tool
+    action that does not name its planned step. A model told neither rule can
+    only discover them by being refused, which costs two turns -- the whole
+    unproductive budget -- before the run ends."""
+
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    system_prompt = client.chat.completions.calls[0]["messages"][0]["content"]
+    assert 'action="plan"' in system_prompt
+    assert "planned_step_id" in system_prompt
+    assert "satisfies" in system_prompt
+    assert "revise_plan" in system_prompt
+
+
+def test_the_prompt_carries_the_plan_the_loop_validates_against() -> None:
+    """`loop.py` refuses any tool action whose `planned_step_id`/`satisfies`
+    do not match the current plan exactly, and the plan observation's summary
+    keeps only counts. Measured live on Q1 (2026-09-20): with the plan absent
+    from its context the model wrote a deliverable called `tbl`, then called
+    `lakehouse` claiming `d1`, and burned a plan revision and two turns
+    recovering the ids it had authored itself."""
+
+    from peanottsmor.agent.contracts import (
+        AnalysisPlan,
+        DeliverableSpec,
+        PlannedStep,
+        TableAcceptance,
+    )
+
+    plan = AnalysisPlan(
+        question_summary_tr="ozet",
+        deliverables=(
+            DeliverableSpec(id="tbl", description_tr="tablo", acceptance=TableAcceptance()),
+        ),
+        steps=(PlannedStep(id="s1", tool="lakehouse", goal_tr="getir", satisfies=("tbl",)),),
+    )
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(
+        question_tr="q", active_metadata=None, observations=(), step_index=2,
+        current_plan=plan, completed_step_ids=("s1",),
+    )
+
+    context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    assert context["current_plan"]["deliverables"][0]["id"] == "tbl"
+    assert context["current_plan"]["steps"][0]["satisfies"] == ["tbl"]
+    assert context["completed_step_ids"] == ["s1"]
+
+
+def test_the_prompt_says_there_is_no_plan_yet_on_the_first_turn() -> None:
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    assert context["current_plan"] is None
+    assert context["completed_step_ids"] == []

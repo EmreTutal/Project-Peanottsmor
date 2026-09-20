@@ -234,6 +234,7 @@ def test_d05_typed_contracts_expose_machine_readable_json_schemas() -> None:
         "anomaly",
         "causality",
         "change_detection",
+        "compute",
     }
     contract_models = (
         ScriptRef,

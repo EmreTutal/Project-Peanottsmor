@@ -84,6 +84,7 @@ _CONTINUATION_PHRASES = {
         "{column} sütununun {other_column} fiyat endeksiyle {base_period} "
         "fiyatlarına çevrilmiş reel değeri"
     ),
+    "conditional_flag": "{column} koşullu işareti",
 }
 
 
@@ -113,6 +114,20 @@ def operator_continuation_claim(
         "operation", "new_column", "start_month", "end_month", "row_count",
         "empty_cell_count", *fields,
     ]
+    if operation == "conditional_flag":
+        matching_count = _count(values, "matching_period_count")
+        used.append("matching_period_count")
+        if matching_count:
+            matching_periods = values.get("matching_periods")
+            if matching_periods is None or not isinstance(matching_periods.value, str):
+                raise ValueError("Doğrulanmış eşleşen ay listesi eksik")
+            answer += (
+                f" Koşul {matching_count} ayda sağlandı: "
+                f"{matching_periods.value}."
+            )
+            used.append("matching_periods")
+        else:
+            answer += " Koşulu sağlayan ay yok."
     return ClaimMaterial(
         answer_tr=answer,
         used_value_names=tuple(used),

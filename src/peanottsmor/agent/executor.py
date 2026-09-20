@@ -1,0 +1,821 @@
+"""Dispatch one validated `ToolAgentAction` to the real tool it names.
+
+Features:
+- Semantic fingerprint based on action, arguments, column contents and lineage
+  (independent of artifact version number).
+- Timeout runner with interruptible process worker for CPU-intensive analytics.
+- Step timing measurements (planned_ms, executed_ms, verified_ms, published_ms, total_ms).
+- Atomic artifact publication in parent process upon verification.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import multiprocessing as mp
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import ValidationError
+
+from ..contracts import (
+    ActiveArtifactRef,
+    ArtifactRef,
+    ExecuteSelection,
+    ExecutionStatus,
+    Phase,
+    QuestionRequest,
+    WebSearchArgs,
+    WebUrlArgs,
+)
+from ..evidence.artifacts import LoadedArtifact
+from ..orchestration.execution import publish_recipe_payload
+from ..orchestration.materialise import materialise_series
+from ..orchestration.phases import PhaseViolation, require_action_allowed
+from ..tools import (
+    LakehouseToolRequest,
+    run_anomaly,
+    run_causality,
+    run_change_detection,
+    run_compute,
+    run_web_search,
+    run_web_url,
+)
+from ..tools.boundary import invalid_arguments_summary
+from .catalogue import TOOL_CAPABILITIES
+from .contracts import AgentBudget, AgentObservation, ToolAgentAction
+from .runtime import ToolRuntime
+
+
+@dataclass(frozen=True)
+class ActionOutcome:
+    observation: AgentObservation
+    active: LoadedArtifact | None
+    published_table: ArtifactRef | None = None
+    document: ArtifactRef | None = None
+
+
+def _normalise_optional_null_arguments(action: ToolAgentAction) -> ToolAgentAction:
+    """Treat JSON ``null`` as omission only for optional, known tool fields.
+
+    Small planners commonly emit a flat object containing every field shown in
+    a tool menu and put ``null`` in the fields they do not intend to use. That
+    is semantically the same as omitting an optional field, but Pydantic quite
+    correctly rejects ``null`` when the field has a non-null default/enum. A
+    live run consequently retried the same harmless placeholder three times
+    without reaching the operator.
+
+    Required fields and unknown fields are deliberately untouched: ``null``
+    cannot repair a missing required value, and dropping an unknown key would
+    weaken the tools' ``extra=\"forbid\"`` boundary. Normalising here also means
+    deduplication fingerprints the call that will actually be validated.
+    """
+
+    fields = TOOL_CAPABILITIES[action.action].params_model.model_fields
+    arguments = dict(action.arguments)
+    for name, value in tuple(arguments.items()):
+        field = fields.get(name)
+        if value is None and field is not None and not field.is_required():
+            arguments.pop(name)
+    if arguments == action.arguments:
+        return action
+    return action.model_copy(update={"arguments": arguments})
+
+
+def _extract_predicate_columns_from_dict(pred_dict: dict[str, Any]) -> list[str]:
+    cols: list[str] = []
+
+    def _walk(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        kind = node.get("kind")
+        if kind == "column":
+            name = node.get("name")
+            if name and str(name) not in cols:
+                cols.append(str(name))
+        elif kind == "comparison":
+            _walk(node.get("left"))
+            _walk(node.get("right"))
+        elif kind in ("all", "any"):
+            for item in node.get("items", []):
+                _walk(item)
+        elif kind == "not":
+            _walk(node.get("item"))
+
+    _walk(pred_dict)
+    return cols
+
+
+def _extract_action_input_columns(action: ToolAgentAction) -> list[str]:
+    cols: list[str] = []
+    if action.action == "compute":
+        op = action.arguments.get("operation")
+        if op == "conditional_flag":
+            pred = action.arguments.get("predicate")
+            if isinstance(pred, dict):
+                cols = _extract_predicate_columns_from_dict(pred)
+        else:
+            c1 = action.arguments.get("column")
+            c2 = action.arguments.get("other_column")
+            if c1:
+                cols.append(str(c1))
+            if c2:
+                cols.append(str(c2))
+    elif action.action in ("anomaly", "change_detection"):
+        c = action.arguments.get("column")
+        if c:
+            cols.append(str(c))
+    elif action.action == "causality":
+        c1 = action.arguments.get("cause_column")
+        c2 = action.arguments.get("effect_column")
+        if c1:
+            cols.append(str(c1))
+        if c2:
+            cols.append(str(c2))
+    return cols
+
+
+def _input_columns_hash(action: ToolAgentAction, active: LoadedArtifact | None) -> str:
+    if active is None or not active.rows:
+        return ""
+    cols = _extract_action_input_columns(action)
+    if not cols:
+        return ""
+
+    rows_data: list[list[object]] = []
+    for r in active.rows:
+        rows_data.append([r.get(c) for c in cols])
+    encoded = json.dumps(rows_data, sort_keys=True, default=str)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _lineage_hash(action: ToolAgentAction, active: LoadedArtifact | None) -> str:
+    if active is None or not active.evidence:
+        return ""
+    semantics = active.evidence.get("runtime_column_semantics", {})
+    cols = _extract_action_input_columns(action)
+    if cols:
+        relevant_semantics = {c: semantics[c] for c in cols if c in semantics}
+    else:
+        relevant_semantics = {}
+    encoded = json.dumps(relevant_semantics, sort_keys=True, default=str)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _fingerprint(action: ToolAgentAction, active: LoadedArtifact | None) -> str:
+    """Identify one attempted call by action name, canonical arguments,
+    column contents, and lineage (version-independent)."""
+    action = _normalise_optional_null_arguments(action)
+    action_name = action.action
+    canonical_args = json.dumps(action.arguments, sort_keys=True, ensure_ascii=True, default=str)
+    col_hash = _input_columns_hash(action, active)
+    lin_hash = _lineage_hash(action, active)
+    raw = f"{action_name}|{canonical_args}|{col_hash}|{lin_hash}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _observation(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    status: ExecutionStatus,
+    summary: dict[str, object] | None = None,
+    error_code: str | None = None,
+    warnings_tr: tuple[str, ...] = (),
+    artifact_ids: tuple[str, ...] = (),
+    sources: tuple[str, ...] = (),
+    verified_answer_tr: str | None = None,
+    planned_ms: float = 0.0,
+    executed_ms: float = 0.0,
+    verified_ms: float = 0.0,
+    published_ms: float = 0.0,
+    total_ms: float = 0.0,
+) -> AgentObservation:
+    return AgentObservation(
+        step_index=step_index,
+        action=action.action,
+        thought_tr=action.thought_tr,
+        goal_tr=action.goal_tr,
+        status=status,
+        summary=summary or {},
+        error_code=error_code,
+        warnings_tr=warnings_tr,
+        artifact_ids=artifact_ids,
+        sources=sources,
+        verified_answer_tr=verified_answer_tr,
+        planned_step_id=action.planned_step_id,
+        satisfies=action.satisfies,
+        planned_ms=planned_ms,
+        executed_ms=executed_ms,
+        verified_ms=verified_ms,
+        published_ms=published_ms,
+        total_ms=total_ms,
+    )
+
+
+def _repeated_call_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    repeat_of_step: int | None = None,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    origin = (
+        f"{repeat_of_step}. adımda" if repeat_of_step is not None else "önceden"
+    )
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=ExecutionStatus.ERROR,
+            error_code="execution_failed",
+            summary=(
+                {"repeat_of_step": repeat_of_step} if repeat_of_step is not None else {}
+            ),
+            warnings_tr=(
+                f"Bu aksiyon aynı argümanlarla aynı tablo üzerinde {origin} zaten "
+                "denendi ve çalıştı; aynı çağrı tekrar çalıştırılmadı. Farklı "
+                "argümanlarla devam et ya da planın başka bir adımını çalıştır.",
+            ),
+            planned_ms=planned_ms,
+        ),
+        active=active,
+    )
+
+
+def _missing_active_table_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=ExecutionStatus.INVALID,
+            error_code="missing_context",
+            warnings_tr=(
+                "Bu işlem aktif bir tablo gerektiriyor; önce lakehouse ile bir tablo oluşturulmalı.",
+            ),
+            planned_ms=planned_ms,
+        ),
+        active=None,
+    )
+
+
+def _lakehouse_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    runtime: ToolRuntime,
+    run_id: str,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = LakehouseToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("lakehouse parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+
+    t_exec_start = time.perf_counter()
+    call = materialise_series(
+        request=request,
+        catalog=runtime.catalog,
+        repo_root=runtime.repo_root,
+        phase=Phase.RECIPE_EXECUTION,
+        run_id=run_id,
+        artifact_store=runtime.artifact_store,
+        parent=None,
+    )
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+
+    active = None
+    published_table = None
+    if result.status is ExecutionStatus.OK and call.artifact is not None:
+        active = runtime.artifact_store.load(
+            ActiveArtifactRef(artifact_id=call.artifact.artifact_id, version=call.artifact.version)
+        )
+        published_table = call.artifact.table
+
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=result.status,
+            summary=result.summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            artifact_ids=tuple(result.artifact_ids),
+            sources=tuple(result.sources),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            published_ms=0.0,
+            total_ms=total_ms,
+        ),
+        active=active,
+        published_table=published_table,
+    )
+
+
+def _web_search_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    run_id: str,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    if budget.search_calls >= budget.max_search_calls:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="budget_exhausted",
+                warnings_tr=("Bu çalıştırmada izin verilen web araması sayısı doldu.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+    try:
+        args = WebSearchArgs.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("web_search parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+    budget.search_calls += 1
+    t_exec_start = time.perf_counter()
+    call = run_web_search(
+        args,
+        backend=runtime.search_backend,
+        store=runtime.candidate_store,
+        run_id=run_id,
+    )
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+
+    summary = dict(result.summary)
+    if call.candidates:
+        summary["candidates"] = [
+            {"candidate_id": candidate.candidate_id, "title": candidate.title[:80]}
+            for candidate in call.candidates
+        ]
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=result.status,
+            summary=summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            artifact_ids=tuple(result.artifact_ids),
+            sources=tuple(result.sources),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            total_ms=total_ms,
+        ),
+        active=None,
+    )
+
+
+def _web_url_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    run_id: str,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    if budget.document_fetches >= budget.max_document_fetches:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="budget_exhausted",
+                warnings_tr=("Bu çalıştırmada izin verilen belge okuma sayısı doldu.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+    try:
+        args = WebUrlArgs.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("web_url parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+    budget.document_fetches += 1
+    t_exec_start = time.perf_counter()
+    call = run_web_url(
+        args,
+        fetcher=runtime.fetcher,
+        store=runtime.artifact_store,
+        run_id=run_id,
+        search_backend=runtime.search_backend,
+        ocr_engine=runtime.ocr_engine,
+    )
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    document = call.artifact.ref if call.artifact is not None else None
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=result.status,
+            summary=result.summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            artifact_ids=tuple(result.artifact_ids),
+            sources=tuple(result.sources),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            total_ms=total_ms,
+        ),
+        active=None,
+        document=document,
+    )
+
+
+_ANALYTICS_RUNNERS = {
+    "compute": run_compute,
+    "anomaly": run_anomaly,
+    "change_detection": run_change_detection,
+    "causality": run_causality,
+}
+
+
+def _worker_exec(pipe, runner, arguments, registry, repo_root, active, run_id):
+    try:
+        if registry is None:
+            from ..scripts.registry import build_registry
+            registry = build_registry()
+        call = runner(
+            arguments,
+            registry=registry,
+            repo_root=repo_root,
+            active=active,
+            run_id=run_id,
+            store=None,  # Do not publish in worker
+        )
+        pipe.send((True, call))
+    except Exception as exc:
+        pipe.send((False, exc))
+    finally:
+        try:
+            pipe.close()
+        except Exception:
+            pass
+
+
+def _analytics_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact,
+    runtime: ToolRuntime,
+    run_id: str,
+    budget: AgentBudget,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    timeout_sec = min(budget.max_tool_runtime_seconds, budget.remaining_time())
+    if timeout_sec <= 0:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.ERROR,
+                error_code="timeout",
+                warnings_tr=("Çalışma süresi bütçesi doldu.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    runner = _ANALYTICS_RUNNERS[action.action]
+
+    ctx = mp.get_context("spawn")
+    parent_conn, child_conn = ctx.Pipe()
+    p = ctx.Process(
+        target=_worker_exec,
+        args=(child_conn, runner, action.arguments, None, runtime.repo_root, active, run_id),
+    )
+    p.start()
+    child_conn.close()
+
+    t_deadline = time.monotonic() + timeout_sec
+    has_data = False
+    while time.monotonic() < t_deadline:
+        rem = max(0.01, t_deadline - time.monotonic())
+        if parent_conn.poll(min(0.2, rem)):
+            has_data = True
+            break
+        if not p.is_alive():
+            if parent_conn.poll(0.05):
+                has_data = True
+            break
+
+    if not has_data:
+        is_timeout = time.monotonic() >= t_deadline
+        if p.is_alive():
+            p.terminate()
+            p.join(timeout=1.0)
+            if p.is_alive():
+                p.kill()
+                p.join()
+        else:
+            p.join(timeout=0.2)
+        try:
+            parent_conn.close()
+        except Exception:
+            pass
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        if is_timeout:
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.ERROR,
+                    error_code="timeout",
+                    warnings_tr=(
+                        f"Analitik araç ({action.action}) çalışma süresi sınırını ({timeout_sec:.1f}s) "
+                        "aştı ve sonlandırıldı.",
+                    ),
+                    planned_ms=planned_ms,
+                    executed_ms=total_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+        else:
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.ERROR,
+                    error_code="execution_failed",
+                    warnings_tr=(
+                        f"Analitik araç ({action.action}) worker süreci erken çöktü (exit code: {p.exitcode}).",
+                    ),
+                    planned_ms=planned_ms,
+                    executed_ms=total_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+
+    try:
+        success, call = parent_conn.recv()
+    except Exception as exc:
+        success = False
+        call = exc
+    finally:
+        try:
+            parent_conn.close()
+        except Exception:
+            pass
+    p.join(timeout=1.0)
+
+    t_exec_end = time.perf_counter()
+    executed_ms = (t_exec_end - t_start) * 1000.0
+
+    if not success or isinstance(call, Exception):
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.ERROR,
+                error_code="execution_failed",
+                warnings_tr=(str(call),),
+                planned_ms=planned_ms,
+                executed_ms=executed_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    result = call.result
+    new_active = active
+    published_table = None
+    verified_answer_tr = None
+
+    t_pub_start = time.perf_counter()
+    if result.status is ExecutionStatus.OK and call.payload is not None:
+        selection = ExecuteSelection(
+            decision="execute",
+            script_ref=call.payload.result.script_ref,
+            arguments=dict(action.arguments),
+        )
+        request = QuestionRequest(question_tr=f"[{action.action}]", active_artifact=active.ref)
+        try:
+            answer = publish_recipe_payload(
+                run_id=run_id,
+                selection=selection,
+                payload=call.payload,
+                request=request,
+                registry=runtime.registry,
+                artifact_store=runtime.artifact_store,
+            )
+            table = next((ref for ref in answer.artifacts if ref.kind == "table"), None)
+            if table is not None:
+                new_active = runtime.artifact_store.load(
+                    ActiveArtifactRef(artifact_id=table.artifact_id, version=table.version)
+                )
+                published_table = table
+            verified_answer_tr = answer.answer_tr
+            artifact_ids = tuple(dict.fromkeys(item.artifact_id for item in answer.artifacts))
+        except Exception as exc:
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.ERROR,
+                    error_code="artifact_publish_timeout",
+                    warnings_tr=(f"Artifact yayını başarısız oldu: {exc}",),
+                    planned_ms=planned_ms,
+                    executed_ms=executed_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+    else:
+        artifact_ids = tuple(result.artifact_ids)
+
+    verified_ms = getattr(call, "verified_ms", 0.0)
+    published_ms = (time.perf_counter() - t_pub_start) * 1000.0
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=result.status,
+            summary=result.summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            artifact_ids=artifact_ids,
+            sources=tuple(result.sources),
+            verified_answer_tr=verified_answer_tr,
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            verified_ms=verified_ms,
+            published_ms=published_ms,
+            total_ms=total_ms,
+        ),
+        active=new_active,
+        published_table=published_table,
+    )
+
+
+def execute_action(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    run_id: str,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    """Run one action for real, or refuse it inside an observation."""
+    action = _normalise_optional_null_arguments(action)
+    try:
+        require_action_allowed(Phase.RECIPE_EXECUTION, action.action)
+    except PhaseViolation as exc:
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.ERROR,
+                error_code="execution_failed",
+                warnings_tr=(str(exc),),
+                planned_ms=planned_ms,
+            ),
+            active=active,
+        )
+
+    fingerprint = _fingerprint(action, active)
+    if fingerprint in budget.spent_fingerprints:
+        return _repeated_call_outcome(
+            action,
+            step_index=step_index,
+            active=active,
+            repeat_of_step=budget.spent_fingerprint_steps.get(fingerprint),
+            planned_ms=planned_ms,
+        )
+
+    outcome = _dispatch(
+        action,
+        step_index=step_index,
+        active=active,
+        runtime=runtime,
+        budget=budget,
+        run_id=run_id,
+        planned_ms=planned_ms,
+    )
+    # A call rejected purely on its own arguments never ran -- its
+    # fingerprint must stay free so a corrected retry of the same step is
+    # not mistaken for a genuine repeat. Measured live: a `compute` call
+    # sent an operator-specific field to the wrong operator, was refused
+    # with `arguments_invalid`, and the very next (corrected) attempt was
+    # then blocked as "already tried" by this same bookkeeping.
+    if outcome.observation.error_code != "arguments_invalid":
+        budget.spent_fingerprints = (*budget.spent_fingerprints, fingerprint)
+        budget.spent_fingerprint_steps = {
+            **budget.spent_fingerprint_steps,
+            fingerprint: step_index,
+        }
+        budget.tool_calls += 1
+    return outcome
+
+
+def _dispatch(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    run_id: str,
+    planned_ms: float,
+) -> ActionOutcome:
+    if action.action == "lakehouse":
+        return _lakehouse_outcome(
+            action, step_index=step_index, runtime=runtime, run_id=run_id, planned_ms=planned_ms
+        )
+    if action.action == "web_search":
+        return _web_search_outcome(
+            action, step_index=step_index, runtime=runtime, budget=budget, run_id=run_id, planned_ms=planned_ms
+        )
+    if action.action == "web_url":
+        return _web_url_outcome(
+            action, step_index=step_index, runtime=runtime, budget=budget, run_id=run_id, planned_ms=planned_ms
+        )
+
+    # compute / anomaly / change_detection / causality: require active table
+    if active is None:
+        return _missing_active_table_outcome(action, step_index=step_index, planned_ms=planned_ms)
+
+    return _analytics_outcome(
+        action,
+        step_index=step_index,
+        active=active,
+        runtime=runtime,
+        run_id=run_id,
+        budget=budget,
+        planned_ms=planned_ms,
+    )

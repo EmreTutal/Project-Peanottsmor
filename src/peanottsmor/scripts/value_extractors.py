@@ -43,7 +43,8 @@ def external_monthly_series_values(data: object, passed_ids: frozenset[str]) -> 
 
 
 def operator_continuation_values(data: object, passed_ids: frozenset[str]) -> Extracted:
-    summary = _data(data).summary
+    verified_data = _data(data)
+    summary = verified_data.summary
     operation = str(summary.get("operation", ""))
     required = {
         "continuation.parent_preserved", "continuation.inputs_match_parent",
@@ -63,6 +64,22 @@ def operator_continuation_values(data: object, passed_ids: frozenset[str]) -> Ex
             values[name] = str(summary[name]); units[name] = "column_id"
     if "base_period" in summary:
         values["base_period"] = str(summary["base_period"])
+    if operation == "conditional_flag":
+        output_column = str(summary["new_column"])
+        matching_periods = [
+            str(row.get("period") or row.get("month_start"))[:7]
+            for row in verified_data.table_rows
+            if row.get(output_column) is True
+            or (
+                isinstance(row.get(output_column), str)
+                and str(row.get(output_column)).casefold() == "true"
+            )
+        ]
+        values["matching_period_count"] = len(matching_periods)
+        units["matching_period_count"] = "count"
+        if matching_periods:
+            values["matching_periods"] = ", ".join(matching_periods)
+            units["matching_periods"] = "YYYY-MM list"
     return values, units
 
 

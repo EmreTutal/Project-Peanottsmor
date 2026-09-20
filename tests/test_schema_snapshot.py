@@ -36,7 +36,11 @@ class SchemaSnapshotTests(unittest.TestCase):
             digest = hashlib.sha256(payload.read_bytes()).hexdigest()
             manifest = root / "CHECKSUMS.sha256"
             manifest.write_text(f"{digest}  quality.json\n", encoding="utf-8")
-            self.assertEqual(_verified_checksum_paths(root, manifest), {payload})
+            # The helper returns resolved paths, and on macOS a /var tmpdir
+            # resolves to /private/var, so compare against the resolved file.
+            self.assertEqual(
+                _verified_checksum_paths(root, manifest), {payload.resolve()}
+            )
 
             payload.write_text('{"status":"pass","tampered":true}\n', encoding="utf-8")
             with self.assertRaises(ValueError):

@@ -90,7 +90,7 @@ def test_a_planted_three_month_lead_is_found_and_graded_by_claim_level() -> None
 
 
 def test_the_recipe_and_its_verifier_write_nothing_to_stdout(capsys) -> None:
-    """Measured live on 18 Sept: `peanottsmor.cli ask --json` for a lagged
+    """Measured live on 18 Sept: a lagged
     association came back as 10.8 KB of statsmodels Granger tables followed by
     the JSON, because statsmodels 0.15 prints them unconditionally. stdout is
     the CLI's answer channel, so both recomputations must stay silent."""

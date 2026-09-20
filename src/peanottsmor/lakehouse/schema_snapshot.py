@@ -32,6 +32,10 @@ def _verified_checksum_paths(repo_root: Path, checksum_file: Path) -> set[Path]:
     covered: set[Path] = set()
     if not checksum_file.is_file():
         raise ValueError("checksum manifest missing")
+    # Resolve the root too: the containment check compares against a resolved
+    # target, and on macOS a root under /var resolves to /private/var, which
+    # would reject every entry as "outside repository".
+    repo_root = repo_root.resolve()
     for raw_line in checksum_file.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line:

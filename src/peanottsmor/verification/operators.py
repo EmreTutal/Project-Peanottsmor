@@ -35,6 +35,7 @@ PCT_CHANGE_ID = "operator.pct_change_recomputed"
 REBASE_INDEX_ID = "operator.rebase_index_recomputed"
 RATIO_ID = "operator.ratio_recomputed"
 DEFLATE_ID = "operator.deflate_recomputed"
+CONDITIONAL_FLAG_ID = "operator.conditional_flag_recomputed"
 FILTER_MONTHS_ID = "operator.filter_months_applied"
 LINEAGE_ID = "operator.lineage_intact"
 
@@ -339,6 +340,168 @@ def verify_deflate_recomputed(data: VerificationInput) -> VerificationCheck:
         return total, None
 
     return _verdict(DEFLATE_ID, DEFLATE_RULE, data.derived_table, "deflate", check)
+
+
+CONDITIONAL_FLAG_RULE = (
+    "conditional_flag kolonundaki her hücre, parent tablodaki değerler ve "
+    "kayıtlı predicate AST'sinin bağımsız olarak baştan hesaplanmasına eşit olmalıdır"
+)
+
+
+def _eval_ast_independent(node: dict[str, object], row: dict[str, object], null_policy: str) -> bool | None:
+    kind = node.get("kind")
+    if kind == "comparison":
+        left = node.get("left", {})
+        right = node.get("right", {})
+        val_l = row.get(left.get("name")) if left.get("kind") == "column" else left.get("value")
+        val_r = row.get(right.get("name")) if right.get("kind") == "column" else right.get("value")
+        if val_l == "":
+            val_l = None
+        if val_r == "":
+            val_r = None
+        if val_l is None or val_r is None:
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+
+        comp_l = val_l
+        comp_r = val_r
+        if not isinstance(val_l, bool) and not isinstance(val_r, bool):
+            if isinstance(val_l, (int, float, Decimal)):
+                comp_l = Decimal(str(val_l))
+            elif isinstance(val_l, str):
+                try:
+                    comp_l = Decimal(val_l)
+                except (InvalidOperation, ValueError):
+                    pass
+            if isinstance(val_r, (int, float, Decimal)):
+                comp_r = Decimal(str(val_r))
+            elif isinstance(val_r, str):
+                try:
+                    comp_r = Decimal(val_r)
+                except (InvalidOperation, ValueError):
+                    pass
+
+        # Cross-type safety check
+        if isinstance(comp_l, Decimal) and not isinstance(comp_r, Decimal):
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+        if not isinstance(comp_l, Decimal) and isinstance(comp_r, Decimal):
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+
+        op = node.get("op")
+        try:
+            if op == "lt":
+                return bool(comp_l < comp_r)
+            if op == "lte":
+                return bool(comp_l <= comp_r)
+            if op == "gt":
+                return bool(comp_l > comp_r)
+            if op == "gte":
+                return bool(comp_l >= comp_r)
+            if op == "eq":
+                return bool(comp_l == comp_r)
+            if op == "ne":
+                return bool(comp_l != comp_r)
+        except TypeError:
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+        return False
+
+    if kind == "all":
+        has_none = False
+        items = node.get("items", ())
+        for item in items:
+            res = _eval_ast_independent(item, row, null_policy)
+            if res is False:
+                return False
+            if res is None:
+                has_none = True
+        if has_none:
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+        return True
+
+    if kind == "any":
+        has_none = False
+        items = node.get("items", ())
+        for item in items:
+            res = _eval_ast_independent(item, row, null_policy)
+            if res is True:
+                return True
+            if res is None:
+                has_none = True
+        if has_none:
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+        return False
+
+    if kind == "not":
+        res = _eval_ast_independent(node.get("item", {}), row, null_policy)
+        if res is None:
+            if null_policy == "propagate":
+                return None
+            return True if null_policy == "true" else False
+        return not res
+
+    return None
+
+
+def verify_conditional_flag_recomputed(data: VerificationInput) -> VerificationCheck:
+    import json
+
+    def check(table: DerivedTable) -> tuple[int, str | None]:
+        total = 0
+        parent_map = (
+            {str(row.get(table.period_column)): row for row in data.parent_rows}
+            if data.parent_rows
+            else None
+        )
+        for column in _columns_from(table, "conditional_flag"):
+            pred_json = column.params.get("predicate_json")
+            if not pred_json and isinstance(data.evidence.get("predicate"), dict):
+                pred_dict = data.evidence["predicate"]
+            elif pred_json:
+                pred_dict = json.loads(str(pred_json))
+            else:
+                return total, f"{column.name}: predicate bilgisi bulunamadı"
+
+            null_policy = str(column.params.get("null_policy", "propagate"))
+
+            for row in table.rows:
+                total += 1
+                period = str(row.get(table.period_column))
+                parent_row = parent_map.get(period, row) if parent_map else row
+                expected = _eval_ast_independent(pred_dict, parent_row, null_policy)
+                published = row.get(column.name)
+
+                # Boolean normalization
+                if published is not None and not isinstance(published, bool):
+                    if published in (1, "1", "true", "True"):
+                        published = True
+                    elif published in (0, "0", "false", "False"):
+                        published = False
+
+                if expected != published:
+                    return total, (
+                        f"{column.name}: {period} döneminde beklenen {expected!r}, "
+                        f"yayımlanan {published!r}"
+                    )
+        return total, None
+
+    return _verdict(
+        CONDITIONAL_FLAG_ID,
+        CONDITIONAL_FLAG_RULE,
+        data.derived_table,
+        "conditional_flag",
+        check,
+    )
 
 
 FILTER_RULE = (

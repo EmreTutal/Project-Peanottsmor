@@ -20,6 +20,12 @@ ToolName = Literal[
     "anomaly",
     "causality",
     "change_detection",
+    # Agentic-loop addition (not in the original brief's six): applies one
+    # registered operator (ratio/pct_change/delta/rebase_index/deflate) to the
+    # active table. Without this the loop can fetch data but never derive the
+    # column most questions ask about, so it is a seventh public tool name
+    # rather than a script id the model would otherwise have no way to reach.
+    "compute",
 ]
 
 InternalActionName = Literal[

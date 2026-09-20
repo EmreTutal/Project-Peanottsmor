@@ -62,6 +62,14 @@ CONTRACTS: dict[str, PublicationContract] = {
 }
 
 
+class _FixedClaimVerifierSelector:
+    def __init__(self, ids: frozenset[str]) -> None:
+        self.ids = ids
+
+    def __call__(self, _payload: object) -> frozenset[str]:
+        return self.ids
+
+
 def promote_finance_recipes(entries: tuple[object, ...]) -> tuple[object, ...]:
     """Return finance entries as complete definitions, preserving exact specs."""
 
@@ -88,7 +96,7 @@ def promote_finance_recipes(entries: tuple[object, ...]) -> tuple[object, ...]:
                 caveat_provider=contract.caveat_provider,  # type: ignore[arg-type]
                 capability_categories=contract.capability_categories,
                 claim_verifier_selector=(
-                    (lambda _payload, ids=frozenset(contract.claim_verifier_ids): ids)
+                    _FixedClaimVerifierSelector(frozenset(contract.claim_verifier_ids))
                     if contract.claim_verifier_ids is not None
                     else None
                 ),

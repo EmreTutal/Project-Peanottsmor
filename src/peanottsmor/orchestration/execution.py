@@ -1,33 +1,23 @@
-"""Recipe execution: load the table, choose, run, publish.
-
-These are the steps a run takes once a question has been accepted, factored out
-so the graph nodes call them rather than growing their own copy. Nothing here
-knows about LangGraph, checkpoints or sessions; the adapter supplies those and
-decides when each step runs.
+"""Verified analytics execution shared by the agent's public tools.
 
 Failures travel as `RunFailure`, carrying the exact status and error code the
-caller reports. Mapping them in one place is what keeps every entry point
-answering a broken run the same way.
+caller reports.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from ..contracts import (
     AnswerResponse,
-    ArtifactRef,
     ExecuteSelection,
     ExecutionStatus,
     QuestionRequest,
     RecipePayload,
-    UnsupportedSelection,
 )
 from ..evidence import ArtifactStore, ArtifactStoreError, LoadedArtifact
-from ..llm import Selector, SelectorError
 from ..scripts.registry import RegistryError, ScriptRegistry
 from ..scripts.spec import ExecutionContext, ScriptExecutionError
 from ..validation import DatasetValidationError
@@ -43,19 +33,6 @@ class RunFailure(RuntimeError):
         self.status = status
         self.error_code = error_code
         self.answer_tr = answer_tr
-
-
-def failure_response(
-    run_id: str, failure: RunFailure, *, session_revision: int | None = None
-) -> AnswerResponse:
-    """Render a failure as the response both the CLI and the graph return."""
-    return AnswerResponse(
-        run_id=run_id,
-        status=failure.status,
-        error_code=failure.error_code,
-        answer_tr=failure.answer_tr,
-        session_revision=session_revision,
-    )
 
 
 #: The column that carries the month, by producer: recipes write `month_start`
@@ -93,66 +70,6 @@ def active_metadata(active: LoadedArtifact | None) -> dict[str, object] | None:
         "start_month": months[0] if months else None,
         "end_month": months[-1] if months else None,
     }
-
-
-def load_active_artifact(
-    request: QuestionRequest, artifact_store: ArtifactStore
-) -> LoadedArtifact | None:
-    if request.active_artifact is None:
-        return None
-    try:
-        return artifact_store.load(request.active_artifact)
-    except ArtifactStoreError as exc:
-        raise RunFailure(
-            status=ExecutionStatus.INVALID,
-            error_code=exc.error_code,
-            answer_tr=explain_refusal("active_artifact_unavailable"),
-        ) from exc
-
-
-def run_selection(
-    request: QuestionRequest,
-    *,
-    selector: Selector,
-    registry: ScriptRegistry,
-    active: LoadedArtifact | None,
-):
-    """Ask the model for one registered recipe, or fail with a reason code."""
-    try:
-        outcome = selector.select(
-            request, registry.selectable(), active_metadata(active)
-        )
-    except SelectorError as exc:
-        raise RunFailure(
-            status=(
-                ExecutionStatus.ERROR
-                if exc.error_code == "selector_unavailable"
-                else ExecutionStatus.INVALID
-            ),
-            error_code=exc.error_code,
-            answer_tr=explain_refusal(exc.error_code),
-        ) from exc
-
-    if isinstance(outcome.decision, UnsupportedSelection):
-        missing = outcome.decision.reason_code == "missing_context"
-        raise RunFailure(
-            status=ExecutionStatus.INVALID,
-            error_code="missing_context" if missing else "unsupported_question",
-            answer_tr=explain_refusal(
-                "missing_context" if missing else "unsupported_question",
-                capability_categories=(
-                    () if missing else registry.capability_categories()
-                ),
-            ),
-        )
-
-    if not isinstance(outcome.decision, ExecuteSelection):
-        raise RunFailure(
-            status=ExecutionStatus.INVALID,
-            error_code="selection_invalid",
-            answer_tr=explain_refusal("selection_invalid"),
-        )
-    return outcome
 
 
 def execute_recipe(
@@ -214,63 +131,6 @@ def execute_recipe(
             error_code=exc.error_code,
             answer_tr=explain_refusal(exc.error_code, str(exc)),
         ) from exc
-
-
-def publish_verified_limitation(
-    *,
-    run_id: str,
-    selection: ExecuteSelection,
-    payload: RecipePayload,
-    limitation_code: str,
-    request: QuestionRequest,
-    registry: ScriptRegistry,
-    artifact_store: ArtifactStore,
-    extra_artifacts: Sequence[ArtifactRef] = (),
-) -> AnswerResponse:
-    """Persist sources and existing table/evidence; do not synthesise a claim.
-
-    A verified limitation already read the source and confirmed the bound.
-    Publishing the observation table is not the same as publishing a derived
-    number the question asked for.
-    """
-
-    limitation_result = payload.result.model_copy(
-        update={
-            "status": ExecutionStatus.INCONCLUSIVE,
-            "error_code": limitation_code,
-        }
-    )
-    limitation_payload = payload.model_copy(
-        update={
-            "answer_tr": explain_refusal(limitation_code),
-            "result": limitation_result,
-        }
-    )
-    if limitation_payload.table_rows:
-        published = publish_recipe_payload(
-            run_id=run_id,
-            selection=selection,
-            payload=limitation_payload,
-            request=request,
-            registry=registry,
-            artifact_store=artifact_store,
-        )
-        extras = [item for item in extra_artifacts if item not in published.artifacts]
-        if extras:
-            return published.model_copy(
-                update={"artifacts": [*published.artifacts, *extras]}
-            )
-        return published
-    return AnswerResponse(
-        run_id=run_id,
-        status=ExecutionStatus.INCONCLUSIVE,
-        selected_script=selection.script_ref,
-        answer_tr=explain_refusal(limitation_code),
-        artifacts=list(extra_artifacts),
-        sources=list(payload.result.sources),
-        warnings_tr=list(payload.result.warnings_tr),
-        error_code=limitation_code,
-    )
 
 
 def publish_recipe_payload(

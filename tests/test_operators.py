@@ -778,22 +778,19 @@ class WhatEveryOperatorMustPreserveTests(unittest.TestCase):
 
 
 class RegistrationTests(unittest.TestCase):
-    def test_operators_stay_out_of_the_selector_list(self) -> None:
-        # The selector must choose exactly one recipe for a question. An
-        # operator appearing there is an option it would take and the run has
-        # no way to execute.
+    def test_recipe_and_operator_registry_views_do_not_overlap(self) -> None:
         registry = build_registry()
 
         # The claim is about what is absent, not about how many recipes there
         # happen to be: a new recipe should not touch this test, and an
         # operator leaking into the menu must.
-        selectable = {spec.script_ref.script_id for spec in registry.descriptors()}
+        recipes = {spec.script_ref.script_id for spec in registry.descriptors()}
         operators = {
             spec.script_ref.script_id
             for spec in registry.descriptors(kind="operator")
         }
 
-        self.assertEqual(selectable & operators, set())
+        self.assertEqual(recipes & operators, set())
         self.assertEqual(
             [
                 spec.script_ref.script_id
