@@ -15,6 +15,18 @@ DEFAULT_WEB_SEARCH_BACKEND = "unavailable"
 DEFAULT_WEB_SOURCE_POLICY_PATH = "config/web/source_policy.v1.json"
 _ALLOWED_WEB_SEARCH_BACKENDS = frozenset({"searxng", "unavailable"})
 
+# Measured against MIA on 2026-09-20: this endpoint decodes at ~11 tokens per
+# second regardless of prompt length (128 tokens in 12.1 s, 512 in 46.2 s). The
+# agent planner's first turn is an `action="plan"` object -- a whole analysis
+# plan, ~900 tokens for a five-step question -- so it needs both a token budget
+# that fits a plan and a wall clock that fits the time to decode one. The old
+# pair (768 tokens, 30 s) was sized for the single tool action the planner used
+# to emit: it truncated every plan and timed out before any of them arrived.
+# A cap is not a cost: a short tool action still stops at its own EOS, so the
+# high ceiling is only paid by the turns that genuinely need it.
+DEFAULT_AGENT_PLANNER_MAX_TOKENS = 2048
+DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS = 300.0
+
 # The live selector was measured against MIA on 2026-09-13: response_format
 # json_schema returns an empty choices list and tool calling returns no call, so
 # prompt-only JSON is the only mode this endpoint actually serves.
@@ -57,6 +69,8 @@ class Settings:
     web_url_enabled: bool = True
     mia_ocr_model: str = DEFAULT_MIA_OCR_MODEL
     web_ca_bundle: str | None = None
+    agent_planner_max_tokens: int = DEFAULT_AGENT_PLANNER_MAX_TOKENS
+    agent_planner_timeout_seconds: float = DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
@@ -86,6 +100,12 @@ class Settings:
             web_url_enabled=os.getenv("WEB_URL_ENABLED", "1") == "1",
             mia_ocr_model=_mia_ocr_model_from_env(),
             web_ca_bundle=_web_ca_bundle_from_env(),
+            agent_planner_max_tokens=_positive_int_from_env(
+                "MIA_AGENT_PLANNER_MAX_TOKENS", DEFAULT_AGENT_PLANNER_MAX_TOKENS
+            ),
+            agent_planner_timeout_seconds=_positive_float_from_env(
+                "MIA_AGENT_PLANNER_TIMEOUT_SECONDS", DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
+            ),
         )
 
     def require_mia_key(self) -> str:
@@ -111,6 +131,32 @@ def _web_search_from_env() -> tuple[str, str | None]:
         # Fail closed without taking down URL-only workflows.
         return DEFAULT_WEB_SEARCH_BACKEND, None
     return backend, _parse_searxng_base_url(raw_base)
+
+
+def _positive_int_from_env(name: str, default: int) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise SettingsError(f"{name} must be a positive integer, got {raw!r}") from exc
+    if value <= 0:
+        raise SettingsError(f"{name} must be a positive integer, got {raw!r}")
+    return value
+
+
+def _positive_float_from_env(name: str, default: float) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise SettingsError(f"{name} must be a positive number of seconds, got {raw!r}") from exc
+    if value <= 0:
+        raise SettingsError(f"{name} must be a positive number of seconds, got {raw!r}")
+    return value
 
 
 def _mia_ocr_model_from_env() -> str:

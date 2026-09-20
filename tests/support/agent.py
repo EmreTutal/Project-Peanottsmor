@@ -7,7 +7,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from peanottsmor.agent.contracts import AgentAction
+from peanottsmor.agent.contracts import (
+    AgentAction,
+    AnalysisAcceptance,
+    AnalysisPlan,
+    ColumnAcceptance,
+    DeliverableSpec,
+    EvidenceAcceptance,
+    PlannedStep,
+    PlanAgentAction,
+    TableAcceptance,
+    ToolAgentAction,
+)
 from peanottsmor.agent.runtime import ToolRuntime
 from peanottsmor.catalog import load_catalog
 from peanottsmor.evidence import ArtifactStore
@@ -43,13 +54,88 @@ def make_runtime(
     )
 
 
+def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction | None:
+    tool_actions = [a for a in actions if isinstance(a, ToolAgentAction)]
+    if not tool_actions:
+        return None
+
+    deliverables: list[DeliverableSpec] = []
+    seen_delivs: set[str] = set()
+    steps: list[PlannedStep] = []
+
+    for i, act in enumerate(tool_actions):
+        step_id = act.planned_step_id
+        for d_id in act.satisfies:
+            if d_id not in seen_delivs:
+                seen_delivs.add(d_id)
+                if act.action == "lakehouse":
+                    acc = TableAcceptance(min_row_count=1)
+                elif act.action == "compute":
+                    col = act.arguments.get("column")
+                    other = act.arguments.get("other_column")
+                    op = act.arguments.get("operation")
+                    out_col = act.arguments.get("output_column")
+                    if not out_col:
+                        if op == "ratio" and col and other:
+                            out_col = f"{col}_share_of_{other}"
+                        elif op == "pct_change" and col:
+                            out_col = f"{col}_pct_change"
+                        elif op == "delta" and col:
+                            out_col = f"{col}_delta"
+                        elif op == "rebase_index" and col:
+                            out_col = f"{col}_rebased"
+                        elif op == "deflate" and col:
+                            out_col = f"{col}_deflated"
+                        else:
+                            out_col = "result"
+                    acc = ColumnAcceptance(output_column=str(out_col))
+                elif act.action in ("causality", "anomaly", "change_detection"):
+                    acc = AnalysisAcceptance(analysis_type=act.action)
+                elif act.action in ("web_search", "web_url"):
+                    acc = EvidenceAcceptance()
+                else:
+                    acc = TableAcceptance()
+                deliverables.append(
+                    DeliverableSpec(id=d_id, description_tr=f"{d_id} ciktisi", required=True, acceptance=acc)
+                )
+
+        dep = (tool_actions[i - 1].planned_step_id,) if i > 0 else ()
+        steps.append(
+            PlannedStep(
+                id=step_id,
+                tool=act.action,
+                goal_tr=act.goal_tr,
+                satisfies=act.satisfies,
+                depends_on=dep,
+            )
+        )
+
+    plan = AnalysisPlan(
+        question_summary_tr="Test icin otomatik analiz plani",
+        deliverables=tuple(deliverables),
+        steps=tuple(steps),
+    )
+    return PlanAgentAction(thought_tr="Otomatik plan", goal_tr="Analiz plani", plan=plan)
+
+
 class ScriptedPlanner:
     """Replays a fixed action list, then answers. Records what it was shown."""
 
-    def __init__(self, actions: list[AgentAction], *, final: AgentAction | None = None) -> None:
+    def __init__(
+        self,
+        actions: list[AgentAction],
+        *,
+        final: AgentAction | None = None,
+        auto_plan: bool = True,
+    ) -> None:
         self._actions = list(actions)
         self._final = final
         self.calls: list[dict[str, object]] = []
+
+        if auto_plan and self._actions and not isinstance(self._actions[0], PlanAgentAction):
+            synth_plan = synthesize_plan_for_actions(self._actions)
+            if synth_plan is not None:
+                self._actions.insert(0, synth_plan)
 
     def plan(self, **kwargs: object) -> AgentAction:
         self.calls.append(kwargs)
@@ -59,4 +145,4 @@ class ScriptedPlanner:
             return self._final
         from peanottsmor.agent.contracts import AnswerAgentAction
 
-        return AnswerAgentAction(thought_tr="Yeterli veri toplandı", goal_tr="Cevabı ver")
+        return AnswerAgentAction(thought_tr="Yeterli veri toplandi", goal_tr="Cevabi ver")

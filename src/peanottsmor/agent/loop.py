@@ -1,52 +1,64 @@
-"""The agentic loop: plan one action, execute it, feed the observation back.
+"""The agentic loop: plan first, execute validated steps, and verify completion.
 
-No LangGraph here, unlike `orchestration/langgraph_adapter.py`. That module
-needs a durable checkpoint because a run can pause mid-flight for the user
-(`Phase.WAITING_FOR_USER`) across a process boundary -- a Streamlit rerun is a
-fresh Python call, and resuming means reading the paused state back off disk.
-None of this loop's nine actions asks the user anything, so one call to
-`run_agent` starts and finishes inside a single request; there is no pause to
-resume from. Reaching for LangGraph's checkpoint machinery here would buy
-strict msgpack rules and a dual state representation for a resume point that
-cannot occur. If a pause-worthy action (an external-series confirmation, say)
-is added later, this is exactly the seam where LangGraph would earn its keep --
-the same way `orchestration/langgraph_adapter.py`'s `execute_step` already
-self-loops on a conditional edge, which is the shape this loop's `while` copies
-in plain Python.
+Explicit state machine:
+NEEDS_PLAN -> PLAN_READY -> EXECUTING -> REVISION_REQUIRED -> PLAN_READY -> COMPLETION_CHECK -> TERMINAL
+
+No incomplete run returns OK. Incomplete runs finish INCONCLUSIVE with the genuine error code.
+All claims and warnings are bound to deliverables and deduplicated.
 """
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
-from ..contracts import AnswerResponse, ArtifactRef, ExecutionStatus
+from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
 from ..evidence.artifacts import LoadedArtifact
 from ..orchestration.execution import active_metadata
 from ..orchestration.refusal import explain_refusal
+from .completion import CompletionGate
 from .contracts import (
     AgentActionError,
     AgentBudget,
+    AgentConversationState,
     AgentObservation,
     AgentProgressEvent,
     AgentTranscript,
+    AnalysisPlan,
     AnswerAgentAction,
+    DeliverableSummary,
+    PlanAgentAction,
+    RevisePlanAgentAction,
     StopAgentAction,
     ToolAgentAction,
+    VerifiedClaimRef,
 )
 from .executor import execute_action
+from .plan_validation import validate_analysis_plan, validate_plan_step
 from .planner import AgentPlanner, PlannerUnavailableError
 from .runtime import ToolRuntime
 
 ProgressCallback = Callable[[AgentProgressEvent], None]
 
+LoopState = Literal[
+    "NEEDS_PLAN",
+    "PLAN_READY",
+    "EXECUTING",
+    "REVISION_REQUIRED",
+    "COMPLETION_CHECK",
+    "COMPLETED",
+    "INCONCLUSIVE",
+    "ERROR",
+]
+
 
 @dataclass(frozen=True)
 class AgentRunResult:
     """`AnswerResponse` the UI already knows how to render, plus the full
-    transcript for the trace panel -- gözlemler and their `thought_tr`s survive
-    past the run, unlike the checkpointed bar where model text never does."""
+    transcript for the trace panel."""
 
     answer: AnswerResponse
     transcript: AgentTranscript
@@ -60,17 +72,27 @@ def _detail_tr(observation: AgentObservation) -> str | None:
     return None
 
 
-def _register_outcome(budget: AgentBudget, observation: AgentObservation) -> bool:
+def _register_outcome(
+    budget: AgentBudget,
+    observation: AgentObservation,
+    *,
+    is_productive: bool | None = None,
+) -> bool:
     """Update the unproductive-streak counter; return False when the run must stop."""
-
-    if observation.status is ExecutionStatus.OK:
+    if is_productive is None:
+        is_productive = (observation.status is ExecutionStatus.OK)
+    if is_productive:
         budget.consecutive_unproductive = 0
         return True
     budget.consecutive_unproductive += 1
-    return budget.consecutive_unproductive <= budget.max_consecutive_unproductive
+    return budget.consecutive_unproductive < budget.max_consecutive_unproductive
 
 
-def _parse_failure_observation(step_index: int, exc: Exception) -> AgentObservation:
+def _parse_failure_observation(
+    step_index: int,
+    exc: Exception,
+    planned_ms: float = 0.0,
+) -> AgentObservation:
     error_code = getattr(exc, "error_code", "action_invalid")
     status = (
         ExecutionStatus.ERROR
@@ -85,142 +107,93 @@ def _parse_failure_observation(step_index: int, exc: Exception) -> AgentObservat
         status=status,
         error_code=error_code,
         warnings_tr=(str(exc),) if str(exc) else (),
+        planned_ms=planned_ms,
+        total_ms=planned_ms,
     )
 
 
-def _finish(
+def advance_conversation_state(
+    state: AgentConversationState,
+    result: AgentRunResult,
+    plan: AnalysisPlan | None = None,
+) -> AgentConversationState:
+    """Safely advance AgentConversationState if run was OK, preserving the last safe table otherwise."""
+    if result.answer.status is not ExecutionStatus.OK:
+        return state
+
+    latest_table = next(
+        (a for a in reversed(result.answer.artifacts) if a.kind == "table"),
+        None,
+    )
+    active_ref = (
+        ActiveArtifactRef(artifact_id=latest_table.artifact_id, version=latest_table.version)
+        if latest_table is not None
+        else state.active_artifact
+    )
+
+    completed: list[DeliverableSummary] = list(state.completed_deliverables)
+    if plan:
+        for d in plan.deliverables:
+            if d.required and not any(cd.deliverable_id == d.id for cd in completed):
+                completed.append(
+                    DeliverableSummary(
+                        deliverable_id=d.id,
+                        kind=d.acceptance.kind,
+                        description_tr=d.description_tr,
+                        status="verified",
+                        artifact_id=active_ref.artifact_id if active_ref else None,
+                        artifact_version=active_ref.version if active_ref else None,
+                    )
+                )
+
+    return AgentConversationState(
+        conversation_id=state.conversation_id,
+        revision=state.revision + 1,
+        active_artifact=active_ref,
+        completed_deliverables=tuple(completed),
+        last_successful_run_id=result.answer.run_id,
+    )
+
+
+def _finish_with_gate(
+    gate: CompletionGate,
     run_id: str,
+    plan: AnalysisPlan | None,
+    action: str,
     observations: list[AgentObservation],
+    claims: list[VerifiedClaimRef],
     published_tables: dict[str, ArtifactRef],
     documents: list[ArtifactRef],
-    *,
-    status: ExecutionStatus,
-    answer_tr: str,
-    error_code: str | None,
+    budget: AgentBudget,
+    fallback_error_code: str | None = None,
+    reason_code: str | None = None,
 ) -> AgentRunResult:
+    outcome = gate.evaluate(
+        run_id=run_id,
+        plan=plan,
+        action=action,
+        observations=observations,
+        claims=claims,
+        published_tables=published_tables,
+        documents=documents,
+        budget=budget,
+        fallback_error_code=fallback_error_code,
+        reason_code=reason_code,
+    )
     sources = tuple(
-        dict.fromkeys(source for observation in observations for source in observation.sources)
+        dict.fromkeys(source for obs in observations for source in obs.sources)
     )
     return AgentRunResult(
         answer=AnswerResponse(
             run_id=run_id,
-            status=status,
-            answer_tr=answer_tr,
-            # Every intermediate version stays in the observations' own
-            # `artifact_ids` for the trace panel; the response itself only
-            # carries each table's latest version, the one a follow-up
-            # question would actually continue from.
+            status=outcome.status,
+            answer_tr=outcome.answer_tr,
             artifacts=[*published_tables.values(), *documents],
             sources=list(sources),
-            error_code=error_code,
+            warnings_tr=list(outcome.warnings_tr),
+            error_code=outcome.error_code,
         ),
         transcript=tuple(observations),
-    )
-
-
-def _verified_sentences(observations: list[AgentObservation]) -> list[str]:
-    return [
-        observation.verified_answer_tr
-        for observation in observations
-        if observation.verified_answer_tr
-    ]
-
-
-def _join_sentences(sentences: list[str]) -> str:
-    return (
-        sentences[0]
-        if len(sentences) == 1
-        else "\n".join(f"{index}. {text}" for index, text in enumerate(sentences, start=1))
-    )
-
-
-def _finish_answer(
-    run_id: str,
-    observations: list[AgentObservation],
-    published_tables: dict[str, ArtifactRef],
-    documents: list[ArtifactRef],
-) -> AgentRunResult:
-    """Compose the closing answer purely from verified sentences.
-
-    The model declared `answer`; it does not get to write the answer itself.
-    Every number in the final text traces back to a `render_verified_payload`
-    sentence one of this run's own steps produced. A run with no such sentence
-    -- web-only exploration, or every data step refused -- is honestly
-    `inconclusive`, sources and all, never a confident guess dressed as one.
-    """
-
-    verified = _verified_sentences(observations)
-    if not verified:
-        sources = tuple(
-            dict.fromkeys(source for observation in observations for source in observation.sources)
-        )
-        answer_tr = explain_refusal("data_limitation")
-        if sources:
-            answer_tr += " Bu sırada bulduğum kaynaklar: " + "; ".join(sources) + "."
-        return _finish(
-            run_id, observations, published_tables, documents,
-            status=ExecutionStatus.INCONCLUSIVE, answer_tr=answer_tr,
-            error_code="data_limitation",
-        )
-    return _finish(
-        run_id, observations, published_tables, documents,
-        status=ExecutionStatus.OK, answer_tr=_join_sentences(verified), error_code=None,
-    )
-
-
-#: Fixed, non-model text appended when a run stops before the model ever
-#: chose `answer`, but at least one step along the way already produced a
-#: verified sentence. Dropping that sentence just because the run ended
-#: early -- the step cap, or too many unproductive turns in a row -- would
-#: throw away exactly the material `_finish_answer` exists to preserve.
-_EARLY_STOP_NOTE_TR = (
-    " (Çalışma burada erken durdu; yukarıdakiler o ana kadar doğrulanmış sonuçlardır.)"
-)
-
-
-def _finish_incomplete(
-    run_id: str,
-    observations: list[AgentObservation],
-    published_tables: dict[str, ArtifactRef],
-    documents: list[ArtifactRef],
-    *,
-    fallback_code: str,
-) -> AgentRunResult:
-    """End a run the model never closed itself -- the step cap, or too many
-    unproductive turns in a row.
-
-    Two honesty rules the three call sites used to skip, all reporting
-    `budget_exhausted` regardless of what actually happened:
-
-    * The error code names the real cause. Only the step cap is actually a
-      budget question; a run stuck on an unparseable action or a repeated
-      refusal reports that step's own `error_code` (`action_invalid`,
-      `planner_unavailable`, `missing_context`, ...) so `explain_refusal`
-      tells the asker something they can act on instead of "try a narrower
-      question", which does nothing for a parser or connectivity fault.
-    * A verified sentence already earned this run does not get thrown away
-      just because the run ended before the model said `answer`.
-    """
-
-    verified = _verified_sentences(observations)
-    if verified:
-        answer_tr = _join_sentences(verified) + _EARLY_STOP_NOTE_TR
-        return _finish(
-            run_id, observations, published_tables, documents,
-            status=ExecutionStatus.OK, answer_tr=answer_tr, error_code=None,
-        )
-    error_code = fallback_code
-    if fallback_code != "budget_exhausted":
-        last_code = next(
-            (observation.error_code for observation in reversed(observations) if observation.error_code),
-            None,
-        )
-        error_code = last_code or fallback_code
-    return _finish(
-        run_id, observations, published_tables, documents,
-        status=ExecutionStatus.INCONCLUSIVE,
-        answer_tr=explain_refusal(error_code),
-        error_code=error_code,
     )
 
 
@@ -232,15 +205,30 @@ def run_agent(
     budget: AgentBudget | None = None,
     run_id: str | None = None,
     on_progress: ProgressCallback | None = None,
+    initial_active_artifact: ActiveArtifactRef | None = None,
 ) -> AgentRunResult:
-    """Run one question through the plan/act loop to a final `AnswerResponse`."""
-
+    """Run one question through the plan-first agentic loop to a final `AnswerResponse`."""
     run_id = run_id or f"agent_run_{uuid.uuid4().hex}"
     budget = budget or AgentBudget()
+
+    # Initialise monotonic clock and deadline
+    budget.started_at = time.monotonic()
+    budget.deadline = budget.started_at + budget.max_runtime_seconds
+
+    gate = CompletionGate()
     observations: list[AgentObservation] = []
     published_tables: dict[str, ArtifactRef] = {}
     documents: list[ArtifactRef] = []
+    verified_claims: list[VerifiedClaimRef] = []
+    completed_step_ids: set[str] = set()
+    verified_deliverable_ids: set[str] = set()
+
     active: LoadedArtifact | None = None
+    if initial_active_artifact is not None:
+        active = runtime.artifact_store.load(initial_active_artifact)
+
+    current_plan: AnalysisPlan | None = None
+    state: LoopState = "NEEDS_PLAN"
     step_index = 0
 
     def emit(event: AgentProgressEvent) -> None:
@@ -248,62 +236,361 @@ def run_agent(
             on_progress(event)
 
     while True:
+        # Check budgets and deadlines
         if budget.agent_steps >= budget.max_agent_steps:
-            return _finish_incomplete(
-                run_id, observations, published_tables, documents,
-                fallback_code="budget_exhausted",
+            return _finish_with_gate(
+                gate, run_id, current_plan, "budget_exhausted", observations,
+                verified_claims, published_tables, documents, budget,
+                fallback_error_code="budget_exhausted",
             )
+        if budget.remaining_time() <= 0:
+            return _finish_with_gate(
+                gate, run_id, current_plan, "timeout", observations,
+                verified_claims, published_tables, documents, budget,
+                fallback_error_code="timeout",
+            )
+        if budget.planner_turns >= budget.max_planner_turns:
+            return _finish_with_gate(
+                gate, run_id, current_plan, "budget_exhausted", observations,
+                verified_claims, published_tables, documents, budget,
+                fallback_error_code="budget_exhausted",
+            )
+
         step_index += 1
         budget.agent_steps += 1
+        budget.planner_turns += 1
 
         emit(AgentProgressEvent(step_index=step_index, stage="planning"))
+
+        t_plan_start = time.perf_counter()
         try:
             action = planner.plan(
                 question_tr=question_tr,
                 active_metadata=active_metadata(active),
                 observations=tuple(observations),
                 step_index=step_index,
+                # The plan and what is already done are loop state, and every
+                # rule below validates the next action against them. A planner
+                # that cannot see them has to reconstruct its own ids from the
+                # transcript, and `plan_step_mismatch` is what that costs.
+                current_plan=current_plan,
+                completed_step_ids=tuple(sorted(completed_step_ids)),
             )
         except (AgentActionError, PlannerUnavailableError) as exc:
-            observation = _parse_failure_observation(step_index, exc)
+            planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
+            observation = _parse_failure_observation(step_index, exc, planned_ms=planned_ms)
             observations.append(observation)
             if not _register_outcome(budget, observation):
-                return _finish_incomplete(
-                    run_id, observations, published_tables, documents,
-                    fallback_code="action_invalid",
+                return _finish_with_gate(
+                    gate, run_id, current_plan, "action_invalid", observations,
+                    verified_claims, published_tables, documents, budget,
+                    fallback_error_code=getattr(exc, "error_code", "action_invalid"),
+                )
+            continue
+        planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
+
+        # Handle State Machine
+        if state == "NEEDS_PLAN":
+            if isinstance(action, StopAgentAction):
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="stop",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INCONCLUSIVE,
+                    error_code=action.reason_code,
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                emit(AgentProgressEvent(step_index=step_index, stage="done"))
+                return _finish_with_gate(
+                    gate, run_id, None, "stop", observations,
+                    verified_claims, published_tables, documents, budget,
+                    reason_code=action.reason_code,
+                )
+
+            if not isinstance(action, PlanAgentAction):
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action=getattr(action, "action", "unknown"),
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INVALID,
+                    error_code="plan_required",
+                    warnings_tr=("İlk adım bir plan olmalıdır (action='plan').",),
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                if not _register_outcome(budget, obs):
+                    return _finish_with_gate(
+                        gate, run_id, None, "action_invalid", observations,
+                        verified_claims, published_tables, documents, budget,
+                        fallback_error_code="plan_required",
+                    )
+                continue
+
+            # Validate proposed plan
+            is_valid, err_msg = validate_analysis_plan(action.plan, has_active_table=(active is not None))
+            if not is_valid:
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="plan",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INVALID,
+                    error_code="plan_invalid",
+                    warnings_tr=(err_msg or "Plan doğrulanamadı.",),
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                if not _register_outcome(budget, obs):
+                    return _finish_with_gate(
+                        gate, run_id, None, "action_invalid", observations,
+                        verified_claims, published_tables, documents, budget,
+                        fallback_error_code="plan_invalid",
+                    )
+                continue
+
+            current_plan = action.plan
+            state = "PLAN_READY"
+            obs = AgentObservation(
+                step_index=step_index,
+                action="plan",
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.OK,
+                summary={
+                    "plan_version": current_plan.version,
+                    "deliverables_count": len(current_plan.deliverables),
+                    "steps_count": len(current_plan.steps),
+                },
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            _register_outcome(budget, obs)
+            emit(AgentProgressEvent(step_index=step_index, stage="acting", action="plan"))
+            continue
+
+        # In PLAN_READY or EXECUTING states
+        if isinstance(action, StopAgentAction):
+            obs = AgentObservation(
+                step_index=step_index,
+                action="stop",
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code=action.reason_code,
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            emit(AgentProgressEvent(step_index=step_index, stage="done"))
+            return _finish_with_gate(
+                gate, run_id, current_plan, "stop", observations,
+                verified_claims, published_tables, documents, budget,
+                reason_code=action.reason_code,
+            )
+
+        if isinstance(action, RevisePlanAgentAction):
+            # A revision that changes nothing is not a revision. Measured live
+            # on Q1 (2026-09-20): after one accepted revision the model, unable
+            # to tell that it had already landed, re-sent the identical plan on
+            # every remaining turn until the budget ran out -- four turns, ~5
+            # minutes, no step executed. Spending a revision on a no-op would
+            # also let the model talk its way out of its own plan without ever
+            # running it.
+            if current_plan is not None and action.plan == current_plan:
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="revise_plan",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INVALID,
+                    error_code="plan_unchanged",
+                    warnings_tr=(
+                        "Gönderilen plan yürürlükteki planın aynısı; revizyon "
+                        "sayılmadı. Planı gerçekten değiştir ya da planın bir "
+                        "adımını çalıştır.",
+                    ),
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                if not _register_outcome(budget, obs):
+                    return _finish_with_gate(
+                        gate, run_id, current_plan, "action_invalid", observations,
+                        verified_claims, published_tables, documents, budget,
+                        fallback_error_code="plan_unchanged",
+                    )
+                continue
+
+            if budget.plan_revisions >= budget.max_plan_revisions:
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="revise_plan",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INVALID,
+                    error_code="budget_exhausted",
+                    warnings_tr=("İzin verilen plan revizyonu sayısı aşıldı.",),
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                if not _register_outcome(budget, obs):
+                    return _finish_with_gate(
+                        gate, run_id, current_plan, "budget_exhausted", observations,
+                        verified_claims, published_tables, documents, budget,
+                        fallback_error_code="budget_exhausted",
+                    )
+                continue
+
+            # Validate revised plan
+            is_valid, err_msg = validate_analysis_plan(action.plan, has_active_table=(active is not None))
+            # Revision cannot remove verified required deliverables or demote required deliverables
+            if is_valid and current_plan is not None:
+                rev_deliv_map = {d.id: d for d in action.plan.deliverables}
+                for v_id in verified_deliverable_ids:
+                    if v_id not in rev_deliv_map:
+                        is_valid = False
+                        err_msg = f"Plan revizyonu önceden tamamlanmış {v_id!r} teslimini silemez."
+                        break
+                if is_valid:
+                    old_deliv_map = {d.id: d for d in current_plan.deliverables}
+                    for old_id, old_d in old_deliv_map.items():
+                        if old_d.required:
+                            rev_d = rev_deliv_map.get(old_id)
+                            if rev_d is not None and not rev_d.required:
+                                is_valid = False
+                                err_msg = (
+                                    f"Plan revizyonunda zorunlu teslim ({old_id!r}) "
+                                    "isteğe bağlı (required=False) yapılamaz."
+                                )
+                                break
+
+            if not is_valid:
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="revise_plan",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INVALID,
+                    error_code="plan_invalid",
+                    warnings_tr=(err_msg or "Revize plan doğrulanamadı.",),
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                if not _register_outcome(budget, obs):
+                    return _finish_with_gate(
+                        gate, run_id, current_plan, "action_invalid", observations,
+                        verified_claims, published_tables, documents, budget,
+                        fallback_error_code="plan_invalid",
+                    )
+                continue
+
+            current_plan = action.plan
+            budget.plan_revisions += 1
+            state = "PLAN_READY"
+            obs = AgentObservation(
+                step_index=step_index,
+                action="revise_plan",
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.OK,
+                summary={
+                    "plan_version": current_plan.version,
+                    "reason_code": action.reason_code,
+                },
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            _register_outcome(budget, obs)
+            continue
+
+        if isinstance(action, AnswerAgentAction):
+            emit(AgentProgressEvent(step_index=step_index, stage="acting", action="answer"))
+            emit(AgentProgressEvent(step_index=step_index, stage="done"))
+            return _finish_with_gate(
+                gate, run_id, current_plan, "answer", observations,
+                verified_claims, published_tables, documents, budget,
+            )
+
+        if not isinstance(action, ToolAgentAction):
+            obs = AgentObservation(
+                step_index=step_index,
+                action=getattr(action, "action", "unknown"),
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.INVALID,
+                error_code="action_invalid",
+                warnings_tr=("Beklenmeyen aksiyon türü.",),
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            if not _register_outcome(budget, obs):
+                return _finish_with_gate(
+                    gate, run_id, current_plan, "action_invalid", observations,
+                    verified_claims, published_tables, documents, budget,
+                    fallback_error_code="action_invalid",
                 )
             continue
 
+        # Step validation against current plan
+        assert current_plan is not None
+        step_valid, step_err = validate_plan_step(
+            action, current_plan, completed_step_ids, verified_deliverable_ids
+        )
+        if not step_valid:
+            obs = AgentObservation(
+                step_index=step_index,
+                action=action.action,
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.INVALID,
+                error_code="plan_step_mismatch",
+                warnings_tr=(step_err or "Adım planla uyuşmuyor.",),
+                planned_step_id=action.planned_step_id,
+                satisfies=action.satisfies,
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            if not _register_outcome(budget, obs):
+                return _finish_with_gate(
+                    gate, run_id, current_plan, "plan_step_mismatch", observations,
+                    verified_claims, published_tables, documents, budget,
+                    fallback_error_code="plan_step_mismatch",
+                )
+            continue
+
+        # Step execution
+        state = "EXECUTING"
         emit(
             AgentProgressEvent(
-                step_index=step_index, stage="acting", action=action.action,
-                thought_tr=action.thought_tr, goal_tr=action.goal_tr,
+                step_index=step_index,
+                stage="acting",
+                action=action.action,
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
             )
         )
 
-        if isinstance(action, AnswerAgentAction):
-            emit(AgentProgressEvent(step_index=step_index, stage="done"))
-            return _finish_answer(run_id, observations, published_tables, documents)
-
-        if isinstance(action, StopAgentAction):
-            observation = AgentObservation(
-                step_index=step_index, action="stop",
-                thought_tr=action.thought_tr, goal_tr=action.goal_tr,
-                status=ExecutionStatus.INCONCLUSIVE, error_code=action.reason_code,
-            )
-            observations.append(observation)
-            emit(AgentProgressEvent(step_index=step_index, stage="done"))
-            return _finish(
-                run_id, observations, published_tables, documents,
-                status=ExecutionStatus.INCONCLUSIVE,
-                answer_tr=explain_refusal(action.reason_code),
-                error_code=action.reason_code,
-            )
-
-        assert isinstance(action, ToolAgentAction)
+        prior_verified_ids = set(verified_deliverable_ids)
         outcome = execute_action(
-            action, step_index=step_index, active=active, runtime=runtime,
-            budget=budget, run_id=run_id,
+            action,
+            step_index=step_index,
+            active=active,
+            runtime=runtime,
+            budget=budget,
+            run_id=run_id,
+            planned_ms=planned_ms,
         )
         active = outcome.active
         observations.append(outcome.observation)
@@ -312,16 +599,66 @@ def run_agent(
         if outcome.document is not None:
             documents.append(outcome.document)
 
+        is_productive = False
+        if outcome.observation.status is ExecutionStatus.OK:
+            completed_step_ids.add(action.planned_step_id)
+            newly_verified = set(action.satisfies) - prior_verified_ids
+            for deliv_id in action.satisfies:
+                verified_deliverable_ids.add(deliv_id)
+                if outcome.observation.verified_answer_tr:
+                    if outcome.published_table is not None:
+                        art_id = outcome.published_table.artifact_id
+                        art_ver = outcome.published_table.version
+                    elif active is not None:
+                        art_id = active.ref.artifact_id
+                        art_ver = active.ref.version
+                    elif outcome.document is not None:
+                        art_id = outcome.document.artifact_id
+                        art_ver = outcome.document.version
+                    else:
+                        art_id = "none"
+                        art_ver = 1
+
+                    claim = VerifiedClaimRef(
+                        claim_id=f"claim_{deliv_id}_{step_index}",
+                        deliverable_id=deliv_id,
+                        observation_step=step_index,
+                        artifact_id=art_id,
+                        artifact_version=art_ver,
+                        evidence_ids=tuple(outcome.observation.artifact_ids),
+                        answer_tr=outcome.observation.verified_answer_tr,
+                    )
+                    verified_claims.append(claim)
+
+            # Determine productivity
+            produced_col = outcome.observation.summary.get("new_column") or outcome.observation.summary.get("output_column")
+            required_cols: set[str] = set()
+            if current_plan:
+                for d in current_plan.deliverables:
+                    if d.required and hasattr(d.acceptance, "output_column"):
+                        required_cols.add(getattr(d.acceptance, "output_column"))
+            produced_required_col = bool(produced_col and produced_col in required_cols)
+
+            if bool(newly_verified) or produced_required_col:
+                is_productive = True
+
         emit(
             AgentProgressEvent(
-                step_index=step_index, stage="acting", action=action.action,
-                thought_tr=action.thought_tr, goal_tr=action.goal_tr,
-                status=outcome.observation.status, detail_tr=_detail_tr(outcome.observation),
+                step_index=step_index,
+                stage="acting",
+                action=action.action,
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=outcome.observation.status,
+                detail_tr=_detail_tr(outcome.observation),
             )
         )
 
-        if not _register_outcome(budget, outcome.observation):
-            return _finish_incomplete(
-                run_id, observations, published_tables, documents,
-                fallback_code="execution_failed",
+        if not _register_outcome(budget, outcome.observation, is_productive=is_productive):
+            return _finish_with_gate(
+                gate, run_id, current_plan, "execution_failed", observations,
+                verified_claims, published_tables, documents, budget,
+                fallback_error_code=outcome.observation.error_code or "execution_failed",
             )
+
+        state = "PLAN_READY"

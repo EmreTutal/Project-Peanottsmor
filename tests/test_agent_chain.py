@@ -25,6 +25,8 @@ def test_lakehouse_then_compute_produces_a_verified_chained_answer(tmp_path: Pat
             action="lakehouse",
             thought_tr="Oranı kurmak için önce iki seriyi aynı tabloya getiriyorum",
             goal_tr="66 aylık ham tablo",
+            planned_step_id="step_lakehouse",
+            satisfies=("ham_tablo",),
             arguments={
                 "series_ids": [NPL, TOTAL_CREDIT],
                 "start_month": "2021-01",
@@ -35,6 +37,8 @@ def test_lakehouse_then_compute_produces_a_verified_chained_answer(tmp_path: Pat
             action="compute",
             thought_tr="Soru oranı sorduğu için takipteki krediyi toplam krediye bölüyorum",
             goal_tr="Oran sütunu",
+            planned_step_id="step_compute",
+            satisfies=("oran_kolonu",),
             arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
         ),
     ]
@@ -57,10 +61,10 @@ def test_lakehouse_then_compute_produces_a_verified_chained_answer(tmp_path: Pat
     assert len(table_refs) == 1
     assert table_refs[0].version == 2
 
-    assert [obs.action for obs in result.transcript] == ["lakehouse", "compute"]
+    assert [obs.action for obs in result.transcript] == ["plan", "lakehouse", "compute"]
     assert all(obs.status is ExecutionStatus.OK for obs in result.transcript)
     # The model's own reasoning survives into the transcript...
-    assert result.transcript[0].thought_tr.startswith("Oranı kurmak")
+    assert result.transcript[1].thought_tr.startswith("Oranı kurmak")
     # ...but the final answer text is the verified sentence, not that reasoning.
     assert "Oranı kurmak" not in result.answer.answer_tr
 
@@ -69,15 +73,27 @@ def test_three_step_chain_keeps_only_the_latest_table_version(tmp_path: Path) ->
     runtime = make_runtime(tmp_path)
     actions = [
         ToolAgentAction(
-            action="lakehouse", thought_tr="t1", goal_tr="g1",
+            action="lakehouse",
+            thought_tr="t1",
+            goal_tr="g1",
+            planned_step_id="step_lakehouse",
+            satisfies=("ham_tablo",),
             arguments={"series_ids": [NPL, TOTAL_CREDIT], "start_month": "2021-01", "end_month": "2023-12"},
         ),
         ToolAgentAction(
-            action="compute", thought_tr="t2", goal_tr="g2",
+            action="compute",
+            thought_tr="t2",
+            goal_tr="g2",
+            planned_step_id="step_ratio",
+            satisfies=("oran_kolonu",),
             arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
         ),
         ToolAgentAction(
-            action="compute", thought_tr="t3", goal_tr="g3",
+            action="compute",
+            thought_tr="t3",
+            goal_tr="g3",
+            planned_step_id="step_pct",
+            satisfies=("degisim_kolonu",),
             arguments={"operation": "pct_change", "column": TOTAL_CREDIT_COL},
         ),
     ]

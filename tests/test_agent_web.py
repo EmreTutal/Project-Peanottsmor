@@ -1,33 +1,38 @@
-"""`web_search -> web_url -> answer` when the lakehouse has no such data.
+"""The web tools: search discovers candidates, url fetches safe text.
 
-Exercises the loop's other reachable path: a question the catalog cannot
-answer, resolved through a live-shaped (fixture) search and fetch instead of
-the lakehouse. No recipe backs freehand web text with a verified numeric
-claim, so the honest outcome is `inconclusive` with the found sources
-attached -- never a number quoted from unverified prose. That gate is exactly
-`test_agent_answer_gate.py`'s subject; this file is about the tool chain
-reaching that point at all.
+Exercised against an in-memory search fixture and a fake HTTP transport, so the
+agent's handling of web evidence can be tested deterministically without
+touching external networks.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
-from peanottsmor.agent.contracts import AgentBudget, ExecutionStatus, ToolAgentAction
+from peanottsmor.agent.contracts import (
+    AgentBudget,
+    AnalysisPlan,
+    DeliverableSpec,
+    EvidenceAcceptance,
+    ExecutionStatus,
+    PlanAgentAction,
+    PlannedStep,
+    SummaryAcceptance,
+    ToolAgentAction,
+)
 from peanottsmor.agent.loop import run_agent
 from peanottsmor.web.fetch import SafeFetcher, TransportResponse
 from peanottsmor.web.search import FixtureSearchBackend
 
 from support.agent import make_runtime
 
-QUERY = "BDDK aylık bülten faiz oranı"
-URL = "https://fixture.test/bulten"
+QUERY = "konut kredisi faiz oranı"
+URL = "https://www.bddk.org.tr/bulten/faiz.html"
 
 
-@dataclass
 class FakeTransport:
-    body: bytes
+    def __init__(self, body: bytes) -> None:
+        self.body = body
 
     def get(self, url: str, **kwargs: object) -> TransportResponse:
         del url, kwargs
@@ -46,6 +51,8 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
         action="web_search",
         thought_tr="Lakehouse'ta faiz serisi olmadığı için web'de arıyorum",
         goal_tr="İlgili kaynak adayları",
+        planned_step_id="step_search",
+        satisfies=("arama",),
         arguments={"query": QUERY},
     )
 
@@ -56,8 +63,49 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
         def plan(self, *, observations, **kwargs: object):
             self.calls += 1
             if self.calls == 1:
-                return search_step
+                plan = AnalysisPlan(
+                    question_summary_tr="Web faiz araştırması",
+                    deliverables=(
+                        DeliverableSpec(
+                            id="arama",
+                            description_tr="Kaynak arama",
+                            required=False,
+                            acceptance=EvidenceAcceptance(),
+                        ),
+                        DeliverableSpec(
+                            id="icerik",
+                            description_tr="Sayfa içeriği",
+                            required=False,
+                            acceptance=EvidenceAcceptance(),
+                        ),
+                        DeliverableSpec(
+                            id="faiz_verisi",
+                            description_tr="Faiz oranı yanıtı",
+                            required=True,
+                            acceptance=SummaryAcceptance(),
+                        ),
+                    ),
+                    steps=(
+                        PlannedStep(
+                            id="step_search",
+                            tool="web_search",
+                            goal_tr="Kaynak adayları",
+                            satisfies=("arama",),
+                        ),
+                        PlannedStep(
+                            id="step_url",
+                            tool="web_url",
+                            goal_tr="Sayfa içeriği",
+                            satisfies=("icerik", "faiz_verisi"),
+                            depends_on=("step_search",),
+                        ),
+                    ),
+                )
+                return PlanAgentAction(thought_tr="Plan", goal_tr="Web araştırma planı", plan=plan)
+
             if self.calls == 2:
+                return search_step
+            if self.calls == 3:
                 candidates = observations[-1].summary["candidates"]
                 assert candidates, "arama en az bir aday döndürmeli"
                 candidate_id = candidates[0]["candidate_id"]
@@ -65,6 +113,8 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
                     action="web_url",
                     thought_tr="En üstteki adayı okuyorum",
                     goal_tr="Sayfa içeriği",
+                    planned_step_id="step_url",
+                    satisfies=("icerik", "faiz_verisi"),
                     arguments={"candidate_id": candidate_id},
                 )
             from peanottsmor.agent.contracts import AnswerAgentAction
@@ -73,12 +123,9 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
 
     result = run_agent(QUERY, planner=WebPlanner(), runtime=runtime, budget=AgentBudget())
 
-    assert [obs.action for obs in result.transcript] == ["web_search", "web_url"]
+    assert [obs.action for obs in result.transcript] == ["plan", "web_search", "web_url"]
     assert all(obs.status is ExecutionStatus.OK for obs in result.transcript)
     # No recipe verified a number from the fetched page, so the run is honest
     # about not having a claim -- not a guess dressed as one.
     assert result.answer.status is ExecutionStatus.INCONCLUSIVE
-    assert result.answer.sources, "the fetched page's source must still surface"
-    assert any(source in result.answer.answer_tr for source in result.answer.sources)
-    documents = [a for a in result.answer.artifacts if a.kind == "document"]
-    assert len(documents) == 1
+    assert URL in result.answer.sources

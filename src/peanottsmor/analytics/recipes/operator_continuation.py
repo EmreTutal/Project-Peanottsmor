@@ -51,22 +51,27 @@ from ...scripts.caveats import descriptive_caveats
 from ...scripts.value_extractors import operator_continuation_values
 from ..column_semantics import ColumnSemantics, ColumnSemanticsError, lineage
 from ..operators import (
+    CONDITIONAL_FLAG_REF,
     DEFLATE_REF,
     DELTA_REF,
     PCT_CHANGE_REF,
     RATIO_REF,
     REBASE_INDEX_REF,
+    ConditionalFlagParams,
     DeflateParams,
     DeltaParams,
     OperatorOutcome,
     PctChangeParams,
+    Predicate,
     RatioParams,
     RebaseIndexParams,
+    apply_conditional_flag,
     apply_deflate,
     apply_delta,
     apply_pct_change,
     apply_ratio,
     apply_rebase_index,
+    extract_predicate_columns,
 )
 from ._common import (
     active_dataset_sha256,
@@ -88,12 +93,13 @@ PLAN_VERIFIER_IDS = (
     "operator.delta_recomputed",
     "operator.rebase_index_recomputed",
     "operator.deflate_recomputed",
+    "operator.conditional_flag_recomputed",
     "continuation.matches_operator",
     "common.evidence_binding",
     "common.series_binding",
 )
 
-Operation = Literal["ratio", "pct_change", "delta", "rebase_index", "deflate"]
+Operation = Literal["ratio", "pct_change", "delta", "rebase_index", "deflate", "conditional_flag"]
 
 OPERATOR_REFS: dict[str, ScriptRef] = {
     "ratio": RATIO_REF,
@@ -101,6 +107,7 @@ OPERATOR_REFS: dict[str, ScriptRef] = {
     "delta": DELTA_REF,
     "rebase_index": REBASE_INDEX_REF,
     "deflate": DEFLATE_REF,
+    "conditional_flag": CONDITIONAL_FLAG_REF,
 }
 
 #: Operations that need a second column: the denominator, or the price index.
@@ -137,10 +144,12 @@ class ApplyOperatorParams(BaseModel):
         description=(
             "ratio: column / other_column * 100; pct_change: aylık yüzde değişim; "
             "delta: aylık fark; rebase_index: base_period = 100; deflate: "
-            "other_column fiyat endeksiyle base_period fiyatlarına çevirme"
+            "other_column fiyat endeksiyle base_period fiyatlarına çevirme; "
+            "conditional_flag: predicate AST ile koşullu işaret"
         )
     )
-    column: str = Field(
+    column: str | None = Field(
+        default=None,
         min_length=1,
         description="Aktif tablodaki ana sütunun adı (oranda pay, deflate'te nominal seri).",
     )
@@ -156,9 +165,38 @@ class ApplyOperatorParams(BaseModel):
             "Yalnız rebase_index ve deflate için, kullanıcı bir baz ay söylediyse (YYYY-MM)."
         ),
     )
+    output_column: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Yalnız conditional_flag için üretilecek boolean sütunun adı.",
+    )
+    predicate: Predicate | None = Field(
+        default=None,
+        description="Yalnız conditional_flag için koşul ağacı (AST).",
+    )
+    null_policy: Literal["propagate", "false", "true"] = Field(
+        default="propagate",
+        description="Yalnız conditional_flag için eksik değer politikası (propagate, false, true).",
+    )
 
     @model_validator(mode="after")
     def _arguments_fit_the_operation(self) -> "ApplyOperatorParams":
+        if self.operation == "conditional_flag":
+            if not self.output_column:
+                raise ValueError("conditional_flag requires output_column")
+            if self.predicate is None:
+                raise ValueError("conditional_flag requires predicate")
+            if self.other_column is not None:
+                raise ValueError("conditional_flag takes no other_column")
+            if self.base_period is not None:
+                raise ValueError("conditional_flag takes no base_period")
+            return self
+        if not self.column:
+            raise ValueError(f"{self.operation} requires column")
+        if self.output_column is not None:
+            raise ValueError(f"{self.operation} takes no output_column")
+        if self.predicate is not None:
+            raise ValueError(f"{self.operation} takes no predicate")
         if self.operation in _TWO_COLUMN and self.other_column is None:
             raise ValueError(f"{self.operation} requires other_column")
         if self.operation not in _TWO_COLUMN and self.other_column is not None:
@@ -224,6 +262,8 @@ def lift_measure(semantics: ColumnSemantics) -> MeasureType:
 def output_kind(operation: str, inputs: tuple[ColumnSemantics, ...]) -> str:
     """The analytics kind of the produced column, for the next turn's `auto`."""
 
+    if operation == "conditional_flag":
+        return "flag"
     if operation in {"delta", "pct_change"}:
         return "change"
     if operation == "ratio":
@@ -363,9 +403,19 @@ def _run_operator(
                 RebaseIndexParams(column=params.column, base_period=str(base_period)),
                 table,
             )
+        if params.operation == "conditional_flag":
+            assert params.output_column is not None and params.predicate is not None
+            return apply_conditional_flag(
+                ConditionalFlagParams(
+                    output_column=params.output_column,
+                    predicate=params.predicate,
+                    null_policy=params.null_policy,
+                ),
+                table,
+            )
         return apply_deflate(
             DeflateParams(
-                column=params.column,
+                column=str(params.column),
                 price_column=str(params.other_column),
                 base_period=str(base_period),
             ),
@@ -407,9 +457,14 @@ def apply_operator_to_active_table(
         raise ScriptExecutionError("missing_context", "Aktif tablo boş")
 
     runtime = runtime_semantics(context)
-    inputs = (params.column,) + (
-        (params.other_column,) if params.other_column is not None else ()
-    )
+    if params.operation == "conditional_flag":
+        assert params.predicate is not None
+        inputs = extract_predicate_columns(params.predicate)
+    else:
+        assert params.column is not None
+        inputs = (params.column,) + (
+            (params.other_column,) if params.other_column is not None else ()
+        )
     table, semantics = lift_active_columns(context, inputs, runtime)
 
     base_period = params.base_period
@@ -469,7 +524,7 @@ def apply_operator_to_active_table(
     summary: dict[str, object] = {
         "operation": params.operation,
         "operator": operator_label,
-        "column": params.column,
+        "column": params.column or params.output_column,
         "new_column": new_column.name,
         "unit": new_column.unit,
         "measure_type": new_column.measure_type.value,
@@ -483,6 +538,9 @@ def apply_operator_to_active_table(
         summary["other_column"] = params.other_column
     if base_period is not None:
         summary["base_period"] = base_period
+    if params.operation == "conditional_flag":
+        summary["null_policy"] = params.null_policy
+        summary["output_column"] = params.output_column
 
     evidence: dict[str, object] = {
         **inherited,
@@ -500,6 +558,11 @@ def apply_operator_to_active_table(
         "parent_table_sha256": table_sha256(context.active_rows),
         "runtime_column_semantics": carried,
     }
+    if params.operation == "conditional_flag":
+        evidence["null_policy"] = params.null_policy
+        evidence["output_column"] = params.output_column
+        if params.predicate is not None:
+            evidence["predicate"] = params.predicate.model_dump(mode="json")
     return RecipePayload(
         result=ScriptResult(
             status=ExecutionStatus.OK,

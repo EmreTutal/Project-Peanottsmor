@@ -24,7 +24,11 @@ def test_answer_with_no_verified_step_is_inconclusive_not_a_guess(tmp_path: Path
     # nothing here for `answer` to quote.
     actions = [
         ToolAgentAction(
-            action="lakehouse", thought_tr="Tabloyu getiriyorum", goal_tr="Ham tablo",
+            action="lakehouse",
+            thought_tr="Tabloyu getiriyorum",
+            goal_tr="Ham tablo",
+            planned_step_id="step_lakehouse",
+            satisfies=("ham_tablo",),
             arguments={"series_ids": [NPL], "start_month": "2021-01", "end_month": "2021-06"},
         ),
     ]
@@ -40,11 +44,19 @@ def test_answer_after_a_verified_step_quotes_only_the_verified_sentence(tmp_path
     runtime = make_runtime(tmp_path)
     actions = [
         ToolAgentAction(
-            action="lakehouse", thought_tr="t1", goal_tr="g1",
+            action="lakehouse",
+            thought_tr="t1",
+            goal_tr="g1",
+            planned_step_id="step_lakehouse",
+            satisfies=("ham_tablo",),
             arguments={"series_ids": [NPL, TOTAL_CREDIT], "start_month": "2021-01", "end_month": "2021-12"},
         ),
         ToolAgentAction(
-            action="compute", thought_tr="Modelin kendi uydurma açıklaması, cevapta olmamalı", goal_tr="g2",
+            action="compute",
+            thought_tr="Modelin kendi uydurma açıklaması, cevapta olmamalı",
+            goal_tr="g2",
+            planned_step_id="step_compute",
+            satisfies=("oran_kolonu",),
             arguments={"operation": "ratio", "column": NPL_COL, "other_column": TOTAL_CREDIT_COL},
         ),
     ]

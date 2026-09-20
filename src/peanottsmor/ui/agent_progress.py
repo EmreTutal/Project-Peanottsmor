@@ -19,6 +19,8 @@ ACTION_LABELS_TR: dict[AgentActionName, str] = {
     "anomaly": "Sıra dışı ayları arıyor…",
     "change_detection": "Kırılma noktası arıyor…",
     "causality": "Gecikmeli ilişkiye bakıyor…",
+    "plan": "Analiz planını hazırlıyor…",
+    "revise_plan": "Analiz planını güncelliyor…",
     "answer": "Cevabı yazıyor…",
     "stop": "Cevaplayamadığını bildiriyor…",
 }

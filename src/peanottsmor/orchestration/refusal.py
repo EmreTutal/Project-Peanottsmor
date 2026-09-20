@@ -80,6 +80,19 @@ EXPLANATIONS: dict[str, str] = {
         "bu yüzden çalışma başlatılmadı. Verilerde ya da sorunuzda bir sorun "
         "yok; bağlantı düzeldiğinde aynı soru olduğu gibi çalışır."
     ),
+    "plan_unchanged": (
+        "Ajan analiz planını değiştirmeden yeniden bildirdi, bu yüzden turu "
+        "revizyon saymadım ve adımı çalıştırmadım. Değişmeyen bir planı yeniden "
+        "onaylamak, kalan adımları çalıştırmadan bütçeyi tüketirdi. Aynı soruyu "
+        "yeniden sorabilirsiniz."
+    ),
+    "planner_timeout": (
+        "Ajanın bir sonraki adımı seçmesi için tanınan süre doldu, bu yüzden "
+        "adımı çalıştırmadım. Model yanıt veriyordu ama beklenenden yavaştı; "
+        "verilerde ya da sorunuzda bir sorun yok. Aynı soruyu yeniden "
+        "sorabilir, ya da kapsamı biraz daraltarak daha kısa bir plan "
+        "isteyebilirsiniz."
+    ),
     "script_not_registered": (
         "Bu soru için seçilen tarif kayıtlı tarifler arasında bulunmuyor, o "
         "yüzden çalıştırmadım. Kayıt dışı bir hesabı çalıştırmak, sonucunu "

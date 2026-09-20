@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+import time
 
 from pydantic import ValidationError
 
@@ -67,6 +68,7 @@ class AnalyticsCall:
     payload: RecipePayload | None = None
     report: VerificationReport | None = None
     answer: AnswerResponse | None = None
+    verified_ms: float = 0.0
 
 
 def run_analytics_script(
@@ -120,6 +122,7 @@ def run_analytics_script(
 
         payload = add_required_caveats(payload)
         template = PLAN_TEMPLATES[script_ref.script_id]
+        t_verif_start = time.perf_counter()
         report = verify_recipe_payload(
             run_id=run_id,
             script_ref=script_ref,
@@ -130,6 +133,7 @@ def run_analytics_script(
             parent_rows=tuple(dict(row) for row in active.rows),
             repo_root=repo_root,
         )
+        held["verified_ms"] = (time.perf_counter() - t_verif_start) * 1000.0
         held["report"] = report
         if not report.safe_to_synthesize:
             failing = [check for check in report.checks if check.failure_code]
@@ -190,5 +194,6 @@ def run_analytics_script(
         payload=held.get("payload"),  # type: ignore[arg-type]
         report=held.get("report"),  # type: ignore[arg-type]
         answer=held.get("answer"),  # type: ignore[arg-type]
+        verified_ms=float(held.get("verified_ms", 0.0)),
     )
 

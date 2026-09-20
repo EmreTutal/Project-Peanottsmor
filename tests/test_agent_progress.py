@@ -50,25 +50,35 @@ def test_run_emits_planning_then_acting_for_every_step_and_a_final_done(tmp_path
     runtime = make_runtime(tmp_path)
     actions = [
         ToolAgentAction(
-            action="lakehouse", thought_tr="İki seriyi getiriyorum", goal_tr="Ham tablo",
+            action="lakehouse",
+            thought_tr="İki seriyi getiriyorum",
+            goal_tr="Ham tablo",
+            planned_step_id="step_lakehouse",
+            satisfies=("ham_tablo",),
             arguments={"series_ids": [NPL, TOTAL_CREDIT], "start_month": "2021-01", "end_month": "2021-06"},
         ),
     ]
     events: list[AgentProgressEvent] = []
     run_agent(
-        "ilerleme testi", planner=ScriptedPlanner(actions), runtime=runtime,
-        budget=AgentBudget(), on_progress=events.append,
+        "ilerleme testi",
+        planner=ScriptedPlanner(actions),
+        runtime=runtime,
+        budget=AgentBudget(),
+        on_progress=events.append,
     )
 
     stages = [(event.step_index, event.stage, event.action) for event in events]
-    # Step 1: plan, then act twice (in-flight, then finished with a status).
+    # Step 1: planning -> acting plan
     assert stages[0] == (1, "planning", None)
-    assert stages[1] == (1, "acting", "lakehouse")
-    assert stages[2] == (1, "acting", "lakehouse")
-    assert events[2].status is ExecutionStatus.OK
-    # Step 2: plan, then the `answer` action, then the closing `done`.
-    assert stages[3] == (2, "planning", None)
-    assert stages[4] == (2, "acting", "answer")
+    assert stages[1] == (1, "acting", "plan")
+    # Step 2: planning -> acting lakehouse (in-flight, then finished)
+    assert stages[2] == (2, "planning", None)
+    assert stages[3] == (2, "acting", "lakehouse")
+    assert stages[4] == (2, "acting", "lakehouse")
+    assert events[4].status is ExecutionStatus.OK
+    # Step 3: planning -> acting answer -> closing done
+    assert stages[5] == (3, "planning", None)
+    assert stages[6] == (3, "acting", "answer")
     assert stages[-1][1] == "done"
-    # The model's own reasoning for the first step reached the progress stream.
+    # The model's own reasoning for the step reached the progress stream.
     assert any(event.thought_tr == "İki seriyi getiriyorum" for event in events)
