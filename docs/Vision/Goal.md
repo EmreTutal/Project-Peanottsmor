@@ -39,5 +39,9 @@ Sistem, tahmin veya varsayımla değil; veriyi sorgulayarak, uygun analitik yön
 ## 4. Teknik Çerçeve ve Zorunlu Kısıtlar
 - **Çalışma Ortamı:** Yerel bilgisayarda (`localhost`) çalışabilir olmalıdır; harici bulut dağıtımı veya lisanslı SaaS veri ambarları (örn. Snowflake) gerektirmez.
 - **Dil ve Standartlar:** Backend geliştirmesi Python ile yapılmalıdır. SQL kullanımına izin verilmektedir.
-- **Model Ekosistemi:** Kloudeks platformu üzerinden sağlanan OpenAI uyumlu açık ağırlıklı modeller (LLM, VLM, embedding, reranker) kullanılır. Dış ücretli API'ler (OpenAI, Anthropic vb.) ve fine-tuning kullanılmaz.
+- **Model Ekosistemi:** Kloudeks platformu üzerinden OpenAI uyumlu sağlanan modeller kullanılır:
+  - **LLM:** Qwen 3.8 (27B)
+  - **Embedding:** Qwen embedding modeli
+  - **OCR:** Platform üzerinden sağlanan OCR modeli
+- **Kütüphane ve 3. Taraf Kısıtı:** Açık kaynaklı kütüphane ve araçların serbestçe kullanımına izin verilmektedir. Açık kaynak olmayan hiçbir 3. taraf servis, kapalı API veya ücretli araç kullanılamaz. Modeller üzerinde fine-tuning yapılmaz.
 - **Hesaplama İlkesi:** Dil modeli tek başına matematiksel hesaplama ve veri işleme yapmaz; hesaplamalar deterministik sorgular ve analitik fonksiyonlar üzerinden yürütülür.
