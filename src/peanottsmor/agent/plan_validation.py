@@ -5,7 +5,8 @@ Guarantees:
 - Step dependency graph is a valid DAG (no cycles, no dangling references).
 - Every required deliverable is satisfied by at least one step.
 - Satisfies references valid deliverables.
-- First data step produces a table (lakehouse/web_url) if no active table exists.
+- First data step produces a table (lakehouse) if no active table exists. `web_url`
+  publishes a document, never a table, so nothing may depend on it for one.
 - Active table tools have data dependencies on a table producer if no active table exists.
 - Analytical tools (causality, change_detection, anomaly) cannot be included
   unless an appropriate analysis deliverable is declared.
@@ -27,7 +28,7 @@ from .contracts import (
     ToolAgentAction,
 )
 
-TABLE_PRODUCING_TOOLS: frozenset[ToolActionName] = frozenset({"lakehouse", "web_url", "compute"})
+TABLE_PRODUCING_TOOLS: frozenset[ToolActionName] = frozenset({"lakehouse", "compute"})
 ACTIVE_TABLE_REQUIRING_TOOLS: frozenset[ToolActionName] = frozenset(
     {"compute", "anomaly", "change_detection", "causality"}
 )
@@ -223,7 +224,7 @@ def validate_analysis_plan(
         # Transitive table producers
         table_producing_step_ids: set[str] = set()
         for step in plan.steps:
-            if step.tool in ("lakehouse", "web_url"):
+            if step.tool == "lakehouse":
                 table_producing_step_ids.add(step.id)
             elif step.tool == "compute":
                 # Compute produces a new table if it depends on a table producer

@@ -85,11 +85,12 @@ TOOL_CAPABILITIES: dict[ToolActionName, ToolCapability] = {
         action="web_url",
         description_tr=(
             "Bir web sayfasını veya bir önceki web_search adımının adayını "
-            "getirip okur; HTML, PDF, Excel, görsel içerikten metin/tablo çıkarır."
+            "getirip okur ve belge kanıtı olarak saklar; aktif tablo üretmez. "
+            "Belgedeki aylık bir seriyi tabloya almak için ingest_series kullan."
         ),
         params_model=WebUrlArgs,
         requires_active_table=False,
-        produces=frozenset({"evidence", "table", "summary"}),
+        produces=frozenset({"evidence", "summary"}),
         intent_tags=frozenset({"fetch_document", "extract", "url"}),
         negative_intent_tags=frozenset({"compute"}),
         default_timeout_seconds=30.0,

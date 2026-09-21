@@ -4,7 +4,7 @@ Verifies:
 1. Unique IDs check (deliverable and step IDs).
 2. DAG cycle detection (self-loops, multi-node cycles, dangling dependency).
 3. Every required deliverable must be satisfied by at least one step.
-4. Active table requirements: first data step must produce a table (lakehouse/web_url) if no active table exists.
+4. Active table requirements: first data step must produce a table (lakehouse) if no active table exists.
 5. Active table tools (compute, anomaly, change_detection, causality) require data dependency on a table producer.
 6. Analytical tools (causality, change_detection, anomaly) cannot be added without matching analysis deliverables.
 7. Runtime step validation: matching tool, exact satisfies match, and completed dependencies.
@@ -299,3 +299,34 @@ def test_tool_capability_produces_mismatch_rejected() -> None:
     assert valid_step is False
     assert "türünde teslim üretemez" in (err_step or "")
 
+
+def _plan(first_tool: str) -> AnalysisPlan:
+    return AnalysisPlan(
+        question_summary_tr="Belgedeki değerin farkı",
+        deliverables=(
+            DeliverableSpec(
+                id="doc", description_tr="Belge", required=True,
+                acceptance=TableAcceptance(min_row_count=1),
+            ),
+            DeliverableSpec(
+                id="delta", description_tr="Fark", required=True,
+                acceptance=ColumnAcceptance(output_column="x_delta"),
+            ),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool=first_tool, goal_tr="Getir", satisfies=("doc",)),
+            PlannedStep(
+                id="s2", tool="compute", goal_tr="Fark", satisfies=("delta",), depends_on=("s1",)
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize(("tool", "valid"), [("lakehouse", True), ("web_url", False)])
+def test_only_lakehouse_counts_as_producing_a_table_for_compute(tool: str, valid: bool) -> None:
+    """`web_url` publishes a document, never a table: a plan computing on it
+    used to pass validation and then fail at run time."""
+
+    ok, _ = validate_analysis_plan(_plan(tool), has_active_table=False)
+
+    assert ok is valid
