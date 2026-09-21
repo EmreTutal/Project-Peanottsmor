@@ -33,6 +33,7 @@ from ..evidence.artifacts import LoadedArtifact, publish_sql_table
 from ..tools import (
     CatalogToolRequest,
     CorrelationToolRequest,
+    DescribeToolRequest,
     IngestSeriesRequest,
     LakehouseToolRequest,
     SqlToolRequest,
@@ -40,12 +41,14 @@ from ..tools import (
     run_document,
     run_catalog,
     run_correlation,
+    run_describe,
     run_ingest_series,
     run_lakehouse,
     run_sql,
     run_web_search,
     run_web_url,
     run_visualize,
+    split_compute_operations,
 )
 from ..tools.boundary import invalid_arguments_summary
 from ..tools._analytics import ToolInvocation
@@ -118,6 +121,13 @@ def _extract_predicate_columns_from_dict(pred_dict: dict[str, Any]) -> list[str]
 
 def _extract_action_input_columns(action: ToolAgentAction) -> list[str]:
     cols: list[str] = []
+    operations = action.arguments.get("operations") if action.action == "compute" else None
+    if isinstance(operations, (list, tuple)):
+        for item in operations:
+            if isinstance(item, dict):
+                single = action.model_copy(update={"arguments": dict(item)})
+                cols.extend(c for c in _extract_action_input_columns(single) if c not in cols)
+        return cols
     if action.action == "compute":
         op = action.arguments.get("operation")
         if op == "conditional_flag":
@@ -1024,6 +1034,182 @@ def _sql_outcome(
     )
 
 
+def _describe_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    table_refs: dict[str, ActiveArtifactRef],
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    """Read-only, like `correlation`: names a published table by its short ref,
+    publishes nothing and leaves the active table where it was."""
+
+    t_start = time.perf_counter()
+
+    def refused(status: ExecutionStatus, error_code: str, warning: str, summary=None) -> ActionOutcome:
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=status, error_code=error_code,
+                summary=summary, warnings_tr=(warning,), planned_ms=planned_ms,
+                total_ms=(time.perf_counter() - t_start) * 1000.0,
+            ),
+            active=active,
+        )
+
+    try:
+        request = DescribeToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        return refused(
+            ExecutionStatus.INVALID, "arguments_invalid",
+            "describe parametreleri geçerli değil.", invalid_arguments_summary(exc),
+        )
+    ref = table_refs.get(request.input_ref)
+    if ref is None:
+        return refused(
+            ExecutionStatus.INVALID, "unknown_table_ref",
+            "Özet yalnız önceki gözlemde gösterilen tabloyu kullanabilir.",
+        )
+    try:
+        table = runtime.artifact_store.load(ref)
+    except Exception as exc:
+        return refused(ExecutionStatus.ERROR, "execution_failed", str(exc))
+
+    t_exec_start = time.perf_counter()
+    call = run_describe(action.arguments, active=table)
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action, step_index=step_index, status=result.status, summary=result.summary,
+            error_code=result.error_code, warnings_tr=tuple(result.warnings_tr),
+            sources=tuple(result.sources), verified_answer_tr=call.answer_tr,
+            planned_ms=planned_ms, executed_ms=executed_ms,
+            total_ms=(time.perf_counter() - t_start) * 1000.0,
+        ),
+        active=active,
+    )
+
+
+def _compute_batch_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact,
+    runtime: ToolRuntime,
+    run_id: str,
+    budget: AgentBudget,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    """`compute` with an `operations` list: one model turn, N verified versions.
+
+    Nothing about a single operation changes. Each item goes through
+    `_analytics_outcome` exactly as a lone `compute` call would -- its own
+    worker, its own verifiers, its own immutable version whose parent is the
+    version before it -- so lineage (`parent_table_sha256`, one added column
+    per version, carried `runtime_column_semantics`) is what it always was.
+    Only the planner turns between the operations are saved.
+
+    All or nothing towards the agent: when operation k is refused, the active
+    table stays the one the step started from, so a corrected retry of the
+    whole step cannot trip over columns a half-applied list left behind. The
+    versions already written are unreferenced branches; the store allows those.
+    """
+
+    t_start = time.perf_counter()
+    try:
+        operations = split_compute_operations(action.arguments)
+    except ValidationError as exc:
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
+                warnings_tr=("compute operations listesi geçerli değil.",),
+                planned_ms=planned_ms, total_ms=(time.perf_counter() - t_start) * 1000.0,
+            ),
+            active=active,
+        )
+
+    current = active
+    published_table: ArtifactRef | None = None
+    sentences: list[str] = []
+    steps: list[dict[str, object]] = []
+    warnings: list[str] = []
+    artifact_ids: list[str] = []
+    sources: list[str] = []
+    executed_ms = verified_ms = published_ms = 0.0
+
+    for position, arguments in enumerate(operations, start=1):
+        single = action.model_copy(update={"arguments": arguments})
+        outcome = _analytics_outcome(
+            single, step_index=step_index, active=current, runtime=runtime,
+            run_id=run_id, budget=budget, planned_ms=planned_ms,
+        )
+        observation = outcome.observation
+        if observation.status is not ExecutionStatus.OK or outcome.published_table is None:
+            summary = {
+                **observation.summary,
+                "failed_operation_index": position,
+                "failed_operation": arguments.get("operation"),
+                "operations_total": len(operations),
+                "applied": False,
+            }
+            return ActionOutcome(
+                observation=observation.model_copy(
+                    update={
+                        "summary": summary,
+                        "warnings_tr": (
+                            f"operations listesindeki {position}. işlem "
+                            f"({arguments.get('operation')}) başarısız oldu; listedeki hiçbir "
+                            "işlem uygulanmadı, tablo adım öncesindeki hâlinde.",
+                            *observation.warnings_tr,
+                        ),
+                        "total_ms": (time.perf_counter() - t_start) * 1000.0,
+                    }
+                ),
+                active=active,
+            )
+        added = [name for name in outcome.active.columns if name not in current.columns]
+        steps.append({"operation": arguments.get("operation"), "columns_added": added})
+        current = outcome.active
+        published_table = outcome.published_table
+        if observation.verified_answer_tr:
+            sentences.append(observation.verified_answer_tr)
+        warnings.extend(w for w in observation.warnings_tr if w not in warnings)
+        artifact_ids.extend(a for a in observation.artifact_ids if a not in artifact_ids)
+        sources.extend(s for s in observation.sources if s not in sources)
+        executed_ms += observation.executed_ms
+        verified_ms += observation.verified_ms
+        published_ms += observation.published_ms
+
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=ExecutionStatus.OK,
+            summary={
+                "operations": steps,
+                "columns_added": [name for step in steps for name in step["columns_added"]],
+                "versions_published": len(steps),
+                "table_version": published_table.version if published_table else None,
+                "rows": len(current.rows),
+            },
+            warnings_tr=tuple(warnings),
+            artifact_ids=tuple(artifact_ids),
+            sources=tuple(sources),
+            verified_answer_tr=" ".join(sentences) or None,
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            verified_ms=verified_ms,
+            published_ms=published_ms,
+            total_ms=(time.perf_counter() - t_start) * 1000.0,
+        ),
+        active=current,
+        published_table=published_table,
+    )
+
+
 def _worker_exec(pipe, runner, arguments, repo_root, active, run_id):
     try:
         call = runner(
@@ -1348,6 +1534,11 @@ def _dispatch(
             action, step_index=step_index, active=active, runtime=runtime,
             table_refs=table_refs, planned_ms=planned_ms,
         )
+    if action.action == "describe":
+        return _describe_outcome(
+            action, step_index=step_index, active=active, runtime=runtime,
+            table_refs=table_refs, planned_ms=planned_ms,
+        )
     if action.action == "visualize":
         return _visualize_outcome(
             action, step_index=step_index, active=active, runtime=runtime, run_id=run_id,
@@ -1367,6 +1558,17 @@ def _dispatch(
     # compute / anomaly / change_detection / causality: require active table
     if active is None:
         return _missing_active_table_outcome(action, step_index=step_index, planned_ms=planned_ms)
+
+    if action.action == "compute" and action.arguments.get("operations") is not None:
+        return _compute_batch_outcome(
+            action,
+            step_index=step_index,
+            active=active,
+            runtime=runtime,
+            run_id=run_id,
+            budget=budget,
+            planned_ms=planned_ms,
+        )
 
     return _analytics_outcome(
         action,
