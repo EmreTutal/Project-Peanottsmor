@@ -240,7 +240,7 @@ def status_for_error_code(code: str) -> ExecutionStatus | None:
     return _STATUS_BY_ERROR_CODE.get(code)
 
 
-def _summary_bytes(summary: dict[str, object]) -> int:
+def summary_bytes(summary: dict[str, object]) -> int:
     """Size the summary as the model will receive it.
 
     Deliberately not the artifact writer's indented JSON: charging the budget
@@ -276,7 +276,7 @@ def _checked_summary(
     """
 
     try:
-        size = _summary_bytes(summary)
+        size = summary_bytes(summary)
     except (ValueError, TypeError):
         # A NaN mean or a stray date object. Common enough in this domain that
         # letting it raise would make the one layer promising never to raise

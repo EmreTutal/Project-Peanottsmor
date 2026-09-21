@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..contracts import CatalogStatus, ExecutionStatus, Frequency, ToolResult
 from ..lakehouse.discovery import DiscoveryResult, discover_series
-from .boundary import ToolOutcome, call_tool
+from .boundary import SUMMARY_BYTE_LIMIT, ToolOutcome, call_tool, summary_bytes
 
 TOOL_NAME = "catalog_search"
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -41,9 +41,42 @@ class CatalogSearchCall:
     discovery: DiscoveryResult | None = None
 
 
+#: A resolver reason longer than this is a list of every tied series name --
+#: the candidates themselves already carry those names.
+_REASON_MAX_CHARS = 200
+_SHORT_REASONS_TR = {
+    "ambiguous": "Birden fazla kayıtlı seri eşit derecede uyuyor; ayrımı netleştiren bir sorgu gerekir.",
+    "blocked": "Eşleşen seri şu an kullanılabilir durumda değil.",
+    "none": "Sorguya uyan kayıtlı bir seri bulunamadı.",
+}
+
+
 def _summary(discovery: DiscoveryResult) -> dict[str, object]:
-    candidates = [
-        {
+    """The model-facing digest, built to fit `SUMMARY_BYTE_LIMIT`.
+
+    The boundary drops an oversized summary whole, and measured live an
+    ambiguous search over the BDDK monthly backfill produced 1.9-2.5 KB: five
+    long Turkish names plus a reason listing every tied series. The agent then
+    saw no candidate at all. So candidates are added best-first only while the
+    digest still fits, and any left out are counted in
+    `omitted_candidate_count` -- never trimmed silently.
+    """
+
+    reason = discovery.reason_tr
+    if reason and len(reason) > _REASON_MAX_CHARS:
+        reason = _SHORT_REASONS_TR.get(discovery.verdict, reason[:_REASON_MAX_CHARS])
+    summary: dict[str, object] = {
+        "verdict": discovery.verdict,
+        "candidate_count": len(discovery.candidates),
+        "candidates": [],
+        "requires_confirmation": discovery.requires_confirmation,
+    }
+    if reason:
+        summary["reason_tr"] = reason
+
+    shown: list[dict[str, object]] = []
+    for item in discovery.candidates:
+        candidate = {
             "series_id": item.series_id,
             "name": item.name_tr,
             "source": item.source,
@@ -53,16 +86,18 @@ def _summary(discovery: DiscoveryResult) -> dict[str, object]:
             "coverage": [item.coverage_start, item.coverage_end],
             "score": item.score,
         }
-        for item in discovery.candidates
-    ]
-    summary: dict[str, object] = {
-        "verdict": discovery.verdict,
-        "candidate_count": len(candidates),
-        "candidates": candidates,
-        "requires_confirmation": discovery.requires_confirmation,
-    }
-    if discovery.reason_tr:
-        summary["reason_tr"] = discovery.reason_tr
+        trial = {
+            **summary,
+            "candidates": [*shown, candidate],
+            "omitted_candidate_count": len(discovery.candidates) - len(shown) - 1,
+        }
+        if summary_bytes(trial) > SUMMARY_BYTE_LIMIT:
+            break
+        shown.append(candidate)
+    summary["candidates"] = shown
+    omitted = len(discovery.candidates) - len(shown)
+    if omitted:
+        summary["omitted_candidate_count"] = omitted
     return summary
 
 

@@ -113,3 +113,66 @@ def test_executor_can_search_then_load_the_selected_series(tmp_path: Path) -> No
     assert loaded.observation.status is ExecutionStatus.OK
     assert loaded.active is not None
     assert loaded.observation.summary["series_count"] == 1
+
+
+def _long_candidate(index: int):
+    from peanottsmor.contracts import CatalogStatus, Frequency, MeasureType
+    from peanottsmor.lakehouse.discovery import DiscoveryCandidate
+
+    return DiscoveryCandidate(
+        series_id=f"bddk.monthly.8268472ff4563b44.kalkinma_ve_yatirim.vade_{index}",
+        name_tr=f"Likidite Durumu - Likidite Yeterlilik Oranı - Kalkınma ve Yatırım - Vade {index}",
+        source="bddk",
+        frequency=Frequency.MONTHLY,
+        grain=Frequency.MONTHLY,
+        unit="percent",
+        measure_type=MeasureType.RATIO,
+        coverage_start="2021-01",
+        coverage_end="2026-06",
+        status=CatalogStatus.READY,
+        catalog_revision="test",
+        match_basis="name",
+        score=1.5,
+    )
+
+
+def test_an_ambiguous_search_fits_the_summary_and_counts_what_it_left_out() -> None:
+    """Measured live: five long tied BDDK names plus a reason listing every
+    tied series came to 2.5 KB, the boundary dropped the digest whole, and the
+    agent saw no candidate at all."""
+
+    from peanottsmor.lakehouse.discovery import DiscoveryResult
+    from peanottsmor.tools.boundary import summary_bytes
+    from peanottsmor.tools.catalog_search import _summary
+
+    candidates = tuple(_long_candidate(i) for i in range(5))
+    discovery = DiscoveryResult(
+        query_sha256="0" * 64,
+        verdict="ambiguous",
+        candidates=candidates,
+        reason_tr="Birden fazla kayitli seri esit derecede uyuyor: "
+        + ", ".join(item.name_tr for item in candidates),
+    )
+
+    summary = _summary(discovery)
+
+    assert summary_bytes(summary) <= SUMMARY_BYTE_LIMIT
+    shown = summary["candidates"]
+    assert 1 <= len(shown) < 5
+    # Best-first order is kept and every candidate is either shown or counted.
+    assert [item["series_id"] for item in shown] == [c.series_id for c in candidates[: len(shown)]]
+    assert summary["candidate_count"] == 5
+    assert summary["omitted_candidate_count"] == 5 - len(shown)
+    assert len(str(summary["reason_tr"])) <= 200
+
+
+def test_a_search_that_fits_reports_no_omission() -> None:
+    from peanottsmor.lakehouse.discovery import DiscoveryResult
+    from peanottsmor.tools.catalog_search import _summary
+
+    summary = _summary(
+        DiscoveryResult(query_sha256="0" * 64, verdict="exact", candidates=(_long_candidate(1),))
+    )
+
+    assert len(summary["candidates"]) == 1
+    assert "omitted_candidate_count" not in summary
