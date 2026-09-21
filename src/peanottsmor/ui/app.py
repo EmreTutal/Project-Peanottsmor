@@ -408,7 +408,7 @@ def main() -> None:
     st.title("peanøttsmør")
     st.subheader("Agentic Data Analytics")
     st.caption(
-        "kendimi şanslı hissetiyorum."
+        "kendimi şanslı hissediyorum."
     )
 
     try:
