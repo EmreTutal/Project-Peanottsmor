@@ -22,17 +22,19 @@ from pydantic import BaseModel
 from ..analytics.anomaly import AnomalyParams
 from ..analytics.causality import LaggedAssociationParams
 from ..analytics.change_detection import ChangePointParams
-from ..analytics.compute import ApplyOperatorParams
 from ..contracts import DocumentToolRequest, WebSearchArgs, WebUrlArgs
 from . import (
     CatalogToolRequest,
+    ComputeToolParams,
     CorrelationToolRequest,
+    DescribeToolRequest,
     LakehouseToolRequest,
     SqlToolRequest,
     VisualizeToolRequest,
     run_anomaly,
     run_catalog,
     run_correlation,
+    run_describe,
     run_causality,
     run_change_detection,
     run_compute,
@@ -130,6 +132,26 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         default_timeout_seconds=20.0,
         mutates_table=False,
     ),
+    "describe": ToolSpec(
+        name="describe",
+        description_tr=(
+            "Seçilen yayımlanmış tablodaki tek bir sayısal sütunu tek çağrıda özetler: "
+            "en yüksek ve en düşük değer ile dönemleri, ilk ve son değer, dönem içi "
+            "değişim, ortalama ve ortanca. Tabloyu değiştirmez; 'en yüksek ne zaman', "
+            "'ne kadar değişti' gibi sorularda sql yerine bunu kullan."
+        ),
+        params_model=DescribeToolRequest,
+        handler=run_describe,
+        requires_active_table=False,
+        # Not "analysis": plan validation refuses an analysis-producing tool in
+        # a plan that has no analysis deliverable, and "when was it highest" is
+        # planned as a summary.
+        produces=frozenset({"summary", "evidence"}),
+        intent_tags=frozenset({"describe", "summary", "min", "max", "mean", "change"}),
+        negative_intent_tags=frozenset({"anomaly", "causality", "rank"}),
+        default_timeout_seconds=10.0,
+        mutates_table=False,
+    ),
     "visualize": ToolSpec(
         name="visualize",
         description_tr=(
@@ -150,9 +172,10 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         description_tr=(
             "Aktif tablodaki sütunlardan yeni bir sütun türetir: oran (ratio), "
             "yüzde değişim (pct_change), fark (delta), baz endeks (rebase_index), "
-            "reel dönüşüm (deflate) veya koşullu işaret (conditional_flag)."
+            "reel dönüşüm (deflate) veya koşullu işaret (conditional_flag). Birbirine "
+            "bağlı birkaç türetme tek adımda 'operations' listesiyle sırayla yapılabilir."
         ),
-        params_model=ApplyOperatorParams,
+        params_model=ComputeToolParams,
         handler=run_compute,
         requires_active_table=True,
         produces=frozenset({"table", "evidence"}),

@@ -24,6 +24,7 @@ ACTION_LABELS_TR: dict[AgentActionName, str] = {
     "document": "Belgeyi inceliyor…",
     "correlation": "Korelasyonu hesaplıyor…",
     "visualize": "Grafiği hazırlıyor…",
+    "describe": "Sütunu özetliyor…",
     "plan": "Analiz planını hazırlıyor…",
     "revise_plan": "Analiz planını güncelliyor…",
     "answer": "Cevabı yazıyor…",

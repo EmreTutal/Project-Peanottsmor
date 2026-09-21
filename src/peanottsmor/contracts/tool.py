@@ -33,6 +33,8 @@ ToolName = Literal[
     "document",
     "correlation",
     "visualize",
+    # Read-only one-column summary (min/max with periods, mean, change).
+    "describe",
 ]
 
 class ToolRequest(BaseModel):

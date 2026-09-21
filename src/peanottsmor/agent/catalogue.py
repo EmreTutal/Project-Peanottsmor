@@ -38,7 +38,7 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "expected_content_hint": "içerik türü ipucu",
     },
     "compute": {
-        "operation": "uygulanacak analitik operatör",
+        "operation": "uygulanacak analitik operatör; tek işlemde zorunlu, operations kullanıyorsan gönderme",
         "column": "ana sütun adı (oranda pay, deflate'te nominal seri); conditional_flag hariç zorunlu",
         "other_column": "yalnız ratio (payda) ve deflate (fiyat endeksi) için; diğerlerinde null",
         "base_period": "yalnız rebase_index ve deflate için YYYY-MM; diğerlerinde null",
@@ -47,6 +47,13 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "null_policy": (
             "yalnız conditional_flag için eksik değer politikası; diğer "
             "operasyonlarda alanı gönderme"
+        ),
+        "operations": (
+            "opsiyonel; birbirine bağlı 2-4 türetmeyi TEK adımda sırayla yapmak için liste. "
+            "Her öğe operasyon_argumanlari kurallarına uyan düz bir nesnedir "
+            "(operation, column, ...). Sonraki öğe, önceki öğenin ürettiği sütunu "
+            "uretilen_sutun_adi kuralındaki adıyla kullanabilir. Bunu gönderiyorsan "
+            "dıştaki operation/column alanlarını gönderme. Biri reddedilirse hiçbiri uygulanmaz."
         ),
     },
     "anomaly": {
@@ -113,6 +120,12 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "x": "ilk sayısal sütun adı",
         "y": "ikinci sayısal sütun adı",
         "method": "pearson | spearman (varsayılan pearson)",
+    },
+    "describe": {
+        "input_ref": "önceki gözlemde gösterilmiş table_ref (örn. t1)",
+        "column": "özetlenecek tek sayısal sütun adı",
+        "start_month": "YYYY-MM, opsiyonel pencere başı; yalnız dönem sütunu olan tabloda",
+        "end_month": "YYYY-MM, opsiyonel pencere sonu; yalnız dönem sütunu olan tabloda",
     },
     "visualize": {
         "input_ref": "önceki gözlemde gösterilmiş table_ref (örn. t1)",

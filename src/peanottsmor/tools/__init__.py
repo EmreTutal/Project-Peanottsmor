@@ -25,6 +25,7 @@ from .catalog import TOOL_NAME as CATALOG_TOOL_NAME, CatalogCall, CatalogToolReq
 from .causality import TOOL_NAME as CAUSALITY_TOOL_NAME, run_causality
 from .change_detection import TOOL_NAME as CHANGE_DETECTION_TOOL_NAME, run_change_detection
 from .compute import TOOL_NAME as COMPUTE_TOOL_NAME, run_compute
+from .compute import MAX_BATCH_OPERATIONS, ComputeToolParams, split_compute_operations
 from .lakehouse import (
     TOOL_NAME as LAKEHOUSE_TOOL_NAME,
     LakehouseCall,
@@ -37,6 +38,7 @@ from .web_url import WebUrlCall, run_web_url
 from .document import DocumentCall, run_document
 from .correlation import CorrelationCall, CorrelationToolRequest, run_correlation
 from .visualize import VisualizeCall, VisualizeToolRequest, run_visualize
+from .describe import DescribeCall, DescribeToolRequest, run_describe
 
 __all__ = [
     "ANOMALY_TOOL_NAME",
@@ -67,6 +69,9 @@ __all__ = [
     "run_causality",
     "run_change_detection",
     "run_compute",
+    "MAX_BATCH_OPERATIONS",
+    "ComputeToolParams",
+    "split_compute_operations",
     "run_lakehouse",
     "run_sql",
     "status_for_error_code",
@@ -83,4 +88,7 @@ __all__ = [
     "run_document",
     "run_correlation",
     "run_visualize",
+    "DescribeCall",
+    "DescribeToolRequest",
+    "run_describe",
 ]
