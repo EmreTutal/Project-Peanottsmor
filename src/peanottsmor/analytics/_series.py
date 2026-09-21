@@ -20,6 +20,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from ..contracts.common import Frequency
 from ..validation import load_housing_dataset
 from .column_semantics import ColumnSemantics, derived_semantics, lineage
 from .primitives import TransformKind, apply_transform
@@ -73,9 +74,21 @@ def month_keys(rows: tuple[dict[str, str], ...]) -> list[str]:
 
 
 def resolve_window(
-    months: list[str], start_month: str | None, end_month: str | None
+    months: list[str],
+    start_month: str | None,
+    end_month: str | None,
+    *,
+    frequency: Frequency = Frequency.MONTHLY,
 ) -> tuple[str, str, list[int]]:
-    """Return `(start, end, row indices)`; the window must be inside the table and gap-free."""
+    """Return `(start, end, row indices)`; the window must be inside the table and gap-free.
+
+    `frequency` is the active table's own period grain (`table_frequency`),
+    never guessed from how `months` is spelled: a quarterly table's periods
+    are `YYYY-MM` strings too, at the quarter's end month, indistinguishable
+    from a monthly one by pattern alone. Contiguity is checked in that grain's
+    steps, so a quarterly table's `2021-03 -> 2021-06` is not read as three
+    missing months.
+    """
 
     start = start_month or months[0]
     end = end_month or months[-1]
@@ -87,7 +100,7 @@ def resolve_window(
         )
     window = [index for index, month in enumerate(months) if start <= month <= end]
     for previous, current in zip(window, window[1:]):
-        expected = next_month(months[previous])
+        expected = next_period(months[previous], frequency)
         if months[current] != expected:
             raise ScriptExecutionError(
                 "missing_observation",
@@ -96,12 +109,34 @@ def resolve_window(
     return start, end, window
 
 
+#: How many months make one step forward at each supported analytics
+#: frequency. Only the grains a table can actually carry once T02's lakehouse
+#: conversion has run: daily/weekly are always turned into monthly before
+#: reaching an analytics tool (G16), so the only grain besides monthly an
+#: analytics table needs here is quarterly, e.g. a native FinTürk panel.
+_PERIOD_STEP: dict[Frequency, int] = {Frequency.MONTHLY: 1, Frequency.QUARTERLY: 3}
+
+
+def next_period(period: str, frequency: Frequency = Frequency.MONTHLY) -> str:
+    """The next period after `period` at `frequency`'s own step."""
+
+    step = _PERIOD_STEP.get(frequency)
+    if step is None:
+        raise ScriptExecutionError(
+            "data_precondition_failed",
+            f"{frequency.value} bu araçta desteklenmiyor; önce uygun bir frekansa dönüştürün",
+        )
+    year, month = (int(part) for part in period.split("-"))
+    month += step
+    while month > 12:
+        year, month = year + 1, month - 12
+    return f"{year:04d}-{month:02d}"
+
+
 def next_month(month: str) -> str:
-    year, index = (int(part) for part in month.split("-"))
-    index += 1
-    if index == 13:
-        year, index = year + 1, 1
-    return f"{year:04d}-{index:02d}"
+    """Kept for API stability; `resolve_window` now calls `next_period` directly."""
+
+    return next_period(month, Frequency.MONTHLY)
 
 
 def require_series_column(rows: tuple[dict[str, str], ...], column: str) -> None:
@@ -160,9 +195,34 @@ def inherited_runtime_evidence(context) -> dict[str, object]:
     evidence = context.active_evidence or {}
     return {
         key: evidence[key]
-        for key in ("runtime_column_semantics", "runtime_series")
+        for key in ("runtime_column_semantics", "runtime_series", "runtime_frequency")
         if key in evidence
     }
+
+
+def table_frequency(context) -> Frequency:
+    """The active table's own period frequency -- never guessed from period spelling.
+
+    Read from `runtime_frequency` in the active artifact's evidence, the same
+    place `runtime_column_semantics` lives, stamped there by whichever
+    producer published the table (`tools/lakehouse.py::run_lakehouse` for a
+    fetch, carried forward by `inherited_runtime_evidence` for every
+    continuation). Its absence means the table predates this field or was
+    published by a path that has not been taught to stamp it, and every such
+    path today is monthly, so the default matches -- not a guess about *this*
+    table, a stated default for tables carrying no claim either way.
+    """
+
+    evidence = context.active_evidence or {}
+    raw = evidence.get("runtime_frequency")
+    if raw is None:
+        return Frequency.MONTHLY
+    try:
+        return Frequency(raw)
+    except ValueError as exc:
+        raise ScriptExecutionError(
+            "data_precondition_failed", f"Tabloda bilinmeyen frekans kaydı var: {raw!r}"
+        ) from exc
 
 
 def active_dataset_sha256(context) -> str:

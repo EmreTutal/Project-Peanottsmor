@@ -253,12 +253,34 @@ def run_lakehouse(
             # Published inside the handler on purpose: a store failure declares
             # an error_code, so it refuses through the same envelope as a
             # catalog refusal instead of escaping as an exception.
+            #
+            # `runtime_frequency` is the fact `analytics/_series.py::table_frequency`
+            # reads instead of ever guessing from how a period string is spelled
+            # (a quarterly period and a monthly one both look like `YYYY-MM`).
+            # Every column here shares one frequency by construction --
+            # `_columns()` in `lakehouse/tables.py` stamps `target_frequency`
+            # uniformly when a conversion was requested, and `_require_single_grain`
+            # refuses a mixed table otherwise -- so the first column speaks for all.
+            # Only stamped when it is not `table_frequency`'s own default
+            # (monthly): every other published table keeps carrying no
+            # evidence at all, exactly as before this field existed, so
+            # `agent/executor.py::_lineage_hash`'s repeated-call fingerprint
+            # (which treats "no evidence" as one comparable state) is
+            # unaffected for the overwhelming monthly case.
+            table_frequency_value = table.columns[0].frequency if table.columns else None
+            evidence = (
+                {"runtime_frequency": table_frequency_value.value}
+                if table_frequency_value is not None
+                and table_frequency_value is not Frequency.MONTHLY
+                else None
+            )
             metadata = publish_table(
                 store,
                 run_id=run_id,
                 producer_kind="tool",
                 producer=TOOL_NAME,
                 table=table,
+                evidence=evidence,
                 parent=parent,
             )
             held["artifact"] = metadata

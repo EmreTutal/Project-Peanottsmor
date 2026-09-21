@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from statsmodels.tsa.seasonal import STL
 
 from ..contracts import AnalysisPayload, ExecutionStatus, ScriptRef, ScriptResult
+from ..policy.frequency import load_frequency_policy
 from .primitives import (
     TransformKind,
     auto_transform_for,
@@ -39,6 +40,7 @@ from ._series import (
     resolve_semantics,
     resolve_window,
     runtime_semantics,
+    table_frequency,
     table_sha256,
     transformed_series,
 )
@@ -46,8 +48,11 @@ from ._series import (
 
 SCRIPT_REF = ScriptRef(script_id="anomaly", version="1.0.0")
 METHOD = "robust_mad"
-SEASONAL_PERIOD = 12
-MIN_OBSERVATIONS = 24
+#: Fallback floor when the active table's frequency has no calendar-derived
+#: season (`policy.seasonal_period` returns `None`) -- weekly/daily never
+#: reach this tool today (T02's lakehouse conversion turns them into monthly
+#: before they do), but the floor stays instead of crashing if one ever does.
+_DEFAULT_MIN_OBSERVATIONS = 24
 #: Below this many points, a group's median/MAD has too few order statistics
 #: to be a meaningful outlier estimate -- ties become likely (a handful of
 #: repeated or barely-moving values), which makes MAD exactly 0 and
@@ -156,15 +161,22 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
                 f"Active table already carries {produced}; run on a fresh version",
             )
 
+    frequency = table_frequency(context)
+    policy = load_frequency_policy(context.repo_root)
+    seasonal_period = policy.seasonal_period(frequency)
+    min_observations = 2 * seasonal_period if seasonal_period else _DEFAULT_MIN_OBSERVATIONS
+
     months = month_keys(rows)
-    start, end, window = resolve_window(months, params.start_month, params.end_month)
+    start, end, window = resolve_window(
+        months, params.start_month, params.end_month, frequency=frequency
+    )
     values = column_values(rows, months, window, column)
     require_no_gaps(values, months, window, column)
-    if len(values) < MIN_OBSERVATIONS:
+    if len(values) < min_observations:
         raise ScriptExecutionError(
             "insufficient_data",
             f"{column} has {len(values)} observations in the window; "
-            f"at least {MIN_OBSERVATIONS} are required",
+            f"at least {min_observations} are required",
         )
 
     runtime = runtime_semantics(context)
@@ -184,17 +196,24 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
         warnings_tr.append(transform_warning_tr(column, transform))
         warnings_tr.append(DROPPED_FIRST_ROW_WARNING_TR)
 
+    if params.deseasonalize == "yes" and seasonal_period is None:
+        raise ScriptExecutionError(
+            "arguments_invalid",
+            f"{frequency.value} icin takvimden turetilen bir mevsim donemi yok; "
+            "deseasonalize='yes' bu frekansta kullanilamaz",
+        )
     if params.deseasonalize == "auto":
         deseasonalized = (
             semantics is not None
             and semantics.stock_or_flow == "flow"
-            and n_observations >= 2 * SEASONAL_PERIOD
+            and seasonal_period is not None
+            and n_observations >= 2 * seasonal_period
         )
     elif params.deseasonalize == "yes":
-        if n_observations < 2 * SEASONAL_PERIOD:
+        if n_observations < 2 * seasonal_period:
             raise ScriptExecutionError(
                 "insufficient_data",
-                f"Deseasonalising needs at least {2 * SEASONAL_PERIOD} observations; "
+                f"Deseasonalising needs at least {2 * seasonal_period} observations; "
                 f"{column} has {n_observations} after the transform",
             )
         deseasonalized = True
@@ -202,7 +221,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
         deseasonalized = False
     base = series
     if deseasonalized:
-        residual = STL(np.asarray(series, dtype=float), period=SEASONAL_PERIOD, robust=True).fit().resid
+        residual = STL(np.asarray(series, dtype=float), period=seasonal_period, robust=True).fit().resid
         base = [float(value) for value in residual]
         warnings_tr.append(DESEASONALIZED_WARNING_TR)
 
@@ -279,6 +298,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
     summary: dict[str, object] = {
         "column": column,
         "unit": semantics.unit if semantics else "",
+        "frequency": frequency.value,
         "transform": transform,
         "deseasonalized": deseasonalized,
         "per_regime": per_regime,
@@ -307,6 +327,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
         "series_ids": series_ids,
         "column": column,
         "unit": semantics.unit if semantics else "",
+        "frequency": frequency.value,
         "transform": transform,
         "transform_origin": transform_origin,
         "method": (
@@ -321,7 +342,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
             "threshold": params.threshold,
             "mad_scale": 1.4826,
             "score_decimals": SCORE_DECIMALS,
-            **({"seasonal_period": SEASONAL_PERIOD, "stl_robust": True} if deseasonalized else {}),
+            **({"seasonal_period": seasonal_period, "stl_robust": True} if deseasonalized else {}),
         },
         "window": {"start": start, "end": end},
         "n_observations": n_observations,
@@ -332,7 +353,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
         **inherited_runtime_evidence(context),
     }
     if deseasonalized:
-        evidence["seasonal_period"] = SEASONAL_PERIOD
+        evidence["seasonal_period"] = seasonal_period
     return AnalysisPayload(
         result=ScriptResult(
             status=status,

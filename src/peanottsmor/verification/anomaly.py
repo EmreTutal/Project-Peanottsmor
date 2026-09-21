@@ -83,7 +83,13 @@ def verify_recompute(data: VerificationInput) -> VerificationCheck:
 
     base = [value for _, _, value in analysed]
     if spec["deseasonalized"]:
-        residual = STL(np.asarray(base, dtype=float), period=SEASONAL_PERIOD, robust=True).fit().resid
+        # The recipe's own `seasonal_period` (`analytics/anomaly.py`'s
+        # `evidence["seasonal_period"]`, from the frequency policy for the
+        # active table -- 12 for monthly, 4 for quarterly), not a hardcoded
+        # constant: a quarterly claim recomputed with period=12 would fail
+        # this check for a reason that has nothing to do with the claim.
+        seasonal_period = data.evidence.get("seasonal_period", SEASONAL_PERIOD)
+        residual = STL(np.asarray(base, dtype=float), period=seasonal_period, robust=True).fit().resid
         base = [float(value) for value in residual]
     if spec["per_regime"]:
         if regime_column not in data.columns:
