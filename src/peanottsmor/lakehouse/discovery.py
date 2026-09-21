@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..catalog.bank_groups import load_bank_groups
 from ..catalog.loader import load_catalog
 from ..catalog.resolve import fold, resolve_series
 from ..contracts import (
@@ -111,7 +112,12 @@ def discover_series(
         )
 
     # 2. Resolve query against filtered catalog
-    resolution = resolve_series(query, catalog=tuple(filtered_catalog), period=period)
+    resolution = resolve_series(
+        query,
+        catalog=tuple(filtered_catalog),
+        period=period,
+        bank_groups=load_bank_groups(repo_root),
+    )
 
     # Map catalog candidates to rich DiscoveryCandidate models
     meta_by_id = {item.series_id: item for item in filtered_catalog}

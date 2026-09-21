@@ -1,0 +1,174 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Banka grubu sözlüğü. Bir sorgu bir banka grubunu adlandırdığında arama o grubun serilerine daralır; birden fazla grup adlandırılırsa hepsi birlikte değerlendirilir ve hiçbiri sessizce seçilmez. Ifadeler fold() edilmis haldedir (Turkce harfler ASCII, kucuk harf). `modifiers` 'banka' ile baslayan bir bas kelimenin onunde gecer (kamu bankalari, kamu ve ozel bankalarin); `standalone` bas kelime olmadan tek basina yeten ifadelerdir. Ciplak 'sektor' bilincli olarak yoktur: 'ozel sektor kredileri' bir banka grubu degil, borclu turudur.",
+  "head_prefix": "banka",
+  "conjunctions": [
+    "ve",
+    "veya",
+    "ile",
+    "ya",
+    "da",
+    "de"
+  ],
+  "default_group_by_source": {
+    "bddk": "sektor"
+  },
+  "system_wide_group": "sektor",
+  "groups": [
+    {
+      "group_id": "sektor",
+      "series_slugs": [
+        "sektor"
+      ],
+      "series_labels": [
+        "Sektör"
+      ],
+      "modifiers": [
+        "sektor",
+        "tum",
+        "butun"
+      ],
+      "standalone": [
+        "bankacilik sektoru",
+        "banka sektoru",
+        "sektor geneli",
+        "tum bankalar",
+        "butun bankalar"
+      ]
+    },
+    {
+      "group_id": "mevduat",
+      "series_slugs": [
+        "mevduat"
+      ],
+      "series_labels": [
+        "Mevduat"
+      ],
+      "modifiers": [
+        "mevduat"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "mevduat_kamu",
+      "series_slugs": [
+        "mevduat_kamu"
+      ],
+      "series_labels": [
+        "Mevduat-Kamu",
+        "Mevduat - kamu"
+      ],
+      "modifiers": [
+        "kamu mevduat",
+        "kamusal mevduat",
+        "mevduat kamu"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "mevduat_yerli_ozel",
+      "series_slugs": [
+        "mevduat_yerli_ozel"
+      ],
+      "series_labels": [
+        "Mevduat-Yerli Özel",
+        "Mevduat - yerli özel"
+      ],
+      "modifiers": [
+        "yerli ozel mevduat",
+        "ozel mevduat",
+        "mevduat yerli ozel"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "mevduat_yabanci",
+      "series_slugs": [
+        "mevduat_yabanci"
+      ],
+      "series_labels": [
+        "Mevduat-Yabancı",
+        "Mevduat - yabancı"
+      ],
+      "modifiers": [
+        "yabanci mevduat",
+        "mevduat yabanci"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "kamu",
+      "series_slugs": [
+        "kamu"
+      ],
+      "series_labels": [
+        "Kamu"
+      ],
+      "modifiers": [
+        "kamu",
+        "kamu sermayeli",
+        "kamusal"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "yerli_ozel",
+      "series_slugs": [
+        "yerli_ozel"
+      ],
+      "series_labels": [
+        "Yerli Özel"
+      ],
+      "modifiers": [
+        "yerli ozel",
+        "ozel",
+        "ozel sektor",
+        "ozel sermayeli",
+        "yerli ozel sermayeli"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "yabanci",
+      "series_slugs": [
+        "yabanci"
+      ],
+      "series_labels": [
+        "Yabancı"
+      ],
+      "modifiers": [
+        "yabanci",
+        "yabanci sermayeli"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "katilim",
+      "series_slugs": [
+        "katilim"
+      ],
+      "series_labels": [
+        "Katılım"
+      ],
+      "modifiers": [
+        "katilim"
+      ],
+      "standalone": []
+    },
+    {
+      "group_id": "kalkinma_ve_yatirim",
+      "series_slugs": [
+        "kalkinma_ve_yatirim"
+      ],
+      "series_labels": [
+        "Kalkınma ve Yatırım"
+      ],
+      "modifiers": [
+        "kalkinma ve yatirim",
+        "kalkinma",
+        "yatirim"
+      ],
+      "standalone": []
+    }
+  ]
+}

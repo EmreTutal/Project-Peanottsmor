@@ -22,8 +22,13 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from ..contracts import CatalogStatus, SeriesCandidate, SeriesMeta, SeriesResolution
+
+if TYPE_CHECKING:
+    from .bank_groups import BankGroupVocabulary
 
 #: Turkish letters that must fold before any other comparison. `I`/`İ` are the
 #: pair that breaks naive `.lower()`, so they are handled before it runs.
@@ -67,18 +72,27 @@ def _tokens(text: str) -> frozenset[str]:
     return frozenset(fold(text).split())
 
 
-def _score(series: SeriesMeta, phrase_tokens: frozenset[str]) -> tuple[float, str]:
-    """Best evidence that `series` is what the phrase named, and why."""
+def _score(
+    series: SeriesMeta,
+    phrase_tokens: frozenset[str],
+    text: Callable[[str], str] | None = None,
+) -> tuple[float, str]:
+    """Best evidence that `series` is what the phrase named, and why.
 
+    `text`, when given, rewrites each alias and the name before comparison
+    (the bank-group path takes the series' own group label out of them).
+    """
+
+    view = text or (lambda value: value)
     best = (0.0, "")
     for alias in series.aliases:
-        alias_tokens = _tokens(alias)
+        alias_tokens = _tokens(view(alias))
         # Every word of the alias must appear. A partial alias hit is not a hit:
         # "ipotekli konut satisi" must not match on "konut satisi" alone, or the
         # narrower series would never win against the broader one.
         if alias_tokens and alias_tokens <= phrase_tokens:
             best = max(best, (_ALIAS_WEIGHT * len(alias_tokens), f"esanlamli: {alias}"))
-    overlap = _tokens(_PARENTHETICAL.sub(" ", series.name_tr)) & phrase_tokens
+    overlap = _tokens(view(_PARENTHETICAL.sub(" ", series.name_tr))) & phrase_tokens
     if len(overlap) >= _MIN_NAME_OVERLAP:
         best = max(
             best,
@@ -126,6 +140,7 @@ def resolve_series(
     *,
     catalog: tuple[SeriesMeta, ...],
     period: tuple[str, str] | None = None,
+    bank_groups: "BankGroupVocabulary | None" = None,
 ) -> SeriesResolution:
     """Resolve `phrase` against the catalog.
 
@@ -146,6 +161,29 @@ def resolve_series(
         for score, why in (_score(series, phrase_tokens),)
         if score > 0
     ]
+    if bank_groups is not None:
+        mention = bank_groups.detect(phrase)
+        if mention.groups:
+            return _resolve_for_groups(
+                mention.groups,
+                mention.content_tokens,
+                scored,
+                catalog=catalog,
+                period=period,
+                digest=digest,
+                bank_groups=bank_groups,
+            )
+    return _conclude(scored, period=period, digest=digest)
+
+
+def _conclude(
+    scored: list[tuple[SeriesMeta, float, str]],
+    *,
+    period: tuple[str, str] | None,
+    digest: str,
+) -> SeriesResolution:
+    """The verdict over already scored matches -- the rules `resolve_series` names."""
+
     if not scored:
         return SeriesResolution(
             verdict="none",
@@ -204,6 +242,102 @@ def resolve_series(
         candidates=tuple(
             _candidate(series, score, why) for series, score, why in ordered_exact
         ),
+    )
+
+
+#: How many near series a group refusal names -- enough to show where the
+#: phrase would have gone without the group, not a catalogue listing.
+_NEAR_WITHOUT_GROUP = 3
+
+
+def _resolve_for_groups(
+    groups: tuple[str, ...],
+    content_tokens: frozenset[str],
+    unfiltered: list[tuple[SeriesMeta, float, str]],
+    *,
+    catalog: tuple[SeriesMeta, ...],
+    period: tuple[str, str] | None,
+    digest: str,
+    bank_groups: "BankGroupVocabulary",
+) -> SeriesResolution:
+    """Resolve within the bank groups the phrase named, never outside them.
+
+    The group words are not evidence of what is measured: they are taken out
+    of the phrase, and each series' own group label out of its name and
+    aliases, so "kamu" cannot make every Kamu series look like a match. One
+    group resolves as usual inside that group. Several groups each keep their
+    best match and the verdict is `ambiguous` -- one series cannot answer for
+    two groups, and choosing one would drop the other silently. A named group
+    with no match is `none`, with the nearest series of other groups shown so
+    the answer can say what does exist.
+    """
+
+    by_group: dict[str, list[tuple[SeriesMeta, float, str]]] = {group: [] for group in groups}
+    for series in catalog:
+        if not bank_groups.matches(series, groups):
+            continue
+
+        def view(value: str, series: SeriesMeta = series) -> str:
+            return bank_groups.without_label(value, series)
+
+        score, why = _score(series, content_tokens, view)
+        if score <= 0:
+            continue
+        group_id = bank_groups.group_of(series) or bank_groups.document.system_wide_group
+        by_group.setdefault(group_id, []).append((series, score, why))
+
+    labels = ", ".join(groups)
+    missing = [group for group in groups if not by_group.get(group)]
+    if len(groups) == 1:
+        if not missing:
+            return _conclude(by_group[groups[0]], period=period, digest=digest)
+        near = sorted(unfiltered, key=lambda item: (-item[1], item[0].series_id))
+        return SeriesResolution(
+            verdict="none",
+            phrase_sha256=digest,
+            candidates=tuple(
+                _candidate(series, score, why)
+                for series, score, why in near[:_NEAR_WITHOUT_GROUP]
+            ),
+            reason_tr=f"Sorgudaki banka grubu ({labels}) icin eslesen kayitli seri yok",
+        )
+
+    per_group: list[list[SeriesCandidate]] = []
+    for group in groups:
+        items = by_group.get(group) or []
+        if not items:
+            continue
+        top = max(score for _, score, _ in items)
+        best = sorted(
+            (item for item in items if item[1] == top),
+            key=lambda item: (not item[0].status.usable, item[0].series_id),
+        )
+        per_group.append([_candidate(series, score, why) for series, score, why in best])
+    # Round-robin, so a reader that can show only the first few candidates
+    # still sees every named group before a second candidate of any one.
+    candidates: list[SeriesCandidate] = [
+        group_candidates[rank]
+        for rank in range(max((len(items) for items in per_group), default=0))
+        for group_candidates in per_group
+        if rank < len(group_candidates)
+    ]
+    if not candidates:
+        return SeriesResolution(
+            verdict="none",
+            phrase_sha256=digest,
+            reason_tr=f"Sorgudaki banka gruplari ({labels}) icin eslesen kayitli seri yok",
+        )
+    reason = (
+        f"Sorgu birden fazla banka grubunu adlandiriyor ({labels}); "
+        "her grup icin ayri seri secilmeli"
+    )
+    if missing:
+        reason += f"; {', '.join(missing)} icin eslesen seri yok"
+    return SeriesResolution(
+        verdict="ambiguous",
+        phrase_sha256=digest,
+        candidates=tuple(candidates),
+        reason_tr=reason,
     )
 
 
