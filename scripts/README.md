@@ -18,7 +18,8 @@ tutulan veri dizinlerine yazılır.
 
 Backfill'lerin ürettiği Silver, katalog ve manifest dosyaları Git'e girmez;
 yeni bir klon yalnız küçük örnek veriyi görür. Aynı veriyi başka bir makineye
-taşımak için (`gh` kurulu ve `gh auth login` yapılmış olmalı):
+taşımak için GitHub CLI gerekir (`winget install --id GitHub.cli`, ardından
+yeni bir terminalde `gh auth login`):
 
 ```bash
 # Veriyi üreten makinede
