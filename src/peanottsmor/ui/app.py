@@ -382,8 +382,7 @@ def main() -> None:
     st.title("peanøttsmør")
     st.subheader("Agentic Data Analytics")
     st.caption(
-        "Soruyu anlayan, önce plan kuran, gerekli veri ve araçları çalıştıran, "
-        "sonuçları doğrulayan ve kanıtlarıyla sunan analitik ajan."
+        "kendimi şanslı hissetiyorum."
     )
 
     try:
