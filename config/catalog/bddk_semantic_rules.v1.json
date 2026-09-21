@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "classification_revision": "bddk-semantics-2026-09-21.1",
+  "authoritative_metadata_url": "https://www.bddk.org.tr/BultenDosyalari/Home/Index/Aylik-MetaVeri",
+  "probe": {
+    "periods": ["2024-12", "2025-01", "2025-02", "2025-12", "2026-01", "2026-02"],
+    "yearly_reset_max_january_to_december_ratio": 0.5,
+    "required_supporting_transitions": 2
+  },
+  "monthly": {
+    "year_to_date_flow_tables": ["Kar Zarar"],
+    "ratio_tables": ["Rasyolar", "Yurt Dışı Şube Rasyoları"],
+    "stock_tables": [
+      "Bilanço",
+      "Bilanço Dışı İşlemler",
+      "Diğer Bilgiler",
+      "KOBİ Kredileri",
+      "Krediler",
+      "Likidite Durumu",
+      "Menkul Kıymetler",
+      "Mevduat Türler İtibarıyla",
+      "Mevduat Türler İtibarıyla (Haziran 2010 öncesi)",
+      "Mevduat Vade İtibarıyla",
+      "Mevduat Vade İtibarıyla (Eylül 2011 öncesi)",
+      "Sektörel Kredi Dağılımı",
+      "Sendikasyon Seküritizasyon Kredileri",
+      "Sermaye Yeterliliği",
+      "Tüketici Kredileri",
+      "Yabancı Para Pozisyonu"
+    ],
+    "ratio_name_terms": ["oranı", "rasyosu", "rasyo"],
+    "count_tables": ["Diğer Bilgiler"],
+    "thousand_try_tables": ["Sektörel Kredi Dağılımı"]
+  },
+  "weekly": {
+    "stock_tables": [
+      "Bankalarda Saklanan Menkul Değerler - 1",
+      "Bankalarda Saklanan Menkul Değerler - 2",
+      "Bilanço Dışı İşlemler",
+      "Diğer Bilanço Kalemleri",
+      "Krediler",
+      "Menkul Değerler",
+      "Mevduat",
+      "Takipteki Alacaklar",
+      "Yabancı Para Pozisyonu"
+    ]
+  },
+  "finturk": {
+    "stock_table_codes": ["1", "2", "3", "4", "7"],
+    "ratio_table_codes": ["5"],
+    "mixed_table_code": "6",
+    "mixed_stock_item_codes": ["SubeSayisi"],
+    "mixed_ratio_item_units": {
+      "KisiBasiNakdiKredi": "TRY_per_person",
+      "KisiBasiTakiptekiAlacak": "TRY_per_person",
+      "KisiBasiTasarrufMevduati": "TRY_per_person",
+      "KisiBasiToplamMevduat": "TRY_per_person",
+      "SubeyeDusenNufus": "people_per_branch"
+    }
+  }
+}

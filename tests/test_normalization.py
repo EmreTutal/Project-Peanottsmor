@@ -74,6 +74,26 @@ class BddkMonthlyParserTests(unittest.TestCase):
             observations[0].source_ref, f"{INGEST_ID}:Json.data.rows[0].cell[3]"
         )
 
+    def test_named_total_column_does_not_silently_read_tp(self) -> None:
+        payload = {
+            "success": True,
+            "Json": {
+                "colNames": ["Banka", "Yıl", "Ay", "TP", "YP", "Toplam", "Sira"],
+                "data": {"rows": [{"cell": ["Sektör", 2026, 1, 100, 20, 120, 1]}]},
+            },
+        }
+        observations = parse_monthly_report(
+            content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            ingest_id=INGEST_ID,
+            snapshot_id=SNAPSHOT_ID,
+            series_id="housing_credit_balance",
+            unit="milyon TL",
+            value_columns=("TOPLAM",),
+        )
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0].value, 120)
+        self.assertTrue(observations[0].source_ref.endswith("cell[5]"))
+
     def test_duplicate_month_is_refused(self) -> None:
         payload = {
             "success": True,

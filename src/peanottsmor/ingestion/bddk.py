@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 from urllib.parse import urlencode
 from urllib.request import Request
 
@@ -34,12 +35,24 @@ def fetch_monthly_raw(
     report_url: str = DEFAULT_REPORT_URL,
     timeout_seconds: float = 60,
     http_send: Callable[..., HttpResponse] = send,
+    allow_empty: bool = False,
+    ingest_id: str | None = None,
+    parties: Sequence[str] | None = None,
 ) -> StoredResponse:
+    """Archive one report response unchanged.
+
+    `parties` asks for several parties in one response (`taraf[]`, one row per
+    party and month, the party's label in each row's first cell); without it
+    the single `party` is sent as before.
+    """
     _validate_month_range(start_year, start_month, end_year, end_month)
-    if not item_column.isdigit():
+    if not re.fullmatch(r"\d+(?:,\d+)*", item_column):
         raise ValueError("BDDK kalem sütun kimliği sayısal olmalıdır")
     if not party.isdigit() or not period.isdigit():
         raise ValueError("BDDK taraf ve periyot kimlikleri sayısal olmalıdır")
+    party_codes = tuple(parties) if parties is not None else ()
+    if parties is not None and (not party_codes or not all(code.isdigit() for code in party_codes)):
+        raise ValueError("BDDK taraf listesi boş olmayan sayısal kimliklerden oluşmalıdır")
     if currency not in {"TL", "USD"}:
         raise ValueError("BDDK para birimi TL veya USD olmalıdır")
 
@@ -50,11 +63,13 @@ def fetch_monthly_raw(
         "bitisAy": str(end_month),
         "periyot": period,
         "paraBirimi": currency,
-        "taraf": party,
         "kalemSutun": item_column,
         "gosterimTuru": "grid",
     }
-    body = urlencode(form).encode("ascii")
+    party_fields = (
+        [("taraf[]", code) for code in party_codes] if party_codes else [("taraf", party)]
+    )
+    body = urlencode([*form.items(), *party_fields]).encode("ascii")
     request = Request(
         report_url,
         data=body,
@@ -67,7 +82,7 @@ def fetch_monthly_raw(
     )
     started_at = utc_now()
     response = http_send(request, timeout_seconds=timeout_seconds)
-    payload = _validate_report_response(response.content)
+    payload = _validate_report_response(response.content, allow_empty=allow_empty)
     row_count = len(payload["Json"]["data"]["rows"])
 
     return write_raw_and_manifest(
@@ -81,7 +96,10 @@ def fetch_monthly_raw(
             "method": "POST",
             "url": report_url,
             "landing_page_url": LANDING_PAGE_URL,
-            "parameters": form,
+            "parameters": {
+                **form,
+                **({"taraf[]": list(party_codes)} if party_codes else {"taraf": party}),
+            },
             "credentials_included": False,
         },
         response_record={
@@ -91,10 +109,11 @@ def fetch_monthly_raw(
             "validated_row_count": row_count,
         },
         started_at=started_at,
+        ingest_id=ingest_id,
     )
 
 
-def _validate_report_response(content: bytes) -> dict:
+def _validate_report_response(content: bytes, *, allow_empty: bool = False) -> dict:
     try:
         payload = json.loads(content)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -102,7 +121,7 @@ def _validate_report_response(content: bytes) -> dict:
     if payload.get("success") is not True:
         raise ValueError(f"BDDK raporu başarısız: {payload.get('error', 'bilinmeyen hata')}")
     rows = payload.get("Json", {}).get("data", {}).get("rows")
-    if not isinstance(rows, list) or not rows:
+    if not isinstance(rows, list) or (not rows and not allow_empty):
         raise ValueError("BDDK yanıtında veri satırı yok")
     return payload
 

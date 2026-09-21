@@ -6,14 +6,64 @@ import hashlib
 import json
 import os
 import re
+import threading
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 
 SAFE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
+
+T = TypeVar("T")
+
+
+class RateLimiter:
+    """Space calls evenly across threads so a bulk run stays polite to a source."""
+
+    def __init__(self, calls_per_minute: int) -> None:
+        if calls_per_minute < 1:
+            raise ValueError("calls_per_minute pozitif olmalı")
+        self._interval = 60.0 / calls_per_minute
+        self._next = 0.0
+        self._lock = threading.Lock()
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            delay = max(0.0, self._next - now)
+            self._next = max(now, self._next) + self._interval
+        if delay:
+            time.sleep(delay)
+
+
+def call_with_retries(
+    call: Callable[[], T],
+    *,
+    attempts: int = 3,
+    backoff_seconds: float = 2.0,
+    limiter: RateLimiter | None = None,
+    retry_on: tuple[type[BaseException], ...] = (OSError, TimeoutError),
+) -> T:
+    """Run a network call, retrying transient failures with linear backoff.
+
+    Only `retry_on` errors are retried; a bad response (`ValueError` from a
+    validator) fails at once, because asking again will not change it.
+    """
+
+    for attempt in range(attempts):
+        if limiter is not None:
+            limiter.wait()
+        try:
+            return call()
+        except retry_on as exc:
+            # An existing ingest id is a state conflict, not a flaky network.
+            if isinstance(exc, FileExistsError) or attempt + 1 == attempts:
+                raise
+            time.sleep(backoff_seconds * (attempt + 1))
+    raise AssertionError("unreachable")
 
 
 @dataclass(frozen=True)
