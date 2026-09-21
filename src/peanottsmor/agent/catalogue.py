@@ -19,12 +19,6 @@ from ..catalog import load_catalog
 from ..contracts import CatalogStatus, MeasureType, SeriesMeta
 from ..tools.registry import TOOL_REGISTRY
 
-#: Re-exported under the name the rest of `agent/` already imports (plan
-#: validation, executor dispatch): the registry itself now lives in
-#: `tools/registry.py`, one dict instead of a menu-side and a dispatch-side
-#: copy of the same tool metadata.
-TOOL_CAPABILITIES = TOOL_REGISTRY
-
 _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
     "lakehouse": {
         "series_ids": "aşağıdaki katalogdan kayıtlı seri id listesi (en az 1)",
@@ -177,7 +171,7 @@ def _format_property_description(
 
 def _build_action_menu() -> dict[str, dict[str, object]]:
     menu: dict[str, dict[str, object]] = {}
-    for action_name, capability in TOOL_CAPABILITIES.items():
+    for action_name, capability in TOOL_REGISTRY.items():
         schema = capability.params_model.model_json_schema()
         properties: dict[str, Any] = schema.get("properties", {})
         required_fields = set(schema.get("required", ()))

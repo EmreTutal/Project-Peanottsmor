@@ -5,7 +5,6 @@ series catalog is under `data/catalog/`. Keys come from the environment (`.env` 
 
 | Path | Holds | Read by |
 |---|---|---|
-| `capabilities.v1.json` | per-question support status and the evidence each claim rests on | `ui/app.py`, `tests/test_capability_matrix.py` |
 | `catalog/sources.json` | the source registry: which source ids a catalog row may name | `catalog/loader.py` |
 | `domains/finance/column_semantics.json` | what a finance column measures and what it is derived from; the core discovers any `domains/*` record generically | `analytics/column_semantics.py` |
 | `web/source_policy.v1.json` | which domains and paths count as official (`official_only / official_first / open_web`) | `web/source_policy.py`, `tools/web_url.py` |

@@ -46,7 +46,7 @@ from ..tools import (
 )
 from ..tools.boundary import invalid_arguments_summary
 from ..tools._analytics import ToolInvocation
-from ..tools.registry import TOOL_REGISTRY as TOOL_CAPABILITIES
+from ..tools.registry import TOOL_REGISTRY
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
 from .sql_bridge import TablePreservationError, check_table_preserved, loaded_artifact_to_arrow
@@ -77,7 +77,7 @@ def _normalise_optional_null_arguments(action: ToolAgentAction) -> ToolAgentActi
     deduplication fingerprints the call that will actually be validated.
     """
 
-    fields = TOOL_CAPABILITIES[action.action].params_model.model_fields
+    fields = TOOL_REGISTRY[action.action].params_model.model_fields
     arguments = dict(action.arguments)
     for name, value in tuple(arguments.items()):
         field = fields.get(name)
@@ -986,7 +986,7 @@ def _analytics_outcome(
             active=active,
         )
 
-    runner = TOOL_CAPABILITIES[action.action].handler
+    runner = TOOL_REGISTRY[action.action].handler
 
     ctx = mp.get_context("spawn")
     parent_conn, child_conn = ctx.Pipe()

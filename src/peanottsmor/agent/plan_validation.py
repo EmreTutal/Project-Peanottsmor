@@ -20,7 +20,7 @@ this module does not duplicate it as a plan-time guess about ordering.
 
 from __future__ import annotations
 
-from .catalogue import TOOL_CAPABILITIES
+from ..tools.registry import TOOL_REGISTRY
 from .contracts import (
     AnalysisPlan,
     DeliverableSpec,
@@ -54,8 +54,8 @@ def validate_analysis_plan(
             if deliv_id not in deliverable_map:
                 return False, f"Adım {step.id!r} tanımsız bir teslimi işaret ediyor: {deliv_id!r}."
             deliv = deliverable_map[deliv_id]
-            if step.tool in TOOL_CAPABILITIES:
-                allowed_produces = TOOL_CAPABILITIES[step.tool].produces
+            if step.tool in TOOL_REGISTRY:
+                allowed_produces = TOOL_REGISTRY[step.tool].produces
                 if deliv.kind not in allowed_produces:
                     return (
                         False,
@@ -71,13 +71,14 @@ def validate_analysis_plan(
                 f"Zorunlu teslim {deliv.id!r} ({deliv.description_tr}) hiçbir adım tarafından karşılanmıyor.",
             )
 
-    # 2. Analytical tools require a matching `analysis` deliverable -- a
-    # question that only wants a table/column/flag does not get anomaly /
-    # change_detection / causality as unrequested enrichment.
+    # 2. An analytical registry entry requires a matching `analysis`
+    # deliverable.  This is derived from `produces`, not a second, stale
+    # hand-maintained list of analysis tool names.
     has_analysis_deliverable = any(d.kind == "analysis" for d in plan.deliverables)
     if not has_analysis_deliverable:
         for step in plan.steps:
-            if step.tool in ("causality", "change_detection", "anomaly"):
+            spec = TOOL_REGISTRY.get(step.tool)
+            if spec is not None and "analysis" in spec.produces:
                 return (
                     False,
                     f"Soru yalnızca tablo/özet istediği için {step.tool!r} "
@@ -142,9 +143,9 @@ def validate_plan_step(
 
     deliverable_map = {d.id: d for d in plan.deliverables}
     for deliv_id in action.outputs_for:
-        if deliv_id in deliverable_map and action.action in TOOL_CAPABILITIES:
+        if deliv_id in deliverable_map and action.action in TOOL_REGISTRY:
             deliv = deliverable_map[deliv_id]
-            allowed_produces = TOOL_CAPABILITIES[action.action].produces
+            allowed_produces = TOOL_REGISTRY[action.action].produces
             if deliv.kind not in allowed_produces:
                 return (
                     False,

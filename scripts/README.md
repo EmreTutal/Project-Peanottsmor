@@ -8,6 +8,7 @@ edilebilir komutları içerir. Ürün iş mantığı `src/peanottsmor/` altında
 - `build_medallion_evds_rate.py`: EVDS konut kredisi faiz serisinin Bronze → Silver → Gold dilimini kurar.
 - `validate_day1_handoff.py`: ilk veri paketinin checksum ve manifest bütünlüğünü doğrular.
 - `generate_q19_fixture.py`: güvenli web/OCR geliştirmesi için yerel fixture üretir.
+- `evaluate_agent.py`: G01'i gerçek offline plan→araç→gözlem→cevap hattından geçirip makine-okunur kabul kaydı üretir; canlı model sonucu değildir.
 - `day1_handoff/`: ilk temiz veri paketini yeniden üretmeye yarayan tarihsel veri scriptleri.
 
 Anahtarlar yalnız ortamdan okunur; script çıktıları `runtime/` veya Git dışında

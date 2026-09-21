@@ -12,33 +12,17 @@ fails here instead of surfacing as a live run stuck in a loop.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import get_args
 
 from peanottsmor.agent.catalogue import ACTIONS_TR, ready_series_catalogue
-from peanottsmor.contracts import WebSearchArgs, WebUrlArgs
-from peanottsmor.tools import LakehouseToolRequest
-from peanottsmor.tools.anomaly import RequestParams as AnomalyParams
-from peanottsmor.tools.causality import RequestParams as CausalityParams
-from peanottsmor.tools.change_detection import RequestParams as ChangeDetectionParams
-from peanottsmor.tools.compute import RequestParams as ComputeParams
+from peanottsmor.contracts import ToolName
+from peanottsmor.tools.registry import TOOL_REGISTRY
 
 ROOT = Path(__file__).resolve().parents[1]
 
-#: Every tool action's own request-params model. `answer`/`stop` are control
-#: actions the loop resolves itself and carry no `arguments`, so they are not
-#: in this table -- `ACTIONS_TR` covers them, this test does not need to.
-_PARAMS_MODELS = {
-    "lakehouse": LakehouseToolRequest,
-    "web_search": WebSearchArgs,
-    "web_url": WebUrlArgs,
-    "compute": ComputeParams,
-    "anomaly": AnomalyParams,
-    "change_detection": ChangeDetectionParams,
-    "causality": CausalityParams,
-}
-
-
 def test_every_tool_actions_required_fields_are_named_in_the_catalogue() -> None:
-    for action_name, model in _PARAMS_MODELS.items():
+    for action_name, spec in TOOL_REGISTRY.items():
+        model = spec.params_model
         schema = model.model_json_schema()
         required = set(schema.get("required", ()))
         told = set(ACTIONS_TR[action_name]["alanlar"])
@@ -60,7 +44,8 @@ def test_menu_enums_and_defaults_match_pydantic_schema() -> None:
     """Every enum option and default value declared in a Pydantic params model
     must be programmatically reflected in ACTIONS_TR['alanlar']."""
 
-    for action_name, model in _PARAMS_MODELS.items():
+    for action_name, spec in TOOL_REGISTRY.items():
+        model = spec.params_model
         schema = model.model_json_schema()
         properties = schema.get("properties", {})
         required_fields = set(schema.get("required", ()))
@@ -98,6 +83,12 @@ def test_menu_enums_and_defaults_match_pydantic_schema() -> None:
                 assert "zorunlu" in desc, (
                     f"{action_name}.{field_name} zorunlu alanı menüde 'zorunlu' olarak belirtilmemiş: {desc!r}"
                 )
+
+
+def test_registry_and_public_tool_contract_have_the_same_names() -> None:
+    """The typed public boundary and the executable registry stay in lockstep."""
+
+    assert set(TOOL_REGISTRY) == set(get_args(ToolName))
 
 
 

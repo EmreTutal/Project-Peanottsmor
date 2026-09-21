@@ -25,6 +25,7 @@ from peanottsmor.agent.contracts import (
     TOOL_ACTION_NAMES,
     ToolAgentAction,
 )
+from peanottsmor.agent.loop import run_agent
 from peanottsmor.agent.planner import MiaAgentPlanner, PlannerUnavailableError
 from peanottsmor.config import Settings
 from peanottsmor.config.settings import (
@@ -33,6 +34,8 @@ from peanottsmor.config.settings import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+from support.agent import NPL, TOTAL_CREDIT, make_runtime
 
 
 class FakeCompletions:
@@ -50,6 +53,27 @@ class FakeCompletions:
 class FakeClient:
     def __init__(self, content: str) -> None:
         self.chat = SimpleNamespace(completions=FakeCompletions(content))
+
+
+class SequencedCompletions:
+    """Fake provider replies that still travel through MIA's prompt/parser path."""
+
+    def __init__(self, contents: list[str]) -> None:
+        self.contents = list(contents)
+        self.calls: list[dict[str, object]] = []
+
+    def create(self, **kwargs: object):
+        self.calls.append(kwargs)
+        if not self.contents:
+            raise AssertionError("fake provider received an unexpected extra request")
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=self.contents.pop(0)))]
+        )
+
+
+class SequencedFakeClient:
+    def __init__(self, contents: list[str]) -> None:
+        self.chat = SimpleNamespace(completions=SequencedCompletions(contents))
 
 
 def _settings() -> Settings:
@@ -305,6 +329,58 @@ def test_plan_prompt_carries_the_series_catalogue_and_active_table() -> None:
     context = json.loads(sent)
     assert context["series_catalogue"] == list(catalogue)
     assert context["active_table"] == {"columns": ["period", "x"]}
+
+
+def test_mock_mia_provider_drives_a_real_plan_tool_observation_answer_loop(tmp_path: Path) -> None:
+    """A fake provider is not a scripted planner: prompt construction, JSON
+    parsing, plan binding, context feedback, and the real lakehouse call all
+    execute before the deterministic completion gate accepts the answer."""
+
+    plan = {
+        "version": 1,
+        "question_summary_tr": "Kredi tablosunu getir",
+        "deliverables": [
+            {"id": "table", "description_tr": "Kredi tablosu", "required": True, "kind": "table"},
+        ],
+        "steps": [
+            {"id": "s1", "tool": "lakehouse", "purpose_tr": "Tabloyu getir", "outputs_for": ["table"]},
+        ],
+    }
+    replies = [
+        json.dumps({"action": "plan", "thought_tr": "Plan kuruyorum", "goal_tr": "Plan", "plan": plan}),
+        json.dumps(
+            {
+                "action": "lakehouse",
+                "thought_tr": "Kayıtlı serileri getiriyorum",
+                "goal_tr": "Tablo",
+                "planned_step_id": "s1",
+                "outputs_for": ["table"],
+                "arguments": {
+                    "series_ids": [NPL, TOTAL_CREDIT],
+                    "start_month": "2021-01",
+                    "end_month": "2021-06",
+                },
+            }
+        ),
+        json.dumps({"action": "answer", "thought_tr": "Teslim tamam", "goal_tr": "Cevap"}),
+    ]
+    client = SequencedFakeClient(replies)
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    result = run_agent(
+        "kredi tablosunu getir",
+        planner=planner,
+        runtime=make_runtime(tmp_path),
+    )
+
+    assert result.answer.status.value == "ok"
+    assert [observation.action for observation in result.transcript] == ["plan", "lakehouse", "answer"]
+    assert len(client.chat.completions.calls) == 3
+    second_context = json.loads(client.chat.completions.calls[1]["messages"][1]["content"])
+    third_context = json.loads(client.chat.completions.calls[2]["messages"][1]["content"])
+    assert second_context["current_plan"] == plan
+    assert third_context["steps_so_far"][-1]["action"] == "lakehouse"
+    assert third_context["steps_so_far"][-1]["table_ref"] == "t1"
 
 
 class RaisingCompletions:

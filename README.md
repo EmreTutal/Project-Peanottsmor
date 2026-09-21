@@ -42,26 +42,16 @@ kullanılacaksa `WEB_SEARCH_BACKEND=searxng` ve `SEARXNG_BASE_URL` ayarlanır.
 
 ## Araçlar
 
-Modelin çağırabileceği tool adları `src/peanottsmor/agent/catalogue.py` içinde
-tanımlıdır ve yalnız şunlardır:
-
-| Tool | Ne yapar |
-|---|---|
-| `lakehouse` | Kayıtlı seri id'lerini ve ay aralığını tek tabloya getirir |
-| `web_search` | Lakehouse'ta olmayan bilgi için aday kaynak listesi döner |
-| `web_url` | Bir adresi getirip okur; HTML, PDF, Excel ve görselden metin/tablo çıkarır |
-| `compute` | Aktif tablodan sütun türetir: oran, yüzde değişim, fark, baz endeks, reel dönüşüm, koşullu işaret |
-| `anomaly` | Bir sütunda aykırı ayları işaretler |
-| `change_detection` | Bir sütunda trend/seviye kırılmalarını bulur |
-| `causality` | İki sütun arasında gecikmeli ilişkiyi test eder |
-
-Yeni bir tool eklemek bu katalog ile `agent/executor.py` içindeki dağıtımı
-genişletmek demektir; çekirdeğin geri kalanı değişmez.
+Modelin çağırabileceği araçlar, parametre sözleşmeleri ve çalıştırıcıları tek
+kaynak olarak `src/peanottsmor/tools/registry.py` içinde tanımlıdır. Bu yüzey;
+katalog/lakehouse, güvenli web-belge çıkarımı, SQL ve hesaplama, anomali/
+kırılma/gecikmeli ilişki/korelasyon analizi ile tablo-grafik-HTML rapor
+sunumunu kapsar. Ajan menüsü bu kayıttan üretilir.
 
 ## Temel dizinler
 
 - `src/peanottsmor/agent/`: planlama, plan doğrulama, tool yürütme, bütçe ve tamamlama kapısı.
-- `src/peanottsmor/tools/`: lakehouse, web, compute, anomaly, change detection ve causality sınırları.
+- `src/peanottsmor/tools/`: katalog/lakehouse, güvenli web-belge, SQL, hesaplama, analitik ve görselleştirme sınırları.
 - `src/peanottsmor/analytics/`: public tool'ların kullandığı operatörler ve analitik yöntemler.
 - `src/peanottsmor/lakehouse/`: katalogdaki serileri güvenli tablolara materialize eder.
 - `src/peanottsmor/verification/`: her yayımlanan sonucu üreticisinden bağımsız yeniden hesaplar.
@@ -89,7 +79,6 @@ anahtarlar ve indirilen ham dosyalar Git dışında tutulur.
 Çalışan davranışın kaynağı kod, testler ve `config/` altındaki makine-okunur
 kayıtlardır; Markdown dosyaları runtime girdisi değildir.
 
-- Soru bazında destek durumu: `config/capabilities.v1.json`
-- Public tool sözleşmeleri: `src/peanottsmor/agent/catalogue.py`
+- Public tool sözleşmeleri ve çalıştırıcıları: `src/peanottsmor/tools/registry.py`
 - Tool yürütme ve doğrulama: `src/peanottsmor/agent/executor.py` ve `src/peanottsmor/verification/`
-- Kanonik soru fixture'ı: `tests/fixtures/agent_questions_v1.json`
+- Regresyon soru fixture'ı: `tests/fixtures/agent_questions_v1.json`

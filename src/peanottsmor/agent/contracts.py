@@ -13,55 +13,29 @@ progress line only.
 from __future__ import annotations
 
 import json
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, ValidationError, model_validator
 
-from ..contracts import ActiveArtifactRef, ExecutionStatus
+from ..contracts import ActiveArtifactRef, ExecutionStatus, ToolName
 
+ToolActionName = ToolName
+
+# Tool names have one typed declaration at the public tool boundary
+# (`contracts/tool.py`). Agent actions add only their four control actions;
+# repeating the complete tool list here made a registry addition easy to
+# expose in one layer while silently omitting it in another.
 AgentActionName = Literal[
-    "lakehouse",
-    "web_search",
-    "web_url",
-    "compute",
-    "anomaly",
-    "change_detection",
-    "causality",
-    "catalog",
-    "sql",
+    ToolActionName,
     "answer",
     "stop",
     "plan",
     "revise_plan",
 ]
 
-ToolActionName = Literal[
-    "lakehouse",
-    "web_search",
-    "web_url",
-    "compute",
-    "anomaly",
-    "change_detection",
-    "causality",
-    "catalog",
-    "sql",
-]
-
 #: Actions that dispatch to a real tool call. `answer` and `stop` are
 #: control actions the loop itself resolves.
-TOOL_ACTION_NAMES: frozenset[str] = frozenset(
-    {
-        "lakehouse",
-        "web_search",
-        "web_url",
-        "compute",
-        "anomaly",
-        "change_detection",
-        "causality",
-        "catalog",
-        "sql",
-    }
-)
+TOOL_ACTION_NAMES: frozenset[str] = frozenset(get_args(ToolActionName))
 
 #: Measured against MIA live: a valid `lakehouse` call's own `thought_tr`
 #: reaches 182 characters describing which two series and why. The old caps
@@ -569,6 +543,11 @@ class AgentObservation(BaseModel):
     #: by this ref, never by its long `artifact_id` (P02 section 4.2: "kısa
     #: ref'leri sunucu üretir; model yalnız kendisine gösterilmiş ref'i kullanır").
     table_ref: str | None = None
+    #: A server-assigned short document reference (doc1, doc2) for a
+    #: document published by web_url. Only this reference may cross from
+    #: one document operation to the next; raw URLs and artifact identifiers
+    #: do not enter the planner protocol.
+    document_ref: str | None = None
 
     # Step runtime measurements (in milliseconds)
     planned_ms: float = 0.0

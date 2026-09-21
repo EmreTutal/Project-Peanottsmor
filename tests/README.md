@@ -8,6 +8,7 @@ Test süiti ürünün tek agentic akışını ve bu akışın çağırdığı s�
 - `test_analytics_tools.py`, analitik yöntem ve verifier testleri: compute,
   anomaly, change detection ve causality.
 - `test_web_*`, `test_safe_fetch.py`, `test_security_*`: güvenli web ve parser sınırları.
+- `test_goal_scenarios.py`, `test_evaluate_agent.py`: çekirdek uçtan uca akışlar ve offline değerlendirme kaydı.
 - veri/handoff testleri: sürümlü tabloların şema, kapsama ve checksum kontrolleri.
 
 Kanonik soru listesi, recipe selector, eski CLI/LangGraph yolu ve Day 2 batch

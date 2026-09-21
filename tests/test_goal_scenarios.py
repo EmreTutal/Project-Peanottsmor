@@ -2,12 +2,10 @@
 real tool chain -- `run_agent` over the actual executor, lakehouse reads,
 compute operators, and artifact store, never a stubbed verifier.
 
-Only the scenarios coverable with P01's tool set (`lakehouse`, `compute`,
-`web_search`, `web_url`, `anomaly`, `change_detection`, `causality`) are
-exercised here. G02 (SQL), G12-G14 (structured document extraction) and the
-other SQL/OCR-dependent scenarios wait for `tools/sql.py` and
-`tools/document.py` (P02/P03) and are not stubbed here as empty or skipped
-tests -- AGENTS.md and this plan both rule that out.
+This file keeps the cross-boundary acceptance paths together; focused SQL,
+web-security, parser, OCR, and UI regressions remain beside their respective
+boundaries. Every scenario here still reaches real production handlers and an
+artifact store rather than a pre-computed answer.
 
 Runtime decisions in `agent/` never read this file, its fixtures, or any
 question text; any evaluation JSON this file's runs are compared against
@@ -216,9 +214,9 @@ def test_g10_revision_cannot_delete_a_required_deliverable_to_fake_success(tmp_p
     assert result.answer.status is not ExecutionStatus.OK
 
 
-def test_g15_correlation_chart_and_report_use_the_same_published_table(tmp_path: Path) -> None:
-    """G15: association and presentation consume the observed table ref, never
-    model-supplied values, and both presentation artifacts stay bound to it."""
+def test_g15_g20_correlation_and_presentation_use_the_same_published_table(tmp_path: Path) -> None:
+    """G15/G20: analysis and presentation consume the observed table ref,
+    never model-supplied values; CSV, chart, and report share that version."""
 
     runtime = make_runtime(tmp_path)
 
@@ -307,6 +305,12 @@ def test_g15_correlation_chart_and_report_use_the_same_published_table(tmp_path:
         artifact_id=table_ref.artifact_id, version=table_ref.version
     )
     assert artifacts["report"].parent == artifacts["chart"].parent
+    table_path = runtime.artifact_store.root / table_ref.artifact_id / f"v{table_ref.version:04d}" / "table.csv"
+    chart_path = runtime.artifact_store.root / artifacts["chart"].artifact_id / f"v{artifacts['chart'].version:04d}" / "chart.svg"
+    report_path = runtime.artifact_store.root / artifacts["report"].artifact_id / f"v{artifacts['report'].version:04d}" / "report.html"
+    assert table_path.is_file()
+    assert chart_path.is_file()
+    assert report_path.is_file()
     correlation = next(obs for obs in result.transcript if obs.action == "correlation")
     assert correlation.verified_answer_tr is not None
 
