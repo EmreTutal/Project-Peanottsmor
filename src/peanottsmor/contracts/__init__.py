@@ -10,6 +10,22 @@ from .approval import (
     DecisionKind,
     UserDecision,
 )
+from .plan import (
+    AnalysisPlan,
+    ExecutionRef,
+    InputBinding,
+    PlanStep,
+    RecipePlanStep,
+    SeriesResolutionRef,
+    ToolPlanStep,
+    ValidatedPlanRef,
+)
+from .run import (
+    AnalysisRunState,
+    ExecutionAttempt,
+    Phase,
+    RunOutcome,
+)
 from .catalog import CatalogStatus, SeriesCandidate, SeriesMeta, SeriesResolution
 from .lakehouse import (
     CatalogResolutionRef,
@@ -84,6 +100,19 @@ from .web import (
 )
 
 __all__ = [
+    "AnalysisPlan",
+    "ExecutionRef",
+    "InputBinding",
+    "PlanStep",
+    "RecipePlanStep",
+    "SeriesResolutionRef",
+    "ToolPlanStep",
+    "ValidatedPlanRef",
+    "AnalysisRunState",
+    "ExecutionAttempt",
+    "Phase",
+    "RunOutcome",
+
     "DatasetKind",
     "DatasetSnapshot",
     "PanelTable",

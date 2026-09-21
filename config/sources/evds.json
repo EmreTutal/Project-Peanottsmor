@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "adapter_id": "evds",
+  "source_id": "evds",
+  "catalog_url": "https://evds3.tcmb.gov.tr/tumSeriler",
+  "service_base_url": "https://evds3.tcmb.gov.tr/igmevdsms-dis",
+  "api_key_environment_variable": "EVDS_API_KEY",
+  "api_key_transport": "key request header",
+  "response_format": "json",
+  "decimal_separator": ".",
+  "allowed_datasets": [
+    "evds_monthly",
+    "evds_usd_weekly",
+    "evds_bist_gold_monthly",
+    "evds_housing_loan_rate",
+    "tcmb_policy_rate_monthly"
+  ],
+  "series_code_pattern": "^[A-Za-z0-9._]+$",
+  "fetch_date_format": "%d-%m-%Y"
+}

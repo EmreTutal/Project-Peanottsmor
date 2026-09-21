@@ -1,0 +1,7 @@
+# Private SearXNG instance. JSON must be enabled for GET /search?format=json.
+# Compose publishes 127.0.0.1 only; do not point the app at a public instance.
+use_default_settings: true
+search:
+  formats:
+    - html
+    - json

@@ -66,7 +66,32 @@ class VerifierRegistryError(RuntimeError):
     """A plan named a verifier the runtime cannot execute."""
 
 
+from .append_series import (
+    CATALOG_VALUES_ID as APPEND_CATALOG_VALUES_ID,
+    EXTERNAL_VALUES_ID as APPEND_EXTERNAL_VALUES_ID,
+    PARENT_WINDOW_ID as CONTINUATION_WINDOW_ID,
+    verify_catalog_values as verify_append_catalog_values,
+    verify_external_values as verify_append_external_values,
+    verify_parent_window_preserved as verify_continuation_window,
+)
+from .flexible_series import (
+    EXTERNAL_ID as FLEXIBLE_EXTERNAL_ID,
+    REGISTERED_ID as FLEXIBLE_REGISTERED_ID,
+    verify_external_table,
+    verify_registered_table,
+)
+from .frequency import (
+    VERIFIER_ID as FREQUENCY_RULE_ID,
+    verify_frequency_rule_applied,
+)
+
 VERIFIERS: dict[str, Verifier] = {
+    FREQUENCY_RULE_ID: verify_frequency_rule_applied,
+    FLEXIBLE_REGISTERED_ID: verify_registered_table,
+    FLEXIBLE_EXTERNAL_ID: verify_external_table,
+    APPEND_CATALOG_VALUES_ID: verify_append_catalog_values,
+    APPEND_EXTERNAL_VALUES_ID: verify_append_external_values,
+    CONTINUATION_WINDOW_ID: verify_continuation_window,
     EVIDENCE_ID: verify_evidence_binding,
     SERIES_ID: verify_series_binding,
     CHANGE_POINT_RECOMPUTE_ID: verify_change_point_recompute,
