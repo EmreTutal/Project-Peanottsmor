@@ -268,6 +268,95 @@ EXPLANATIONS: dict[str, str] = {
         "göstermedim. Bu bizim tarafımızdaki bir bütünlük sorunu; kayıt "
         "düzeltildiğinde aynı soru yeniden çalıştırılabilir."
     ),
+    # --- SQL tool (tools/sql.py, lakehouse/sql.py, verification/sql.py) ----
+    # None of these carry the library's own detail: the exact SQL syntax or
+    # AST node that was refused is model-facing debugging information, not
+    # something the person asking wrote themselves.
+    "sql_too_many_inputs": (
+        "Sorgu, izin verilenden fazla tablo referansı kullanmaya çalıştı, bu "
+        "yüzden çalıştırmadım. Daha az kaynağı birleştiren bir sorgu aynı "
+        "soruyu genellikle cevaplayabilir."
+    ),
+    "sql_syntax_invalid": (
+        "Çalıştırılmak istenen SQL ifadesi ayrıştırılamadı, bu yüzden "
+        "çalıştırmadım. Bu bizim tarafımızdaki bir sorgu kurma hatası; aynı "
+        "soru geçerli bir sorguyla yeniden denenebilir."
+    ),
+    "sql_multiple_statements": (
+        "Tek çağrıda birden fazla SQL ifadesi verildi, bu yüzden hiçbirini "
+        "çalıştırmadım. Bu ürün her çağrıda tam olarak bir sorgu çalıştırır."
+    ),
+    "sql_statement_not_select": (
+        "Yalnız veri okuyan (SELECT) sorgular çalıştırılabilir. Verilerin "
+        "değiştirilmesini veya sistem ayarlarının okunmasını isteyen bir "
+        "ifade çalıştırılmadı."
+    ),
+    "sql_recursive_cte_unsupported": (
+        "Kendine referans veren (recursive) sorgular şu an desteklenmiyor, bu "
+        "yüzden çalıştırmadım. Aynı sonuca genellikle recursive olmayan bir "
+        "sorguyla da ulaşılabilir."
+    ),
+    "sql_node_unsupported": (
+        "Sorgu, güvenli olduğu doğrulanmış SQL öğeleri listesinin dışında bir "
+        "yapı içeriyordu, bu yüzden çalıştırmadım. Bu bizim tarafımızdaki bir "
+        "sorgu kurma sınırı."
+    ),
+    "sql_function_unsupported": (
+        "Sorgu, desteklenen fonksiyon listesinin dışında bir fonksiyon "
+        "kullanmaya çalıştı, bu yüzden çalıştırmadım. Bu bizim tarafımızdaki "
+        "bir sorgu kurma sınırı."
+    ),
+    "sql_table_function_unsupported": (
+        "Sorgu, disk veya ağdan dosya okuyan bir tablo fonksiyonu kullanmaya "
+        "çalıştı, bu yüzden çalıştırmadım. Bu araç yalnız kayıtlı tablolar "
+        "üzerinde çalışır."
+    ),
+    "sql_table_reference_invalid": (
+        "Sorgu, şema veya katalog adıyla nitelenmiş bir tablo adı kullanmaya "
+        "çalıştı, bu yüzden çalıştırmadım. Bu araç yalnız verilen tablo "
+        "referanslarını tanır."
+    ),
+    "unknown_table_ref": (
+        "Sorgu, kendisine verilmemiş bir tablo referansını kullanmaya "
+        "çalıştı, bu yüzden çalıştırmadım. Sorgu yalnız açıkça verilen "
+        "tabloları okuyabilir."
+    ),
+    "sql_join_type_unsupported": (
+        "Sorgu desteklenmeyen bir JOIN türü kullanmaya çalıştı, bu yüzden "
+        "çalıştırmadım. Yalnız açık eşitlik koşullu INNER veya LEFT JOIN "
+        "kabul edilir."
+    ),
+    "sql_join_condition_required": (
+        "Sorgudaki bir JOIN açık bir eşitlik koşulu taşımıyordu, bu yüzden "
+        "çalıştırmadım. Örtük (virgülle) birleştirme veya USING(...) kabul "
+        "edilmiyor."
+    ),
+    "sql_join_many_to_many_unsupported": (
+        "Sorgudaki birleştirme anahtarı en az bir tarafta tekil değildi, bu "
+        "yüzden çalıştırmadım. Bire-bir olmayan birleştirmeler ilk sürümde "
+        "yanlış çoğaltılmış satırlar üretebileceği için desteklenmiyor."
+    ),
+    "sql_input_too_large": (
+        "Sorguya verilen tabloların toplam boyutu izin verilen sınırı aştı, "
+        "bu yüzden çalıştırmadım. Daha dar bir dönem veya daha az seriyle "
+        "aynı soru genellikle cevaplanabilir."
+    ),
+    "sql_output_too_large": (
+        "Sorgunun sonucu izin verilen satır veya boyut sınırını aştı, bu "
+        "yüzden tam sonucu kesip eksik göstermek yerine çalıştırmayı "
+        "durdurdum. Daha dar bir sorgu (ek filtre, agregasyon) aynı soruyu "
+        "genellikle cevaplayabilir."
+    ),
+    "sql_execution_failed": (
+        "Politikadan geçen sorgu çalıştırma sırasında başarısız oldu, bu "
+        "yüzden sonucu göstermedim. Bu bizim tarafımızdaki bir çalıştırma "
+        "sorunu; aynı soru yeniden denenebilir."
+    ),
+    "table_preservation_violated": (
+        "Çalışma tablosunu genişletmesi istenen sorgu, önceden yayımlanmış "
+        "satır veya sütunlardan birini kaybetti ya da değiştirdi, bu yüzden "
+        "sonucu aktif tablo yapmadım. Önceki tablo değişmeden kalıyor."
+    ),
     "claim_rendering_blocked": (
         "Hesap tamamlandı ama sonucun bağımsız doğrulaması geçmedi, bu yüzden "
         "sayıları göstermiyorum. Doğrulamayı geçmemiş bir sonucu sunmak, bu "

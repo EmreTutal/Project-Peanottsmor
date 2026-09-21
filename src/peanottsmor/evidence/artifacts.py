@@ -23,6 +23,7 @@ from ..contracts import (
     AnalysisPayload,
     ScriptRef,
     SeriesTable,
+    SqlTableArtifactMetadata,
     TableArtifactMetadata,
     VERIFIED_LIMITATION_CODES,
 )
@@ -180,9 +181,33 @@ class ArtifactStore:
         version_dir = self.root / ref.artifact_id / f"v{ref.version:04d}"
         result_path = version_dir / "result.json"
         metadata_path = version_dir / "metadata.json"
+        sql_metadata_path = version_dir / "sql_metadata.json"
         table_path = version_dir / "table.csv"
         if not table_path.is_file():
             raise ArtifactStoreError("missing_context", "Active artifact does not exist")
+        if sql_metadata_path.is_file():
+            sql_metadata = SqlTableArtifactMetadata.model_validate_json(
+                sql_metadata_path.read_text(encoding="utf-8")
+            )
+            if (sql_metadata.artifact_id, sql_metadata.version) != (ref.artifact_id, ref.version):
+                raise ArtifactStoreError(
+                    "data_precondition_failed", "Artifact record names a different version"
+                )
+            if sql_metadata.table.sha256 != file_sha256(table_path):
+                raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+            with table_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                reader = csv.DictReader(handle)
+                rows = tuple(reader)
+                columns = tuple(reader.fieldnames or ())
+            return LoadedArtifact(
+                ref=ref,
+                producer=None,
+                rows=rows,
+                columns=columns,
+                tool=sql_metadata.producer,
+                parent=sql_metadata.parent,
+                evidence=_read_evidence(version_dir, sql_metadata.evidence),
+            )
         if result_path.is_file():
             answer = AnswerResponse.model_validate_json(result_path.read_text(encoding="utf-8"))
             if answer.error_code in VERIFIED_LIMITATION_CODES:
@@ -466,6 +491,89 @@ def publish_table(
             preview=tuple(dict(row) for row in table.rows[:PREVIEW_ROWS]),
         )
         (temp / "metadata.json").write_text(
+            canonical_json(metadata.model_dump(mode="json", exclude_none=True)),
+            encoding="utf-8",
+            newline="\n",
+        )
+        os.replace(temp, target)
+        return metadata
+    except Exception:
+        if temp.exists():
+            shutil.rmtree(temp)
+        raise
+
+
+def publish_sql_table(
+    store: "ArtifactStore",
+    *,
+    run_id: str,
+    columns: tuple[str, ...],
+    rows: tuple[dict[str, object], ...],
+    query: str,
+    input_refs: tuple[str, ...],
+    parent: ActiveArtifactRef | None = None,
+    artifact_id: str | None = None,
+    created_at_utc: str | None = None,
+) -> SqlTableArtifactMetadata:
+    """Write one `sql`-tool table version, exactly as it was returned.
+
+    Versioning is the same rule every other table publisher in this module
+    follows: same `artifact_id`, the next free version, `parent` set, and an
+    existing version directory is a refusal rather than an overwrite.
+    """
+
+    if not rows:
+        raise ArtifactStoreError("execution_failed", "Sorgu sonucu bos; yayimlanacak satir yok")
+    if parent is None:
+        identity = artifact_id or f"artifact_{uuid.uuid4().hex}"
+        artifact_dir = store.root / identity
+        version = 1
+    else:
+        identity = parent.artifact_id
+        artifact_dir = store.root / identity
+        version = _next_version(artifact_dir, parent)
+
+    target = artifact_dir / f"v{version:04d}"
+    if target.exists():
+        raise ArtifactStoreError("execution_failed", "Artifact version already exists")
+
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    store.temp_root.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=f"{identity}_v{version:04d}_", dir=store.temp_root))
+    try:
+        table_path = temp / "table.csv"
+        with table_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(columns)
+            for row in rows:
+                writer.writerow([_csv_cell(row.get(name)) for name in columns])
+
+        final_relative = Path("data") / "artifacts" / identity / f"v{version:04d}"
+        table_ref = ArtifactRef(
+            artifact_id=identity,
+            version=version,
+            kind="table",
+            relative_path=(final_relative / "table.csv").as_posix(),
+            media_type="text/csv",
+            sha256=file_sha256(table_path),
+            parent=parent,
+        )
+
+        metadata = SqlTableArtifactMetadata(
+            artifact_id=identity,
+            version=version,
+            created_at_utc=created_at_utc
+            or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            run_id=run_id,
+            table=table_ref,
+            parent=parent,
+            row_count=len(rows),
+            columns=columns,
+            input_refs=input_refs,
+            query=query,
+            preview=tuple(dict(row) for row in rows[:PREVIEW_ROWS]),
+        )
+        (temp / "sql_metadata.json").write_text(
             canonical_json(metadata.model_dump(mode="json", exclude_none=True)),
             encoding="utf-8",
             newline="\n",

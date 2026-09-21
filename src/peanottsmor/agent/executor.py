@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+import pyarrow as pa
 from pydantic import ValidationError
 
 from ..contracts import (
@@ -26,13 +27,23 @@ from ..contracts import (
     WebSearchArgs,
     WebUrlArgs,
 )
-from ..evidence.artifacts import LoadedArtifact
-from ..tools import LakehouseToolRequest, run_lakehouse, run_web_search, run_web_url
+from ..evidence.artifacts import LoadedArtifact, publish_sql_table
+from ..tools import (
+    CatalogToolRequest,
+    LakehouseToolRequest,
+    SqlToolRequest,
+    run_catalog,
+    run_lakehouse,
+    run_sql,
+    run_web_search,
+    run_web_url,
+)
 from ..tools.boundary import invalid_arguments_summary
 from ..tools._analytics import ToolInvocation
 from ..tools.registry import TOOL_REGISTRY as TOOL_CAPABILITIES
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
+from .sql_bridge import TablePreservationError, check_table_preserved, loaded_artifact_to_arrow
 
 
 @dataclass(frozen=True)
@@ -472,6 +483,259 @@ def _web_url_outcome(
     )
 
 
+def _catalog_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    runtime: ToolRuntime,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = CatalogToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("catalog parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+
+    t_exec_start = time.perf_counter()
+    call = run_catalog(request, catalog=runtime.catalog)
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=result.status,
+            summary=result.summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            total_ms=total_ms,
+        ),
+        active=None,
+    )
+
+
+def _render_sql_summary_tr(execution) -> str:
+    """A deterministic Turkish sentence for a one-off SQL summary/count.
+
+    Not a second verification of the query's arithmetic -- SQL's own
+    execution is the computation (`verification/sql.py` recomputes nothing)
+    -- only a faithful statement of what it returned, so a `summary`
+    deliverable has a real claim to quote instead of a bare row count with
+    no values in it.
+    """
+
+    if execution.row_count == 0:
+        return "Sorgu hiç satır döndürmedi."
+    first_row = ", ".join(f"{col}={execution.rows[0].get(col)}" for col in execution.columns)
+    if execution.row_count == 1:
+        return f"Sorgu sonucu: {first_row}."
+    return f"Sorgu {execution.row_count} satır döndürdü; ilk satır: {first_row}."
+
+
+def _sql_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    run_id: str,
+    table_refs: dict[str, ActiveArtifactRef],
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = SqlToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("sql parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    unknown_refs = [ref for ref in request.inputs if ref not in table_refs]
+    if unknown_refs:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="unknown_table_ref",
+                warnings_tr=(
+                    f"Bilinmeyen tablo ref'i: {', '.join(unknown_refs)}. "
+                    "Yalnız önceki bir adımın gözleminde gösterilen table_ref kullanılabilir.",
+                ),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    t_exec_start = time.perf_counter()
+    try:
+        loaded_tables = {
+            ref: runtime.artifact_store.load(table_refs[ref]) for ref in request.inputs
+        }
+        arrow_tables = {
+            ref: loaded_artifact_to_arrow(loaded) for ref, loaded in loaded_tables.items()
+        }
+    except Exception as exc:  # artifact store / conversion failure, not a policy refusal
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.ERROR,
+                error_code="execution_failed",
+                warnings_tr=(str(exc),),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    call = run_sql(request, tables=arrow_tables)
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+
+    if result.status is not ExecutionStatus.OK or call.verified is None:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=result.status,
+                summary=result.summary,
+                error_code=result.error_code,
+                warnings_tr=tuple(result.warnings_tr),
+                planned_ms=planned_ms,
+                executed_ms=executed_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    execution = call.verified.execution
+    new_active = active
+    published_table = None
+    t_pub_start = time.perf_counter()
+
+    if request.preserve_current_table:
+        if active is None:
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.INVALID,
+                    error_code="missing_context",
+                    warnings_tr=(
+                        "preserve_current_table=true için aktif bir tablo gerekiyor.",
+                    ),
+                    planned_ms=planned_ms,
+                    executed_ms=executed_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+        result_rows = tuple({col: row.get(col) for col in execution.columns} for row in execution.rows)
+        result_arrow = pa.table(
+            {col: [row.get(col) for row in result_rows] for col in execution.columns}
+        )
+        try:
+            check_table_preserved(parent=loaded_artifact_to_arrow(active), result=result_arrow)
+        except TablePreservationError as exc:
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.INVALID,
+                    error_code=exc.error_code,
+                    warnings_tr=(str(exc),),
+                    planned_ms=planned_ms,
+                    executed_ms=executed_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+
+        try:
+            metadata = publish_sql_table(
+                runtime.artifact_store,
+                run_id=run_id,
+                columns=execution.columns,
+                rows=result_rows,
+                query=request.query,
+                input_refs=request.inputs,
+                parent=active.ref,
+            )
+        except Exception as exc:
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.ERROR,
+                    error_code="artifact_publish_timeout",
+                    warnings_tr=(f"Artifact yayını başarısız oldu: {exc}",),
+                    planned_ms=planned_ms,
+                    executed_ms=executed_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+        new_active = runtime.artifact_store.load(metadata.active_ref)
+        published_table = metadata.table
+
+    verified_answer_tr = (
+        None if request.preserve_current_table else _render_sql_summary_tr(execution)
+    )
+    published_ms = (time.perf_counter() - t_pub_start) * 1000.0
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=ExecutionStatus.OK,
+            summary=result.summary,
+            artifact_ids=(published_table.artifact_id,) if published_table else (),
+            verified_answer_tr=verified_answer_tr,
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            published_ms=published_ms,
+            total_ms=total_ms,
+        ),
+        active=new_active,
+        published_table=published_table,
+    )
+
+
 def _worker_exec(pipe, runner, arguments, repo_root, active, run_id):
     try:
         call = runner(
@@ -699,6 +963,7 @@ def execute_action(
     budget: AgentBudget,
     run_id: str,
     planned_ms: float = 0.0,
+    table_refs: dict[str, ActiveArtifactRef] | None = None,
 ) -> ActionOutcome:
     """Run one action for real, or refuse it inside an observation."""
     action = _normalise_optional_null_arguments(action)
@@ -720,6 +985,7 @@ def execute_action(
         budget=budget,
         run_id=run_id,
         planned_ms=planned_ms,
+        table_refs=table_refs or {},
     )
     # A call rejected purely on its own arguments never ran -- its
     # fingerprint must stay free so a corrected retry of the same step is
@@ -746,6 +1012,7 @@ def _dispatch(
     budget: AgentBudget,
     run_id: str,
     planned_ms: float,
+    table_refs: dict[str, ActiveArtifactRef],
 ) -> ActionOutcome:
     if action.action == "lakehouse":
         return _lakehouse_outcome(
@@ -758,6 +1025,20 @@ def _dispatch(
     if action.action == "web_url":
         return _web_url_outcome(
             action, step_index=step_index, runtime=runtime, budget=budget, run_id=run_id, planned_ms=planned_ms
+        )
+    if action.action == "catalog":
+        return _catalog_outcome(
+            action, step_index=step_index, runtime=runtime, planned_ms=planned_ms
+        )
+    if action.action == "sql":
+        return _sql_outcome(
+            action,
+            step_index=step_index,
+            active=active,
+            runtime=runtime,
+            run_id=run_id,
+            table_refs=table_refs,
+            planned_ms=planned_ms,
         )
 
     # compute / anomaly / change_detection / causality: require active table

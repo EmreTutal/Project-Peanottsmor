@@ -76,3 +76,49 @@ class TableArtifactMetadata(BaseModel):
     @property
     def active_ref(self) -> ActiveArtifactRef:
         return ActiveArtifactRef(artifact_id=self.artifact_id, version=self.version)
+
+
+class SqlTableArtifactMetadata(BaseModel):
+    """The sidecar for one `sql`-tool-published table version.
+
+    Deliberately not `TableArtifactMetadata`: that record's `columns`/
+    `derived_columns` describe a column by its registered series or by a
+    named, versioned operator, neither of which a freeform SQL result has.
+    Forcing an arbitrary SQL column through `TableColumn`/`DerivedColumn`
+    would mean inventing a unit or a measure type nobody confirmed --
+    exactly what `Goal_Uygulama_Plani.md` P02 item 10 rules out ("Bilinmeyen
+    türetilmiş birim metadata'da unknown olur"). This record keeps only
+    plain column names and the exact query + input refs that produced them;
+    per-column semantics, when any are actually known, travel separately in
+    the version's `runtime_column_semantics` evidence, never invented here.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    artifact_id: str
+    version: int = Field(ge=1)
+    created_at_utc: str
+    producer_kind: Literal["tool"] = "tool"
+    producer: str = Field(min_length=1, default="sql")
+
+    run_id: str = Field(min_length=1)
+
+    table: ArtifactRef
+    evidence: ArtifactRef | None = None
+    parent: ActiveArtifactRef | None = None
+
+    row_count: int = Field(ge=0)
+    columns: tuple[str, ...] = ()
+
+    #: The exact call that produced this version: the short refs given as
+    #: `inputs` and the SQL text itself, recorded together as P02 item 8
+    #: requires ("SQL+input ref+output birlikte kaydedilir").
+    input_refs: tuple[str, ...] = ()
+    query: str = ""
+
+    #: First rows, for a shape check. Never a dataset.
+    preview: tuple[dict[str, object], ...] = ()
+
+    @property
+    def active_ref(self) -> ActiveArtifactRef:
+        return ActiveArtifactRef(artifact_id=self.artifact_id, version=self.version)

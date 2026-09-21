@@ -25,12 +25,16 @@ from ..analytics.change_detection import ChangePointParams
 from ..analytics.compute import ApplyOperatorParams
 from ..contracts import WebSearchArgs, WebUrlArgs
 from . import (
+    CatalogToolRequest,
     LakehouseToolRequest,
+    SqlToolRequest,
     run_anomaly,
+    run_catalog,
     run_causality,
     run_change_detection,
     run_compute,
     run_lakehouse,
+    run_sql,
     run_web_search,
     run_web_url,
 )
@@ -151,5 +155,36 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         negative_intent_tags=frozenset({"ratio", "growth"}),
         default_timeout_seconds=25.0,
         mutates_table=False,
+    ),
+    "catalog": ToolSpec(
+        name="catalog",
+        description_tr=(
+            "Kayıtlı seri kataloğunda serbest metin arama (search) veya verilen "
+            "id'ler için tam açıklama (describe) yapar; her tur bütün kataloğu göstermez."
+        ),
+        params_model=CatalogToolRequest,
+        handler=run_catalog,
+        requires_active_table=False,
+        produces=frozenset({"evidence"}),
+        intent_tags=frozenset({"search", "discover", "describe", "catalog"}),
+        negative_intent_tags=frozenset(),
+        default_timeout_seconds=10.0,
+        mutates_table=False,
+    ),
+    "sql": ToolSpec(
+        name="sql",
+        description_tr=(
+            "Verilen tablo ref'leri üzerinde tek bir güvenli SELECT sorgusu "
+            "çalıştırır (DuckDB, SQLGlot politikasıyla denetlenmiş); dosya, "
+            "URL veya verilmemiş bir tabloya erişemez."
+        ),
+        params_model=SqlToolRequest,
+        handler=run_sql,
+        requires_active_table=False,
+        produces=frozenset({"table", "summary", "evidence"}),
+        intent_tags=frozenset({"sql", "query", "join", "aggregate", "count"}),
+        negative_intent_tags=frozenset(),
+        default_timeout_seconds=30.0,
+        mutates_table=True,
     ),
 }

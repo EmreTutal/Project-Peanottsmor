@@ -137,6 +137,29 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "approval_required": ExecutionStatus.INVALID,
     "source_policy_violation": ExecutionStatus.INVALID,
     "source_rate_limited": ExecutionStatus.INVALID,
+    # `tools/sql.py`/`lakehouse/sql.py`/`verification/sql.py`: every one of
+    # these names something a planner can state differently -- a different
+    # ref, a single statement, a narrower SELECT, an aggregated join key --
+    # except a genuine execution crash or a timeout, which are ours to retry
+    # or give up on, not the caller's to repair by asking differently.
+    "sql_too_many_inputs": ExecutionStatus.INVALID,
+    "sql_syntax_invalid": ExecutionStatus.INVALID,
+    "sql_multiple_statements": ExecutionStatus.INVALID,
+    "sql_statement_not_select": ExecutionStatus.INVALID,
+    "sql_recursive_cte_unsupported": ExecutionStatus.INVALID,
+    "sql_node_unsupported": ExecutionStatus.INVALID,
+    "sql_function_unsupported": ExecutionStatus.INVALID,
+    "sql_table_function_unsupported": ExecutionStatus.INVALID,
+    "sql_table_reference_invalid": ExecutionStatus.INVALID,
+    "unknown_table_ref": ExecutionStatus.INVALID,
+    "sql_join_type_unsupported": ExecutionStatus.INVALID,
+    "sql_join_condition_required": ExecutionStatus.INVALID,
+    "sql_join_many_to_many_unsupported": ExecutionStatus.INVALID,
+    "sql_input_too_large": ExecutionStatus.INVALID,
+    "sql_output_too_large": ExecutionStatus.INVALID,
+    "sql_execution_failed": ExecutionStatus.ERROR,
+    "table_preservation_violated": ExecutionStatus.INVALID,
+    "timeout": ExecutionStatus.ERROR,
     # Web boundary: caller-policy refusals.
     "url_invalid": ExecutionStatus.INVALID,
     "url_policy_denied": ExecutionStatus.INVALID,

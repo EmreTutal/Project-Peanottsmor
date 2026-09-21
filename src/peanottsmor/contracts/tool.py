@@ -26,6 +26,10 @@ ToolName = Literal[
     # column most questions ask about, so it is a seventh public tool name
     # rather than a script id the model would otherwise have no way to reach.
     "compute",
+    # P02 additions (Goal_Uygulama_Plani.md): bounded catalog discovery and a
+    # policy-checked, DuckDB-executed SQL query over tables the agent already holds.
+    "catalog",
+    "sql",
 ]
 
 class ToolRequest(BaseModel):

@@ -21,6 +21,7 @@ from .boundary import (
 )
 from ._analytics import AnalyticsCall
 from .anomaly import TOOL_NAME as ANOMALY_TOOL_NAME, run_anomaly
+from .catalog import TOOL_NAME as CATALOG_TOOL_NAME, CatalogCall, CatalogToolRequest, run_catalog
 from .causality import TOOL_NAME as CAUSALITY_TOOL_NAME, run_causality
 from .change_detection import TOOL_NAME as CHANGE_DETECTION_TOOL_NAME, run_change_detection
 from .compute import TOOL_NAME as COMPUTE_TOOL_NAME, run_compute
@@ -30,32 +31,41 @@ from .lakehouse import (
     LakehouseToolRequest,
     run_lakehouse,
 )
+from .sql import TOOL_NAME as SQL_TOOL_NAME, SqlCall, SqlToolRequest, run_sql
 from .web_search import WebSearchCall, run_web_search
 from .web_url import WebUrlCall, run_web_url
 
 __all__ = [
     "ANOMALY_TOOL_NAME",
     "AnalyticsCall",
+    "CATALOG_TOOL_NAME",
     "CAUSALITY_TOOL_NAME",
     "CHANGE_DETECTION_TOOL_NAME",
     "COMPUTE_TOOL_NAME",
     "CRASH_ERROR_CODE",
+    "CatalogCall",
+    "CatalogToolRequest",
     "LAKEHOUSE_TOOL_NAME",
     "LakehouseCall",
     "LakehouseToolRequest",
+    "SQL_TOOL_NAME",
     "SUMMARY_BYTE_LIMIT",
     "SUMMARY_NOT_SERIALISABLE_ERROR_CODE",
     "SUMMARY_TOO_LARGE_ERROR_CODE",
+    "SqlCall",
+    "SqlToolRequest",
     "ToolOutcome",
     "call_tool",
     "combine_script_results",
     "declared_error_code",
     "refusal_result",
     "run_anomaly",
+    "run_catalog",
     "run_causality",
     "run_change_detection",
     "run_compute",
     "run_lakehouse",
+    "run_sql",
     "status_for_error_code",
     "tool_result",
     "WebSearchCall",

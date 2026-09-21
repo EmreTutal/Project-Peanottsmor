@@ -27,6 +27,8 @@ AgentActionName = Literal[
     "anomaly",
     "change_detection",
     "causality",
+    "catalog",
+    "sql",
     "answer",
     "stop",
     "plan",
@@ -41,6 +43,8 @@ ToolActionName = Literal[
     "anomaly",
     "change_detection",
     "causality",
+    "catalog",
+    "sql",
 ]
 
 #: Actions that dispatch to a real tool call. `answer` and `stop` are
@@ -54,6 +58,8 @@ TOOL_ACTION_NAMES: frozenset[str] = frozenset(
         "anomaly",
         "change_detection",
         "causality",
+        "catalog",
+        "sql",
     }
 )
 
@@ -181,15 +187,7 @@ class ToolAgentAction(_BaseAction):
     ...) -- this layer only fixes the envelope shape, the same split
     `tools/boundary.py` already draws between the envelope and the library."""
 
-    action: Literal[
-        "lakehouse",
-        "web_search",
-        "web_url",
-        "compute",
-        "anomaly",
-        "change_detection",
-        "causality",
-    ]
+    action: ToolActionName
     planned_step_id: str = Field(min_length=1)
     outputs_for: tuple[str, ...] = ()
     arguments: dict[str, object] = Field(default_factory=dict)
@@ -565,6 +563,12 @@ class AgentObservation(BaseModel):
     verified_answer_tr: str | None = None
     planned_step_id: str | None = None
     outputs_for: tuple[str, ...] = ()
+    #: The short ref (`t1`, `t2`, ...) this step's own published table was
+    #: registered under, when it published one. `sql`'s `inputs` and a later
+    #: `lakehouse`/`compute`/`sql` step's own continuation both name a table
+    #: by this ref, never by its long `artifact_id` (P02 section 4.2: "kısa
+    #: ref'leri sunucu üretir; model yalnız kendisine gösterilmiş ref'i kullanır").
+    table_ref: str | None = None
 
     # Step runtime measurements (in milliseconds)
     planned_ms: float = 0.0

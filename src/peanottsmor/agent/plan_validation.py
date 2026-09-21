@@ -24,11 +24,8 @@ from .catalogue import TOOL_CAPABILITIES
 from .contracts import (
     AnalysisPlan,
     DeliverableSpec,
-    ToolActionName,
     ToolAgentAction,
 )
-
-TABLE_PRODUCING_TOOLS: frozenset[ToolActionName] = frozenset({"lakehouse", "web_url", "compute"})
 
 
 class PlanValidationError(RuntimeError):

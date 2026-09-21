@@ -13,5 +13,15 @@
   "max_consecutive_unproductive": 3,
   "max_search_calls": 3,
   "max_document_fetches": 6,
-  "max_ocr_pages": 5
+  "max_ocr_pages": 5,
+  "sql": {
+    "description": "Goal_Uygulama_Plani.md P02 item 7. Enforced by lakehouse/sql.py's own defaults (this block documents them; changing it does not yet reconfigure the tool).",
+    "max_input_refs": 8,
+    "max_query_runtime_seconds": 30.0,
+    "max_threads": 2,
+    "max_memory": "512MB",
+    "max_input_bytes": 67108864,
+    "max_output_rows": 100000,
+    "max_output_bytes": 33554432
+  }
 }

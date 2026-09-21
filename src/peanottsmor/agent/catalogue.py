@@ -81,6 +81,27 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "start_month": "YYYY-MM, opsiyonel pencere başı",
         "end_month": "YYYY-MM, opsiyonel pencere sonu",
     },
+    "catalog": {
+        "operation": "search | describe (zorunlu)",
+        "query": "yalnız search için serbest metin arama ifadesi (en az 2 karakter)",
+        "limit": "yalnız search için en fazla sonuç sayısı (1-10)",
+        "series_ids": "yalnız describe için tam açıklaması istenen seri id listesi",
+    },
+    "sql": {
+        "inputs": (
+            "önceki bir adımın gözleminde gösterilen table_ref listesi "
+            "(örn. t1, t2); en fazla 8 ref"
+        ),
+        "query": (
+            "tek bir SELECT (veya WITH ... SELECT) sorgusu; DuckDB lehçesi; "
+            "yalnız inputs'taki ref'leri ve sorgudaki CTE adlarını okur"
+        ),
+        "preserve_current_table": (
+            "true ise sonuç yeni çalışma tablosu olur ve aktif tablonun tüm "
+            "satır/sütunlarını korumalıdır; false ise (varsayılan) sonuç tek "
+            "seferlik özet/sayımdır ve aktif tablo değişmez"
+        ),
+    },
 }
 
 

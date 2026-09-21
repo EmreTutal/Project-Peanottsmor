@@ -44,7 +44,7 @@ from .evidence import (
     VerifiedValue,
 )
 from .execution import ExecutionResult
-from .artifacts import PREVIEW_ROWS, TableArtifactMetadata
+from .artifacts import PREVIEW_ROWS, SqlTableArtifactMetadata, TableArtifactMetadata
 from .mvp import (
     ActiveArtifactRef,
     AnswerResponse,
@@ -90,6 +90,7 @@ __all__ = [
     "PeriodEncoding",
     "SeriesBinding",
     "SeriesTable",
+    "SqlTableArtifactMetadata",
     "TableArtifactMetadata",
     "TableColumn",
     "AnalysisAssertion",

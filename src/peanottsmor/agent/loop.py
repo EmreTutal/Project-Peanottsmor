@@ -285,8 +285,23 @@ def run_agent(
     verified_deliverable_ids: set[str] = set()
 
     active: LoadedArtifact | None = None
+    # Short refs (`t1`, `t2`, ...) every published table gets, so a later
+    # `sql` step can name one without ever seeing its real `artifact_id`
+    # (Goal_Uygulama_Plani.md P02 section 4.2). The carried-over table from a
+    # prior conversation turn already counts as one.
+    table_refs: dict[str, ActiveArtifactRef] = {}
+    next_table_ref_n = 1
+
+    def _assign_table_ref(ref: ActiveArtifactRef) -> str:
+        nonlocal next_table_ref_n
+        name = f"t{next_table_ref_n}"
+        next_table_ref_n += 1
+        table_refs[name] = ref
+        return name
+
     if initial_active_artifact is not None:
         active = runtime.artifact_store.load(initial_active_artifact)
+        _assign_table_ref(initial_active_artifact)
 
     current_plan: AnalysisPlan | None = None
     state: LoopState = "NEEDS_PLAN"
@@ -711,12 +726,20 @@ def run_agent(
             budget=budget,
             run_id=run_id,
             planned_ms=planned_ms,
+            table_refs=table_refs,
         )
         active = outcome.active
         observations.append(outcome.observation)
         assert current_plan is not None
         if outcome.published_table is not None:
             published_tables[outcome.published_table.artifact_id] = outcome.published_table
+            new_ref = _assign_table_ref(
+                ActiveArtifactRef(
+                    artifact_id=outcome.published_table.artifact_id,
+                    version=outcome.published_table.version,
+                )
+            )
+            observations[-1] = observations[-1].model_copy(update={"table_ref": new_ref})
         if outcome.document is not None:
             documents.append(outcome.document)
 
