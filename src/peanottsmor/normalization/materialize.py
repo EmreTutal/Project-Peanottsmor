@@ -29,12 +29,18 @@ from pathlib import Path
 from ..contracts import Frequency, Observation
 from ..validation.dataset import file_sha256
 from .parsers.common import ParseError
-from .parsers.bddk import parse_monthly_report
+from .parsers.bddk import (
+    parse_finturk_report,
+    parse_monthly_report,
+    parse_weekly_report,
+)
 from .parsers.evds import parse_series_response
 
 #: The parser this Silver was produced by. Bumped when its output would change.
 EVDS_PARSER_ID = "evds.parse_series_response@1"
 BDDK_PARSER_ID = "bddk.parse_monthly_report@1"
+BDDK_WEEKLY_PARSER_ID = "bddk.parse_weekly_report@1"
+FINTURK_PARSER_ID = "bddk.parse_finturk_report@1"
 
 MANIFESTS_DIR = Path("data") / "manifests" / "ingestion"
 SILVER_ROOT = Path("data") / "normalized"
@@ -49,6 +55,7 @@ SILVER_COLUMNS = (
     "value",
     "unit",
     "quality_status",
+    "dimensions",
     "source_ref",
 )
 
@@ -202,6 +209,7 @@ def _observations_csv(observations: list[Observation]) -> bytes:
                 "" if item.value is None else repr(item.value),
                 item.unit,
                 item.quality_status.value,
+                json.dumps(item.dimensions, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
                 item.source_ref,
             ]
         )
@@ -326,8 +334,8 @@ def materialize_bddk_silver(
     try:
         bronze = read_bronze(repo_root, ingest_id)
         bronze_evidence = {"bronze_sha256": bronze.raw_sha256}
-        if bronze.source != "bddk":
-            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir BDDK çekimi değil")
+        if bronze.source != "bddk" or bronze.manifest.get("family") != "monthly":
+            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir BDDK aylık çekimi değil")
         observations = parse_monthly_report(
             content=bronze.content,
             ingest_id=ingest_id,
@@ -347,9 +355,149 @@ def materialize_bddk_silver(
             raise
         raise MedallionError("silver", "parse_failed", str(exc)) from exc
 
+    return _publish_bddk_silver(
+        repo_root=repo_root,
+        bronze=bronze,
+        observations=observations,
+        series_id=series_id,
+        unit=unit,
+        frequency=Frequency.MONTHLY,
+        parser_id=BDDK_PARSER_ID,
+        parser_checks=("cell_layout_validated",),
+        dimensions_metadata={"party": party, "currency_dimension": currency},
+    )
+
+
+def materialize_bddk_weekly_silver(
+    repo_root: Path,
+    ingest_id: str,
+    *,
+    series_id: str,
+    unit: str,
+    item_column: str,
+    party: str = "sektor",
+    currency: str = "TOPLAM",
+    week_anchor: str = "end",
+) -> SilverSnapshot:
+    """Parse a completed BDDK weekly Bronze response into native weekly Silver."""
+
+    repo_root = repo_root.resolve()
+    bronze_evidence: dict[str, object] = {}
+    try:
+        bronze = read_bronze(repo_root, ingest_id)
+        bronze_evidence = {"bronze_sha256": bronze.raw_sha256}
+        if bronze.source != "bddk" or bronze.manifest.get("family") != "weekly":
+            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir BDDK haftalık çekimi değil")
+        observations = parse_weekly_report(
+            content=bronze.content,
+            ingest_id=ingest_id,
+            snapshot_id=f"bronze:{bronze.raw_sha256}",
+            series_id=series_id,
+            unit=unit,
+            item_column=item_column,
+            party=party,
+            currency=currency,
+            week_anchor=week_anchor,
+        )
+    except (MedallionError, ParseError) as exc:
+        stage = exc.stage if isinstance(exc, MedallionError) else "silver"
+        quarantine(repo_root, source="bddk", ingest_id=ingest_id, stage=stage, error=exc, evidence=bronze_evidence)
+        if isinstance(exc, MedallionError):
+            raise
+        raise MedallionError("silver", "parse_failed", str(exc)) from exc
+
+    return _publish_bddk_silver(
+        repo_root=repo_root,
+        bronze=bronze,
+        observations=observations,
+        series_id=series_id,
+        unit=unit,
+        frequency=Frequency.WEEKLY,
+        parser_id=BDDK_WEEKLY_PARSER_ID,
+        parser_checks=("reviewed_weekly_html_table", "native_weekly_frequency"),
+        dimensions_metadata={"party": party, "currency_dimension": currency, "item_column": item_column},
+    )
+
+
+def materialize_finturk_silver(
+    repo_root: Path,
+    ingest_id: str,
+    *,
+    series_id: str,
+    unit: str,
+    table_id: str,
+    value_column: str,
+    party: str = "10001",
+    aggregate_entities: tuple[str, ...] = ("HEPSİ", "TOPLAM", "TÜRKİYE"),
+) -> SilverSnapshot:
+    """Parse FinTürk Bronze data without losing province/total entity dimensions."""
+
+    repo_root = repo_root.resolve()
+    bronze_evidence: dict[str, object] = {}
+    try:
+        bronze = read_bronze(repo_root, ingest_id)
+        bronze_evidence = {"bronze_sha256": bronze.raw_sha256}
+        if bronze.source != "bddk" or bronze.manifest.get("family") != "finturk":
+            raise MedallionError("silver", "wrong_source", f"{ingest_id} bir FinTürk çekimi değil")
+        observations = parse_finturk_report(
+            content=bronze.content,
+            ingest_id=ingest_id,
+            snapshot_id=f"bronze:{bronze.raw_sha256}",
+            series_id=series_id,
+            unit=unit,
+            table_id=table_id,
+            value_column=value_column,
+            party=party,
+            aggregate_entities=aggregate_entities,
+        )
+    except (MedallionError, ParseError) as exc:
+        stage = exc.stage if isinstance(exc, MedallionError) else "silver"
+        quarantine(repo_root, source="bddk", ingest_id=ingest_id, stage=stage, error=exc, evidence=bronze_evidence)
+        if isinstance(exc, MedallionError):
+            raise
+        raise MedallionError("silver", "parse_failed", str(exc)) from exc
+
+    return _publish_bddk_silver(
+        repo_root=repo_root,
+        bronze=bronze,
+        observations=observations,
+        series_id=series_id,
+        unit=unit,
+        frequency=Frequency.QUARTERLY,
+        parser_id=FINTURK_PARSER_ID,
+        parser_checks=("finturk_columns_validated", "entity_and_total_dimensions_preserved"),
+        dimensions_metadata={
+            "party": party,
+            "table_id": table_id,
+            "value_column": value_column,
+            "aggregate_entities": list(aggregate_entities),
+        },
+    )
+
+
+def _publish_bddk_silver(
+    *,
+    repo_root: Path,
+    bronze: Bronze,
+    observations: list[Observation],
+    series_id: str,
+    unit: str,
+    frequency: Frequency,
+    parser_id: str,
+    parser_checks: tuple[str, ...],
+    dimensions_metadata: dict[str, object],
+) -> SilverSnapshot:
+    """Publish parsed BDDK observations through the shared immutable Silver contract."""
+
+    if not observations:
+        raise MedallionError("silver", "empty_observations", "Parser hiçbir gözlem üretmedi")
     observations_bytes = _observations_csv(observations)
     periods = [item.period_end for item in observations]
-    duplicate_count = len(periods) - len(set(periods))
+    keys = {
+        (item.period_start, json.dumps(item.dimensions, ensure_ascii=False, sort_keys=True))
+        for item in observations
+    }
+    duplicate_count = len(observations) - len(keys)
     quality_status = "quarantine" if duplicate_count > 0 else "pass"
     quality = {
         "layer": "silver",
@@ -357,15 +505,15 @@ def materialize_bddk_silver(
         "row_count": len(observations),
         "missing_value_count": sum(1 for item in observations if item.value is None),
         "duplicate_period_count": duplicate_count,
-        "first_period_end": min(periods) if periods else "",
-        "last_period_end": max(periods) if periods else "",
-        "native_frequency": Frequency.MONTHLY.value,
-        "currency_dimension": currency,
+        "first_period_end": min(periods),
+        "last_period_end": max(periods),
+        "native_frequency": frequency.value,
+        "dimensions_preserved": True,
         "checks": [
             "bronze_hash_matches_manifest",
             "parser_schema_and_dates",
-            "unique_periods",
-            "cell_layout_validated",
+            "unique_period_and_dimension_keys",
+            *parser_checks,
         ],
     }
     quality_bytes = canonical_json(quality)
@@ -373,11 +521,11 @@ def materialize_bddk_silver(
         "layer": "silver",
         "series_id": series_id,
         "unit": unit,
-        "native_frequency": Frequency.MONTHLY.value,
-        "party": party,
-        "parser": BDDK_PARSER_ID,
+        "native_frequency": frequency.value,
+        "parser": parser_id,
+        "dimensions": dimensions_metadata,
         "bronze": {
-            "ingest_id": ingest_id,
+            "ingest_id": bronze.ingest_id,
             "source": bronze.source,
             "raw_path": bronze.raw_relative_path,
             "raw_sha256": bronze.raw_sha256,
@@ -392,7 +540,7 @@ def materialize_bddk_silver(
             "quality.json": {"sha256": sha256_bytes(quality_bytes)},
         },
     }
-    directory = repo_root / SILVER_ROOT / "bddk" / ingest_id
+    directory = repo_root / SILVER_ROOT / "bddk" / bronze.ingest_id
     checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
     write_immutable(
         directory,
@@ -404,7 +552,7 @@ def materialize_bddk_silver(
         stage="silver",
     )
     return SilverSnapshot(
-        ingest_id=ingest_id,
+        ingest_id=bronze.ingest_id,
         directory=directory,
         observations_sha256=sha256_bytes(observations_bytes),
         row_count=len(observations),

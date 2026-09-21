@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "target_window": {
+    "calendar_start": "2021-01",
+    "calendar_end": "2026-06",
+    "target_month_count": 66,
+    "real_published_window": null,
+    "measurement_status": "not_measured_live",
+    "note": "66 aylık gerçek kapsama yalnız canlı indirme sonrasında kaynak kayıtlarından ölçülür."
+  },
+  "inventory_ref": {
+    "source_id": "evds",
+    "family": "inventory",
+    "dataset_id": "evds_series_inventory",
+    "manifest_glob": "data/manifests/ingestion/*.json",
+    "status": "not_run",
+    "completion_rule": "datagroups ve her DATAGROUP_CODE için tamamlanmış serieList manifestleri"
+  },
+  "priority_demo_series": [
+    "bddk.housing_credit.monthly",
+    "bddk.total_credit.weekly",
+    "bddk.finturk.credits.quarterly",
+    "evds.housing_loan_rate.weekly",
+    "evds.house_price_index.monthly",
+    "evds.usd_try.daily"
+  ],
+  "sources": [
+    {
+      "source_id": "bddk",
+      "family": "monthly",
+      "native_frequency": "monthly",
+      "status": {
+        "discovered": "fixture_validated",
+        "downloaded": "not_run_live",
+        "normalized": "fixture_validated",
+        "analysis_ready": "not_run_live"
+      },
+      "real_published_window": null
+    },
+    {
+      "source_id": "bddk",
+      "family": "weekly",
+      "native_frequency": "weekly",
+      "status": {
+        "discovered": "fixture_validated",
+        "downloaded": "not_run_live",
+        "normalized": "fixture_validated",
+        "analysis_ready": "not_run_live"
+      },
+      "real_published_window": null
+    },
+    {
+      "source_id": "bddk",
+      "family": "finturk",
+      "native_frequency": "quarterly",
+      "status": {
+        "discovered": "fixture_validated",
+        "downloaded": "not_run_live",
+        "normalized": "fixture_validated",
+        "analysis_ready": "not_run_live"
+      },
+      "real_published_window": null
+    },
+    {
+      "source_id": "evds",
+      "family": "series",
+      "native_frequencies": ["daily", "weekly", "monthly"],
+      "status": {
+        "discovered": "not_run_live",
+        "downloaded": "not_run_live",
+        "normalized": "fixture_validated",
+        "analysis_ready": "not_run_live"
+      },
+      "real_published_window": null
+    }
+  ]
+}

@@ -28,6 +28,18 @@ def month_bounds(year: int, month: int) -> tuple[str, str]:
     return f"{year:04d}-{month:02d}-01", f"{year:04d}-{month:02d}-{last_day:02d}"
 
 
+def quarter_bounds(year: int, ending_month: int) -> tuple[str, str]:
+    """Return the calendar quarter ending in the source's stated month."""
+
+    if ending_month not in {3, 6, 9, 12}:
+        raise ParseError(
+            f"Çeyreklik kaynak döneminin ayı 03, 06, 09 veya 12 olmalıdır: {ending_month!r}"
+        )
+    period_start, _ = month_bounds(year, ending_month - 2)
+    _, period_end = month_bounds(year, ending_month)
+    return period_start, period_end
+
+
 def week_bounds(observed: date, *, anchor: str = "end") -> tuple[str, str]:
     """Return ISO bounds for the week a weekly observation covers.
 

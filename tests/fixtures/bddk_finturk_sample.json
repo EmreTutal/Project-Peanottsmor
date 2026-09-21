@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "Json": {
+    "colNames": ["eftodu", "yil", "ay", "sehir", "grup", "toplam_nakdi_krediler"],
+    "data": {
+      "rows": [
+        {"cell": ["10001", "2026", "6", "HEPSİ", "Toplam", "1.234,50"]},
+        {"cell": ["10001", "2026", "6", "Ankara", "Toplam", "234,00"]}
+      ]
+    }
+  }
+}

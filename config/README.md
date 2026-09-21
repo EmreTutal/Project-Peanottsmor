@@ -10,5 +10,6 @@ series catalog is under `data/catalog/`. Keys come from the environment (`.env` 
 | `web/source_policy.v1.json` | which domains and paths count as official (`official_only / official_first / open_web`) | `web/source_policy.py`, `tools/web_url.py` |
 | `web/globalsign-rsa-ov-ssl-ca-2018.pem` | reviewed intermediate CA for the BDDK host (via `WEB_CA_BUNDLE`); its bytes are hash-pinned by a test, hence `-text` in `.gitattributes` | `config/settings.py` (`WEB_CA_BUNDLE`), `web/tls.py` |
 | `data/agent_question_sources_v1.json` | canonical mapping of the 21 questions' sources to series ids | `scripts/build_agent_question_*.py` |
+| `data/coverage.v1.json` | target data window, source-stage status, priority demo series and EVDS inventory reference; fixture validation is never a live-coverage claim | ingestion/sync operations and coverage checks |
 
 File names are lowercase snake_case.
