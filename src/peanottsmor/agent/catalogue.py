@@ -363,6 +363,16 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             "reason_code": "no_matching_data | missing_context | unsupported_question (zorunlu)",
         },
     }
+    menu["reply"] = {
+        "aciklama": (
+            "Mesaj veri/analiz sorusu değilse (kimlik, yetenekler, hal hatır, "
+            "alan dışı genel soru) yalnız ilk turda seç; plan kurulmaz."
+        ),
+        "alanlar": {
+            "intent": "identity | capabilities | smalltalk | off_topic (zorunlu)",
+            "reply_tr": "en çok 3 cümlelik Türkçe cevap; rakam, sayı veya tarih içermez (zorunlu)",
+        },
+    }
     return menu
 
 

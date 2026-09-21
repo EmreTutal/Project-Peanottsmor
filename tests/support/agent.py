@@ -52,6 +52,22 @@ def make_runtime(
     )
 
 
+
+def make_catalogue_free_runtime(tmp_path: Path) -> ToolRuntime:
+    """A runtime whose catalogue is empty, for paths that never read a series
+    (conversational replies, refusals) and so must not depend on lakehouse state."""
+
+    store = ArtifactStore(ROOT, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
+    return ToolRuntime(
+        repo_root=ROOT,
+        artifact_store=store,
+        catalog=(),
+        fetcher=SafeFetcher(enabled=False),
+        search_backend=UnavailableSearchBackend(),
+        ocr_engine=None,
+        candidate_store=None,
+    )
+
 def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction | None:
     tool_actions = [a for a in actions if isinstance(a, ToolAgentAction)]
     if not tool_actions:

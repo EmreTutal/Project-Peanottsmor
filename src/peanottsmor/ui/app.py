@@ -155,7 +155,9 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
 
 
 def _render_transcript(st, transcript: list[dict[str, object]]) -> None:
-    if not transcript:
+    # A conversational reply has no plan to show: its one `reply` step listed
+    # under "Plan ve araç adımları" is exactly the machinery a greeting hides.
+    if not transcript or all(item.get("action") == "reply" for item in transcript):
         return
     with st.expander("Plan ve araç adımları", expanded=False):
         for observation in transcript:
@@ -173,13 +175,23 @@ def _render_transcript(st, transcript: list[dict[str, object]]) -> None:
                 st.json(summary, expanded=False)
 
 
+def _render_assistant_message(st, text: str) -> None:
+    with st.chat_message("assistant", avatar="🥜"):
+        st.markdown(text)
+
+
 def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
+    # A reply and a refusal are both the assistant talking, not a system
+    # alert: rendered as a chat message, never as a coloured status box.
+    if answer.conversational:
+        _render_assistant_message(st, answer.answer_tr)
+        return
     if answer.status is ExecutionStatus.OK:
         st.success(answer.answer_tr)
     elif answer.status is ExecutionStatus.ERROR:
         st.error(answer.answer_tr)
     else:
-        st.info(answer.answer_tr)
+        _render_assistant_message(st, answer.answer_tr)
 
     for warning in answer.warnings_tr:
         st.warning(warning)
@@ -187,7 +199,8 @@ def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
     _render_table(st, settings, answer)
 
     if answer.sources or answer.artifacts or answer.error_code:
-        with st.expander("Kaynak ve kanıt", expanded=False):
+        label = "Kaynak ve kanıt" if answer.sources or answer.artifacts else "Teknik ayrıntı"
+        with st.expander(label, expanded=False):
             if answer.error_code:
                 st.caption(f"Durum: `{answer.status.value}` · Kod: `{answer.error_code}`")
             for source in answer.sources:
@@ -231,7 +244,7 @@ def _run_with_progress(
             reached_done = True
 
     try:
-        return run_agent(
+        result = run_agent(
             question,
             planner=planner,
             runtime=runtime,
@@ -246,6 +259,10 @@ def _run_with_progress(
     finally:
         if not reached_done:
             status.update(state="error")
+    if result.answer.conversational:
+        # Nothing was planned or computed; the reply below is the whole answer.
+        status.update(label="Cevap hazır", state="complete", expanded=False)
+    return result
 
 
 def _store_agent_result(st, result) -> list[dict[str, object]]:

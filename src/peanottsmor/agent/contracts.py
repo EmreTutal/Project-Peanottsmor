@@ -32,6 +32,7 @@ AgentActionName = Literal[
     "causality",
     "answer",
     "stop",
+    "reply",
     "plan",
     "revise_plan",
 ]
@@ -279,12 +280,27 @@ class StopAgentAction(_BaseAction):
     reason_code: Literal["no_matching_data", "missing_context", "unsupported_question"]
 
 
+class ReplyAgentAction(_BaseAction):
+    """A conversational answer to a message that is not a data question:
+    who the assistant is, what it can do, small talk, or an off-topic question.
+
+    Only valid on the first turn, before any plan. Unlike `answer`, this does
+    carry model prose -- but `agent/conversation.py:safe_reply` rejects any
+    `reply_tr` containing a digit, so it can carry tone, never an unverified
+    number; a rejected reply falls back to the intent's template."""
+
+    action: Literal["reply"] = "reply"
+    intent: Literal["identity", "capabilities", "smalltalk", "off_topic"]
+    reply_tr: str = Field(min_length=1, max_length=2000)
+
+
 AgentAction = Annotated[
     PlanAgentAction
     | RevisePlanAgentAction
     | ToolAgentAction
     | AnswerAgentAction
-    | StopAgentAction,
+    | StopAgentAction
+    | ReplyAgentAction,
     Field(discriminator="action"),
 ]
 
@@ -464,6 +480,36 @@ def _truncate_prose_fields(action: dict[str, object]) -> dict[str, object]:
     return action
 
 
+_REPLY_FIELDS = ("intent", "reply_tr")
+
+
+def _lift_reply_fields(action: dict[str, object]) -> dict[str, object]:
+    """Move a `reply`'s own fields out of a tool-style `arguments` object.
+
+    Measured live against MIA (2026-09-21): asked "neler yapabilirsin?", the
+    model wrote `{"action": "reply", "arguments": {"intent": ..., "reply_tr":
+    ...}}` -- the envelope every tool action uses -- and the turn was refused.
+    This only relocates the model's own two fields; nothing is invented, and
+    any other key under `arguments` still fails `extra="forbid"`.
+    """
+
+    if action.get("action") != "reply":
+        return action
+    arguments = action.get("arguments")
+    if not isinstance(arguments, dict):
+        return action
+    lifted = dict(action)
+    remaining = dict(arguments)
+    for field_name in _REPLY_FIELDS:
+        if field_name not in lifted and field_name in remaining:
+            lifted[field_name] = remaining.pop(field_name)
+    if remaining:
+        lifted["arguments"] = remaining
+    else:
+        lifted.pop("arguments")
+    return lifted
+
+
 def _bind_missing_tool_plan_fields(
     action: dict[str, object],
     *,
@@ -569,6 +615,7 @@ def parse_agent_action(
                 current_plan=current_plan,
                 completed_step_ids=completed_step_ids,
             )
+            action = _lift_reply_fields(action)
             action = _truncate_prose_fields(action)
         return AgentActionEnvelope.model_validate(action).root
     except ValidationError as exc:

@@ -26,6 +26,7 @@ from ..contracts import (
 )
 from ..evidence.artifacts import LoadedArtifact
 from .completion import CompletionGate
+from .conversation import Persona, load_persona, prefilter_reply, reply_or_fallback
 from .narration import AnswerNarrator
 from .context import active_metadata
 from .deliverables import compute_deliverable_statuses
@@ -42,6 +43,7 @@ from .contracts import (
     AnswerAgentAction,
     DeliverableSummary,
     PlanAgentAction,
+    ReplyAgentAction,
     RevisePlanAgentAction,
     StopAgentAction,
     ToolAgentAction,
@@ -231,7 +233,9 @@ def advance_conversation_state(
     `CompletionGate` itself requires before it would say the same thing.
     """
 
-    if result.answer.status is ExecutionStatus.ERROR:
+    # A conversational reply ran no plan and published nothing: a "teşekkürler"
+    # between two analysis questions must not move the conversation at all.
+    if result.answer.status is ExecutionStatus.ERROR or result.answer.conversational:
         return state
 
     latest_table = next(
@@ -314,6 +318,29 @@ def _finish_with_gate(
     )
 
 
+def _conversational_result(
+    run_id: str,
+    answer_tr: str,
+    observations: list[AgentObservation],
+) -> AgentRunResult:
+    """An `OK` run with no plan, no claim and no artifact: the reply itself.
+
+    `OK` because the run did what the message asked for -- a greeting was
+    greeted, an identity question answered. `conversational=True` is what
+    keeps it from reading as a verified analysis anywhere downstream.
+    """
+
+    return AgentRunResult(
+        answer=AnswerResponse(
+            run_id=run_id,
+            status=ExecutionStatus.OK,
+            answer_tr=answer_tr,
+            conversational=True,
+        ),
+        transcript=tuple(observations),
+    )
+
+
 def _waiting_for_ingestion_approval(
     *,
     run_id: str,
@@ -379,6 +406,7 @@ def run_agent(
     resume: AgentResumeState | None = None,
     approval_decision: UserDecision | None = None,
     narrator: AnswerNarrator | None = None,
+    persona: Persona | None = None,
 ) -> AgentRunResult:
     """Run, or resume, one question through the plan-first agentic loop."""
     if resume is not None:
@@ -481,6 +509,17 @@ def run_agent(
         _record(observations, emit)
         return finish("stop", reason_code="user_declined")
 
+    persona = persona or load_persona()
+
+    # A message that is only a greeting, a thanks or a "nasılsın" never reaches
+    # the planner: there is nothing to plan, and a whole planner turn over the
+    # action menu is the most expensive way to say "rica ederim".
+    if resume is None:
+        smalltalk = prefilter_reply(question_tr, persona, seed=run_id)
+        if smalltalk is not None:
+            emit(AgentProgressEvent(step_index=1, stage="done", status=ExecutionStatus.OK))
+            return _conversational_result(run_id, smalltalk[1], observations)
+
     while True:
         approved_external_fetch = False
         if resume_action is not None:
@@ -542,6 +581,29 @@ def run_agent(
                 observations.append(obs)
                 _record(observations, emit)
                 return finish("stop", reason_code=action.reason_code)
+
+            if isinstance(action, ReplyAgentAction):
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="reply",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.OK,
+                    summary={"intent": action.intent},
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                _record(observations, emit)
+                answer_tr = reply_or_fallback(
+                    action.reply_tr, action.intent, persona, seed=run_id
+                )
+                emit(
+                    AgentProgressEvent(
+                        step_index=step_index, stage="done", status=ExecutionStatus.OK
+                    )
+                )
+                return _conversational_result(run_id, answer_tr, observations)
 
             if not isinstance(action, PlanAgentAction):
                 obs = AgentObservation(
@@ -617,6 +679,29 @@ def run_agent(
             observations.append(obs)
             _record(observations, emit)
             return finish("stop", reason_code=action.reason_code)
+
+        if isinstance(action, ReplyAgentAction):
+            # A plan is already running: the question was a data question, and
+            # a chat reply now would abandon it without saying why.
+            obs = AgentObservation(
+                step_index=step_index,
+                action="reply",
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.INVALID,
+                error_code="action_invalid",
+                warnings_tr=(
+                    "Plan kurulduktan sonra sohbet cevabı verilemez; planın bir "
+                    "adımını çalıştır, answer veya stop seç.",
+                ),
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            _record(observations, emit)
+            if not _register_outcome(budget, obs):
+                return finish("action_invalid", fallback_error_code="action_invalid")
+            continue
 
         if isinstance(action, RevisePlanAgentAction):
             # A revision that changes nothing is not a revision. Measured live

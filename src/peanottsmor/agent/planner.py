@@ -22,6 +22,7 @@ from openai import APITimeoutError, OpenAI
 from ..config import Settings
 from ..llm.circuit_breaker import CircuitBreaker, CircuitOpenError
 from .catalogue import ACTIONS_TR
+from .conversation import load_persona
 from .contracts import (
     AgentAction,
     AgentActionError,
@@ -67,7 +68,21 @@ _SYSTEM_PROMPT = (
     "\"arguments\": {...}} gibi -- aksiyonu başka bir nesnenin (\"action\" adlı bir "
     "sarmalın) içine koyma. JSON'u tek parça ve dengeli parantezlerle bitir; "
     "nesne veya dizi kapanışlarını fazladan yazma.\n"
-    "İLK TUR (steps_so_far boşken) yalnız action=\"plan\" olabilir: sorunun "
+    "SOHBET: Mesaj bir veri/analiz sorusu değilse -- kim olduğun, neler "
+    "yapabildiğin, hal hatır, ya da senin alanın dışında kalan genel bir soru "
+    "(spor, hava durumu, genel kültür) -- ilk turda action=\"reply\" seç: "
+    "intent (identity | capabilities | smalltalk | off_topic) ve reply_tr ver. "
+    "intent ve reply_tr aksiyonun en üst düzeyindedir, arguments nesnesi "
+    "kullanılmaz. reply_tr en çok 3 cümle, sıcak ama ölçülü, 'siz' hitabıyla "
+    "yazılır. Yalnız identity ve capabilities niyetinde kendini asistan "
+    "alanındaki ad ve kimlikle tanıt; diğerlerinde tanıtım yapma ve cevaba "
+    "selamla başlama, doğrudan konuya gir. reply_tr'de hiçbir "
+    "rakam, sayı, tarih veya oran yazma. Kapsam dışı bir sorunun cevabını "
+    "verme; bunun alanının dışında kaldığını nazikçe söyle ve asistan.kapsam "
+    "içinden yapabileceğin somut bir analiz öner. Veri sorusu olup kayıtlı "
+    "veriyle cevaplanamıyorsa reply değil stop seç.\n"
+    "İLK TUR (steps_so_far boşken) action=\"plan\" olur (sohbet mesajıysa "
+    "reply, cevaplanamayacak bir veri sorusuysa stop): sorunun "
     "gerektirdiği teslimleri (deliverables) ve bunları üretecek adımları (steps) "
     "bildirirsin. Planı kısa tut -- en çok 6 teslim ve 8 adım, açıklamalar tek "
     "cümle. Her zorunlu teslim en az bir adımla karşılanmalı; her adımın "
@@ -234,6 +249,7 @@ class MiaAgentPlanner:
         # called `lakehouse` claiming `d1`, and spent a plan revision plus two
         # ~30 s turns recovering from its own forgetfulness.
         context = {
+            "asistan": load_persona().prompt_context(),
             "question_tr": question_tr,
             "active_table": active_metadata,
             "actions": ACTIONS_TR,

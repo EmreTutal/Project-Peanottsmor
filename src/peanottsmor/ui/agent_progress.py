@@ -25,6 +25,7 @@ ACTION_LABELS_TR: dict[AgentActionName, str] = {
     "revise_plan": "Analiz planını güncelliyor…",
     "answer": "Cevabı yazıyor…",
     "stop": "Cevaplayamadığını bildiriyor…",
+    "reply": "Cevap yazıyor…",
 }
 
 PLANNING_LABEL_TR = "Düşünüyor…"
@@ -46,7 +47,11 @@ def status_label(event: AgentProgressEvent) -> str:
     if event.stage == "done":
         if event.status is ExecutionStatus.WAITING:
             return "Onay bekliyor"
-        return "Tamamlandı" if event.status in (None, ExecutionStatus.OK) else "Tamamlanamadı"
+        if event.status in (None, ExecutionStatus.OK):
+            return "Tamamlandı"
+        if event.status is ExecutionStatus.INCONCLUSIVE:
+            return "Tam cevap üretilemedi"
+        return "Tamamlanamadı"
     if event.action is None:
         return PLANNING_LABEL_TR
     return ACTION_LABELS_TR[event.action]
@@ -85,9 +90,14 @@ def render_progress_block(st, container, event: AgentProgressEvent) -> None:
         if event.thought_tr:
             container.caption(f"“{event.thought_tr}”")
     if event.stage == "done":
+        # INCONCLUSIVE is a deliberate outcome -- the agent declined to report
+        # what it could not verify, and the answer below says why -- so it
+        # closes without the red error state; its label still says it was not
+        # a full answer. Red is kept for a real fault (ERROR, INVALID).
         state = (
             "complete"
-            if event.status in (None, ExecutionStatus.OK, ExecutionStatus.WAITING)
+            if event.status
+            in (None, ExecutionStatus.OK, ExecutionStatus.WAITING, ExecutionStatus.INCONCLUSIVE)
             else "error"
         )
         container.update(state=state)
