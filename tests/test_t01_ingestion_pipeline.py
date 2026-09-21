@@ -341,13 +341,35 @@ class T01MedallionTests(unittest.TestCase):
 
 
 class T01CoverageConfigTests(unittest.TestCase):
+    def _coverage(self) -> dict:
+        path = Path(__file__).parents[1] / "config" / "data" / "coverage.v1.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
     def test_coverage_separates_fixture_validation_from_live_coverage(self) -> None:
-        coverage = json.loads((Path(__file__).parents[1] / "config" / "data" / "coverage.v1.json").read_text(encoding="utf-8"))
+        coverage = self._coverage()
         self.assertEqual(coverage["target_window"]["target_month_count"], 66)
-        self.assertEqual(coverage["target_window"]["measurement_status"], "not_measured_live")
-        self.assertEqual(coverage["inventory_ref"]["status"], "not_run")
-        self.assertTrue(all(item["real_published_window"] is None for item in coverage["sources"]))
-        self.assertTrue(all(item["status"]["analysis_ready"] == "not_run_live" for item in coverage["sources"]))
+        allowed = {"fixture_validated", "not_run_live", *coverage["status_values"]}
+        for item in coverage["sources"]:
+            with self.subTest(family=item["family"]):
+                self.assertLessEqual(set(item["status"].values()), allowed)
+                live = item["status"]["downloaded"].startswith("live_")
+                # A live claim names the report it was measured from and the
+                # window actually observed; a fixture-only source claims neither.
+                self.assertEqual(item["real_published_window"] is not None, live)
+                self.assertEqual(bool(item.get("measured", {}).get("report")), live)
+                ready = item.get("measured", {}).get("catalog_ready_series", 0)
+                if item["status"]["analysis_ready"] == "not_admitted":
+                    self.assertEqual(ready, 0)
+                if item["status"]["analysis_ready"].startswith("live_"):
+                    self.assertGreater(ready, 0)
+
+    def test_priority_demo_series_are_registered(self) -> None:
+        from peanottsmor.catalog import load_catalog
+
+        registered = {item.series_id for item in load_catalog(Path(__file__).parents[1])}
+        coverage = self._coverage()
+        self.assertLessEqual(set(coverage["priority_demo_series"]), registered)
+        self.assertLessEqual({gap["available"] for gap in coverage["priority_demo_gaps"]}, registered)
 
 
 if __name__ == "__main__":
