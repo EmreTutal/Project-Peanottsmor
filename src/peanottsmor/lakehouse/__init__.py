@@ -35,6 +35,7 @@ from .discovery import (
     discover_series,
     resolve_catalog_series,
 )
+from .frequency_rule import frequency_rule_applied
 from .join import (
     AlignmentPolicy,
     JoinCandidate,
@@ -93,6 +94,7 @@ __all__ = [
     "discover_series",
     "evaluate_approval",
     "execute_validated_join",
+    "frequency_rule_applied",
     "get_source_adapter",
     "issue_schema_capability",
     "load_bindings",

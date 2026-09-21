@@ -137,6 +137,21 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "series_binding_mismatch": ExecutionStatus.INVALID,
     "mixed_grain_unsupported": ExecutionStatus.INVALID,
     "join_semantics_incompatible": ExecutionStatus.INVALID,
+    # `lakehouse/frequency_rule.py` (T02 stage 3): `target_frequency` opt-in
+    # conversion refusals. The unrecognized/conflicting-declaration codes come
+    # from `policy/frequency.py::FrequencyPolicy.resolve` and mean the catalog's
+    # own `aggregation_rule` disagrees with the reviewed policy -- our
+    # registry, not the caller's request -- so they are `error`, not `invalid`.
+    "unsupported_target_frequency": ExecutionStatus.INVALID,
+    "window_not_period_aligned": ExecutionStatus.INVALID,
+    "missing_value_in_period": ExecutionStatus.INVALID,
+    "period_without_observation": ExecutionStatus.INVALID,
+    "native_frequency_unknown": ExecutionStatus.INVALID,
+    "no_conversion_needed": ExecutionStatus.INVALID,
+    "frequency_conversion_refused": ExecutionStatus.INVALID,
+    "unsupported_method": ExecutionStatus.INCONCLUSIVE,
+    "frequency_policy_declared_rule_unrecognized": ExecutionStatus.ERROR,
+    "frequency_policy_conflict": ExecutionStatus.ERROR,
     "multi_dataset_join_unsupported": ExecutionStatus.INVALID,
     "multi_series_cross_dataset_unsupported": ExecutionStatus.INVALID,
     "approval_required": ExecutionStatus.INVALID,

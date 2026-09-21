@@ -490,6 +490,48 @@ EXPLANATIONS: dict[str, str] = {
         "Birleştirilmek istenen serilerin zaman aralıkları ve frekansları birbiriyle örtüşmüyor. "
         "Farklı sıklıktaki serileri dönüştürme kuralı olmadan yan yana getirmek yanıltıcı sonuç doğurur."
     ),
+    "unsupported_target_frequency": (
+        "İstenen hedef frekans için tanımlı bir dönüşüm kuralı yok. "
+        "Yalnız politikanın onayladığı hedef frekanslara dönüştürme yapılır."
+    ),
+    "window_not_period_aligned": (
+        "İstenen dönem aralığı hedef frekansın dönem sınırlarıyla başlamıyor veya bitmiyor. "
+        "Frekans dönüşümü yalnız tam dönemler üzerinden yapılır; yarım dönem dönüştürülmez."
+    ),
+    "missing_value_in_period": (
+        "Dönüştürülecek dönem içinde değeri olmayan bir gözlem var. "
+        "Kısmi dönem üzerinden dönüşüm yapılmaz; eksik gözlem sessizce atlanmaz."
+    ),
+    "period_without_observation": (
+        "İstenen aralıktaki bazı hedef dönemlerin hiç gözlemi yok. "
+        "Frekans dönüşümü, kaynakta hiç yayımlanmamış bir dönem için sayı üretmez."
+    ),
+    "native_frequency_unknown": (
+        "Serinin kayıt defterindeki doğal yayın frekansı bilinmiyor. "
+        "Doğal frekans belirsizken frekans dönüşümü onaylanamaz."
+    ),
+    "no_conversion_needed": (
+        "İstenen hedef frekans serinin zaten sahip olduğu frekansla aynı. "
+        "Gereksiz bir dönüşüm çağrısı yapılmaz."
+    ),
+    "frequency_conversion_refused": (
+        "İstenen doğal-hedef frekans geçişi politika tarafından tanınan dönüşümler arasında değil; "
+        "bu, düşük frekanstan yükseğe (upsampling) otomatik türetmeyi de kapsar. "
+        "Yalnız kaynak takviminin izin verdiği yönde ve onaylı yöntemle dönüşüm yapılır."
+    ),
+    "unsupported_method": (
+        "Politikanın bu seri için işaret ettiği yöntem şu anda bu sınırda uygulanmıyor. "
+        "Kümülatif (YTD/since-inception) seriler ayrı bir hesaplama yolundan geçer."
+    ),
+    "frequency_policy_declared_rule_unrecognized": (
+        "Serinin kayıt defterindeki toplama kuralı frekans politikası tarafından tanınmıyor. "
+        "Bu bir katalog kaydı sorunudur; sayı yayımlanmadan önce kaydın gözden geçirilmesi gerekir."
+    ),
+    "frequency_policy_conflict": (
+        "Serinin kayıtlı toplama kuralı, ölçü türü için onaylı dönüşüm yöntemleriyle çelişiyor "
+        "(örn. bir stok serisinin ortalama alınarak dönüştürülmesi istenmiş). "
+        "Kayıt defteri ile politika çelişkili olduğu için dönüşüm reddedildi."
+    ),
     "join_semantics_incompatible": (
         "Birleştirilecek serilerin birim veya ölçü türleri istenen semantik kurala uymuyor. "
         "Uyumsuz serileri aynı hesapta sessizce kullanmadım."

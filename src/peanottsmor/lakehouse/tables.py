@@ -28,9 +28,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..contracts import DatasetKind, PanelTable, SeriesMeta, SeriesTable, TableColumn
+from ..contracts import DatasetKind, Frequency, PanelTable, SeriesMeta, SeriesTable, TableColumn
+from ..policy.frequency import FrequencyPolicy, load_frequency_policy
 from .binding import BoundSeries, bind_series
 from .datasets import DatasetRows, LakehouseError, read_dataset
+from .frequency_rule import frequency_rule_applied
 
 PERIOD_COLUMN = "period"
 
@@ -79,7 +81,9 @@ def _require_kind(bound: tuple[BoundSeries, ...], kind: DatasetKind) -> None:
     )
 
 
-def _columns(bound: tuple[BoundSeries, ...]) -> tuple[TableColumn, ...]:
+def _columns(
+    bound: tuple[BoundSeries, ...], *, target_frequency: Frequency | None = None
+) -> tuple[TableColumn, ...]:
     return tuple(
         TableColumn(
             name=series.name,
@@ -89,28 +93,60 @@ def _columns(bound: tuple[BoundSeries, ...]) -> tuple[TableColumn, ...]:
             snapshot_id=series.snapshot.snapshot_id,
             unit=series.meta.unit,
             measure_type=series.meta.measure_type,
-            frequency=series.meta.frequency,
+            frequency=target_frequency or series.meta.frequency,
             aggregation_rule=series.meta.aggregation_rule,
         )
         for series in bound
     )
 
 
-def _read_once(repo_root: Path, bound: tuple[BoundSeries, ...]) -> dict[str, DatasetRows]:
-    """Read each distinct dataset once, and check the bound column is really there."""
+def _read_once(
+    repo_root: Path,
+    bound: tuple[BoundSeries, ...],
+    *,
+    target_frequency: Frequency | None = None,
+    policy: FrequencyPolicy | None = None,
+    window_start: str = "",
+    window_end: str = "",
+) -> dict[str, DatasetRows]:
+    """One logical `DatasetRows` per series id.
 
-    loaded: dict[str, DatasetRows] = {}
+    Each distinct dataset is read from disk once and reused across every
+    series bound to it. When `target_frequency` is given and a series' own
+    dataset is not already at that grain, `frequency_rule_applied` replaces
+    that series' view with a converted one scoped to just its column; a
+    series already at the target grain is returned unchanged. With
+    `target_frequency` absent (the default), this is exactly the old
+    per-dataset read, only keyed by series id instead of dataset id -- no
+    caller outside this module reads the key, so the rename is invisible.
+    """
+
+    raw: dict[str, DatasetRows] = {}
+    per_series: dict[str, DatasetRows] = {}
     for series in bound:
         dataset_id = series.snapshot.dataset_id
-        if dataset_id not in loaded:
-            loaded[dataset_id] = read_dataset(repo_root, series.snapshot)
-        if series.source_column not in loaded[dataset_id].columns:
+        if dataset_id not in raw:
+            raw[dataset_id] = read_dataset(repo_root, series.snapshot)
+        dataset = raw[dataset_id]
+        if series.source_column not in dataset.columns:
             raise LakehouseError(
                 "series_not_materialised",
                 f"{series.series_id}: {dataset_id} icinde "
                 f"{series.source_column!r} sutunu yok",
             )
-    return loaded
+        if target_frequency is None or series.snapshot.period_grain == target_frequency:
+            per_series[series.series_id] = dataset
+        else:
+            assert policy is not None
+            per_series[series.series_id] = frequency_rule_applied(
+                dataset,
+                series=series,
+                target=target_frequency,
+                policy=policy,
+                window_start=window_start,
+                window_end=window_end,
+            )
+    return per_series
 
 
 def _in_window(period: str, start: str, end: str) -> bool:
@@ -128,6 +164,7 @@ def build_series_table(
     repo_root: Path,
     start_period: str,
     end_period: str,
+    target_frequency: Frequency | None = None,
 ) -> SeriesTable:
     """One wide table for `series_ids` over `[start_period, end_period]`.
 
@@ -135,6 +172,13 @@ def build_series_table(
     not a generated calendar: inventing a row for a month no source published
     would turn an absent observation into a present NULL, which reads as "we
     looked and there was nothing" rather than "nobody published this yet".
+
+    `target_frequency` is consent to convert, never a choice of method: absent
+    (the default), behaviour is unchanged and mixed native grains are refused
+    by `_require_single_grain` exactly as before. Given, every bound series is
+    read at that one grain -- already there, or converted through
+    `frequency_rule_applied` -- so the grains converge by construction and the
+    single-grain check is redundant rather than bypassed.
     """
 
     if start_period > end_period:
@@ -148,8 +192,19 @@ def build_series_table(
         period=(start_period, end_period),
     )
     _require_kind(bound, DatasetKind.SERIES)
-    _require_single_grain(bound)
-    loaded = _read_once(repo_root, bound)
+    policy = None
+    if target_frequency is None:
+        _require_single_grain(bound)
+    else:
+        policy = load_frequency_policy(repo_root)
+    loaded = _read_once(
+        repo_root,
+        bound,
+        target_frequency=target_frequency,
+        policy=policy,
+        window_start=start_period,
+        window_end=end_period,
+    )
 
     periods = sorted(
         {
@@ -167,7 +222,7 @@ def build_series_table(
 
     values: dict[str, dict[str, float | None]] = {series.name: {} for series in bound}
     for series in bound:
-        dataset = loaded[series.snapshot.dataset_id]
+        dataset = loaded[series.series_id]
         for row, period in zip(dataset.rows, dataset.periods, strict=True):
             if _in_window(period, start_period, end_period):
                 values[series.name][period] = _number(
@@ -186,7 +241,7 @@ def build_series_table(
     return SeriesTable(
         period_column=PERIOD_COLUMN,
         periods=tuple(periods),
-        columns=_columns(bound),
+        columns=_columns(bound, target_frequency=target_frequency),
         rows=rows,
         snapshot_ids=_snapshot_ids(bound),
         series_ids=tuple(series.series_id for series in bound),
@@ -240,7 +295,7 @@ def build_panel_table(
     seen_entities: set[str] = set()
     seen_periods: set[str] = set()
     for series in bound:
-        dataset = loaded[series.snapshot.dataset_id]
+        dataset = loaded[series.series_id]
         for row, period in zip(dataset.rows, dataset.periods, strict=True):
             if not _in_window(period, start_period, end_period):
                 continue

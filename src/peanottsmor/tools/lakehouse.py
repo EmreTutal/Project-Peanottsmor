@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..contracts import (
     ActiveArtifactRef,
     ExecutionStatus,
+    Frequency,
     SeriesMeta,
     SeriesTable,
     TableArtifactMetadata,
@@ -74,6 +75,15 @@ class LakehouseToolRequest(BaseModel):
     #: single row per period, so naming the entity is what makes the reduced
     #: table honest about whose numbers it holds.
     entity: str | None = None
+
+    #: Consent to convert, never a choice of method. Absent, a series whose
+    #: native grain differs from another's in the same table is refused
+    #: exactly as before (`arguments_invalid`, "Tek tabloda birden fazla
+    #: frekans var"). Given, every bound series is read at this one grain --
+    #: already there, or converted through the reviewed frequency policy
+    #: (`policy/frequency.py`) -- and a conversion the policy does not allow
+    #: (wrong stock/flow method, upsampling) is refused by name.
+    target_frequency: Frequency | None = None
 
     @model_validator(mode="after")
     def _validate_inputs(self) -> "LakehouseToolRequest":
@@ -203,6 +213,7 @@ def run_lakehouse(
                 repo_root=repo_root,
                 start_period=request.start_month,
                 end_period=request.end_month,
+                target_frequency=request.target_frequency,
             )
             if join_output is not None:
                 table = series_table_from_validated_join(table, join_output)
@@ -232,6 +243,11 @@ def run_lakehouse(
             )
 
         summary = _summary(table)
+        if request.target_frequency is not None:
+            summary["frequency_conversion"] = {
+                "target_frequency": request.target_frequency.value,
+                "policy": "config/policy/frequency.v1.json",
+            }
         artifact_ids: tuple[str, ...] = ()
         if store is not None:
             # Published inside the handler on purpose: a store failure declares
