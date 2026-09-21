@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pyarrow as pa
+
 from ..contracts import DatasetKind, Frequency, PanelTable, SeriesMeta, SeriesTable, TableColumn
 from ..policy.frequency import FrequencyPolicy, load_frequency_policy
 from .binding import BoundSeries, bind_series
@@ -35,6 +37,11 @@ from .datasets import DatasetRows, LakehouseError, read_dataset
 from .frequency_rule import frequency_rule_applied
 
 PERIOD_COLUMN = "period"
+#: Column `panel_to_arrow_table` adds when aggregate rows are included, so a
+#: query can filter them explicitly instead of a reader having to already
+#: know `aggregate_entities` to avoid double-counting a province against its
+#: own total.
+IS_AGGREGATE_ENTITY_COLUMN = "is_aggregate_entity"
 
 
 def _number(raw: str | None, *, series_id: str, period: str) -> float | None:
@@ -381,3 +388,35 @@ def reduce_panel_to_series(panel: PanelTable, entity: str) -> SeriesTable:
         snapshot_ids=panel.snapshot_ids,
         series_ids=panel.series_ids,
     )
+
+
+def panel_to_arrow_table(
+    panel: PanelTable, *, include_aggregate_entities: bool = False
+) -> pa.Table:
+    """The full panel -- every entity, not one reduced to a series -- as one
+    Arrow table `sql`/`tools.sql.run_sql` can `GROUP BY`, rank, or aggregate.
+
+    Aggregate rows (`panel.aggregate_entities`, e.g. `YURT DISI`) are dropped
+    by default: any query that sums or ranks everything present is safe
+    without first knowing to exclude them, closing the "il/toplam çift
+    sayımı" (province/total double-counting) gap `PanelTable`'s own docstring
+    names -- "so a ranking recipe excludes it deliberately", made the default
+    rather than assumed. `include_aggregate_entities=True` keeps them and
+    adds `is_aggregate_entity`, so a query reconciling a total can filter on
+    it explicitly instead of guessing which entity name is the total.
+    """
+
+    aggregates = set(panel.aggregate_entities)
+    column_names = [panel.entity_column, panel.period_column, *(c.name for c in panel.columns)]
+    data: dict[str, list[object]] = {name: [] for name in column_names}
+    if include_aggregate_entities:
+        data[IS_AGGREGATE_ENTITY_COLUMN] = []
+    for row in panel.rows:
+        is_aggregate = row[panel.entity_column] in aggregates
+        if is_aggregate and not include_aggregate_entities:
+            continue
+        for name in column_names:
+            data[name].append(row.get(name))
+        if include_aggregate_entities:
+            data[IS_AGGREGATE_ENTITY_COLUMN].append(is_aggregate)
+    return pa.table(data)

@@ -55,9 +55,11 @@ from .schema_snapshot import (
     verify_schema_snapshot,
 )
 from .tables import (
+    IS_AGGREGATE_ENTITY_COLUMN,
     PERIOD_COLUMN,
     build_panel_table,
     build_series_table,
+    panel_to_arrow_table,
     reduce_panel_to_series,
 )
 
@@ -72,11 +74,13 @@ __all__ = [
     "DiscoveryCandidate",
     "DiscoveryResult",
     "EvdsSourceAdapter",
+    "IS_AGGREGATE_ENTITY_COLUMN",
     "JoinCandidate",
     "JoinCapabilityRef",
     "JoinValidationResult",
     "LakehouseError",
     "PERIOD_COLUMN",
+    "panel_to_arrow_table",
     "QualityReport",
     "SilverRef",
     "SourceAdapter",
