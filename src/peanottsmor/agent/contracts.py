@@ -21,6 +21,7 @@ from ..analytics.operators.conditional_flag import Predicate
 from ..contracts import ActiveArtifactRef, ArtifactRef, ExecutionStatus
 
 AgentActionName = Literal[
+    "catalog_search",
     "lakehouse",
     "web_search",
     "web_url",
@@ -36,6 +37,7 @@ AgentActionName = Literal[
 ]
 
 ToolActionName = Literal[
+    "catalog_search",
     "lakehouse",
     "web_search",
     "web_url",
@@ -50,6 +52,7 @@ ToolActionName = Literal[
 #: control actions the loop itself resolves.
 TOOL_ACTION_NAMES: frozenset[str] = frozenset(
     {
+        "catalog_search",
         "lakehouse",
         "web_search",
         "web_url",
@@ -239,6 +242,7 @@ class ToolAgentAction(_BaseAction):
     `tools/boundary.py` already draws between the envelope and the library."""
 
     action: Literal[
+        "catalog_search",
         "lakehouse",
         "web_search",
         "web_url",

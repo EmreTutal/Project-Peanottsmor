@@ -15,7 +15,7 @@ from pathlib import Path
 
 from peanottsmor.agent.catalogue import ACTIONS_TR, ready_series_catalogue
 from peanottsmor.contracts import WebSearchArgs, WebUrlArgs
-from peanottsmor.tools import IngestSeriesRequest, LakehouseToolRequest
+from peanottsmor.tools import CatalogSearchRequest, IngestSeriesRequest, LakehouseToolRequest
 from peanottsmor.tools.anomaly import RequestParams as AnomalyParams
 from peanottsmor.tools.causality import RequestParams as CausalityParams
 from peanottsmor.tools.change_detection import RequestParams as ChangeDetectionParams
@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 #: actions the loop resolves itself and carry no `arguments`, so they are not
 #: in this table -- `ACTIONS_TR` covers them, this test does not need to.
 _PARAMS_MODELS = {
+    "catalog_search": CatalogSearchRequest,
     "lakehouse": LakehouseToolRequest,
     "web_search": WebSearchArgs,
     "web_url": WebUrlArgs,

@@ -17,7 +17,6 @@ from peanottsmor.agent import (
     build_tool_runtime,
     run_agent,
 )
-from peanottsmor.agent.catalogue import ready_series_catalogue
 from peanottsmor.agent.narration import AnswerNarrator, narrator_from_settings
 from peanottsmor.config import Settings, SettingsError
 from peanottsmor.contracts import (
@@ -298,10 +297,7 @@ def _render_agent(st, settings: Settings) -> None:
             return
 
         runtime = build_tool_runtime(settings, run_id=resume.run_id)
-        planner = MiaAgentPlanner(
-            settings,
-            series_catalogue_provider=lambda: ready_series_catalogue(settings.repo_root),
-        )
+        planner = MiaAgentPlanner(settings)
         result = _run_with_progress(
             st,
             question=resume.question_tr,
@@ -336,10 +332,7 @@ def _render_agent(st, settings: Settings) -> None:
 
     run_id = f"agent_ui_{uuid.uuid4().hex}"
     runtime = build_tool_runtime(settings, run_id=run_id)
-    planner = MiaAgentPlanner(
-        settings,
-        series_catalogue_provider=lambda: ready_series_catalogue(settings.repo_root),
-    )
+    planner = MiaAgentPlanner(settings)
     result = _run_with_progress(
         st,
         question=question,

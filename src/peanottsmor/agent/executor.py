@@ -29,9 +29,11 @@ from ..contracts import (
 )
 from ..evidence.artifacts import LoadedArtifact
 from ..tools import (
+    CatalogSearchRequest,
     IngestSeriesRequest,
     LakehouseToolRequest,
     run_anomaly,
+    run_catalog_search,
     run_causality,
     run_change_detection,
     run_compute,
@@ -331,6 +333,54 @@ def _lakehouse_outcome(
         ),
         active=active,
         published_table=published_table,
+    )
+
+
+def _catalog_search_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    runtime: ToolRuntime,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = CatalogSearchRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("catalog_search parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=None,
+        )
+
+    t_exec_start = time.perf_counter()
+    call = run_catalog_search(request, repo_root=runtime.repo_root)
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    result = call.result
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=result.status,
+            summary=result.summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            sources=tuple(result.sources),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            total_ms=total_ms,
+        ),
+        active=None,
     )
 
 
@@ -851,6 +901,13 @@ def _dispatch(
     planned_ms: float,
     approved_external_fetch: bool,
 ) -> ActionOutcome:
+    if action.action == "catalog_search":
+        return _catalog_search_outcome(
+            action,
+            step_index=step_index,
+            runtime=runtime,
+            planned_ms=planned_ms,
+        )
     if action.action == "lakehouse":
         return _lakehouse_outcome(
             action, step_index=step_index, runtime=runtime, run_id=run_id, planned_ms=planned_ms

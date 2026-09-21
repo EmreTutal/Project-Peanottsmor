@@ -12,6 +12,7 @@ from peanottsmor.contracts import ExecutionStatus
 #: covers every `AgentActionName` -- `test_agent_progress.py` fails loudly if
 #: a new action is added here without a label.
 ACTION_LABELS_TR: dict[AgentActionName, str] = {
+    "catalog_search": "Veri kataloğunda arıyor…",
     "lakehouse": "Lakehouse'tan veri çekiyor…",
     "web_search": "Web'de arıyor…",
     "web_url": "Bağlantıyı okuyor…",

@@ -27,7 +27,7 @@ from ..analytics.compute import (
 )
 from ..catalog import load_catalog
 from ..contracts import CatalogStatus, MeasureType, SeriesMeta, WebSearchArgs, WebUrlArgs
-from ..tools import IngestSeriesRequest, LakehouseToolRequest
+from ..tools import CatalogSearchRequest, IngestSeriesRequest, LakehouseToolRequest
 from .contracts import DeliverableKind, ToolActionName
 
 
@@ -45,6 +45,20 @@ class ToolCapability:
 
 
 TOOL_CAPABILITIES: dict[ToolActionName, ToolCapability] = {
+    "catalog_search": ToolCapability(
+        action="catalog_search",
+        description_tr=(
+            "Doğal dildeki veri ihtiyacını katalogda arar; en fazla top-K aday, "
+            "tekil/kararsız/engelli/yok kararı ve seri metadata'sı döndürür."
+        ),
+        params_model=CatalogSearchRequest,
+        requires_active_table=False,
+        produces=frozenset({"evidence"}),
+        intent_tags=frozenset({"catalog", "discover", "series", "metadata"}),
+        negative_intent_tags=frozenset({"compute", "web"}),
+        default_timeout_seconds=10.0,
+        mutates_table=False,
+    ),
     "lakehouse": ToolCapability(
         action="lakehouse",
         description_tr="Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir.",
@@ -156,8 +170,17 @@ TOOL_CAPABILITIES: dict[ToolActionName, ToolCapability] = {
 }
 
 _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
+    "catalog_search": {
+        "query": "aranan ekonomik kavramı, kapsamı ve gerekiyorsa banka grubunu açıkça belirten doğal dil sorgusu",
+        "start_month": "opsiyonel kapsam başlangıcı YYYY-MM; end_month ile birlikte",
+        "end_month": "opsiyonel kapsam sonu YYYY-MM; start_month ile birlikte",
+        "source": "opsiyonel kaynak filtresi: bddk | evds",
+        "frequency": "opsiyonel frekans filtresi",
+        "top_k": "döndürülecek aday sayısı, 1-5; varsayılan 3",
+    },
     "lakehouse": {
-        "series_ids": "aşağıdaki katalogdan kayıtlı seri id listesi (en az 1)",
+        "series_ids": "catalog_search sonucundan seçilmiş kayıtlı seri id listesi (en az 1)",
+        "queries": "geriye uyumluluk için doğal dil sorguları; yeni planlarda önce catalog_search kullan",
         "start_month": "YYYY-MM",
         "end_month": "YYYY-MM",
         "entity": "panel serisiyse il/varlık adı; değilse null",
@@ -500,6 +523,12 @@ def ready_series_catalogue(repo_root: Path) -> tuple[dict[str, object], ...]:
             "ad": series.name_tr,
             "birim": series.unit,
             "olcu_tipi": series.measure_type.value,
+            "kaynak_kumulasyon": series.cumulation.value,
+            "analitik_deger": (
+                "donemsel_value"
+                if series.cumulation.value != "none"
+                else "kaynakla_ayni"
+            ),
             "kapsam": f"{series.coverage_start or '?'}..{series.coverage_end or '?'}",
         }
         for series in catalog

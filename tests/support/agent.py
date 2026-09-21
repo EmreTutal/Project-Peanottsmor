@@ -93,7 +93,7 @@ def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction |
                     acc = ColumnAcceptance(output_column=str(out_col))
                 elif act.action in ("causality", "anomaly", "change_detection"):
                     acc = AnalysisAcceptance(analysis_type=act.action)
-                elif act.action in ("web_search", "web_url"):
+                elif act.action in ("catalog_search", "web_search", "web_url"):
                     acc = EvidenceAcceptance()
                 else:
                     acc = TableAcceptance()

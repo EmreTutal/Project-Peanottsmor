@@ -22,6 +22,12 @@ from .boundary import (
 from ._analytics import AnalyticsCall
 from .anomaly import TOOL_NAME as ANOMALY_TOOL_NAME, run_anomaly
 from .causality import TOOL_NAME as CAUSALITY_TOOL_NAME, run_causality
+from .catalog_search import (
+    TOOL_NAME as CATALOG_SEARCH_TOOL_NAME,
+    CatalogSearchCall,
+    CatalogSearchRequest,
+    run_catalog_search,
+)
 from .change_detection import TOOL_NAME as CHANGE_DETECTION_TOOL_NAME, run_change_detection
 from .compute import TOOL_NAME as COMPUTE_TOOL_NAME, run_compute
 from .ingest_series import (
@@ -43,6 +49,9 @@ __all__ = [
     "ANOMALY_TOOL_NAME",
     "AnalyticsCall",
     "CAUSALITY_TOOL_NAME",
+    "CATALOG_SEARCH_TOOL_NAME",
+    "CatalogSearchCall",
+    "CatalogSearchRequest",
     "CHANGE_DETECTION_TOOL_NAME",
     "COMPUTE_TOOL_NAME",
     "CRASH_ERROR_CODE",
@@ -62,6 +71,7 @@ __all__ = [
     "refusal_result",
     "run_anomaly",
     "run_causality",
+    "run_catalog_search",
     "run_change_detection",
     "run_compute",
     "run_lakehouse",
