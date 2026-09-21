@@ -21,7 +21,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..contracts.common import Frequency
-from ..validation import load_housing_dataset
 from .column_semantics import ColumnSemantics, derived_semantics, lineage
 from .primitives import TransformKind, apply_transform
 from .runtime import AnalysisError as ScriptExecutionError
@@ -305,12 +304,6 @@ def transformed_series(
         [months_in_window[offset] for offset in offsets],
         offsets,
     )
-
-
-def handoff_sha256(repo_root: Path) -> str:
-    """The pinned day-1 dataset hash that `common.evidence_binding` requires."""
-
-    return load_housing_dataset(repo_root, required_series=()).dataset_sha256
 
 
 def evidence_binding(

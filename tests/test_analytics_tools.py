@@ -122,7 +122,7 @@ def test_causality_grades_without_causal_language() -> None:
     assert call.result.summary["grade"] in {
         "inconclusive", "weak_association", "causal_claim_not_identified",
     }
-    assert any("eksik kontrol değişkenleri" in warning for warning in call.result.warnings_tr)
+    assert any("karıştırıcı değişkenler" in warning for warning in call.result.warnings_tr)
     assert call.payload is not None
     assert "neden olur" not in call.payload.answer_tr
 

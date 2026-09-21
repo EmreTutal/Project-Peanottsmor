@@ -66,9 +66,12 @@ LAGGED_REQUIRED_VERIFIERS: frozenset[str] = frozenset(
     }
 )
 LAGGED_CAVEAT_TR = "Bu sonuç gözlemsel bir ilişki taramasıdır; nedensellik kanıtı değildir."
+#: Domain-neutral on purpose, matching analytics/causality.py::CONFOUNDER_WARNING_TR:
+#: a general causality tool cannot name which control variables are the
+#: relevant omitted ones for an arbitrary pair of columns.
 LAGGED_NEED_TR = (
-    "Daha güçlü bir hüküm için kontrol değişkenleri (politika faizi, gelir, konut arzı) "
-    "ve daha uzun bir ortak dönem gerekir."
+    "Daha güçlü bir hüküm için ilave kontrol değişkenleri ve daha uzun bir ortak "
+    "dönem gerekir."
 )
 #: Phrases that may never reach the user from this tool, whatever the grade.
 LAGGED_FORBIDDEN_TR = ("neden olur", "nedeniyle", "yol açar", "sebep olur")

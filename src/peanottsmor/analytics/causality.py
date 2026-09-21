@@ -57,9 +57,12 @@ CCF_DECIMALS = 3
 P_DECIMALS = 4
 
 DISCLAIMER_TR = "Bu sonuç gözlemsel bir ilişki taramasıdır; nedensellik kanıtı değildir."
+#: Domain-neutral on purpose: a general causality tool has no way to know
+#: which control variables are the relevant omitted ones for an arbitrary
+#: pair of columns, finance or otherwise, so it never names any.
 CONFOUNDER_WARNING_TR = (
-    "Gözlemsel veride nedensel etki tanımlanamadı; eksik kontrol değişkenleri: "
-    "politika faizi, gelir, konut arzı."
+    "Gözlemsel veride nedensel etki tanımlanamadı; olası gözlenmemiş karıştırıcı "
+    "değişkenler dışlanmadı."
 )
 EDGE_TRIM_WARNING_TR = (
     "Pencerenin başında veya sonunda yalnız bir serinin gözlemi olan aylar analiz "

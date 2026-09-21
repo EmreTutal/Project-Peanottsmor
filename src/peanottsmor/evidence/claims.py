@@ -12,9 +12,6 @@ from ..contracts import (
     VerificationReport, VerifiedValue, verification_subject_sha256,
 )
 RENDERER_VERSION = "agent-tools@1.0.0"
-NOMINAL_CAVEAT_TR = (
-    "Konut kredisi değerleri nominal TL'dir; enflasyondan arındırılmamıştır."
-)
 GRADE_CAVEATS = {
     EvidenceGrade.DESCRIPTIVE: "Bu betimsel karşılaştırma nedensellik kanıtı değildir.",
     EvidenceGrade.NOT_TESTABLE: "Bu iddia mevcut veriyle test edilemedi.",
