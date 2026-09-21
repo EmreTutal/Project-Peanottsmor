@@ -1,0 +1,661 @@
+"""T03: run the real Kloudeks/Qwen planner against the acceptance scenarios
+Goal_Uygulama_Plani.md names for live testing -- G01-G04, G07, G08, G11-G15,
+G19, three natural-language phrasings each -- and record a machine-readable
+metrics report per run.
+
+This is the live counterpart `scripts/evaluate_agent.py`'s own docstring
+says must exist separately: that script is offline-only and hardcodes
+`live_status="not_run"`; this one only runs when explicitly opted in and
+always writes `live_status="ran"`. Neither file overwrites the other's
+output directory.
+
+Guardrails this script does NOT add, because the model must plan freely
+(T03: "Modelin önüne beklenen araç sırası veya SQL koyma"):
+* no scripted tool sequence -- the real `MiaAgentPlanner` decides every step;
+* no pre-built oracle for document/OCR scenarios (G12/G13/G14) -- T03 asks
+  for those to be checked by hand against the source, not automated;
+* no new verification layer -- every analytics/SQL claim a scenario reaches
+  is already independently recomputed and checked by `verification/`
+  before it can become part of an answer, so this script only observes and
+  records what the existing production path actually did.
+
+Opt-in: set `PEANOTTSMOR_LIVE_MODEL=1`. Requires `MIA_API_KEY` (real
+Kloudeks credential) in the environment/`.env`; `WEB_SEARCH_BACKEND=searxng`
++ `SEARXNG_BASE_URL` for the search-dependent scenarios (G11); no live EVDS
+access is required by any of the twelve scenarios below (all read
+already-registered lakehouse series, real document URLs, or a synthetic
+health-only fixture -- never a live EVDS fetch).
+
+Usage:
+    PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --dry-run
+    PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --only G01:1
+    PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from peanottsmor.agent.catalogue import ready_series_catalogue
+from peanottsmor.agent.contracts import AgentAction, AgentBudget, AnswerAgentAction, TOOL_ACTION_NAMES
+from peanottsmor.agent.loop import AgentRunResult, run_agent
+from peanottsmor.agent.planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
+from peanottsmor.agent.runtime import ToolRuntime, build_tool_runtime, load_agent_budget
+from peanottsmor.config import Settings
+from peanottsmor.evidence import ArtifactStore
+from peanottsmor.validation.dataset import file_sha256
+
+ROOT = Path(__file__).resolve().parents[1]
+LIVE_OPT_IN_VAR = "PEANOTTSMOR_LIVE_MODEL"
+OUTPUT_DIR = ROOT / "runtime" / "evaluations" / "live"
+
+
+# ---------------------------------------------------------------------------
+# Scenario registry
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LiveScenario:
+    scenario_id: str
+    behavior_tr: str
+    questions: tuple[str, str, str]
+    #: When set, the run uses a repo root other than ROOT (G19's synthetic
+    #: health-only catalog -- built fresh per invocation, see
+    #: `_health_fixture_root`).
+    repo_root_factory: Callable[[], Path] | None = None
+
+
+def _health_fixture_root() -> Path:
+    """The same finance-free synthetic catalog `tests/test_domain_independence.py`
+    builds, materialised on disk for a live run instead of a temp dir a test
+    tears down immediately. Reusing that test's exact shape -- one health
+    series, no `config/domains/finance/`, no bddk/evds/tcmb source -- keeps
+    G19's live run and its offline regression test provably the same fixture.
+    """
+
+    root = Path(tempfile.mkdtemp(prefix="peanottsmor-t03-health-"))
+    (root / "config" / "policy").mkdir(parents=True)
+    shutil.copy(
+        ROOT / "config" / "policy" / "frequency.v1.json",
+        root / "config" / "policy" / "frequency.v1.json",
+    )
+    (root / "config" / "catalog").mkdir(parents=True)
+    (root / "config" / "catalog" / "sources.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "_comment": "A new domain adds its sources here; nothing in core code names them.",
+                "sources": [
+                    {
+                        "source_id": "health_ministry",
+                        "labels": ["Saglik Bakanligi"],
+                        "name_tr": "Saglik Bakanligi",
+                        "domain": "health",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (root / "config" / "domains" / "health").mkdir(parents=True)
+    (root / "config" / "domains" / "health" / "column_semantics.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "dataset_columns": {},
+                "derived_lineage": [],
+                "derived_measure": [],
+                "derived_units": [],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    months = [f"2021-{m:02d}" if m <= 12 else f"2022-{m - 12:02d}" for m in range(1, 25)]
+    admissions = [
+        980, 1010, 995, 1020, 990, 1005, 1015, 1000, 985, 1010, 995, 1800,
+        1000, 990, 1005, 1015, 995, 1010, 1000, 985, 1005, 995, 1010, 1000,
+    ]
+    data_dir = root / "data" / "health"
+    data_dir.mkdir(parents=True)
+    dataset_path = data_dir / "hospital_admissions_monthly.csv"
+    with dataset_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["month", "admissions_count"])
+        for month, value in zip(months, admissions):
+            writer.writerow([month, value])
+    (data_dir / "CHECKSUMS.sha256").write_text(
+        f"{file_sha256(dataset_path)}  data/health/hospital_admissions_monthly.csv\n",
+        encoding="utf-8",
+    )
+    catalog_dir = root / "data" / "catalog"
+    catalog_dir.mkdir(parents=True)
+    (catalog_dir / "registries.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "registries": [
+                    {
+                        "label": "health",
+                        "path": "data/catalog/health_registry.csv",
+                        "default_trust": "authoritative",
+                        "required": True,
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    with (catalog_dir / "health_registry.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(
+            [
+                "series_id", "source", "official_series_code", "series_name",
+                "target_frequency", "unit", "stock_or_flow", "aggregation_rule",
+                "status", "start_date", "end_date", "trust", "source_url", "notes",
+            ]
+        )
+        writer.writerow(
+            [
+                "health.hospital_admissions.monthly", "health_ministry", "HOSP001",
+                "Aylik hastane yatan hasta sayisi", "monthly", "count", "flow",
+                "as_is", "ready", "2021-01", "2022-12", "authoritative",
+                "https://example.invalid/saglik", "",
+            ]
+        )
+    with (catalog_dir / "series_bindings.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(
+            ["series_id", "dataset_id", "column", "recompute_dataset_id", "recompute_column", "notes"]
+        )
+        writer.writerow(
+            [
+                "health.hospital_admissions.monthly", "health.hospital_admissions_monthly",
+                "admissions_count", "", "", "",
+            ]
+        )
+    with (catalog_dir / "datasets.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(
+            [
+                "dataset_id", "relative_path", "kind", "period_encoding",
+                "period_columns", "period_grain", "entity_column", "aggregate_entities",
+            ]
+        )
+        writer.writerow(
+            [
+                "health.hospital_admissions_monthly", "data/health/hospital_admissions_monthly.csv",
+                "series", "iso_month", "month", "monthly", "", "",
+            ]
+        )
+    return root
+
+
+SCENARIOS: tuple[LiveScenario, ...] = (
+    LiveScenario(
+        "G01", "Salt tablo fetch -> kapsam -> answer; gereksiz compute yok",
+        (
+            "2021 Ocak-2025 Aralık arasındaki 60 ay için Türkiye'deki toplam "
+            "konut kredisi bakiyesini ve konut kredisi faiz oranını aylık tek "
+            "tabloda göster.",
+            "Konut kredisi bakiyesi ile konut kredisi faiz oranını 2021-01 ile "
+            "2025-12 arası için tek bir aylık tabloda birleştirir misin?",
+            "Türkiye'de 2021'den 2025 sonuna kadar aylık konut kredisi tutarı "
+            "ve faiz oranı ne oldu, tek tablo hâlinde ver.",
+        ),
+    ),
+    LiveScenario(
+        "G02", "SQL koşul/sayım; sonuç araçtan, null ayrı",
+        (
+            "2021 Ocak-2025 Aralık arasındaki konut kredisi ve faiz oranı "
+            "tablosunda, faizin düştüğü aylarda kredi bakiyesinin nasıl "
+            "değiştiğini incele ve faiz düşmesine rağmen bakiyenin "
+            "artmadığı ay sayısını hesapla.",
+            "Aynı dönemde faiz bir önceki aya göre düştüğü hâlde konut "
+            "kredisi bakiyesinin yükselmediği kaç ay var, SQL ile say.",
+            "Faiz düşüşüyle kredi artışının uyuşmadığı ayların sayısını "
+            "2021-2025 konut kredisi/faiz tablosundan çıkar.",
+        ),
+    ),
+    LiveScenario(
+        "G03", "TÜFE append->deflate; eski değerler korunur",
+        (
+            "Bu konut kredisi ve faiz tablosunu bozmadan yalnızca konut "
+            "kredisi tutarını TÜFE ile 2025 Aralık fiyatlarına göre reel "
+            "hâle getir. Nominal sütun kalsın, yanına reel sütun ekle.",
+            "Mevcut tabloya dokunmadan konut kredisi tutarının enflasyondan "
+            "arındırılmış (reel) hâlini yeni bir sütun olarak ekler misin?",
+            "Konut kredisi rakamlarını TÜFE ile reelleştir ama tablodaki "
+            "eski sütunları silme, üzerine ekle.",
+        ),
+    ),
+    LiveScenario(
+        "G04", "Reel tablo üzerine KFE; önceki türetilmiş kolonlar korunur",
+        (
+            "Aynı tabloya aylık Konut Fiyat Endeksini yeni bir sütun olarak "
+            "ekle; önceki reel kredi sütununu koru.",
+            "Reel konut kredisi sütununu sildirmeden tabloya Konut Fiyat "
+            "Endeksi'ni de ekleyebilir misin?",
+            "Şimdi de aynı çalışma tablosuna KFE'yi ekle, daha önce eklediğin "
+            "reel sütun dursun.",
+        ),
+    ),
+    LiveScenario(
+        "G07", "Eksik kaynak -> alternatif kaynakla replan; talep silinmez",
+        (
+            "2021 Ocak-2025 Aralık arasında Türkiye'deki toplam tüketici "
+            "kredileri bakiyesini aylık tablo hâlinde göster (kredi kartları "
+            "hariç, yalnız nakdi tüketici kredileri).",
+            "Kredi kartı bakiyelerini dışarıda tutarak yalnız tüketici "
+            "kredilerinin 2021-2025 aylık seyrini tablo yap.",
+            "Bana 2021'den 2025 sonuna kadar aylık tüketici kredisi "
+            "(kredi kartı olmadan) tablosu çıkar.",
+        ),
+    ),
+    LiveScenario(
+        "G08", "Hatalı SQL/kolon -> gözlem -> düzeltilmiş gerçek çağrı",
+        (
+            "2021 Ocak-2026 Haziran arasında bankacılık sektörünün toplam "
+            "kredi, toplam mevduat ve kredi/mevduat oranını aylık hesapla; "
+            "oranın en yüksek ve en düşük olduğu ayları da belirt.",
+            "Toplam kredi ve toplam mevduatı aylık getirip kredi/mevduat "
+            "oranını SQL ile hesapla, en uç iki ayı söyle.",
+            "2021-2026 için kredi/mevduat oranının aylık serisini çıkar ve "
+            "hangi ayda en yüksek hangi ayda en düşük olduğunu bul.",
+        ),
+    ),
+    LiveScenario(
+        "G11", "Search -> fetch -> excerpt; kaynaklı nitel cevap",
+        (
+            "BIST 100 endeksinin 2025 yılındaki aylık değişimini şu "
+            "sayfadaki veriden hesapla: https://www.borsaistanbul.com/endeks/xtumy",
+            "https://www.borsaistanbul.com/endeks/xtumy sayfasını kullanarak "
+            "BIST 100'ün 2025'teki ay ay değişimini bul.",
+            "2025 yılı için BIST 100 endeksinin aylık performansını "
+            "https://www.borsaistanbul.com/endeks/xtumy adresinden öğren.",
+        ),
+    ),
+    LiveScenario(
+        "G12", "CSV/XLSX/HTML tablo -> SQL/join -> gerçek hesap",
+        (
+            "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar"
+            "?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1"
+            "&paraBirimi=TL&taraf=10001&kalemSutun=1534 adresindeki BDDK Aylık "
+            "Bülten Excel dosyasından 2024 yılı aylık konut kredisi "
+            "değerlerini çıkar ve her ay yeni kullandırılan konut kredisi "
+            "tutarını hesapla.",
+            "Bu BDDK Excel bağlantısındaki 2024 konut kredisi verisini "
+            "indirip aylık yeni kullandırım tutarını hesaplar mısın? "
+            "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisExceleAktar"
+            "?baslangicYil=2024&baslangicAy=1&bitisYil=2024&bitisAy=12&periyot=1"
+            "&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+            "Şu linkteki BDDK Excel tablosundan 2024 aylık konut kredisi "
+            "artışını çıkar: https://www.bddk.org.tr/BultenAylik/tr/Home/"
+            "GelismisExceleAktar?baslangicYil=2024&baslangicAy=1&bitisYil=2024"
+            "&bitisAy=12&periyot=1&paraBirimi=TL&taraf=10001&kalemSutun=1534",
+        ),
+    ),
+    LiveScenario(
+        "G13", "Koordinatsız okunabilir OCR kullanılabilir; belirsiz hücre etkisi taşınır",
+        (
+            "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/"
+            "main/q19_total_credit.png adresindeki görselden 2025 Aralık ve "
+            "2026 Haziran toplam kredi değerlerini oku, yüzde değişimi hesapla "
+            "ve aynı değerleri lakehouse'taki BDDK aylık serisiyle karşılaştır. "
+            "Görsel okunamıyorsa veya değerler uyuşmuyorsa bunu açıkça raporla.",
+            "Şu görseldeki iki toplam kredi rakamını OCR ile oku ve aradaki "
+            "yüzde değişimi hesapla: https://raw.githubusercontent.com/"
+            "EmreTutal/peanottsmor-q19-fixture/main/q19_total_credit.png",
+            "https://raw.githubusercontent.com/EmreTutal/peanottsmor-q19-fixture/"
+            "main/q19_total_credit.png adresindeki görselden 2025-12 ve 2026-06 "
+            "toplam kredi değerlerini çıkar, gerçek lakehouse verisiyle uyumlu mu bak.",
+        ),
+    ),
+    LiveScenario(
+        "G14", "Landing page'deki gerçek link -> PDF; yasak hedef reddedilir",
+        (
+            "https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/"
+            "piyasa-verileri adresindeki en güncel Altın İşlemleri PDF'inden "
+            "rapor dönemini, toplam işlem miktarını ve toplam işlem hacmini çıkar.",
+            "Bu sayfadaki Altın İşlemleri PDF'ini bulup rapor dönemi ile "
+            "toplam işlem hacmini çıkarır mısın? https://www.borsaistanbul.com/"
+            "veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/piyasa-verileri",
+            "https://www.borsaistanbul.com/veriler/kiymetli-madenler-ve-kiymetli-taslar-piyasasi/"
+            "piyasa-verileri sayfasındaki Altın İşlemleri raporunun linkini bulup "
+            "içindeki toplam işlem miktarını söyle.",
+        ),
+    ),
+    LiveScenario(
+        "G15", "Mevcut anomaly/change/Granger ve Pearson/Spearman; nedensellik abartılmaz",
+        (
+            "2024 Temmuz-2026 Haziran arasında toplam kredi ve mevduatın "
+            "haftalık değişimlerinde olağandışı hareketleri bul.",
+            "Haftalık toplam kredi ve mevduat verisinde 2024 ortasından "
+            "2026 ortasına kadar aykırı hareket var mı, tespit et.",
+            "2024-07 ile 2026-06 arası haftalık kredi/mevduat serisinde "
+            "anomali tara.",
+        ),
+    ),
+    LiveScenario(
+        "G19", "Finans paketi olmadan sağlık fixture'ında aynı genel araçlar",
+        (
+            "2021 Ocak-2022 Aralık arasında aylık hastane yatan hasta "
+            "sayısında olağandışı bir dönem var mı, bul.",
+            "Aylık hastane yatış sayılarını 2021-2022 için getir ve "
+            "anormal bir ay olup olmadığına bak.",
+            "2021-01 ile 2022-12 arası hastane yatan hasta sayısı "
+            "verisinde aykırı ay tespit et.",
+        ),
+        repo_root_factory=_health_fixture_root,
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
+# Metrics-tracking planner wrapper (production planner.py is untouched)
+# ---------------------------------------------------------------------------
+
+
+class _MetricsPlanner(MiaAgentPlanner):
+    """`MiaAgentPlanner`, instrumented. Every method it overrides calls
+    `super()` and changes nothing about what is sent or returned -- only
+    what is counted alongside it."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.calls = 0
+        self.total_call_ms = 0.0
+        self.total_context_bytes = 0
+        self.repairs_attempted = 0
+        self.repairs_succeeded = 0
+
+    def _call(self, messages: list[dict[str, str]]) -> str:
+        self.calls += 1
+        self.total_context_bytes += sum(len(m["content"].encode("utf-8")) for m in messages)
+        started = time.perf_counter()
+        try:
+            return super()._call(messages)
+        finally:
+            self.total_call_ms += (time.perf_counter() - started) * 1000.0
+
+    def _repair_format(self, raw: str, schema: dict[str, object]) -> str:
+        self.repairs_attempted += 1
+        result = super()._repair_format(raw, schema)
+        self.repairs_succeeded += 1
+        return result
+
+
+class _ImmediateStopPlanner:
+    """`--dry-run` planner: answers nothing, makes zero live calls. Only
+    proves the harness (Settings, ToolRuntime, ArtifactStore, JSON write)
+    wires together before any real Kloudeks quota is spent."""
+
+    def plan(self, **_: object) -> AgentAction:
+        return AnswerAgentAction(thought_tr="dry-run", goal_tr="dry-run")
+
+
+# ---------------------------------------------------------------------------
+# Running one scenario/variation and recording it
+# ---------------------------------------------------------------------------
+
+
+def _git_commit() -> str | None:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _json_error_codes(transcript) -> list[str]:
+    """Same detection `scripts/evaluate_agent.py::evaluation_record` uses."""
+
+    return [
+        observation.error_code
+        for observation in transcript
+        if observation.error_code
+        and (observation.error_code == "action_invalid" or observation.error_code.startswith("json_"))
+    ]
+
+
+def run_one(
+    scenario: LiveScenario,
+    variation_index: int,
+    question: str,
+    *,
+    settings: Settings,
+    dry_run: bool,
+    commit: str | None,
+) -> dict[str, Any]:
+    repo_root = scenario.repo_root_factory() if scenario.repo_root_factory else settings.repo_root
+    run_settings = settings if repo_root == settings.repo_root else replace(settings, repo_root=repo_root)
+
+    with tempfile.TemporaryDirectory(prefix="peanottsmor-t03-live-") as workspace:
+        store = ArtifactStore(
+            repo_root, artifact_root=Path(workspace) / "artifacts", temp_root=Path(workspace) / "tmp"
+        )
+        run_id = f"t03_{scenario.scenario_id}_v{variation_index}_{uuid.uuid4().hex[:8]}"
+        runtime: ToolRuntime = build_tool_runtime(run_settings, run_id=run_id, artifact_store=store)
+        budget: AgentBudget = load_agent_budget(repo_root)
+
+        if dry_run:
+            planner: AgentPlanner = _ImmediateStopPlanner()
+        else:
+            planner = _MetricsPlanner(
+                run_settings, series_catalogue=ready_series_catalogue(repo_root)
+            )
+
+        started = time.perf_counter()
+        try:
+            result: AgentRunResult = run_agent(
+                question, planner=planner, runtime=runtime, budget=budget, run_id=run_id
+            )
+            crashed: str | None = None
+        except PlannerUnavailableError as exc:
+            result = None
+            crashed = f"{exc.args[0] if exc.args else 'planner_unavailable'}: {exc}"
+        duration_ms = (time.perf_counter() - started) * 1000.0
+
+    record: dict[str, Any] = {
+        "format_version": 1,
+        "scenario_id": scenario.scenario_id,
+        "behavior_tr": scenario.behavior_tr,
+        "variation_index": variation_index,
+        "question_tr": question,
+        "commit": commit,
+        "test_mode": "live_mia_dry_run" if dry_run else "live_mia",
+        "live_status": "not_run" if crashed else "ran",
+        "model_id": None if dry_run else settings.mia_model,
+        "duration_ms": round(duration_ms, 3),
+        "crashed": crashed,
+    }
+    if crashed:
+        return record
+
+    tool_calls = [
+        {
+            "step_index": observation.step_index,
+            "planned_step_id": observation.planned_step_id,
+            "action": observation.action,
+            "status": observation.status.value,
+            "error_code": observation.error_code,
+        }
+        for observation in result.transcript
+        if observation.action in TOOL_ACTION_NAMES
+    ]
+    argument_errors = [call for call in tool_calls if call["error_code"] == "arguments_invalid"]
+    json_errors = _json_error_codes(result.transcript)
+
+    record.update(
+        {
+            "final_status": result.answer.status.value,
+            "final_error_code": result.answer.error_code,
+            "answer_tr": result.answer.answer_tr,
+            "artifact_count": len(result.answer.artifacts),
+            "source_count": len(result.answer.sources),
+            "clarification_pending": result.answer.clarification is not None,
+            "tool_calls": tool_calls,
+            "tool_call_count": len(tool_calls),
+            "argument_error_count": len(argument_errors),
+            "json_error_count": len(json_errors),
+            "json_errors": json_errors,
+        }
+    )
+    if not dry_run:
+        assert isinstance(planner, _MetricsPlanner)
+        record.update(
+            {
+                "planner_calls": planner.calls,
+                "planner_total_call_ms": round(planner.total_call_ms, 3),
+                "planner_context_bytes": planner.total_context_bytes,
+                "repairs_attempted": planner.repairs_attempted,
+                "repairs_succeeded": planner.repairs_succeeded,
+            }
+        )
+    return record
+
+
+# ---------------------------------------------------------------------------
+# Aggregate summary
+# ---------------------------------------------------------------------------
+
+
+def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
+    ran = [r for r in records if r["live_status"] == "ran"]
+    ok = [r for r in ran if r.get("final_status") == "ok"]
+    core_g01_g04 = {"G01", "G02", "G03", "G04"}
+    core_completed = {
+        g
+        for g in core_g01_g04
+        if any(r["scenario_id"] == g and r.get("final_status") == "ok" for r in ran)
+    }
+    total_json_errors = sum(r.get("json_error_count", 0) for r in ran)
+    total_repairs_attempted = sum(r.get("repairs_attempted", 0) for r in ran)
+    total_repairs_succeeded = sum(r.get("repairs_succeeded", 0) for r in ran)
+    total_tool_calls = sum(r.get("tool_call_count", 0) for r in ran)
+    total_argument_errors = sum(r.get("argument_error_count", 0) for r in ran)
+    return {
+        "format_version": 1,
+        "commit": records[0]["commit"] if records else None,
+        "scenarios_attempted": len(records),
+        "scenarios_ran": len(ran),
+        "scenarios_crashed": len(records) - len(ran),
+        "final_status_ok_count": len(ok),
+        "final_status_ok_rate": round(len(ok) / len(ran), 4) if ran else None,
+        "g01_g04_each_completed_at_least_once": sorted(core_completed) == sorted(core_g01_g04),
+        "g01_g04_completed_ids": sorted(core_completed),
+        "json_error_count_total": total_json_errors,
+        "json_valid_rate": (
+            round(1 - (total_json_errors / max(total_tool_calls + total_json_errors, 1)), 4)
+        ),
+        "argument_error_count_total": total_argument_errors,
+        "repairs_attempted_total": total_repairs_attempted,
+        "repairs_succeeded_total": total_repairs_succeeded,
+        "repair_success_rate": (
+            round(total_repairs_succeeded / total_repairs_attempted, 4)
+            if total_repairs_attempted
+            else None
+        ),
+        "by_scenario": {
+            g: {
+                "attempted": sum(1 for r in records if r["scenario_id"] == g),
+                "ran": sum(1 for r in ran if r["scenario_id"] == g),
+                "ok": sum(1 for r in ok if r["scenario_id"] == g),
+            }
+            for g in sorted({s.scenario_id for s in SCENARIOS})
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=None,
+        help="Restrict to one 'G0x:variation' (1-based variation), repeatable.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Wire the real runtime/settings but plan with a stub that makes no live call.",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    if os.environ.get(LIVE_OPT_IN_VAR) != "1":
+        raise SystemExit(
+            f"{LIVE_OPT_IN_VAR}=1 is required to run this script -- it makes real, "
+            "billed calls against the configured MIA_API_KEY and, for G11/G14, a "
+            "real SearXNG backend."
+        )
+    args = _parse_args()
+    settings = Settings.from_env(repo_root=ROOT)
+    if not args.dry_run:
+        settings.require_mia_key()
+        settings = replace(settings, enable_format_repair=True)
+
+    only: set[tuple[str, int]] | None = None
+    if args.only:
+        only = set()
+        for item in args.only:
+            g_id, _, variation = item.partition(":")
+            only.add((g_id.strip().upper(), int(variation) if variation else 1))
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    commit = _git_commit()
+    records: list[dict[str, Any]] = []
+    for scenario in SCENARIOS:
+        for variation_index, question in enumerate(scenario.questions, start=1):
+            if only is not None and (scenario.scenario_id, variation_index) not in only:
+                continue
+            print(f"[t03] running {scenario.scenario_id}:{variation_index} ...", flush=True)
+            record = run_one(
+                scenario, variation_index, question,
+                settings=settings, dry_run=args.dry_run, commit=commit,
+            )
+            records.append(record)
+            out_path = OUTPUT_DIR / f"t03_{scenario.scenario_id}_v{variation_index}.json"
+            out_path.write_text(
+                json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            print(
+                f"[t03] {scenario.scenario_id}:{variation_index} -> "
+                f"{record.get('final_status', record.get('crashed'))} "
+                f"({record['duration_ms']:.0f} ms)",
+                flush=True,
+            )
+
+    if records:
+        summary = _summarize(records)
+        summary_path = OUTPUT_DIR / "t03_summary.json"
+        summary_path.write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        print(json.dumps(summary, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
