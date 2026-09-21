@@ -18,16 +18,22 @@ completion logic itself.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from peanottsmor.agent.contracts import (
     AgentBudget,
     AnswerAgentAction,
+    AnalysisPlan,
+    DeliverableSpec,
     ExecutionStatus,
+    PlannedStep,
     RevisePlanAgentAction,
     ToolAgentAction,
 )
 from peanottsmor.agent.loop import run_agent
+from peanottsmor.contracts import ActiveArtifactRef
+from peanottsmor.web.fetch import SafeFetcher, TransportResponse
 
 from support.agent import (
     NPL,
@@ -208,3 +214,192 @@ def test_g10_revision_cannot_delete_a_required_deliverable_to_fake_success(tmp_p
     assert rejected_revision.error_code == "plan_invalid"
     assert "silemez" in rejected_revision.warnings_tr[0]
     assert result.answer.status is not ExecutionStatus.OK
+
+
+def test_g15_correlation_chart_and_report_use_the_same_published_table(tmp_path: Path) -> None:
+    """G15: association and presentation consume the observed table ref, never
+    model-supplied values, and both presentation artifacts stay bound to it."""
+
+    runtime = make_runtime(tmp_path)
+
+    class _Planner:
+        def __init__(self) -> None:
+            self.turn = 0
+
+        def plan(self, **kwargs: object):
+            self.turn += 1
+            if self.turn == 1:
+                from peanottsmor.agent.contracts import PlanAgentAction
+
+                return PlanAgentAction(
+                    thought_tr="Tablo, ilişki ve grafik için plan kuruyorum",
+                    goal_tr="Plan",
+                    plan=AnalysisPlan(
+                        question_summary_tr="Kredi serileri arasındaki ilişkiyi ve grafiği göster",
+                        deliverables=(
+                            DeliverableSpec(id="tablo", description_tr="Çalışma tablosu", kind="table"),
+                            DeliverableSpec(id="iliski", description_tr="Korelasyon", kind="analysis"),
+                            DeliverableSpec(id="grafik", description_tr="Grafik", kind="chart"),
+                            DeliverableSpec(id="rapor", description_tr="Rapor", kind="report"),
+                        ),
+                        steps=(
+                            PlannedStep(id="s1", tool="lakehouse", purpose_tr="Tabloyu getir", outputs_for=("tablo",)),
+                            PlannedStep(id="s2", tool="correlation", purpose_tr="Korelasyonu hesapla", outputs_for=("iliski",)),
+                            PlannedStep(id="s3", tool="visualize", purpose_tr="Grafik ve rapor", outputs_for=("grafik", "rapor")),
+                        ),
+                    ),
+                )
+            if self.turn == 2:
+                return ToolAgentAction(
+                    action="lakehouse",
+                    thought_tr="Kayıtlı iki seriyi getiriyorum",
+                    goal_tr="Çalışma tablosu",
+                    planned_step_id="s1",
+                    outputs_for=("tablo",),
+                    arguments={
+                        "series_ids": [NPL, TOTAL_CREDIT],
+                        "start_month": "2021-01",
+                        "end_month": "2021-12",
+                    },
+                )
+            if self.turn == 3:
+                return ToolAgentAction(
+                    action="correlation",
+                    thought_tr="Aynı tablo sürümündeki iki sütunu eşliyorum",
+                    goal_tr="Korelasyon",
+                    planned_step_id="s2",
+                    outputs_for=("iliski",),
+                    arguments={
+                        "input_ref": "t1",
+                        "x": NPL_COL,
+                        "y": TOTAL_CREDIT_COL,
+                        "method": "spearman",
+                    },
+                )
+            if self.turn == 4:
+                return ToolAgentAction(
+                    action="visualize",
+                    thought_tr="Aynı tablo sürümünden grafiği hazırlıyorum",
+                    goal_tr="Grafik ve rapor",
+                    planned_step_id="s3",
+                    outputs_for=("grafik", "rapor"),
+                    arguments={
+                        "input_ref": "t1",
+                        "kind": "line",
+                        "x": "period",
+                        "y": TOTAL_CREDIT_COL,
+                    },
+                )
+            return AnswerAgentAction(thought_tr="Teslimler tamamlandı", goal_tr="Cevap")
+
+    result = run_agent(
+        "iki kredi serisi arasındaki ilişkiyi grafik ve raporla göster",
+        planner=_Planner(),
+        runtime=runtime,
+        budget=AgentBudget(),
+    )
+
+    assert result.answer.status is ExecutionStatus.OK
+    artifacts = {artifact.kind: artifact for artifact in result.answer.artifacts}
+    assert {"table", "chart", "report"} <= set(artifacts)
+    table_ref = artifacts["table"]
+    assert artifacts["chart"].parent == ActiveArtifactRef(
+        artifact_id=table_ref.artifact_id, version=table_ref.version
+    )
+    assert artifacts["report"].parent == artifacts["chart"].parent
+    correlation = next(obs for obs in result.transcript if obs.action == "correlation")
+    assert correlation.verified_answer_tr is not None
+
+
+def test_g12_document_table_extract_uses_the_web_url_document_ref(tmp_path: Path) -> None:
+    """G12: a document table becomes a real temporary artifact through the
+    fetch -> document.inspect/extract boundary, not through model cell text."""
+
+    url = "https://fixture.test/monthly"
+
+    @dataclass
+    class _Transport:
+        body: bytes
+
+        def get(self, requested: str, **kwargs: object) -> TransportResponse:
+            del kwargs
+            assert requested == url
+            return TransportResponse(
+                status=200, headers={"content-type": "text/html"}, body=self.body
+            )
+
+    runtime = make_runtime(
+        tmp_path,
+        fetcher=SafeFetcher(
+            transport=_Transport(
+                b"<html><body><table><tr><th>Ay</th><th>Toplam</th></tr>"
+                b"<tr><td>2024-01</td><td>1.234,56</td></tr></table></body></html>"
+            ),
+            test_allowed_urls=frozenset({url}),
+        ),
+    )
+
+    class _Planner:
+        def __init__(self) -> None:
+            self.turn = 0
+
+        def plan(self, **kwargs: object):
+            self.turn += 1
+            if self.turn == 1:
+                from peanottsmor.agent.contracts import PlanAgentAction
+
+                return PlanAgentAction(
+                    thought_tr="Belgeyi okuyup tablosunu çıkaracağım",
+                    goal_tr="Plan",
+                    plan=AnalysisPlan(
+                        question_summary_tr="Belgedeki aylık toplam tablosu",
+                        deliverables=(
+                            DeliverableSpec(id="belge", description_tr="Kaynak belge", kind="evidence"),
+                            DeliverableSpec(id="tablo", description_tr="Çıkarılan tablo", kind="table"),
+                        ),
+                        steps=(
+                            PlannedStep(id="s1", tool="web_url", purpose_tr="Belgeyi getir", outputs_for=("belge",)),
+                            PlannedStep(id="s2", tool="document", purpose_tr="Tabloyu çıkar", outputs_for=("tablo",)),
+                        ),
+                    ),
+                )
+            if self.turn == 2:
+                return ToolAgentAction(
+                    action="web_url",
+                    thought_tr="Kaynak belgeyi güvenli olarak getiriyorum",
+                    goal_tr="Belge",
+                    planned_step_id="s1",
+                    outputs_for=("belge",),
+                    arguments={"url": url},
+                )
+            if self.turn == 3:
+                return ToolAgentAction(
+                    action="document",
+                    thought_tr="Görünen yapısal tabloyu çıkarıyorum",
+                    goal_tr="Tablo",
+                    planned_step_id="s2",
+                    outputs_for=("tablo",),
+                    arguments={
+                        "operation": "extract",
+                        "input_ref": "doc1",
+                        "target": "aylık toplam",
+                        "table_id": "table1",
+                        "locale": "tr_TR",
+                    },
+                )
+            return AnswerAgentAction(thought_tr="Tablo doğrulandı", goal_tr="Cevap")
+
+    result = run_agent(
+        "belgedeki aylık toplamları tablo olarak çıkar",
+        planner=_Planner(),
+        runtime=runtime,
+        budget=AgentBudget(),
+    )
+
+    assert result.answer.status is ExecutionStatus.OK
+    fetched = next(obs for obs in result.transcript if obs.action == "web_url")
+    extracted = next(obs for obs in result.transcript if obs.action == "document")
+    assert fetched.document_ref == "doc1"
+    assert extracted.table_ref == "t1"
+    assert any(artifact.kind == "document" for artifact in result.answer.artifacts)
+    assert any(artifact.kind == "table" for artifact in result.answer.artifacts)

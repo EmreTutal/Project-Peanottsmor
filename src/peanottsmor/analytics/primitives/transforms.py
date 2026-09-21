@@ -135,5 +135,28 @@ def robust_zscore(values: list[float | None]) -> list[float | None]:
     ]
 
 
+def robust_zscore_with_zero_mad_fallback(
+    values: list[float | None],
+) -> tuple[list[float | None], str]:
+    """Score robustly, except disclose an explicit fallback for a zero MAD.
+
+    A truly constant series is still correctly all zero.  A series containing
+    different values but with a median absolute deviation of zero is not
+    constant -- a single jump among repeated values is the common case.  The
+    historical all-zero output silently called that jump ordinary.  This
+    helper uses ordinary z-scores only in that defined edge case and returns
+    the method label so callers can report the changed assumption.
+    """
+
+    present = [float(value) for value in values if not _is_missing(value)]
+    if not present:
+        return robust_zscore(values), "robust_mad"
+    centre = median(present)
+    mad = median(abs(value - centre) for value in present)
+    if mad == 0 and len(set(present)) > 1:
+        return zscore(values), "standard_zscore_zero_mad_fallback"
+    return robust_zscore(values), "robust_mad"
+
+
 def _is_missing(value: float | None) -> bool:
     return value is None or (isinstance(value, float) and math.isnan(value))

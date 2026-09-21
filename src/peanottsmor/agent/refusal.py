@@ -316,6 +316,50 @@ EXPLANATIONS: dict[str, str] = {
         "çalıştı, bu yüzden çalıştırmadım. Bu araç yalnız verilen tablo "
         "referanslarını tanır."
     ),
+    "unknown_document_ref": (
+        "İncelenmek istenen belge bu konuşmada daha önce güvenle okunmuş belgeler arasında yok. "
+        "Önce bağlantıyı okuyup görünen belge seçimini kullanırsanız, aynı kaynağın içeriğini inceleyebilirim."
+    ),
+    "document_cursor_invalid": (
+        "Belgenin devam konumu bu incelemeye ait görünmüyor, bu yüzden yanlış bölümü göstermedim. "
+        "Bir önceki incelemenin verdiği devam seçimini kullanarak aynı bölümden sürdürebilirsiniz."
+    ),
+    "document_ref_invalid": (
+        "Seçilen pasaj aynı belgenin güvenli inceleme sonucundan gelmiyor, bu yüzden metni göstermedim. "
+        "Önce belge incelemesinde görünen pasajı seçerseniz, o kısmı kaynakla birlikte açabilirim."
+    ),
+    "document_table_not_found": (
+        "Seçilen tablo belgenin inceleme sonucunda bulunamadı, bu yüzden farklı bir tablo tahmin etmedim. "
+        "Belge incelemesindeki görünen tabloyu seçerek çıkarımı yeniden deneyebilirsiniz."
+    ),
+    "structured_table_missing": (
+        "Belgede doğrudan okunabilir bir tablo bulamadım, bu yüzden hücre değerleri uydurmadım. "
+        "Metin pasajını inceleyebilir veya daha düzenli bir kaynakla devam edebilirsiniz."
+    ),
+    "extraction_empty": (
+        "Seçilen bölümden yayımlanabilecek bir veri satırı çıkmadı, bu yüzden boş tabloyu sonuç diye göstermedim. "
+        "Başka bir tabloyu veya belge bölümünü seçerek yeniden deneyebilirsiniz."
+    ),
+    "extraction_unavailable": (
+        "Belgedeki dağınık metni alanlara ayıran hizmet şu an yanıt vermedi, bu yüzden veri satırı üretmedim. "
+        "Yapısal tabloyu kullanabilir veya hizmet erişilebilir olduğunda aynı belgeyi yeniden deneyebilirsiniz."
+    ),
+    "correlation_insufficient_data": (
+        "İki sütunun birlikte ölçüldüğü yeterli sayıda gözlem olmadığı için ilişki katsayısını vermedim. "
+        "Daha geniş bir dönem veya daha az eksik değer içeren bir tabloyla ilişkiyi yeniden inceleyebilirsiniz."
+    ),
+    "correlation_constant_series": (
+        "Sütunlardan biri seçilen dönemde değişmediği için ilişki katsayısı tanımsız kaldı. "
+        "Değişim içeren başka bir dönem ya da sütun seçilirse ilişki hesaplanabilir."
+    ),
+    "chart_too_many_points": (
+        "Grafik tek seferde güvenle gösterilemeyecek kadar çok nokta içeriyordu, bu yüzden eksik bir görünüm üretmedim. "
+        "Dönemi daraltıp mevcut araçlarla tabloyu küçülttükten sonra grafiği hazırlayabilirsiniz."
+    ),
+    "chart_no_numeric_data": (
+        "Grafik için eşleşen sayısal değer bulunmadı, bu yüzden boş eksenleri sonuç diye göstermedim. "
+        "Sayısal sütunları veya eksik değerlerin daha az olduğu bir dönemi seçerek yeniden deneyebilirsiniz."
+    ),
     "unknown_table_ref": (
         "Sorgu, kendisine verilmemiş bir tablo referansını kullanmaya "
         "çalıştı, bu yüzden çalıştırmadım. Sorgu yalnız açıkça verilen "

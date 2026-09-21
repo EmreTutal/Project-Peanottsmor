@@ -102,6 +102,31 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
             "seferlik özet/sayımdır ve aktif tablo değişmez"
         ),
     },
+    "document": {
+        "operation": "inspect | extract | excerpt (zorunlu)",
+        "input_ref": "önceki web_url gözlemindeki document_ref (örn. doc1)",
+        "query": "yalnız inspect için isteğe bağlı arama ifadesi",
+        "section": "inspect için text | tables | links (varsayılan text)",
+        "cursor": "inspect sonucundaki next_cursor; devam için isteğe bağlı",
+        "target": "extract için istenen alanların kısa açıklaması (zorunlu)",
+        "table_id": "inspect tables sonucundaki tableN; extract için isteğe bağlı",
+        "pages": "extract için en fazla 5 sayfa numarası",
+        "locale": "sayı biçimi açıkça biliniyorsa tr_TR | en_US",
+        "passage_refs": "excerpt için inspect sonucundaki passage ref listesi",
+    },
+    "correlation": {
+        "input_ref": "önceki gözlemde gösterilmiş table_ref (örn. t1)",
+        "x": "ilk sayısal sütun adı",
+        "y": "ikinci sayısal sütun adı",
+        "method": "pearson | spearman (varsayılan pearson)",
+    },
+    "visualize": {
+        "input_ref": "önceki gözlemde gösterilmiş table_ref (örn. t1)",
+        "kind": "line | bar | scatter",
+        "x": "x ekseni için mevcut sütun adı",
+        "y": "y ekseni için mevcut sayısal sütun adı",
+        "group": "isteğe bağlı mevcut gruplama sütunu",
+    },
 }
 
 

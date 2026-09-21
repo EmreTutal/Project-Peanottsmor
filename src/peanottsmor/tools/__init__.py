@@ -34,6 +34,9 @@ from .lakehouse import (
 from .sql import TOOL_NAME as SQL_TOOL_NAME, SqlCall, SqlToolRequest, run_sql
 from .web_search import WebSearchCall, run_web_search
 from .web_url import WebUrlCall, run_web_url
+from .document import DocumentCall, run_document
+from .correlation import CorrelationCall, CorrelationToolRequest, run_correlation
+from .visualize import VisualizeCall, VisualizeToolRequest, run_visualize
 
 __all__ = [
     "ANOMALY_TOOL_NAME",
@@ -70,6 +73,14 @@ __all__ = [
     "tool_result",
     "WebSearchCall",
     "WebUrlCall",
+    "DocumentCall",
+    "CorrelationCall",
+    "CorrelationToolRequest",
+    "VisualizeCall",
+    "VisualizeToolRequest",
     "run_web_search",
     "run_web_url",
+    "run_document",
+    "run_correlation",
+    "run_visualize",
 ]

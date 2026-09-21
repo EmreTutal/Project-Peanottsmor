@@ -165,6 +165,33 @@ def _render_transcript(st, transcript: list[dict[str, object]]) -> None:
                 st.json(summary, expanded=False)
 
 
+def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerResponse) -> None:
+    """Offer immutable CSV/report downloads and show tool-produced SVG safely."""
+
+    for artifact in answer.artifacts:
+        path = _contained_artifact_path(settings.repo_root, artifact.relative_path)
+        if path is None or not path.is_file():
+            continue
+        if artifact.kind == "table":
+            st.download_button(
+                "CSV indir",
+                data=path.read_bytes(),
+                file_name=f"{artifact.artifact_id}_v{artifact.version}.csv",
+                mime="text/csv",
+                key=f"download-table-{artifact.artifact_id}-{artifact.version}",
+            )
+        elif artifact.kind == "chart":
+            st.image(path.read_bytes(), caption="Araç tarafından üretilen grafik")
+        elif artifact.kind == "report":
+            st.download_button(
+                "HTML raporu indir",
+                data=path.read_bytes(),
+                file_name=f"{artifact.artifact_id}_v{artifact.version}.html",
+                mime="text/html",
+                key=f"download-report-{artifact.artifact_id}-{artifact.version}",
+            )
+
+
 def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
     if answer.status is ExecutionStatus.OK:
         st.success(answer.answer_tr)
@@ -177,6 +204,7 @@ def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
         st.warning(warning)
 
     _render_table(st, settings, answer)
+    _render_downloads_and_presentations(st, settings, answer)
 
     if answer.sources or answer.artifacts or answer.error_code:
         with st.expander("Kaynak ve kanıt", expanded=False):

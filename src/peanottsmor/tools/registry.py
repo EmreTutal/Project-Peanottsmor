@@ -23,13 +23,16 @@ from ..analytics.anomaly import AnomalyParams
 from ..analytics.causality import LaggedAssociationParams
 from ..analytics.change_detection import ChangePointParams
 from ..analytics.compute import ApplyOperatorParams
-from ..contracts import WebSearchArgs, WebUrlArgs
+from ..contracts import DocumentToolRequest, WebSearchArgs, WebUrlArgs
 from . import (
     CatalogToolRequest,
+    CorrelationToolRequest,
     LakehouseToolRequest,
     SqlToolRequest,
+    VisualizeToolRequest,
     run_anomaly,
     run_catalog,
+    run_correlation,
     run_causality,
     run_change_detection,
     run_compute,
@@ -37,6 +40,8 @@ from . import (
     run_sql,
     run_web_search,
     run_web_url,
+    run_document,
+    run_visualize,
 )
 
 
@@ -88,10 +93,56 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         params_model=WebUrlArgs,
         handler=run_web_url,
         requires_active_table=False,
-        produces=frozenset({"evidence", "table", "summary"}),
+        produces=frozenset({"evidence"}),
         intent_tags=frozenset({"fetch_document", "extract", "url"}),
         negative_intent_tags=frozenset({"compute"}),
         default_timeout_seconds=30.0,
+        mutates_table=False,
+    ),
+    "document": ToolSpec(
+        name="document",
+        description_tr=(
+            "Önceden web_url ile yayımlanmış bir belgeyi sayfalı olarak inceler "
+            "(inspect), seçilen pasajı gösterir (excerpt) veya yapısal tablosunu "
+            "çıkarıp geçici çalışma tablosu yapar (extract)."
+        ),
+        params_model=DocumentToolRequest,
+        handler=run_document,
+        requires_active_table=False,
+        produces=frozenset({"evidence", "table", "summary"}),
+        intent_tags=frozenset({"inspect_document", "extract_table", "excerpt"}),
+        negative_intent_tags=frozenset({"compute"}),
+        default_timeout_seconds=30.0,
+        mutates_table=True,
+    ),
+    "correlation": ToolSpec(
+        name="correlation",
+        description_tr=(
+            "Seçilen yayımlanmış tablodaki iki sütunun Pearson veya Spearman "
+            "korelasyonunu, eşleşmiş ve elenen gözlem sayılarını bildirir."
+        ),
+        params_model=CorrelationToolRequest,
+        handler=run_correlation,
+        requires_active_table=False,
+        produces=frozenset({"analysis", "summary", "evidence"}),
+        intent_tags=frozenset({"correlation", "association", "pearson", "spearman"}),
+        negative_intent_tags=frozenset({"causality"}),
+        default_timeout_seconds=20.0,
+        mutates_table=False,
+    ),
+    "visualize": ToolSpec(
+        name="visualize",
+        description_tr=(
+            "Seçilen yayımlanmış tablodan modelin değer göndermediği line, bar "
+            "veya scatter grafik ile aynı veriye bağlı bağımsız HTML rapor üretir."
+        ),
+        params_model=VisualizeToolRequest,
+        handler=run_visualize,
+        requires_active_table=False,
+        produces=frozenset({"chart", "report"}),
+        intent_tags=frozenset({"chart", "graph", "visualize", "report"}),
+        negative_intent_tags=frozenset({"compute"}),
+        default_timeout_seconds=20.0,
         mutates_table=False,
     ),
     "compute": ToolSpec(

@@ -227,6 +227,7 @@ def _finish_with_gate(
     claims: list[VerifiedClaimRef],
     published_tables: dict[str, ArtifactRef],
     documents: list[ArtifactRef],
+    presentations: list[ArtifactRef],
     budget: AgentBudget,
     fallback_error_code: str | None = None,
     reason_code: str | None = None,
@@ -249,7 +250,7 @@ def _finish_with_gate(
             run_id=run_id,
             status=outcome.status,
             answer_tr=outcome.answer_tr,
-            artifacts=[*published_tables.values(), *documents],
+            artifacts=[*published_tables.values(), *documents, *presentations],
             sources=list(sources),
             warnings_tr=list(outcome.warnings_tr),
             error_code=outcome.error_code,
@@ -280,6 +281,7 @@ def run_agent(
     observations: list[AgentObservation] = []
     published_tables: dict[str, ArtifactRef] = {}
     documents: list[ArtifactRef] = []
+    presentations: list[ArtifactRef] = []
     verified_claims: list[VerifiedClaimRef] = []
     completed_step_ids: set[str] = set()
     verified_deliverable_ids: set[str] = set()
@@ -291,12 +293,21 @@ def run_agent(
     # prior conversation turn already counts as one.
     table_refs: dict[str, ActiveArtifactRef] = {}
     next_table_ref_n = 1
+    document_refs: dict[str, ArtifactRef] = {}
+    next_document_ref_n = 1
 
     def _assign_table_ref(ref: ActiveArtifactRef) -> str:
         nonlocal next_table_ref_n
         name = f"t{next_table_ref_n}"
         next_table_ref_n += 1
         table_refs[name] = ref
+        return name
+
+    def _assign_document_ref(ref: ArtifactRef) -> str:
+        nonlocal next_document_ref_n
+        name = f"doc{next_document_ref_n}"
+        next_document_ref_n += 1
+        document_refs[name] = ref
         return name
 
     if initial_active_artifact is not None:
@@ -325,7 +336,7 @@ def run_agent(
         # "Düşünüyor..." forever even though the answer had rendered below it.
         result = _finish_with_gate(
             gate, run_id, current_plan, action, observations,
-            verified_claims, published_tables, documents, budget,
+            verified_claims, published_tables, documents, presentations, budget,
             fallback_error_code=fallback_error_code,
             reason_code=reason_code,
         )
@@ -727,6 +738,7 @@ def run_agent(
             run_id=run_id,
             planned_ms=planned_ms,
             table_refs=table_refs,
+            document_refs=document_refs,
         )
         active = outcome.active
         observations.append(outcome.observation)
@@ -742,6 +754,11 @@ def run_agent(
             observations[-1] = observations[-1].model_copy(update={"table_ref": new_ref})
         if outcome.document is not None:
             documents.append(outcome.document)
+            new_document_ref = _assign_document_ref(outcome.document)
+            observations[-1] = observations[-1].model_copy(
+                update={"document_ref": new_document_ref}
+            )
+        presentations.extend(outcome.artifacts)
 
         if outcome.observation.status is ExecutionStatus.OK:
             completed_step_ids.add(action.planned_step_id)

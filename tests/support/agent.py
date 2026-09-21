@@ -64,10 +64,12 @@ def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction |
                 seen_delivs.add(d_id)
                 if act.action in ("lakehouse", "compute"):
                     kind = "table"
-                elif act.action in ("causality", "anomaly", "change_detection"):
+                elif act.action in ("causality", "anomaly", "change_detection", "correlation"):
                     kind = "analysis"
                 elif act.action in ("web_search", "web_url"):
                     kind = "evidence"
+                elif act.action == "visualize":
+                    kind = "chart"
                 else:
                     kind = "table"
                 deliverables.append(

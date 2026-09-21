@@ -18,7 +18,7 @@ from ..contracts import SeriesMeta
 from ..evidence import ArtifactStore
 from ..web.candidates import CandidateStore, candidate_store_at
 from ..web.fetch import SafeFetcher
-from ..web.ocr import MiaOcrEngine
+from ..web.ocr import MiaDocumentExtractor, MiaOcrEngine
 from ..web.search import SearchBackend, search_backend_from_settings
 from .contracts import AgentBudget
 
@@ -71,6 +71,10 @@ class ToolRuntime:
     search_backend: SearchBackend
     ocr_engine: MiaOcrEngine | None
     candidate_store: CandidateStore | None
+    #: Text-only structured extraction is optional; without it document.extract
+    #: still deterministically handles parser tables and honestly reports that
+    #: unstructured OCR text cannot be made into cells.
+    document_extractor: object | None = None
 
 
 def _ocr_engine_from_settings(settings: Settings) -> MiaOcrEngine | None:
@@ -116,4 +120,13 @@ def build_tool_runtime(
         search_backend=search_backend,
         ocr_engine=_ocr_engine_from_settings(settings),
         candidate_store=candidate_store,
+        document_extractor=(
+            MiaDocumentExtractor(
+                api_key=settings.mia_api_key,
+                base_url=settings.mia_base_url,
+                model=settings.mia_model,
+            )
+            if settings.mia_api_key
+            else None
+        ),
     )

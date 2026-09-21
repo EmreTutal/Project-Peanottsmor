@@ -44,7 +44,14 @@ from .evidence import (
     VerifiedValue,
 )
 from .execution import ExecutionResult
-from .artifacts import PREVIEW_ROWS, SqlTableArtifactMetadata, TableArtifactMetadata
+from .artifacts import (
+    PREVIEW_ROWS,
+    DocumentTableArtifactMetadata,
+    PresentationArtifactMetadata,
+    SqlTableArtifactMetadata,
+    TableArtifactMetadata,
+)
+from .document import DocumentToolRequest
 from .mvp import (
     ActiveArtifactRef,
     AnswerResponse,
@@ -91,6 +98,8 @@ __all__ = [
     "SeriesBinding",
     "SeriesTable",
     "SqlTableArtifactMetadata",
+    "DocumentTableArtifactMetadata",
+    "PresentationArtifactMetadata",
     "TableArtifactMetadata",
     "TableColumn",
     "AnalysisAssertion",
@@ -151,6 +160,7 @@ __all__ = [
     "VerifiedValue",
     "WebSearchArgs",
     "WebUrlArgs",
+    "DocumentToolRequest",
     "SearchCandidate",
     "SourceLocation",
 ]

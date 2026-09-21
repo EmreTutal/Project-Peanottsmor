@@ -30,6 +30,9 @@ ToolName = Literal[
     # policy-checked, DuckDB-executed SQL query over tables the agent already holds.
     "catalog",
     "sql",
+    "document",
+    "correlation",
+    "visualize",
 ]
 
 class ToolRequest(BaseModel):

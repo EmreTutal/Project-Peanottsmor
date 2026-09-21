@@ -7,6 +7,7 @@ from .transforms import (
     auto_transform_for,
     auto_transform_for_association,
     robust_zscore,
+    robust_zscore_with_zero_mad_fallback,
     zscore,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "auto_transform_for",
     "auto_transform_for_association",
     "robust_zscore",
+    "robust_zscore_with_zero_mad_fallback",
     "zscore",
 ]

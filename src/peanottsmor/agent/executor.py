@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from ..contracts import (
     ActiveArtifactRef,
     ArtifactRef,
+    DocumentToolRequest,
     ExecutionStatus,
     WebSearchArgs,
     WebUrlArgs,
@@ -30,13 +31,18 @@ from ..contracts import (
 from ..evidence.artifacts import LoadedArtifact, publish_sql_table
 from ..tools import (
     CatalogToolRequest,
+    CorrelationToolRequest,
     LakehouseToolRequest,
     SqlToolRequest,
+    VisualizeToolRequest,
+    run_document,
     run_catalog,
+    run_correlation,
     run_lakehouse,
     run_sql,
     run_web_search,
     run_web_url,
+    run_visualize,
 )
 from ..tools.boundary import invalid_arguments_summary
 from ..tools._analytics import ToolInvocation
@@ -52,6 +58,7 @@ class ActionOutcome:
     active: LoadedArtifact | None
     published_table: ArtifactRef | None = None
     document: ArtifactRef | None = None
+    artifacts: tuple[ArtifactRef, ...] = ()
 
 
 def _normalise_optional_null_arguments(action: ToolAgentAction) -> ToolAgentAction:
@@ -530,6 +537,202 @@ def _catalog_outcome(
     )
 
 
+def _document_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    run_id: str,
+    document_refs: dict[str, ArtifactRef],
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = DocumentToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
+                warnings_tr=("document parametreleri geçerli değil.",),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    document_ref = document_refs.get(request.input_ref)
+    if document_ref is None:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="unknown_document_ref",
+                warnings_tr=("Belge ref'i önceki bir web_url gözleminden gelmelidir.",),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    t_exec_start = time.perf_counter()
+    call = run_document(
+        request,
+        document_ref=document_ref,
+        store=runtime.artifact_store,
+        run_id=run_id,
+        model_extractor=runtime.document_extractor,
+    )
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    new_active = active
+    published_table = call.table
+    if result.status is ExecutionStatus.OK and published_table is not None:
+        new_active = runtime.artifact_store.load(
+            ActiveArtifactRef(artifact_id=published_table.artifact_id, version=published_table.version)
+        )
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action, step_index=step_index, status=result.status, summary=result.summary,
+            error_code=result.error_code, warnings_tr=tuple(result.warnings_tr),
+            artifact_ids=tuple(result.artifact_ids), sources=tuple(result.sources),
+            planned_ms=planned_ms, executed_ms=executed_ms, total_ms=total_ms,
+        ),
+        active=new_active,
+        published_table=published_table,
+    )
+
+
+def _correlation_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    table_refs: dict[str, ActiveArtifactRef],
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = CorrelationToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
+                warnings_tr=("correlation parametreleri geçerli değil.",),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    ref = table_refs.get(request.input_ref)
+    if ref is None:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="unknown_table_ref",
+                warnings_tr=("Korelasyon yalnız önceki gözlemde gösterilen tabloyu kullanabilir.",),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    try:
+        table = runtime.artifact_store.load(ref)
+    except Exception as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.ERROR,
+                error_code="execution_failed", warnings_tr=(str(exc),),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    t_exec_start = time.perf_counter()
+    call = run_correlation(action.arguments, active=table)
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action, step_index=step_index, status=result.status, summary=result.summary,
+            error_code=result.error_code, warnings_tr=tuple(result.warnings_tr),
+            sources=tuple(result.sources), verified_answer_tr=call.answer_tr,
+            planned_ms=planned_ms, executed_ms=executed_ms, total_ms=total_ms,
+        ),
+        active=active,
+    )
+
+
+def _visualize_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    run_id: str,
+    table_refs: dict[str, ActiveArtifactRef],
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    t_start = time.perf_counter()
+    try:
+        request = VisualizeToolRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid", summary=invalid_arguments_summary(exc),
+                warnings_tr=("visualize parametreleri geçerli değil.",),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    ref = table_refs.get(request.input_ref)
+    if ref is None:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.INVALID,
+                error_code="unknown_table_ref",
+                warnings_tr=("Grafik yalnız önceki gözlemde gösterilen tabloyu kullanabilir.",),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    try:
+        table = runtime.artifact_store.load(ref)
+    except Exception as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action, step_index=step_index, status=ExecutionStatus.ERROR,
+                error_code="execution_failed", warnings_tr=(str(exc),),
+                planned_ms=planned_ms, total_ms=total_ms,
+            ),
+            active=active,
+        )
+    t_exec_start = time.perf_counter()
+    call = run_visualize(
+        action.arguments, active=table, store=runtime.artifact_store, run_id=run_id
+    )
+    result = call.result
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    artifacts = tuple(item for item in (call.chart, call.report) if item is not None)
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action, step_index=step_index, status=result.status, summary=result.summary,
+            error_code=result.error_code, warnings_tr=tuple(result.warnings_tr),
+            artifact_ids=tuple(result.artifact_ids), sources=tuple(result.sources),
+            planned_ms=planned_ms, executed_ms=executed_ms, total_ms=total_ms,
+        ),
+        active=active,
+        artifacts=artifacts,
+    )
+
+
 def _render_sql_summary_tr(execution) -> str:
     """A deterministic Turkish sentence for a one-off SQL summary/count.
 
@@ -694,6 +897,7 @@ def _sql_outcome(
                 query=request.query,
                 input_refs=request.inputs,
                 parent=active.ref,
+                inherited_evidence=active.evidence,
             )
         except Exception as exc:
             total_ms = (time.perf_counter() - t_start) * 1000.0
@@ -964,6 +1168,7 @@ def execute_action(
     run_id: str,
     planned_ms: float = 0.0,
     table_refs: dict[str, ActiveArtifactRef] | None = None,
+    document_refs: dict[str, ArtifactRef] | None = None,
 ) -> ActionOutcome:
     """Run one action for real, or refuse it inside an observation."""
     action = _normalise_optional_null_arguments(action)
@@ -986,6 +1191,7 @@ def execute_action(
         run_id=run_id,
         planned_ms=planned_ms,
         table_refs=table_refs or {},
+        document_refs=document_refs or {},
     )
     # A call rejected purely on its own arguments never ran -- its
     # fingerprint must stay free so a corrected retry of the same step is
@@ -1013,6 +1219,7 @@ def _dispatch(
     run_id: str,
     planned_ms: float,
     table_refs: dict[str, ActiveArtifactRef],
+    document_refs: dict[str, ArtifactRef],
 ) -> ActionOutcome:
     if action.action == "lakehouse":
         return _lakehouse_outcome(
@@ -1029,6 +1236,21 @@ def _dispatch(
     if action.action == "catalog":
         return _catalog_outcome(
             action, step_index=step_index, runtime=runtime, planned_ms=planned_ms
+        )
+    if action.action == "document":
+        return _document_outcome(
+            action, step_index=step_index, active=active, runtime=runtime, run_id=run_id,
+            document_refs=document_refs, planned_ms=planned_ms,
+        )
+    if action.action == "correlation":
+        return _correlation_outcome(
+            action, step_index=step_index, active=active, runtime=runtime,
+            table_refs=table_refs, planned_ms=planned_ms,
+        )
+    if action.action == "visualize":
+        return _visualize_outcome(
+            action, step_index=step_index, active=active, runtime=runtime, run_id=run_id,
+            table_refs=table_refs, planned_ms=planned_ms,
         )
     if action.action == "sql":
         return _sql_outcome(

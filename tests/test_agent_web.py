@@ -87,7 +87,12 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
                             id="step_url",
                             tool="web_url",
                             purpose_tr="Sayfa içeriği",
-                            outputs_for=("icerik", "faiz_verisi")),
+                            outputs_for=("icerik",)),
+                        PlannedStep(
+                            id="step_document",
+                            tool="document",
+                            purpose_tr="Belgeden faiz değerini çıkar",
+                            outputs_for=("faiz_verisi",)),
                     ),
                 )
                 return PlanAgentAction(thought_tr="Plan", goal_tr="Web araştırma planı", plan=plan)
@@ -103,7 +108,7 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
                     thought_tr="En üstteki adayı okuyorum",
                     goal_tr="Sayfa içeriği",
                     planned_step_id="step_url",
-                    outputs_for=("icerik", "faiz_verisi"),
+                    outputs_for=("icerik",),
                     arguments={"candidate_id": candidate_id},
                 )
             from peanottsmor.agent.contracts import AnswerAgentAction, StopAgentAction

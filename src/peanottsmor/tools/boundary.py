@@ -31,6 +31,11 @@ from ..contracts import ExecutionStatus, ScriptResult, ToolName, ToolResult
 
 # Section 2: "Keep it under roughly 1 KB." Made exact so it can be tested.
 SUMMARY_BYTE_LIMIT = 1024
+# document.inspect is intentionally the one paged exception: P03 exposes a
+# bounded page of source data (not a calculated claim), and 20 short passages
+# cannot fit in the regular one-KiB observation digest. The document tool
+# still caps itself at 12 KiB before it reaches this boundary.
+DOCUMENT_INSPECT_SUMMARY_BYTE_LIMIT = 12 * 1024
 
 #: How many of a `ValidationError`'s own errors `invalid_arguments_summary`
 #: keeps. A handful is always enough for a planner to act on the first one,
@@ -151,7 +156,11 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "sql_function_unsupported": ExecutionStatus.INVALID,
     "sql_table_function_unsupported": ExecutionStatus.INVALID,
     "sql_table_reference_invalid": ExecutionStatus.INVALID,
-    "unknown_table_ref": ExecutionStatus.INVALID,
+   "unknown_table_ref": ExecutionStatus.INVALID,
+    "unknown_document_ref": ExecutionStatus.INVALID,
+    "document_cursor_invalid": ExecutionStatus.INVALID,
+    "document_ref_invalid": ExecutionStatus.INVALID,
+    "document_table_not_found": ExecutionStatus.INVALID,
     "sql_join_type_unsupported": ExecutionStatus.INVALID,
     "sql_join_condition_required": ExecutionStatus.INVALID,
     "sql_join_many_to_many_unsupported": ExecutionStatus.INVALID,
@@ -192,6 +201,13 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "extraction_schema_mismatch": ExecutionStatus.INCONCLUSIVE,
     "source_reconciliation_failed": ExecutionStatus.INCONCLUSIVE,
     "source_policy_unresolved": ExecutionStatus.INCONCLUSIVE,
+    "structured_table_missing": ExecutionStatus.INCONCLUSIVE,
+    "extraction_empty": ExecutionStatus.INCONCLUSIVE,
+    "extraction_unavailable": ExecutionStatus.INCONCLUSIVE,
+    "correlation_insufficient_data": ExecutionStatus.INCONCLUSIVE,
+    "correlation_constant_series": ExecutionStatus.INCONCLUSIVE,
+    "chart_too_many_points": ExecutionStatus.INCONCLUSIVE,
+    "chart_no_numeric_data": ExecutionStatus.INCONCLUSIVE,
     # TLS that cannot be verified is a limitation, never a path that turns
     # verification off. The only honest envelope is inconclusive.
     "tls_unverified": ExecutionStatus.INCONCLUSIVE,
@@ -281,6 +297,8 @@ def _summary_keys(summary: dict[str, object]) -> list[str]:
 
 def _checked_summary(
     summary: dict[str, object],
+    *,
+    byte_limit: int = SUMMARY_BYTE_LIMIT,
 ) -> tuple[dict[str, object], str | None, str | None]:
     """Return the summary to publish, plus an error code and warning if refused.
 
@@ -302,11 +320,11 @@ def _checked_summary(
             SUMMARY_NOT_SERIALISABLE_ERROR_CODE,
             SUMMARY_NOT_SERIALISABLE_WARNING,
         )
-    if size <= SUMMARY_BYTE_LIMIT:
+    if size <= byte_limit:
         return dict(summary), None, None
     shape = {"dropped_keys": _summary_keys(summary), "bytes": size}
     warning = (
-        f"Araç özeti {size} bayt ile {SUMMARY_BYTE_LIMIT} bayt sınırını aştı; "
+        f"Araç özeti {size} bayt ile {byte_limit} bayt sınırını aştı; "
         "özet modele verilmedi."
     )
     return shape, SUMMARY_TOO_LARGE_ERROR_CODE, warning
@@ -339,7 +357,14 @@ def tool_result(
     skipped by an adapter that assembles the envelope itself.
     """
 
-    published, summary_error, summary_warning = _checked_summary(summary or {})
+    limit = (
+        DOCUMENT_INSPECT_SUMMARY_BYTE_LIMIT
+        if tool_name == "document"
+        else SUMMARY_BYTE_LIMIT
+    )
+    published, summary_error, summary_warning = _checked_summary(
+        summary or {}, byte_limit=limit
+    )
     warnings = list(warnings_tr)
     if summary_warning is not None:
         warnings.append(summary_warning)

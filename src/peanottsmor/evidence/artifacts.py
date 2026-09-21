@@ -17,9 +17,11 @@ from ..contracts import (
     ActiveArtifactRef,
     AnswerResponse,
     ArtifactRef,
+    DocumentTableArtifactMetadata,
     DerivedTable,
     ExecutionStatus,
     PREVIEW_ROWS,
+    PresentationArtifactMetadata,
     AnalysisPayload,
     ScriptRef,
     SeriesTable,
@@ -182,6 +184,7 @@ class ArtifactStore:
         result_path = version_dir / "result.json"
         metadata_path = version_dir / "metadata.json"
         sql_metadata_path = version_dir / "sql_metadata.json"
+        document_table_metadata_path = version_dir / "document_table_metadata.json"
         table_path = version_dir / "table.csv"
         if not table_path.is_file():
             raise ArtifactStoreError("missing_context", "Active artifact does not exist")
@@ -207,6 +210,32 @@ class ArtifactStore:
                 tool=sql_metadata.producer,
                 parent=sql_metadata.parent,
                 evidence=_read_evidence(version_dir, sql_metadata.evidence),
+            )
+        if document_table_metadata_path.is_file():
+            document_metadata = DocumentTableArtifactMetadata.model_validate_json(
+                document_table_metadata_path.read_text(encoding="utf-8")
+            )
+            if (document_metadata.artifact_id, document_metadata.version) != (
+                ref.artifact_id,
+                ref.version,
+            ):
+                raise ArtifactStoreError(
+                    "data_precondition_failed", "Artifact record names a different version"
+                )
+            if document_metadata.table.sha256 != file_sha256(table_path):
+                raise ArtifactStoreError("data_precondition_failed", "Artifact table hash failed")
+            with table_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                reader = csv.DictReader(handle)
+                rows = tuple(reader)
+                columns = tuple(reader.fieldnames or ())
+            return LoadedArtifact(
+                ref=ref,
+                producer=None,
+                rows=rows,
+                columns=columns,
+                tool=document_metadata.producer,
+                parent=document_metadata.parent,
+                evidence=_read_evidence(version_dir, document_metadata.evidence),
             )
         if result_path.is_file():
             answer = AnswerResponse.model_validate_json(result_path.read_text(encoding="utf-8"))
@@ -514,6 +543,7 @@ def publish_sql_table(
     parent: ActiveArtifactRef | None = None,
     artifact_id: str | None = None,
     created_at_utc: str | None = None,
+    inherited_evidence: dict[str, object] | None = None,
 ) -> SqlTableArtifactMetadata:
     """Write one `sql`-tool table version, exactly as it was returned.
 
@@ -559,6 +589,22 @@ def publish_sql_table(
             parent=parent,
         )
 
+        evidence_ref: ArtifactRef | None = None
+        if inherited_evidence is not None:
+            evidence_path = temp / "evidence.json"
+            evidence_path.write_text(
+                canonical_json(inherited_evidence), encoding="utf-8", newline="\n"
+            )
+            evidence_ref = ArtifactRef(
+                artifact_id=identity,
+                version=version,
+                kind="evidence",
+                relative_path=(final_relative / "evidence.json").as_posix(),
+                media_type="application/json",
+                sha256=file_sha256(evidence_path),
+                parent=parent,
+            )
+
         metadata = SqlTableArtifactMetadata(
             artifact_id=identity,
             version=version,
@@ -566,6 +612,7 @@ def publish_sql_table(
             or datetime.now(timezone.utc).isoformat(timespec="seconds"),
             run_id=run_id,
             table=table_ref,
+            evidence=evidence_ref,
             parent=parent,
             row_count=len(rows),
             columns=columns,
@@ -580,6 +627,138 @@ def publish_sql_table(
         )
         os.replace(temp, target)
         return metadata
+    except Exception:
+        if temp.exists():
+            shutil.rmtree(temp)
+        raise
+
+
+def publish_document_table(
+    store: "ArtifactStore",
+    *,
+    run_id: str,
+    columns: tuple[str, ...],
+    rows: tuple[dict[str, object], ...],
+    source_document: ArtifactRef,
+    extraction_method: str,
+    evidence: dict[str, object],
+    artifact_id: str | None = None,
+    created_at_utc: str | None = None,
+) -> DocumentTableArtifactMetadata:
+    """Publish a document-derived table without inventing series semantics."""
+
+    if not rows:
+        raise ArtifactStoreError("extraction_empty", "Çıkarımdan yayımlanacak satır yok")
+    identity = artifact_id or f"artifact_{uuid.uuid4().hex}"
+    artifact_dir = store.root / identity
+    version = 1
+    target = artifact_dir / "v0001"
+    if target.exists():
+        raise ArtifactStoreError("execution_failed", "Artifact version already exists")
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    store.temp_root.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=f"{identity}_v0001_", dir=store.temp_root))
+    try:
+        table_path = temp / "table.csv"
+        evidence_path = temp / "evidence.json"
+        metadata_path = temp / "document_table_metadata.json"
+        with table_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(columns)
+            for row in rows:
+                writer.writerow([_csv_cell(row.get(column)) for column in columns])
+
+        final_relative = Path("data") / "artifacts" / identity / "v0001"
+        table_ref = ArtifactRef(
+            artifact_id=identity,
+            version=version,
+            kind="table",
+            relative_path=(final_relative / "table.csv").as_posix(),
+            media_type="text/csv",
+            sha256=file_sha256(table_path),
+        )
+        evidence_path.write_text(canonical_json(evidence), encoding="utf-8", newline="\n")
+        evidence_ref = ArtifactRef(
+            artifact_id=identity,
+            version=version,
+            kind="evidence",
+            relative_path=(final_relative / "evidence.json").as_posix(),
+            media_type="application/json",
+            sha256=file_sha256(evidence_path),
+        )
+        metadata = DocumentTableArtifactMetadata(
+            artifact_id=identity,
+            version=version,
+            created_at_utc=created_at_utc
+            or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            run_id=run_id,
+            table=table_ref,
+            evidence=evidence_ref,
+            row_count=len(rows),
+            columns=columns,
+            source_document=source_document,
+            extraction_method=extraction_method,
+            preview=tuple(dict(row) for row in rows[:PREVIEW_ROWS]),
+        )
+        metadata_path.write_text(
+            canonical_json(metadata.model_dump(mode="json", exclude_none=True)),
+            encoding="utf-8",
+            newline="\n",
+        )
+        os.replace(temp, target)
+        return metadata
+    except Exception:
+        if temp.exists():
+            shutil.rmtree(temp)
+        raise
+
+
+def publish_presentation_artifact(
+    store: "ArtifactStore",
+    *,
+    run_id: str,
+    input_table: ActiveArtifactRef,
+    title_tr: str,
+    columns: tuple[str, ...],
+    kind: str,
+    media_type: str,
+    filename: str,
+    content: bytes,
+) -> ArtifactRef:
+    """Publish a safe, standalone visual result linked to one table version."""
+
+    if kind not in {"chart", "report"}:
+        raise ValueError("presentation kind must be chart or report")
+    identity = f"artifact_{uuid.uuid4().hex}"
+    target = store.root / identity / "v0001"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    store.temp_root.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=f"{identity}_v0001_", dir=store.temp_root))
+    try:
+        content_path = temp / filename
+        content_path.write_bytes(content)
+        final_relative = Path("data") / "artifacts" / identity / "v0001"
+        artifact = ArtifactRef(
+            artifact_id=identity,
+            version=1,
+            kind=kind,
+            relative_path=(final_relative / filename).as_posix(),
+            media_type=media_type,
+            sha256=file_sha256(content_path),
+            parent=input_table,
+        )
+        metadata = PresentationArtifactMetadata(
+            artifact=artifact,
+            run_id=run_id,
+            input_table=input_table,
+            title_tr=title_tr,
+            columns=columns,
+        )
+        (temp / "metadata.json").write_text(
+            canonical_json(metadata.model_dump(mode="json")), encoding="utf-8", newline="\n"
+        )
+        os.replace(temp, target)
+        return artifact
     except Exception:
         if temp.exists():
             shutil.rmtree(temp)

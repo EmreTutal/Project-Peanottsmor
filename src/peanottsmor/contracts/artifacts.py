@@ -122,3 +122,48 @@ class SqlTableArtifactMetadata(BaseModel):
     @property
     def active_ref(self) -> ActiveArtifactRef:
         return ActiveArtifactRef(artifact_id=self.artifact_id, version=self.version)
+
+
+class DocumentTableArtifactMetadata(BaseModel):
+    """The sidecar for a table extracted from one immutable web document.
+
+    Document tables deliberately do not claim registered-series semantics.  A
+    cell can instead carry ``parsed``, ``model_extracted``, ``ambiguous`` or
+    ``missing`` provenance in the sibling evidence file.  Keeping that record
+    separate from ``TableArtifactMetadata`` prevents a web heading from being
+    misrepresented as a catalog series merely to reuse the table store.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    artifact_id: str
+    version: int = Field(ge=1)
+    created_at_utc: str
+    producer_kind: Literal["tool"] = "tool"
+    producer: str = Field(min_length=1, default="document")
+    run_id: str = Field(min_length=1)
+    table: ArtifactRef
+    evidence: ArtifactRef | None = None
+    parent: ActiveArtifactRef | None = None
+    row_count: int = Field(ge=0)
+    columns: tuple[str, ...] = ()
+    source_document: ArtifactRef
+    extraction_method: str = Field(min_length=1)
+    preview: tuple[dict[str, object], ...] = ()
+
+    @property
+    def active_ref(self) -> ActiveArtifactRef:
+        return ActiveArtifactRef(artifact_id=self.artifact_id, version=self.version)
+
+
+class PresentationArtifactMetadata(BaseModel):
+    """A non-executable chart or report tied to an immutable input table."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    artifact: ArtifactRef
+    run_id: str = Field(min_length=1)
+    producer: Literal["visualize"] = "visualize"
+    input_table: ActiveArtifactRef
+    title_tr: str = Field(min_length=1)
+    columns: tuple[str, ...] = ()

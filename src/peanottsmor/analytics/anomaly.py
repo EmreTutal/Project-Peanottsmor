@@ -19,7 +19,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from statsmodels.tsa.seasonal import STL
 
 from ..contracts import AnalysisPayload, ExecutionStatus, ScriptRef, ScriptResult
-from .primitives import TransformKind, auto_transform_for, robust_zscore
+from .primitives import (
+    TransformKind,
+    auto_transform_for,
+    robust_zscore_with_zero_mad_fallback,
+)
 from .runtime import AnalysisContext as ExecutionContext
 from .runtime import AnalysisError as ScriptExecutionError
 from ._series import (
@@ -76,6 +80,10 @@ SMALL_REGIME_SKIPPED_WARNING_TR = (
     "normal sayılmadı."
 )
 NO_ANOMALY_WARNING_TR = "Eşik değerinde aykırı ay bulunamadı."
+ZERO_MAD_FALLBACK_WARNING_TR = (
+    "Sağlam sapma sıfır olduğu halde seri sabit değildi; aykırılık puanları "
+    "bu grup için açık standart z-puanı alternatifiyle hesaplandı."
+)
 DESEASONALIZED_WARNING_TR = (
     "Mevsimsellik STL ile ayrıştırıldı; puanlar mevsimsel bileşen çıkarıldıktan "
     "sonraki kalıntıya aittir."
@@ -212,6 +220,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
 
     scores: list[float | None] = [0.0] * n_observations
     skipped_small_regime = False
+    zero_mad_fallback = False
     for key in dict.fromkeys(keys):
         positions = [position for position, item in enumerate(keys) if item == key]
         if len(positions) < MIN_REGIME_GROUP_SIZE:
@@ -223,11 +232,16 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
                 scores[position] = None
             skipped_small_regime = True
             continue
-        group_scores = robust_zscore([base[position] for position in positions])
+        group_scores, score_method = robust_zscore_with_zero_mad_fallback(
+            [base[position] for position in positions]
+        )
+        zero_mad_fallback = zero_mad_fallback or score_method != METHOD
         for position, score in zip(positions, group_scores):
             scores[position] = round(float(score), SCORE_DECIMALS)  # type: ignore[arg-type]
     if skipped_small_regime:
         warnings_tr.append(SMALL_REGIME_SKIPPED_WARNING_TR)
+    if zero_mad_fallback:
+        warnings_tr.append(ZERO_MAD_FALLBACK_WARNING_TR)
     flags = [
         0 if score is None else (1 if abs(score) >= params.threshold else 0)
         for score in scores
@@ -269,7 +283,11 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
         "deseasonalized": deseasonalized,
         "per_regime": per_regime,
         "threshold": params.threshold,
-        "method": METHOD,
+        "method": (
+            "robust_mad+standard_zscore_zero_mad_fallback"
+            if zero_mad_fallback
+            else METHOD
+        ),
         "n_observations": n_observations,
         "n_anomalies": len(anomalies),
         "anomalies": [
@@ -291,7 +309,11 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
         "unit": semantics.unit if semantics else "",
         "transform": transform,
         "transform_origin": transform_origin,
-        "method": METHOD,
+        "method": (
+            "robust_mad+standard_zscore_zero_mad_fallback"
+            if zero_mad_fallback
+            else METHOD
+        ),
         "threshold": params.threshold,
         "deseasonalized": deseasonalized,
         "per_regime": per_regime,
