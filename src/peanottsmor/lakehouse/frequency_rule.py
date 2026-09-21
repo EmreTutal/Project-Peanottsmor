@@ -22,6 +22,8 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from ..contracts.common import CumulationType, Frequency
+from ..curation.frequency import decumulate_cumulative_series
+from ..normalization.materialize import MedallionError
 from ..normalization.cumulation import DECUMULATED_TRANSFORMATION_RULES
 from ..policy.frequency import FrequencyMethod, FrequencyPolicy, FrequencyPolicyError
 from .binding import BoundSeries
@@ -41,6 +43,16 @@ _AGGREGATE_METHODS = frozenset(
         FrequencyMethod.CALENDAR_PERIOD_SUM,
     }
 )
+#: A cumulative publication stored as published: differenced back to its own
+#: period flows first, then summed into the target period.
+_DECUMULATION_METHODS = frozenset(
+    {
+        FrequencyMethod.YTD_SUCCESSIVE_DIFFERENCE,
+        FrequencyMethod.SINCE_INCEPTION_DIFFERENCE,
+    }
+)
+#: The native period a year-to-date publication restarts at.
+_YEAR_START_MONTH: dict[str, int] = {"monthly": 1, "quarterly": 3}
 
 
 def _stored_cumulation(dataset: DatasetRows, series: BoundSeries) -> CumulationType:
@@ -61,6 +73,70 @@ def _stored_cumulation(dataset: DatasetRows, series: BoundSeries) -> CumulationT
     if rules and rules <= DECUMULATED_TRANSFORMATION_RULES:
         return CumulationType.NONE
     return declared
+
+
+def _decumulated(
+    dataset: DatasetRows,
+    *,
+    series: BoundSeries,
+    method: FrequencyMethod,
+    window: frozenset[str],
+    step: int,
+) -> DatasetRows:
+    """`dataset` with its cumulative column replaced by each native period's flow.
+
+    The whole stored history is differenced, not just the window, so a window
+    that starts mid-year still has the publication it differences against. A
+    period whose flow cannot be known is refused by name when it falls inside
+    the window: across a missing publication, a fall the source never declared
+    as a reset, or the series' first value when that is not a reset point --
+    a year-to-date total first seen in March is January to March, not March.
+    """
+
+    column = series.source_column
+    native = series.snapshot.period_grain
+    points: list[tuple[str, Decimal]] = []
+    for row, native_period in zip(dataset.rows, dataset.periods, strict=True):
+        raw = (row.get(column) or "").strip()
+        if not raw:
+            continue
+        try:
+            points.append((native_period[:7], Decimal(raw)))
+        except InvalidOperation as exc:
+            raise LakehouseError(
+                "data_precondition_failed",
+                f"{series.series_id}: {native_period} donemindeki deger sayisal degil ({raw!r})",
+            ) from exc
+    points.sort()
+    try:
+        flows = decumulate_cumulative_series(tuple(points), method=method, frequency=native)
+    except (ValueError, MedallionError) as exc:
+        raise LakehouseError("unsupported_method", f"{series.series_id}: {exc}") from exc
+
+    by_period = {item.period: item for item in flows}
+    first = flows[0].period if flows else None
+    first_is_reset = (
+        method is FrequencyMethod.YTD_SUCCESSIVE_DIFFERENCE
+        and first is not None
+        and int(first[5:7]) == _YEAR_START_MONTH.get(native.value, 0)
+    )
+    rows: list[dict[str, str]] = []
+    for row, native_period in zip(dataset.rows, dataset.periods, strict=True):
+        flow = by_period.get(native_period[:7])
+        problem = flow.problem if flow is not None else None
+        if flow is not None and flow.period == first and not first_is_reset:
+            problem = "prior_period_baseline_missing"
+        if problem is not None and _period_key(native_period, step) in window:
+            raise LakehouseError(
+                "decumulation_unsafe",
+                f"{series.series_id}: {native_period} doneminin akisi guvenle "
+                f"hesaplanamiyor ({problem}); donusum reddedildi",
+            )
+        value = "" if flow is None or flow.flow is None else str(flow.flow)
+        rows.append({**row, column: value})
+    return DatasetRows(
+        snapshot=dataset.snapshot, rows=tuple(rows), periods=dataset.periods, columns=dataset.columns
+    )
 
 
 def _target_step(target: Frequency) -> int:
@@ -131,7 +207,7 @@ def frequency_rule_applied(
         )
     except FrequencyPolicyError as exc:
         raise LakehouseError(exc.error_code, str(exc)) from exc
-    if method not in _AGGREGATE_METHODS:
+    if method not in _AGGREGATE_METHODS and method not in _DECUMULATION_METHODS:
         raise LakehouseError(
             "unsupported_method",
             f"{method.value} lakehouse donusum sirasinda desteklenmiyor",
@@ -139,6 +215,11 @@ def frequency_rule_applied(
 
     step = _target_step(target)
     periods = _periods_in_window(window_start, window_end, step)
+    if method in _DECUMULATION_METHODS:
+        dataset = _decumulated(
+            dataset, series=series, method=method, window=frozenset(periods), step=step
+        )
+        method = FrequencyMethod.CALENDAR_PERIOD_SUM
     grouped: dict[str, list[tuple[str, Decimal]]] = {period: [] for period in periods}
     first_period, last_period = periods[0], periods[-1]
 

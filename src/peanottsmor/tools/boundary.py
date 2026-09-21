@@ -150,6 +150,10 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "window_not_period_aligned": ExecutionStatus.INVALID,
     "missing_value_in_period": ExecutionStatus.INVALID,
     "period_without_observation": ExecutionStatus.INVALID,
+    # A cumulative series whose flow for a period in the window cannot be
+    # known (missing publication, undeclared fall, no baseline): the same
+    # "no partial periods" refusal as a missing value, for a narrower window.
+    "decumulation_unsafe": ExecutionStatus.INVALID,
     "native_frequency_unknown": ExecutionStatus.INVALID,
     "no_conversion_needed": ExecutionStatus.INVALID,
     "frequency_conversion_refused": ExecutionStatus.INVALID,
