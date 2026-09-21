@@ -18,12 +18,13 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel, ValidationError, model_validator
 
 from ..analytics.operators.conditional_flag import Predicate
-from ..contracts import ActiveArtifactRef, ExecutionStatus
+from ..contracts import ActiveArtifactRef, ArtifactRef, ExecutionStatus
 
 AgentActionName = Literal[
     "lakehouse",
     "web_search",
     "web_url",
+    "ingest_series",
     "compute",
     "anomaly",
     "change_detection",
@@ -38,6 +39,7 @@ ToolActionName = Literal[
     "lakehouse",
     "web_search",
     "web_url",
+    "ingest_series",
     "compute",
     "anomaly",
     "change_detection",
@@ -51,6 +53,7 @@ TOOL_ACTION_NAMES: frozenset[str] = frozenset(
         "lakehouse",
         "web_search",
         "web_url",
+        "ingest_series",
         "compute",
         "anomaly",
         "change_detection",
@@ -239,6 +242,7 @@ class ToolAgentAction(_BaseAction):
         "lakehouse",
         "web_search",
         "web_url",
+        "ingest_series",
         "compute",
         "anomaly",
         "change_detection",
@@ -751,3 +755,23 @@ class AgentBudget(BaseModel):
 
         current = now if now is not None else time.monotonic()
         return max(0.0, self.deadline - current)
+
+
+class AgentResumeState(BaseModel):
+    """Server-owned state for replaying one user-approved ingestion step."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    run_id: str
+    question_tr: str
+    plan: AnalysisPlan
+    transcript: tuple[AgentObservation, ...]
+    budget: AgentBudget
+    completed_step_ids: tuple[str, ...] = ()
+    verified_deliverable_ids: tuple[str, ...] = ()
+    active_artifact: ActiveArtifactRef | None = None
+    published_tables: tuple[ArtifactRef, ...] = ()
+    documents: tuple[ArtifactRef, ...] = ()
+    claims: tuple[VerifiedClaimRef, ...] = ()
+    pending_action: ToolAgentAction
+    pending_step_index: int = Field(ge=1)

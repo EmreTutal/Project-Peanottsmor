@@ -16,9 +16,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
+from ..contracts import (
+    ActiveArtifactRef,
+    AnswerResponse,
+    ApprovalRequest,
+    ArtifactRef,
+    ExecutionStatus,
+    UserDecision,
+)
 from ..evidence.artifacts import LoadedArtifact
 from .completion import CompletionGate
+from .narration import AnswerNarrator
 from .context import active_metadata
 from .deliverables import compute_deliverable_statuses
 from .contracts import (
@@ -28,6 +36,7 @@ from .contracts import (
     AgentConversationState,
     AgentObservation,
     AgentProgressEvent,
+    AgentResumeState,
     AgentTranscript,
     AnalysisPlan,
     AnswerAgentAction,
@@ -73,6 +82,8 @@ class AgentRunResult:
 
     answer: AnswerResponse
     transcript: AgentTranscript
+    pending_approval: ApprovalRequest | None = None
+    resume_state: AgentResumeState | None = None
 
 
 def _detail_tr(observation: AgentObservation) -> str | None:
@@ -303,6 +314,59 @@ def _finish_with_gate(
     )
 
 
+def _waiting_for_ingestion_approval(
+    *,
+    run_id: str,
+    question_tr: str,
+    plan: AnalysisPlan,
+    observations: list[AgentObservation],
+    approval: ApprovalRequest,
+    action: ToolAgentAction,
+    step_index: int,
+    budget: AgentBudget,
+    completed_step_ids: set[str],
+    verified_deliverable_ids: set[str],
+    active: LoadedArtifact | None,
+    published_tables: dict[str, ArtifactRef],
+    documents: list[ArtifactRef],
+    claims: list[VerifiedClaimRef],
+) -> AgentRunResult:
+    """Park, rather than finish, a run waiting on an external fetch decision."""
+
+    resume_state = AgentResumeState(
+        run_id=run_id,
+        question_tr=question_tr,
+        plan=plan,
+        transcript=tuple(observations),
+        budget=budget,
+        completed_step_ids=tuple(sorted(completed_step_ids)),
+        verified_deliverable_ids=tuple(sorted(verified_deliverable_ids)),
+        active_artifact=active.ref if active is not None else None,
+        published_tables=tuple(published_tables.values()),
+        documents=tuple(documents),
+        claims=tuple(claims),
+        pending_action=action,
+        pending_step_index=step_index,
+    )
+    sources = list(
+        dict.fromkeys(source for observation in observations for source in observation.sources)
+    )
+    return AgentRunResult(
+        answer=AnswerResponse(
+            run_id=run_id,
+            status=ExecutionStatus.WAITING,
+            answer_tr=f"{approval.title_tr}\n\n{approval.summary_tr}",
+            artifacts=[*published_tables.values(), *documents],
+            sources=sources,
+            warnings_tr=list(observations[-1].warnings_tr),
+            error_code="approval_required",
+        ),
+        transcript=tuple(observations),
+        pending_approval=approval,
+        resume_state=resume_state,
+    )
+
+
 def run_agent(
     question_tr: str,
     *,
@@ -312,16 +376,28 @@ def run_agent(
     run_id: str | None = None,
     on_progress: ProgressCallback | None = None,
     initial_active_artifact: ActiveArtifactRef | None = None,
+    resume: AgentResumeState | None = None,
+    approval_decision: UserDecision | None = None,
+    narrator: AnswerNarrator | None = None,
 ) -> AgentRunResult:
-    """Run one question through the plan-first agentic loop to a final `AnswerResponse`."""
-    run_id = run_id or f"agent_run_{uuid.uuid4().hex}"
-    budget = budget or AgentBudget()
+    """Run, or resume, one question through the plan-first agentic loop."""
+    if resume is not None:
+        if approval_decision not in (UserDecision.APPROVE, UserDecision.REJECT):
+            raise ValueError("Bekleyen ingestion yalnız approve veya reject ile sürdürülebilir")
+        run_id = resume.run_id
+        question_tr = resume.question_tr
+        budget = resume.budget
+    else:
+        if approval_decision is not None:
+            raise ValueError("approval_decision yalnız bekleyen bir run ile kullanılabilir")
+        run_id = run_id or f"agent_run_{uuid.uuid4().hex}"
+        budget = budget or AgentBudget()
 
     # Initialise monotonic clock and deadline
     budget.started_at = time.monotonic()
     budget.deadline = budget.started_at + budget.max_runtime_seconds
 
-    gate = CompletionGate()
+    gate = CompletionGate(narrator=narrator, question_tr=question_tr)
     observations: list[AgentObservation] = []
     published_tables: dict[str, ArtifactRef] = {}
     documents: list[ArtifactRef] = []
@@ -336,6 +412,28 @@ def run_agent(
     current_plan: AnalysisPlan | None = None
     state: LoopState = "NEEDS_PLAN"
     step_index = 0
+    resume_action: ToolAgentAction | None = None
+    reject_resume = False
+
+    if resume is not None:
+        observations = list(resume.transcript)
+        current_plan = resume.plan
+        completed_step_ids = set(resume.completed_step_ids)
+        verified_deliverable_ids = set(resume.verified_deliverable_ids)
+        published_tables = {item.artifact_id: item for item in resume.published_tables}
+        documents = list(resume.documents)
+        verified_claims = list(resume.claims)
+        active = (
+            runtime.artifact_store.load(resume.active_artifact)
+            if resume.active_artifact is not None
+            else None
+        )
+        step_index = resume.pending_step_index
+        state = "EXECUTING"
+        if approval_decision is UserDecision.APPROVE:
+            resume_action = resume.pending_action
+        else:
+            reject_resume = True
 
     def emit(event: AgentProgressEvent) -> None:
         if on_progress is not None:
@@ -368,47 +466,65 @@ def run_agent(
         )
         return result
 
+    if reject_resume:
+        declined = AgentObservation(
+            step_index=step_index,
+            action="ingest_series",
+            thought_tr="Kullanıcı veri edinme işlemini reddetti",
+            goal_tr="Yan etki üretmeden çalışmayı durdurmak",
+            status=ExecutionStatus.INCONCLUSIVE,
+            error_code="user_declined",
+            planned_step_id=resume.pending_action.planned_step_id if resume else None,
+            satisfies=resume.pending_action.satisfies if resume else (),
+        )
+        observations.append(declined)
+        _record(observations, emit)
+        return finish("stop", reason_code="user_declined")
+
     while True:
-        # Check budgets and deadlines
-        if budget.agent_steps >= budget.max_agent_steps:
-            return finish("budget_exhausted", fallback_error_code="budget_exhausted")
-        if budget.remaining_time() <= 0:
-            return finish("timeout", fallback_error_code="timeout")
-        if budget.planner_turns >= budget.max_planner_turns:
-            return finish("budget_exhausted", fallback_error_code="budget_exhausted")
+        approved_external_fetch = False
+        if resume_action is not None:
+            action = resume_action
+            resume_action = None
+            approved_external_fetch = True
+            planned_ms = 0.0
+        else:
+            # Check budgets and deadlines
+            if budget.agent_steps >= budget.max_agent_steps:
+                return finish("budget_exhausted", fallback_error_code="budget_exhausted")
+            if budget.remaining_time() <= 0:
+                return finish("timeout", fallback_error_code="timeout")
+            if budget.planner_turns >= budget.max_planner_turns:
+                return finish("budget_exhausted", fallback_error_code="budget_exhausted")
 
-        step_index += 1
-        budget.agent_steps += 1
-        budget.planner_turns += 1
+            step_index += 1
+            budget.agent_steps += 1
+            budget.planner_turns += 1
 
-        emit(AgentProgressEvent(step_index=step_index, stage="planning"))
+            emit(AgentProgressEvent(step_index=step_index, stage="planning"))
 
-        t_plan_start = time.perf_counter()
-        try:
-            action = planner.plan(
-                question_tr=question_tr,
-                active_metadata=active_metadata(active, repo_root=runtime.repo_root),
-                observations=tuple(observations),
-                step_index=step_index,
-                # The plan and what is already done are loop state, and every
-                # rule below validates the next action against them. A planner
-                # that cannot see them has to reconstruct its own ids from the
-                # transcript, and `plan_step_mismatch` is what that costs.
-                current_plan=current_plan,
-                completed_step_ids=tuple(sorted(completed_step_ids)),
-            )
-        except (AgentActionError, PlannerUnavailableError) as exc:
-            planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
-            observation = _parse_failure_observation(step_index, exc, planned_ms=planned_ms)
-            observations.append(observation)
-            _record(observations, emit)
-            if not _register_outcome(budget, observation):
-                return finish(
-                    "action_invalid",
-                    fallback_error_code=getattr(exc, "error_code", "action_invalid"),
+            t_plan_start = time.perf_counter()
+            try:
+                action = planner.plan(
+                    question_tr=question_tr,
+                    active_metadata=active_metadata(active, repo_root=runtime.repo_root),
+                    observations=tuple(observations),
+                    step_index=step_index,
+                    current_plan=current_plan,
+                    completed_step_ids=tuple(sorted(completed_step_ids)),
                 )
-            continue
-        planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
+            except (AgentActionError, PlannerUnavailableError) as exc:
+                planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
+                observation = _parse_failure_observation(step_index, exc, planned_ms=planned_ms)
+                observations.append(observation)
+                _record(observations, emit)
+                if not _register_outcome(budget, observation):
+                    return finish(
+                        "action_invalid",
+                        fallback_error_code=getattr(exc, "error_code", "action_invalid"),
+                    )
+                continue
+            planned_ms = (time.perf_counter() - t_plan_start) * 1000.0
 
         # Handle State Machine
         if state == "NEEDS_PLAN":
@@ -739,9 +855,40 @@ def run_agent(
             budget=budget,
             run_id=run_id,
             planned_ms=planned_ms,
+            approved_external_fetch=approved_external_fetch,
         )
         active = outcome.active
         observations.append(outcome.observation)
+        if (
+            outcome.observation.status is ExecutionStatus.WAITING
+            and outcome.observation.error_code == "approval_required"
+            and outcome.approval_request is not None
+        ):
+            _record(observations, emit)
+            emit(
+                AgentProgressEvent(
+                    step_index=step_index,
+                    stage="done",
+                    status=ExecutionStatus.WAITING,
+                )
+            )
+            assert current_plan is not None
+            return _waiting_for_ingestion_approval(
+                run_id=run_id,
+                question_tr=question_tr,
+                plan=current_plan,
+                observations=observations,
+                approval=outcome.approval_request,
+                action=action,
+                step_index=step_index,
+                budget=budget,
+                completed_step_ids=completed_step_ids,
+                verified_deliverable_ids=verified_deliverable_ids,
+                active=active,
+                published_tables=published_tables,
+                documents=documents,
+                claims=verified_claims,
+            )
         assert current_plan is not None
         mismatch_note = _acceptance_mismatch_warning(current_plan, action, outcome.observation)
         if mismatch_note is not None:

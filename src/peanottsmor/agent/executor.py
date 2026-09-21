@@ -21,6 +21,7 @@ from pydantic import ValidationError
 
 from ..contracts import (
     ActiveArtifactRef,
+    ApprovalRequest,
     ArtifactRef,
     ExecutionStatus,
     WebSearchArgs,
@@ -28,11 +29,13 @@ from ..contracts import (
 )
 from ..evidence.artifacts import LoadedArtifact
 from ..tools import (
+    IngestSeriesRequest,
     LakehouseToolRequest,
     run_anomaly,
     run_causality,
     run_change_detection,
     run_compute,
+    run_ingest_series,
     run_lakehouse,
     run_web_search,
     run_web_url,
@@ -50,6 +53,7 @@ class ActionOutcome:
     active: LoadedArtifact | None
     published_table: ArtifactRef | None = None
     document: ArtifactRef | None = None
+    approval_request: ApprovalRequest | None = None
 
 
 def _normalise_optional_null_arguments(action: ToolAgentAction) -> ToolAgentAction:
@@ -292,7 +296,7 @@ def _lakehouse_outcome(
     t_exec_start = time.perf_counter()
     call = run_lakehouse(
         request=request,
-        catalog=runtime.catalog,
+        catalog=runtime.load_catalog(),
         repo_root=runtime.repo_root,
         run_id=run_id,
         store=runtime.artifact_store,
@@ -478,6 +482,83 @@ def _web_url_outcome(
         ),
         active=None,
         document=document,
+    )
+
+
+def _ingest_series_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    approved_external_fetch: bool,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    """Run the governed ingestion action without letting model JSON approve it."""
+
+    t_start = time.perf_counter()
+    try:
+        request = IngestSeriesRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("ingest_series parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    if approved_external_fetch:
+        if budget.document_fetches >= budget.max_document_fetches:
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.INVALID,
+                    error_code="budget_exhausted",
+                    warnings_tr=("Bu çalıştırmada izin verilen belge edinme sayısı doldu.",),
+                    planned_ms=planned_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+        budget.document_fetches += 1
+
+    t_exec_start = time.perf_counter()
+    call = run_ingest_series(
+        request,
+        repo_root=runtime.repo_root,
+        fetcher=runtime.fetcher,
+        approved=approved_external_fetch,
+        ocr_engine=runtime.ocr_engine,
+    )
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=call.result.status,
+            summary=call.result.summary,
+            error_code=call.result.error_code,
+            warnings_tr=tuple(call.result.warnings_tr),
+            artifact_ids=tuple(call.result.artifact_ids),
+            sources=tuple(call.result.sources),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            total_ms=total_ms,
+        ),
+        active=active,
+        approval_request=call.approval_request,
     )
 
 
@@ -716,6 +797,7 @@ def execute_action(
     budget: AgentBudget,
     run_id: str,
     planned_ms: float = 0.0,
+    approved_external_fetch: bool = False,
 ) -> ActionOutcome:
     """Run one action for real, or refuse it inside an observation."""
     action = _normalise_optional_null_arguments(action)
@@ -737,6 +819,7 @@ def execute_action(
         budget=budget,
         run_id=run_id,
         planned_ms=planned_ms,
+        approved_external_fetch=approved_external_fetch,
     )
     # A call rejected purely on its own arguments never ran -- its
     # fingerprint must stay free so a corrected retry of the same step is
@@ -744,7 +827,10 @@ def execute_action(
     # sent an operator-specific field to the wrong operator, was refused
     # with `arguments_invalid`, and the very next (corrected) attempt was
     # then blocked as "already tried" by this same bookkeeping.
-    if outcome.observation.error_code != "arguments_invalid":
+    if (
+        outcome.observation.error_code != "arguments_invalid"
+        and outcome.observation.status is not ExecutionStatus.WAITING
+    ):
         budget.spent_fingerprints = (*budget.spent_fingerprints, fingerprint)
         budget.spent_fingerprint_steps = {
             **budget.spent_fingerprint_steps,
@@ -763,6 +849,7 @@ def _dispatch(
     budget: AgentBudget,
     run_id: str,
     planned_ms: float,
+    approved_external_fetch: bool,
 ) -> ActionOutcome:
     if action.action == "lakehouse":
         return _lakehouse_outcome(
@@ -775,6 +862,16 @@ def _dispatch(
     if action.action == "web_url":
         return _web_url_outcome(
             action, step_index=step_index, runtime=runtime, budget=budget, run_id=run_id, planned_ms=planned_ms
+        )
+    if action.action == "ingest_series":
+        return _ingest_series_outcome(
+            action,
+            step_index=step_index,
+            active=active,
+            runtime=runtime,
+            budget=budget,
+            approved_external_fetch=approved_external_fetch,
+            planned_ms=planned_ms,
         )
 
     # compute / anomaly / change_detection / causality: require active table

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from peanottsmor.agent.catalogue import ACTIONS_TR, ready_series_catalogue
 from peanottsmor.contracts import WebSearchArgs, WebUrlArgs
-from peanottsmor.tools import LakehouseToolRequest
+from peanottsmor.tools import IngestSeriesRequest, LakehouseToolRequest
 from peanottsmor.tools.anomaly import RequestParams as AnomalyParams
 from peanottsmor.tools.causality import RequestParams as CausalityParams
 from peanottsmor.tools.change_detection import RequestParams as ChangeDetectionParams
@@ -30,6 +30,7 @@ _PARAMS_MODELS = {
     "lakehouse": LakehouseToolRequest,
     "web_search": WebSearchArgs,
     "web_url": WebUrlArgs,
+    "ingest_series": IngestSeriesRequest,
     "compute": ComputeParams,
     "anomaly": AnomalyParams,
     "change_detection": ChangeDetectionParams,

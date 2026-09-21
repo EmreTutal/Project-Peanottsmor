@@ -138,11 +138,23 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
             f"Veri kumesi kaydi bulunamadi: {DATASETS_RELATIVE.as_posix()}",
         )
 
+    paths = [path]
+    from ..catalog.acquired import DATASETS_NAME, active_acquired_paths
+
+    acquired = active_acquired_paths(repo_root)
+    if DATASETS_NAME in acquired:
+        paths.append(acquired[DATASETS_NAME])
+
     snapshots: dict[str, DatasetSnapshot] = {}
-    for row in _strip_comments(path):
+    rows = [row for registry_path in paths for row in _strip_comments(registry_path)]
+    for row in rows:
         dataset_id = (row.get("dataset_id") or "").strip()
         if not dataset_id:
             continue
+        if dataset_id in snapshots:
+            raise LakehouseError(
+                "data_precondition_failed", f"{dataset_id}: birden fazla dataset kaydı var"
+            )
         relative = (row.get("relative_path") or "").strip()
         if not (repo_root / relative).is_file():
             raise LakehouseError(

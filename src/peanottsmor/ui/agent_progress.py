@@ -15,6 +15,7 @@ ACTION_LABELS_TR: dict[AgentActionName, str] = {
     "lakehouse": "Lakehouse'tan veri çekiyor…",
     "web_search": "Web'de arıyor…",
     "web_url": "Bağlantıyı okuyor…",
+    "ingest_series": "Yeni seriyi lakehouse'a alıyor…",
     "compute": "Hesaplıyor…",
     "anomaly": "Sıra dışı ayları arıyor…",
     "change_detection": "Kırılma noktası arıyor…",
@@ -42,6 +43,8 @@ def status_label(event: AgentProgressEvent) -> str:
     if event.stage == "planning":
         return f"{PLANNING_LABEL_TR} ({event.step_index}. tur)"
     if event.stage == "done":
+        if event.status is ExecutionStatus.WAITING:
+            return "Onay bekliyor"
         return "Tamamlandı" if event.status in (None, ExecutionStatus.OK) else "Tamamlanamadı"
     if event.action is None:
         return PLANNING_LABEL_TR
@@ -81,5 +84,9 @@ def render_progress_block(st, container, event: AgentProgressEvent) -> None:
         if event.thought_tr:
             container.caption(f"“{event.thought_tr}”")
     if event.stage == "done":
-        state = "complete" if event.status in (None, ExecutionStatus.OK) else "error"
+        state = (
+            "complete"
+            if event.status in (None, ExecutionStatus.OK, ExecutionStatus.WAITING)
+            else "error"
+        )
         container.update(state=state)

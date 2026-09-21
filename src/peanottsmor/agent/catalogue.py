@@ -27,7 +27,7 @@ from ..analytics.compute import (
 )
 from ..catalog import load_catalog
 from ..contracts import CatalogStatus, MeasureType, SeriesMeta, WebSearchArgs, WebUrlArgs
-from ..tools import LakehouseToolRequest
+from ..tools import IngestSeriesRequest, LakehouseToolRequest
 from .contracts import DeliverableKind, ToolActionName
 
 
@@ -78,6 +78,20 @@ TOOL_CAPABILITIES: dict[ToolActionName, ToolCapability] = {
         produces=frozenset({"evidence", "table", "summary"}),
         intent_tags=frozenset({"fetch_document", "extract", "url"}),
         negative_intent_tags=frozenset({"compute"}),
+        default_timeout_seconds=30.0,
+        mutates_table=False,
+    ),
+    "ingest_series": ToolCapability(
+        action="ingest_series",
+        description_tr=(
+            "Kullanıcının verdiği HTTPS kaynaktan açıkça adlandırılmış tek bir "
+            "aylık seriyi edinir, kalite kapısından geçirir ve lakehouse kataloğuna kaydeder."
+        ),
+        params_model=IngestSeriesRequest,
+        requires_active_table=False,
+        produces=frozenset({"summary", "evidence"}),
+        intent_tags=frozenset({"ingest", "acquire", "register", "external_url"}),
+        negative_intent_tags=frozenset({"analysis", "compute", "search"}),
         default_timeout_seconds=30.0,
         mutates_table=False,
     ),
@@ -158,6 +172,15 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "url": "doğrudan https URL; candidate_id ile birlikte kullanılamaz",
         "candidate_id": "önceki web_search adımının döndürdüğü aday id'si",
         "expected_content_hint": "içerik türü ipucu",
+    },
+    "ingest_series": {
+        "url": "kullanıcının verdiği doğrudan HTTPS kaynak adresi",
+        "series_name": "serinin açık insan adı",
+        "period_label": "kaynak tablodaki dönem sütununun etiketi; gerekirse Yıl|Ay",
+        "value_label": "kaynak tablodaki değer sütununun etiketi",
+        "unit": "serinin açık birimi",
+        "measure_type": "stock | flow | rate | ratio | index",
+        "expected_content_hint": "auto | html | text | excel | pdf | image",
     },
     "compute": {
         "operation": "uygulanacak analitik operatör",

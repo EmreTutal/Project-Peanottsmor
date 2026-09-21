@@ -208,6 +208,85 @@ def _observations_csv(observations: list[Observation]) -> bytes:
     return buffer.getvalue().encode("utf-8")
 
 
+def materialize_observations(
+    repo_root: Path,
+    *,
+    directory: Path,
+    ingest_id: str,
+    observations: list[Observation],
+    frequency: Frequency,
+    manifest_metadata: dict[str, object],
+    quality_status: str = "pass",
+    extra_quality: dict[str, object] | None = None,
+    checks: list[str] | None = None,
+) -> SilverSnapshot:
+    """Publish already parsed observations in the standard immutable Silver shape."""
+
+    repo_root = repo_root.resolve()
+    if not observations:
+        raise MedallionError(
+            "silver", "data_precondition_failed", "Silver için gözlem bulunamadı"
+        )
+    observations_bytes = _observations_csv(observations)
+    periods = [item.period_end for item in observations]
+    duplicate_count = len(periods) - len(set(periods))
+    effective_status = (
+        "quarantine"
+        if duplicate_count > 0 and quality_status in {"pass", "ok"}
+        else quality_status
+    )
+    quality = {
+        "layer": "silver",
+        "status": effective_status,
+        "row_count": len(observations),
+        "missing_value_count": sum(item.value is None for item in observations),
+        "duplicate_period_count": duplicate_count,
+        "first_period_end": min(periods),
+        "last_period_end": max(periods),
+        "native_frequency": frequency.value,
+        "checks": checks
+        or [
+            "bronze_hash_matches_manifest",
+            "parser_schema_and_dates",
+            "unique_periods",
+        ],
+        **(extra_quality or {}),
+    }
+    quality_bytes = canonical_json(quality)
+    manifest = {
+        **manifest_metadata,
+        "layer": "silver",
+        "native_frequency": frequency.value,
+        "outputs": {
+            "observations.csv": {
+                "sha256": sha256_bytes(observations_bytes),
+                "row_count": len(observations),
+            },
+            "quality.json": {"sha256": sha256_bytes(quality_bytes)},
+        },
+    }
+    checked = {
+        "observations.csv": observations_bytes,
+        "quality.json": quality_bytes,
+    }
+    write_immutable(
+        directory,
+        {
+            **checked,
+            "normalization_manifest.json": canonical_json(manifest),
+            "CHECKSUMS.sha256": checksums_text(directory, checked, repo_root),
+        },
+        stage="silver",
+    )
+    return SilverSnapshot(
+        ingest_id=ingest_id,
+        directory=directory,
+        observations_sha256=sha256_bytes(observations_bytes),
+        row_count=len(observations),
+        manifest=manifest,
+    )
+
+
 def materialize_evds_silver(
     repo_root: Path,
     ingest_id: str,

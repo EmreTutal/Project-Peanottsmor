@@ -188,6 +188,36 @@ def test_render_progress_block_marks_error_state_when_run_did_not_finish_ok() ->
     )
     assert container.states[-1] == "error"
 
+
+def test_waiting_run_closes_progress_as_an_approval_pause() -> None:
+    class _FakeContainer:
+        def __init__(self) -> None:
+            self.states: list[str] = []
+            self.labels: list[str] = []
+
+        def update(self, *, label: str | None = None, state: str | None = None) -> None:
+            if label is not None:
+                self.labels.append(label)
+            if state is not None:
+                self.states.append(state)
+
+        def write(self, *_args: object) -> None:
+            pass
+
+        def caption(self, *_args: object) -> None:
+            pass
+
+    container = _FakeContainer()
+    event = AgentProgressEvent(
+        step_index=2,
+        stage="done",
+        status=ExecutionStatus.WAITING,
+    )
+    render_progress_block(None, container, event)
+
+    assert status_label(event) == "Onay bekliyor"
+    assert container.states[-1] == "complete"
+
     container_ok = _FakeContainer()
     render_progress_block(
         None,

@@ -68,6 +68,10 @@ def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction |
                 seen_delivs.add(d_id)
                 if act.action == "lakehouse":
                     acc = TableAcceptance(min_row_count=1)
+                elif act.action == "ingest_series":
+                    from peanottsmor.agent.contracts import SummaryAcceptance
+
+                    acc = SummaryAcceptance(metrics=("series_id", "row_count"))
                 elif act.action == "compute":
                     col = act.arguments.get("column")
                     other = act.arguments.get("other_column")

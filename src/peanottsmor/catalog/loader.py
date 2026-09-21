@@ -92,6 +92,11 @@ def registry_sources(repo_root: Path) -> list[tuple[Path, str, TrustLevel]]:
                 raise CatalogError(f"Seri kaydi bulunamadi: {item.get('path')}")
             continue
         found.append((path, label, _TRUST[trust_label]))
+    from .acquired import SERIES_REGISTRY_NAME, active_acquired_paths
+
+    acquired = active_acquired_paths(repo_root)
+    if SERIES_REGISTRY_NAME in acquired:
+        found.append((acquired[SERIES_REGISTRY_NAME], "acquired", TrustLevel.INFERRED))
     if not found:
         raise CatalogError("Katalog manifesti hicbir seri kaydi listelemiyor")
     return found
@@ -217,8 +222,18 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
             )
         seen[series_id] = label
 
-    alias_path = repo_root / ALIASES_RELATIVE
-    aliases = _aliases(alias_path, set(seen)) if alias_path.is_file() else {}
+    alias_paths = [repo_root / ALIASES_RELATIVE]
+    from .acquired import ALIASES_NAME, active_acquired_paths
+
+    acquired = active_acquired_paths(repo_root)
+    if ALIASES_NAME in acquired:
+        alias_paths.append(acquired[ALIASES_NAME])
+    aliases: dict[str, list[str]] = {}
+    for alias_path in alias_paths:
+        if not alias_path.is_file():
+            continue
+        for series_id, values in _aliases(alias_path, set(seen)).items():
+            aliases.setdefault(series_id, []).extend(values)
 
     catalog = [
         _series_meta(

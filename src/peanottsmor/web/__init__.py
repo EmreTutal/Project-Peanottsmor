@@ -2,6 +2,14 @@
 
 from .candidates import CandidateStore, PersistentSearchBackend, candidate_store_at
 from .fetch import FetchLimits, FetchedResource, SafeFetcher
+from .monthly_series import (
+    ExtractedMonthlySeries,
+    ExtractedObservation,
+    MonthlySeriesExtractionRequest,
+    MonthlySeriesFetch,
+    extract_monthly_series,
+    fetch_monthly_series,
+)
 from .parsers import ParsedDocument, ParserRegistry
 from .search import (
     FixtureSearchBackend,
@@ -17,6 +25,10 @@ __all__ = [
     "FetchLimits",
     "FetchedResource",
     "FixtureSearchBackend",
+    "ExtractedMonthlySeries",
+    "ExtractedObservation",
+    "MonthlySeriesExtractionRequest",
+    "MonthlySeriesFetch",
     "ParsedDocument",
     "ParserRegistry",
     "PersistentSearchBackend",
@@ -26,5 +38,7 @@ __all__ = [
     "UnavailableSearchBackend",
     "apply_source_policy",
     "candidate_store_at",
+    "extract_monthly_series",
+    "fetch_monthly_series",
     "search_backend_from_settings",
 ]

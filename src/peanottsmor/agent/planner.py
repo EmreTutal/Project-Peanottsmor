@@ -15,6 +15,7 @@ against this endpoint's ~11 tokens/second.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Protocol
 
 from openai import APITimeoutError, OpenAI
@@ -73,7 +74,9 @@ _SYSTEM_PROMPT = (
     "cümle. Her zorunlu teslim en az bir adımla karşılanmalı; her adımın "
     "satisfies alanı o adımın ürettiği teslim id'lerini verir ve depends_on "
     "alanı önce çalışması gereken adımları sayar. Aktif tablo yokken planın ilk "
-    "adımı lakehouse (veya web_url) olmalı; compute/anomaly/change_detection/"
+    "adımı lakehouse, web_url veya ingest_series olmalı; yeni seri önce "
+    "ingest_series ile kaydedilip sonraki lakehouse adımında tabloya alınmalı. "
+    "compute/anomaly/change_detection/"
     "causality adımları tabloyu üreten adıma depends_on ile bağlanmalı. "
     "anomaly/change_detection/causality araçlarını ancak planda buna karşılık "
     "gelen analysis teslimi varsa kullan; soru yalnız tablo/sütun/işaret "
@@ -89,8 +92,10 @@ _SYSTEM_PROMPT = (
     "Bağımlılıkları tamamlanmamış bir adımı seçme; completed_step_ids içinde "
     "geçen bir adımı tekrar seçme.\n"
     "Sayı hesaplama, SQL, Python veya dosya yolu üretme; yalnız verilen "
-    "aksiyonlardan birini, verilen alanlarla kullan. Seri seçerken yalnız "
-    "series_catalogue içindeki id'leri kullan. Bir adımın status alanı invalid "
+    "aksiyonlardan birini, verilen alanlarla kullan. Lakehouse seri seçerken "
+    "yalnız series_catalogue içindeki id'leri kullan; kullanıcı doğrudan bir "
+    "HTTPS URL ve sütun anlamlarını verdiyse katalogda olmayan seriyi önce "
+    "ingest_series ile kaydet. Bir adımın status alanı invalid "
     "veya inconclusive dönerse, o adımın error_code ve summary alanlarına bakıp "
     "farklı bir argümanla devam et; aynı hatayı aynı argümanlarla tekrarlama. "
     "compute çağrısında seçtiğin operation için yalnız "
@@ -140,6 +145,10 @@ class MiaAgentPlanner:
         client: OpenAI | None = None,
         circuit_breaker: CircuitBreaker | None = None,
         series_catalogue: tuple[dict[str, object], ...] = (),
+        series_catalogue_provider: Callable[
+            [], tuple[dict[str, object], ...]
+        ]
+        | None = None,
     ) -> None:
         self.settings = settings
         self.client = client or OpenAI(
@@ -150,6 +159,7 @@ class MiaAgentPlanner:
         )
         self.circuit_breaker = circuit_breaker or CircuitBreaker()
         self.series_catalogue = series_catalogue
+        self.series_catalogue_provider = series_catalogue_provider
 
     def plan(
         self,
@@ -230,7 +240,11 @@ class MiaAgentPlanner:
             "question_tr": question_tr,
             "active_table": active_metadata,
             "actions": ACTIONS_TR,
-            "series_catalogue": list(self.series_catalogue),
+            "series_catalogue": list(
+                self.series_catalogue_provider()
+                if self.series_catalogue_provider is not None
+                else self.series_catalogue
+            ),
             "step_index": step_index,
             "current_plan": (
                 current_plan.model_dump(mode="json") if current_plan is not None else None

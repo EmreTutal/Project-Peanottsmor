@@ -24,6 +24,12 @@ from .anomaly import TOOL_NAME as ANOMALY_TOOL_NAME, run_anomaly
 from .causality import TOOL_NAME as CAUSALITY_TOOL_NAME, run_causality
 from .change_detection import TOOL_NAME as CHANGE_DETECTION_TOOL_NAME, run_change_detection
 from .compute import TOOL_NAME as COMPUTE_TOOL_NAME, run_compute
+from .ingest_series import (
+    TOOL_NAME as INGEST_SERIES_TOOL_NAME,
+    IngestSeriesCall,
+    IngestSeriesRequest,
+    run_ingest_series,
+)
 from .lakehouse import (
     TOOL_NAME as LAKEHOUSE_TOOL_NAME,
     LakehouseCall,
@@ -41,6 +47,9 @@ __all__ = [
     "COMPUTE_TOOL_NAME",
     "CRASH_ERROR_CODE",
     "LAKEHOUSE_TOOL_NAME",
+    "INGEST_SERIES_TOOL_NAME",
+    "IngestSeriesCall",
+    "IngestSeriesRequest",
     "LakehouseCall",
     "LakehouseToolRequest",
     "SUMMARY_BYTE_LIMIT",
@@ -56,6 +65,7 @@ __all__ = [
     "run_change_detection",
     "run_compute",
     "run_lakehouse",
+    "run_ingest_series",
     "status_for_error_code",
     "tool_result",
     "WebSearchCall",

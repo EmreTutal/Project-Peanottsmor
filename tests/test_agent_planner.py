@@ -79,6 +79,33 @@ def test_plan_builds_a_real_prompt_and_parses_the_reply_at_every_step_index() ->
     assert sent_context["step_index"] == 5
 
 
+def test_series_catalogue_provider_is_read_again_on_each_planner_turn() -> None:
+    client = FakeClient(_answer_action_json())
+    catalogues = [
+        ({"id": "base.series"},),
+        ({"id": "base.series"}, {"id": "web.new.series"}),
+    ]
+
+    def current_catalogue() -> tuple[dict[str, object], ...]:
+        return catalogues.pop(0)
+
+    planner = MiaAgentPlanner(
+        _settings(),
+        client=client,
+        series_catalogue_provider=current_catalogue,
+    )
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=2)
+
+    first = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    second = json.loads(client.chat.completions.calls[1]["messages"][1]["content"])
+    assert [item["id"] for item in first["series_catalogue"]] == ["base.series"]
+    assert [item["id"] for item in second["series_catalogue"]] == [
+        "base.series",
+        "web.new.series",
+    ]
+
+
 def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
     payload = {
         "action": {
