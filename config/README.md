@@ -6,6 +6,7 @@ series catalog is under `data/catalog/`. Keys come from the environment (`.env` 
 | Path | Holds | Read by |
 |---|---|---|
 | `catalog/sources.json` | the source registry: which source ids a catalog row may name | `catalog/loader.py` |
+| `policy/frequency.v1.json` | which declared `aggregation_rule` values are legal per measure_type/cumulation, and which native-to-target frequency transitions exist at all; never picks a method itself | `policy/frequency.py` |
 | `domains/finance/column_semantics.json` | what a finance column measures and what it is derived from; the core discovers any `domains/*` record generically | `analytics/column_semantics.py` |
 | `web/source_policy.v1.json` | which domains and paths count as official (`official_only / official_first / open_web`) | `web/source_policy.py`, `tools/web_url.py` |
 | `web/globalsign-rsa-ov-ssl-ca-2018.pem` | reviewed intermediate CA for the BDDK host (via `WEB_CA_BUNDLE`); its bytes are hash-pinned by a test, hence `-text` in `.gitattributes` | `config/settings.py` (`WEB_CA_BUNDLE`), `web/tls.py` |

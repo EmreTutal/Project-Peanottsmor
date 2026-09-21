@@ -58,6 +58,10 @@ class SeriesMeta(BaseModel):
     aliases: list[str] = Field(default_factory=list, description="Lexical search synonyms")
 
     frequency: Frequency
+    native_frequency: Frequency | None = Field(
+        default=None,
+        description="Publication frequency before any conversion; None when unreviewed",
+    )
     measure_type: MeasureType
     cumulation: CumulationType = CumulationType.NONE
     price_basis: PriceBasis = PriceBasis.NOT_APPLICABLE

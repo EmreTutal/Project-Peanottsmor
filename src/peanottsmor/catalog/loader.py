@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 
 from ..contracts import CatalogStatus, SeriesMeta
-from ..contracts.common import Frequency, MeasureType, TrustLevel
+from ..contracts.common import CumulationType, Frequency, MeasureType, TrustLevel
 from ..validation.dataset import file_sha256
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
@@ -112,6 +112,27 @@ def _enum(kind, value: str, *, field: str, series_id: str):
         raise CatalogError(f"{series_id}: {field} taninmiyor: {value!r}") from exc
 
 
+#: A reviewer writes this literal when the native cadence has not been
+#: determined yet (e.g. `evds.policy_rate.reference`, `status=needs_definition_check`).
+#: It is data saying "unknown", not a typo, so it maps to `None` instead of
+#: stopping the load; any other unparseable value still raises.
+_NATIVE_FREQUENCY_UNDETERMINED = "unknown"
+
+
+def _native_frequency(row: dict[str, str], *, series_id: str) -> Frequency | None:
+    raw = (row.get("original_frequency") or "").strip()
+    if not raw or raw == _NATIVE_FREQUENCY_UNDETERMINED:
+        return None
+    return _enum(Frequency, raw, field="original_frequency", series_id=series_id)
+
+
+def _cumulation(row: dict[str, str], *, series_id: str) -> CumulationType:
+    raw = (row.get("cumulation") or "").strip()
+    if not raw:
+        return CumulationType.NONE
+    return _enum(CumulationType, raw, field="cumulation", series_id=series_id)
+
+
 def _aliases(path: Path, known: set[str]) -> dict[str, list[str]]:
     grouped: dict[str, list[str]] = {}
     for row in _rows(path):
@@ -153,12 +174,14 @@ def _series_meta(
             field="target_frequency",
             series_id=series_id,
         ),
+        native_frequency=_native_frequency(row, series_id=series_id),
         measure_type=_enum(
             MeasureType,
             (row.get("stock_or_flow") or "").strip(),
             field="stock_or_flow",
             series_id=series_id,
         ),
+        cumulation=_cumulation(row, series_id=series_id),
         unit=(row.get("unit") or "").strip(),
         coverage_start=(row.get("start_date") or "").strip()[:7] or None,
         coverage_end=(row.get("end_date") or "").strip()[:7] or None,
