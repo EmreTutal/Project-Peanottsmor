@@ -617,3 +617,14 @@ def test_lag_ordered_by_a_non_unique_key_is_refused(tmp_path: Path) -> None:
     )
 
     assert outcome.observation.error_code == "sql_offset_window_order_not_unique"
+
+
+def test_wide_sql_result_keeps_a_summary_with_a_shorter_stated_preview() -> None:
+    wide = pa.table({f"very_long_descriptive_column_name_{index:02d}": [1.0, 2.0, 3.0] for index in range(12)})
+
+    call = run_sql(SqlToolRequest(inputs=("t1",), query="SELECT * FROM t1"), tables={"t1": wide})
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary["row_count"] == 3
+    assert call.result.summary["preview_rows_shown"] < 3
+    assert len(call.result.summary["preview"]) == call.result.summary["preview_rows_shown"]
