@@ -518,6 +518,11 @@ EXPLANATIONS: dict[str, str] = {
         "Dönüştürülecek dönem içinde değeri olmayan bir gözlem var. "
         "Kısmi dönem üzerinden dönüşüm yapılmaz; eksik gözlem sessizce atlanmaz."
     ),
+    "decumulation_unsafe": (
+        "Kümülatif yayımlanan serinin bu dönemdeki akışı güvenle hesaplanamıyor: "
+        "önceki yayın eksik, toplam açıklanmadan düşmüş ya da seri yılın ilk döneminden "
+        "başlamıyor. Bilinmeyen bir dönem akışı tahminle doldurulmaz."
+    ),
     "period_without_observation": (
         "İstenen aralıktaki bazı hedef dönemlerin hiç gözlemi yok. "
         "Frekans dönüşümü, kaynakta hiç yayımlanmamış bir dönem için sayı üretmez."
