@@ -474,6 +474,14 @@ def admit_acquired_series_batch(
         binding_rows = _read_rows(paths.get(BINDINGS_NAME))
         alias_rows = _read_rows(paths.get(ALIASES_NAME))
         acquired_ids = {row.get("series_id", "") for row in registry_rows}
+        # Keyed once, so each registration is a lookup rather than a rescan of
+        # every published row: a monthly backfill admits ~20k series at once.
+        registry_by_id = {row.get("series_id", ""): row for row in registry_rows}
+        dataset_by_id = {row.get("dataset_id", ""): row for row in dataset_rows}
+        binding_by_id = {row.get("series_id", ""): row for row in binding_rows}
+        aliases_by_id: dict[str, list[dict[str, str]]] = {}
+        for row in alias_rows:
+            aliases_by_id.setdefault(row.get("series_id", ""), []).append(row)
         static_ids = {
             item.series_id for item in load_catalog(repo_root)
             if item.series_id not in acquired_ids
@@ -504,19 +512,12 @@ def admit_acquired_series_batch(
                 "source_url": registration.source_url,
                 "notes": registration.notes,
             }
-            current = next(
-                (row for row in registry_rows if row.get("series_id") == registration.series_id),
-                None,
-            )
+            current = registry_by_id.get(registration.series_id)
             if current is not None and current != registry_row:
                 raise CatalogError(
                     f"Acquired series already exists with different content: {registration.series_id}"
                 )
-            registry_rows = [
-                row for row in registry_rows
-                if row.get("series_id") != registration.series_id
-            ]
-            registry_rows.append(registry_row)
+            registry_by_id[registration.series_id] = registry_row
 
             dataset_row = {
                 "dataset_id": registration.dataset_id,
@@ -528,19 +529,12 @@ def admit_acquired_series_batch(
                 "entity_column": "",
                 "aggregate_entities": "",
             }
-            current_dataset = next(
-                (row for row in dataset_rows if row.get("dataset_id") == registration.dataset_id),
-                None,
-            )
+            current_dataset = dataset_by_id.get(registration.dataset_id)
             if current_dataset is not None and current_dataset != dataset_row:
                 raise CatalogError(
                     f"Acquired dataset already points elsewhere: {registration.dataset_id}"
                 )
-            dataset_rows = [
-                row for row in dataset_rows
-                if row.get("dataset_id") != registration.dataset_id
-            ]
-            dataset_rows.append(dataset_row)
+            dataset_by_id[registration.dataset_id] = dataset_row
 
             binding_row = {
                 "series_id": registration.series_id,
@@ -550,33 +544,27 @@ def admit_acquired_series_batch(
                 "recompute_column": "",
                 "notes": "Immutable BDDK Silver snapshot",
             }
-            current_binding = next(
-                (row for row in binding_rows if row.get("series_id") == registration.series_id),
-                None,
-            )
+            current_binding = binding_by_id.get(registration.series_id)
             if current_binding is not None and current_binding != binding_row:
                 raise CatalogError(
                     f"Acquired binding already points elsewhere: {registration.series_id}"
                 )
-            binding_rows = [
-                row for row in binding_rows
-                if row.get("series_id") != registration.series_id
-            ]
-            binding_rows.append(binding_row)
+            binding_by_id[registration.series_id] = binding_row
 
             aliases = {
                 fold(registration.series_name),
                 *(fold(item) for item in registration.aliases),
             }
-            alias_rows = [
-                row for row in alias_rows
-                if row.get("series_id") != registration.series_id
-            ]
-            alias_rows.extend(
+            aliases_by_id[registration.series_id] = [
                 {"series_id": registration.series_id, "alias": alias}
                 for alias in sorted(aliases)
                 if alias
-            )
+            ]
+
+        registry_rows = list(registry_by_id.values())
+        dataset_rows = list(dataset_by_id.values())
+        binding_rows = list(binding_by_id.values())
+        alias_rows = [row for rows in aliases_by_id.values() for row in rows]
 
         files = {
             SERIES_REGISTRY_NAME: _csv_bytes(
