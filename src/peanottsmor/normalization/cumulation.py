@@ -21,6 +21,14 @@ from ..contracts import (
 )
 
 
+#: The `transformation_rule` labels of a value this module turned from a
+#: running total into its own period's flow. A snapshot whose every row
+#: carries one of these holds per-period values, whatever the publication was.
+DECUMULATED_TRANSFORMATION_RULES = frozenset(
+    {"year_to_date_difference", "year_to_date_reset", "since_inception_difference"}
+)
+
+
 class CumulationError(ValueError):
     """The semantic contract or period coverage is unsafe to transform."""
 

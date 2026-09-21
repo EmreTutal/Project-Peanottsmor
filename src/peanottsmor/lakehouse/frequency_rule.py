@@ -22,6 +22,7 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from ..contracts.common import CumulationType, Frequency
+from ..normalization.cumulation import DECUMULATED_TRANSFORMATION_RULES
 from ..policy.frequency import FrequencyMethod, FrequencyPolicy, FrequencyPolicyError
 from .binding import BoundSeries
 from .datasets import DatasetRows, LakehouseError
@@ -42,13 +43,6 @@ _AGGREGATE_METHODS = frozenset(
 )
 
 
-#: `normalization/cumulation.py`'s row labels for a value already turned from a
-#: running total into its own period's flow when Silver was written.
-_DECUMULATED_RULES = frozenset(
-    {"year_to_date_difference", "year_to_date_reset", "since_inception_difference"}
-)
-
-
 def _stored_cumulation(dataset: DatasetRows, series: BoundSeries) -> CumulationType:
     """The cumulation of the values actually stored, not of the publication.
 
@@ -64,7 +58,7 @@ def _stored_cumulation(dataset: DatasetRows, series: BoundSeries) -> CumulationT
     if declared is CumulationType.NONE:
         return declared
     rules = {row.get("transformation_rule") for row in dataset.rows}
-    if rules and rules <= _DECUMULATED_RULES:
+    if rules and rules <= DECUMULATED_TRANSFORMATION_RULES:
         return CumulationType.NONE
     return declared
 

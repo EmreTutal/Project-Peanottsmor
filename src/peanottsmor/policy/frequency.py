@@ -147,6 +147,13 @@ class FrequencyPolicy:
             (transition.native, transition.target) for transition in document.allowed_transitions
         }
 
+    def allowed_methods(
+        self, measure_type: MeasureType, cumulation: CumulationType
+    ) -> tuple[FrequencyMethod, ...]:
+        """The reviewed methods a series of this kind may declare; empty if none."""
+
+        return self._allowed_methods.get((measure_type, cumulation), ())
+
     def seasonal_period(self, frequency: Frequency) -> int | None:
         """Observation count of one full season at `frequency`, or `None` if there is none.
 

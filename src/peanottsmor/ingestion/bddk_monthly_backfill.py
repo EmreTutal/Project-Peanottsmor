@@ -25,7 +25,11 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from ..catalog import AcquiredSeriesRegistration, admit_acquired_series_batch
+from ..catalog import (
+    AcquiredSeriesRegistration,
+    admit_acquired_series_batch,
+    backfill_aggregation_rule,
+)
 from ..contracts import CumulationType, Frequency, MeasureType, ResetFrequency, TrustLevel
 from ..normalization.cumulation import normalize_cumulation
 from ..normalization.materialize import (
@@ -551,7 +555,9 @@ def _normalise_item(
                             f"{item.table_name} {item.item_name} {party_label}",
                         ),
                         trust=TrustLevel.AUTHORITATIVE,
-                        aggregation_rule="as_is_monthly",
+                        aggregation_rule=backfill_aggregation_rule(
+                            MeasureType(item.measure_type)
+                        ),
                         notes=(
                             f"BDDK reviewed inventory {item.inventory_id}; "
                             f"classification {item.classification_revision}"

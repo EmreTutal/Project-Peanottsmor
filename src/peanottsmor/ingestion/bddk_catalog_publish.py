@@ -13,7 +13,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..catalog import AcquiredSeriesRegistration, admit_acquired_series_batch
+from ..catalog import (
+    AcquiredSeriesRegistration,
+    admit_acquired_series_batch,
+    backfill_aggregation_rule,
+)
 from ..contracts import CumulationType, Frequency, MeasureType, ResetFrequency, TrustLevel
 from ..normalization.materialize import file_sha256
 from ..normalization.silver_io import SILVER_OBSERVATIONS
@@ -128,6 +132,7 @@ def _registration(
         raise CatalogPublishError(f"{series_id}: requires_prior_period boolean olmalı")
     relative_path = observations.relative_to(repo_root).as_posix()
     dataset_id = series_id
+    measure_type = MeasureType(_text(item.get("measure_type"), "measure_type"))
     return AcquiredSeriesRegistration(
         series_id=series_id,
         dataset_id=dataset_id,
@@ -135,7 +140,7 @@ def _registration(
         official_series_code=f"{','.join(item_codes)}?{column}@taraf={party_code}",
         series_name=f"{table_name} - {item_name} - {party_label} - {column}",
         unit=_text(item.get("unit"), "unit"),
-        measure_type=MeasureType(_text(item.get("measure_type"), "measure_type")),
+        measure_type=measure_type,
         cumulation=CumulationType(_text(item.get("cumulation"), "cumulation")),
         reset_frequency=ResetFrequency(_text(item.get("reset_frequency"), "reset_frequency")),
         requires_prior_period=requires_prior_period,
@@ -150,7 +155,7 @@ def _registration(
             f"{table_name} {item_name} {party_label} {column}",
         ),
         trust=TrustLevel.AUTHORITATIVE,
-        aggregation_rule="as_is_monthly",
+        aggregation_rule=backfill_aggregation_rule(measure_type),
         notes=f"BDDK reviewed inventory {inventory_id}; classification {classification_revision}",
     )
 

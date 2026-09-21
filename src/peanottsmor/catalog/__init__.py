@@ -8,6 +8,8 @@ from .registration import (
     AcquiredSeriesRegistration,
     admit_acquired_series,
     admit_acquired_series_batch,
+    backfill_aggregation_rule,
+    revise_acquired_aggregation_rules,
 )
 from .resolve import fold, resolve_series, usable_series
 
@@ -16,8 +18,10 @@ __all__ = [
     "CatalogError",
     "admit_acquired_series",
     "admit_acquired_series_batch",
+    "backfill_aggregation_rule",
     "fold",
     "load_catalog",
     "resolve_series",
+    "revise_acquired_aggregation_rules",
     "usable_series",
 ]

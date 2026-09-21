@@ -77,6 +77,27 @@ BINDINGS_HEADER = (
 ALIASES_HEADER = ("series_id", "alias")
 
 
+#: The conversion method a backfilled monthly series declares, by what it
+#: measures. A stock is read at the period end; a flow is summed, which is
+#: right because the backfills store per-month flows (a year-to-date
+#: publication is de-cumulated in Silver). A BDDK ratio is a month-end
+#: balance-sheet figure, so it too is read at the period end -- the same point
+#: in time as the quarter-end stocks it is joined with. Any other measure type
+#: declares no conversion until someone reviews it.
+BACKFILL_AGGREGATION_RULES: dict[MeasureType, str] = {
+    MeasureType.STOCK: "last_observation",
+    MeasureType.FLOW: "sum",
+    MeasureType.RATIO: "last_observation",
+}
+NO_CONVERSION_RULE = "as_is_monthly"
+
+
+def backfill_aggregation_rule(measure_type: MeasureType) -> str:
+    """The `aggregation_rule` a backfilled monthly series is registered with."""
+
+    return BACKFILL_AGGREGATION_RULES.get(measure_type, NO_CONVERSION_RULE)
+
+
 class AcquiredSeriesRegistration(BaseModel):
     """The semantic and physical row published by one promotion."""
 
@@ -608,4 +629,107 @@ def admit_acquired_series_batch(
             from ..lakehouse.datasets import load_datasets
 
             load_datasets.cache_clear()
+            raise
+
+
+def _stored_values_are_per_period(repo_root: Path, relative_path: str) -> bool:
+    """Whether every Silver row was de-cumulated (`normalization/cumulation.py`)."""
+
+    from ..normalization.cumulation import DECUMULATED_TRANSFORMATION_RULES
+    from ..normalization.silver_io import read_table_rows
+
+    path = repo_root / relative_path
+    try:
+        _, rows = read_table_rows(path)
+    except (OSError, TableReadError) as exc:
+        raise CatalogError(f"Acquired gözlem dosyası okunamadı: {relative_path}") from exc
+    rules = {row.get("transformation_rule") for row in rows}
+    return bool(rules) and rules <= DECUMULATED_TRANSFORMATION_RULES
+
+
+def revise_acquired_aggregation_rules(
+    repo_root: Path, rules: dict[str, str]
+) -> tuple[SeriesMeta, ...]:
+    """Re-declare the conversion method of already admitted series, and nothing else.
+
+    Admission refuses a series that comes back with different content, so a
+    snapshot can never be silently repointed. The conversion method is a
+    reviewed declaration about how to read the same numbers, not a new
+    snapshot: this changes only `aggregation_rule`, leaves the dataset,
+    binding and alias rows byte-for-byte as they are, and publishes through
+    the same immutable bundle and atomic pointer swap. Each new rule is checked
+    against the frequency policy for the values actually stored.
+    """
+
+    from ..policy.frequency import load_frequency_policy
+
+    repo_root = repo_root.resolve()
+    if not rules:
+        return ()
+    policy = load_frequency_policy(repo_root)
+    aliases = policy.document.legacy_aggregation_rule_aliases
+
+    with _catalog_lock(repo_root):
+        paths = active_acquired_paths(repo_root)
+        if SERIES_REGISTRY_NAME not in paths:
+            raise CatalogError("Acquired katalog yayımlanmamış; düzeltilecek kayıt yok")
+        registry_rows = _read_rows(paths.get(SERIES_REGISTRY_NAME))
+        dataset_rows = _read_rows(paths.get(DATASETS_NAME))
+        by_id = {row.get("series_id", ""): row for row in registry_rows}
+        dataset_by_id = {row.get("dataset_id", ""): row for row in dataset_rows}
+        binding_by_series = {
+            row.get("series_id", ""): row for row in _read_rows(paths.get(BINDINGS_NAME))
+        }
+
+        unknown = sorted(set(rules) - set(by_id))
+        if unknown:
+            raise CatalogError("Acquired katalogda olmayan seri: " + ", ".join(unknown[:5]))
+
+        revised: list[dict[str, str]] = []
+        for row in registry_rows:
+            series_id = row.get("series_id", "")
+            if series_id not in rules:
+                revised.append(row)
+                continue
+            rule = rules[series_id].strip()
+            if rule not in aliases:
+                raise CatalogError(f"{series_id}: aggregation_rule taninmiyor: {rule!r}")
+            method = aliases[rule]
+            if method is not None:
+                measure_type = MeasureType(row.get("stock_or_flow", ""))
+                cumulation = CumulationType(row.get("cumulation") or CumulationType.NONE.value)
+                if cumulation is not CumulationType.NONE:
+                    binding = binding_by_series.get(series_id) or {}
+                    dataset = dataset_by_id.get(binding.get("dataset_id", "")) or {}
+                    if _stored_values_are_per_period(repo_root, dataset.get("relative_path", "")):
+                        cumulation = CumulationType.NONE
+                allowed = policy.allowed_methods(measure_type, cumulation)
+                if method not in allowed:
+                    raise CatalogError(
+                        f"{series_id}: {rule!r} {measure_type.value}/{cumulation.value} "
+                        "için onaylı bir dönüşüm yöntemi değil"
+                    )
+            revised.append({**row, "aggregation_rule": rule})
+
+        files = {
+            name: paths[name].read_bytes()
+            for name in (DATASETS_NAME, BINDINGS_NAME, ALIASES_NAME)
+            if name in paths
+        }
+        files[SERIES_REGISTRY_NAME] = _csv_bytes(
+            SERIES_HEADER, sorted(revised, key=lambda row: row["series_id"])
+        )
+        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        previous_pointer = pointer_path.read_bytes()
+        try:
+            _publish_bundle(repo_root, files)
+            refreshed = {item.series_id: item for item in load_catalog(repo_root)}
+            for series_id, rule in rules.items():
+                if refreshed[series_id].aggregation_rule != rule.strip():
+                    raise CatalogError(f"{series_id}: düzeltme yayından sonra görünmüyor")
+            return tuple(refreshed[series_id] for series_id in sorted(rules))
+        except Exception:
+            rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
+            rollback.write_bytes(previous_pointer)
+            os.replace(rollback, pointer_path)
             raise
