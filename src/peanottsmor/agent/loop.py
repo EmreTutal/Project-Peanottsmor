@@ -25,6 +25,7 @@ from ..contracts import (
     UserDecision,
 )
 from ..evidence.artifacts import LoadedArtifact
+from ..tools import CatalogSearchRequest, run_catalog_search
 from .completion import CompletionGate
 from .conversation import Persona, load_persona, prefilter_reply, reply_or_fallback
 from .narration import AnswerNarrator
@@ -341,6 +342,64 @@ def _conversational_result(
     )
 
 
+def _search_before_no_data(
+    action: StopAgentAction,
+    *,
+    question_tr: str,
+    runtime: ToolRuntime,
+    step_index: int,
+    observations: list[AgentObservation],
+    emit: ProgressCallback,
+) -> None:
+    """Search the catalogue once before a `no_matching_data` stop that never searched.
+
+    Measured live against MIA (2026-09-21): asked for a series the catalogue
+    does not hold, the planner stopped on its first turn without a single
+    `catalog_search`, so the refusal could only say "bulamadım" -- never where
+    it looked, nor what the nearest registered series were. Forcing the model
+    to search first would cost two or three more planner turns; this is one
+    deterministic tool call over the question's own words, no model involved.
+
+    The observation lands in the transcript like any other step, so
+    `search_trail.py` narrates it. A crashed search records nothing: the
+    refusal must never claim a look that did not happen.
+    """
+
+    if action.reason_code != "no_matching_data":
+        return
+    if any(
+        obs.action == "catalog_search" and obs.status is not ExecutionStatus.INVALID
+        for obs in observations
+    ):
+        return
+    query = " ".join(question_tr.split())[:300]
+    if len(query) < 3:
+        return
+    t_start = time.perf_counter()
+    result = run_catalog_search(
+        CatalogSearchRequest(query=query), repo_root=runtime.repo_root
+    ).result
+    if result.status is ExecutionStatus.ERROR:
+        logger.warning("pre-refusal catalog_search failed: %s", result.error_code)
+        return
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    observations.append(
+        AgentObservation(
+            step_index=step_index,
+            action="catalog_search",
+            thought_tr="Veri bulunamadı demeden önce kataloğu soruyla bir kez taradım",
+            goal_tr="Durma kararının gerçekten aranmış bir kataloğa dayanması",
+            status=result.status,
+            summary=result.summary,
+            error_code=result.error_code,
+            warnings_tr=tuple(result.warnings_tr),
+            executed_ms=total_ms,
+            total_ms=total_ms,
+        )
+    )
+    _record(observations, emit)
+
+
 def _waiting_for_ingestion_approval(
     *,
     run_id: str,
@@ -568,6 +627,14 @@ def run_agent(
         # Handle State Machine
         if state == "NEEDS_PLAN":
             if isinstance(action, StopAgentAction):
+                _search_before_no_data(
+                    action,
+                    question_tr=question_tr,
+                    runtime=runtime,
+                    step_index=step_index,
+                    observations=observations,
+                    emit=emit,
+                )
                 obs = AgentObservation(
                     step_index=step_index,
                     action="stop",
@@ -666,6 +733,14 @@ def run_agent(
 
         # In PLAN_READY or EXECUTING states
         if isinstance(action, StopAgentAction):
+            _search_before_no_data(
+                action,
+                question_tr=question_tr,
+                runtime=runtime,
+                step_index=step_index,
+                observations=observations,
+                emit=emit,
+            )
             obs = AgentObservation(
                 step_index=step_index,
                 action="stop",

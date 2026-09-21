@@ -1,0 +1,125 @@
+"""Bir ret cevabına "nereye baktım" cümlelerini ekleyen deterministik katman.
+
+`refusal.py` bir durma kodunu sabit bir açıklamaya çevirir: "Sorunuzun
+gerektirdiği veriyi kayıtlı kaynaklarda bulamadım…". Doğru, ama hangi
+kaynakların gerçekten tarandığını söylemez; okuyan için "hiç aramadı mı,
+aradı da mı bulamadı?" sorusu açık kalır. Bu modül aynı run'ın kendi
+gözlemlerine bakar ve yalnız *gerçekten çalışmış* aramaları anlatır:
+
+- `catalog_search`: eşleşme yoksa bunu, yakın adaylar döndüyse adlarını;
+- `web_search`: arama kapalıysa, sonuçsuzsa ya da aday bulup veriye
+  dönüştüremediyse hangisi olduğunu;
+- `web_url`: verilen bağlantıdan veri çıkarılamadıysa bunu.
+
+Hiçbir cümle modelden gelmez ve hiçbir cümle çalışmamış bir aramayı
+anlatmaz: planner aramadan durduysa bu katman sessiz kalır.
+"""
+
+from __future__ import annotations
+
+from ..contracts import ExecutionStatus
+from .contracts import AgentObservation
+
+#: Yakın aday listesi kısa tutulur: amaç seçenek göstermek, katalog dökmek değil.
+_MAX_NEAR_CANDIDATES = 3
+
+_SOURCE_LABELS_TR = {"bddk": "BDDK", "evds": "TCMB EVDS", "tcmb": "TCMB"}
+_FREQUENCY_LABELS_TR = {
+    "daily": "günlük",
+    "weekly": "haftalık",
+    "monthly": "aylık",
+    "quarterly": "çeyreklik",
+    "yearly": "yıllık",
+}
+
+
+def _candidate_label(candidate: dict[str, object]) -> str | None:
+    name = candidate.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    details = []
+    source = candidate.get("source")
+    if isinstance(source, str) and source:
+        details.append(_SOURCE_LABELS_TR.get(source.casefold(), source.upper()))
+    frequency = candidate.get("frequency")
+    if isinstance(frequency, str) and frequency in _FREQUENCY_LABELS_TR:
+        details.append(_FREQUENCY_LABELS_TR[frequency])
+    return f"{name.strip()} ({', '.join(details)})" if details else name.strip()
+
+
+def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
+    searches = [obs for obs in observations if obs.action == "catalog_search"]
+    ran = [obs for obs in searches if obs.status is not ExecutionStatus.INVALID]
+    if not ran:
+        return None
+
+    labels: list[str] = []
+    seen: set[str] = set()
+    ambiguous = False
+    for obs in ran:
+        if obs.summary.get("verdict") == "ambiguous":
+            ambiguous = True
+        candidates = obs.summary.get("candidates")
+        if not isinstance(candidates, list):
+            continue
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                continue
+            key = str(candidate.get("series_id") or candidate.get("name"))
+            label = _candidate_label(candidate)
+            if label is None or key in seen:
+                continue
+            seen.add(key)
+            labels.append(label)
+
+    if not labels:
+        return "Veri kataloğunda aradım, ancak sorunuzla eşleşen kayıtlı bir seri çıkmadı."
+    near = "; ".join(labels[:_MAX_NEAR_CANDIDATES])
+    if ambiguous:
+        return (
+            f"Veri kataloğunda birden fazla aday çıktı: {near}. Hangisini "
+            "kastettiğinizi belirtirseniz oradan devam edebilirim."
+        )
+    return (
+        f"Veri kataloğunda aradım; en yakın kayıtlı seriler şunlar: {near}. "
+        "Bunlardan biri işinizi görüyorsa adıyla sorabilirsiniz."
+    )
+
+
+def _web_search_sentence(observations: list[AgentObservation]) -> str | None:
+    searches = [obs for obs in observations if obs.action == "web_search"]
+    if not searches:
+        return None
+    if any(obs.status is ExecutionStatus.OK for obs in searches):
+        return (
+            "Web aramasında aday kaynaklar çıktı, ama hiçbiri doğrulanabilir bir "
+            "veriye dönüşmedi."
+        )
+    if any(obs.error_code == "search_no_results" for obs in searches):
+        return "Web aramasında da eşleşen bir kaynak çıkmadı."
+    if any(obs.error_code == "search_backend_unavailable" for obs in searches):
+        return "Web araması şu an kullanılamadığı için dış kaynaklara bakamadım."
+    return None
+
+
+def _web_url_sentence(observations: list[AgentObservation]) -> str | None:
+    reads = [obs for obs in observations if obs.action == "web_url"]
+    if not reads or any(obs.status is ExecutionStatus.OK for obs in reads):
+        return None
+    return "Verdiğiniz bağlantıdaki içerikten kullanılabilir bir veri çıkaramadım."
+
+
+def search_trail_tr(observations: list[AgentObservation]) -> str | None:
+    """Bu run'da gerçekten yapılan aramaların kısa anlatımı; hiç arama
+    yapılmadıysa `None`."""
+
+    sentences = [
+        sentence
+        for sentence in (
+            _catalog_sentence(observations),
+            _web_search_sentence(observations),
+            _web_url_sentence(observations),
+        )
+        if sentence
+    ]
+    return " ".join(sentences) if sentences else None

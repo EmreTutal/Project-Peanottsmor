@@ -19,6 +19,7 @@ from .answer_composition import compose_answer_tr
 from .narration import AnswerNarrator, narrate_or_fallback
 from .deliverables import compute_deliverable_statuses
 from .refusal import explain_refusal
+from .search_trail import search_trail_tr
 from .contracts import (
     AgentBudget,
     AgentObservation,
@@ -104,7 +105,7 @@ class CompletionGate:
             return CompletionGateOutcome(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code=err,
-                answer_tr=explain_refusal(err),
+                answer_tr=_with_search_trail(explain_refusal(err), observations),
                 warnings_tr=warnings_tr,
                 verified_claims=tuple(unique_claims),
                 deliverable_statuses=deliverable_statuses,
@@ -244,8 +245,12 @@ class CompletionGate:
                 f"(Çalışma tamamlanamadı; yukarıdakiler o ana kadar doğrulanmış kısmi sonuçlardır. "
                 f"Durma nedeni: {refusal_msg})"
             )
-        else:
+        elif status is ExecutionStatus.ERROR:
+            # A verification failure is about what was computed, not about
+            # where the data was looked for; the trail would only distract.
             answer_tr = refusal_msg
+        else:
+            answer_tr = _with_search_trail(refusal_msg, observations)
 
         return CompletionGateOutcome(
             status=status,
@@ -255,6 +260,13 @@ class CompletionGate:
             verified_claims=tuple(unique_claims),
             deliverable_statuses=deliverable_statuses,
         )
+
+
+def _with_search_trail(refusal_tr: str, observations: list[AgentObservation]) -> str:
+    """The refusal, followed by what this run actually searched, if anything."""
+
+    trail = search_trail_tr(observations)
+    return f"{refusal_tr}\n\n{trail}" if trail else refusal_tr
 
 
 def _last_success_step_index(observations: list[AgentObservation]) -> dict[str, int]:
