@@ -13,7 +13,16 @@ from typing import Iterator, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
-from ..contracts import CatalogStatus, Frequency, MeasureType, SeriesMeta, TrustLevel
+from ..contracts import (
+    CatalogStatus,
+    CumulationType,
+    Frequency,
+    MeasureType,
+    ResetFrequency,
+    SeriesMeta,
+    TrustLevel,
+)
+from ..normalization.silver_io import TableReadError, read_table_columns
 from ..validation.dataset import file_sha256
 from .acquired import (
     ACQUIRED_POINTER_RELATIVE,
@@ -36,6 +45,9 @@ SERIES_HEADER = (
     "target_frequency",
     "unit",
     "stock_or_flow",
+    "cumulation",
+    "reset_frequency",
+    "requires_prior_period",
     "aggregation_rule",
     "status",
     "start_date",
@@ -72,9 +84,14 @@ class AcquiredSeriesRegistration(BaseModel):
 
     series_id: str
     dataset_id: str
+    source: str = "web"
+    official_series_code: str = ""
     series_name: str
     unit: str
     measure_type: MeasureType
+    cumulation: CumulationType = CumulationType.NONE
+    reset_frequency: ResetFrequency = ResetFrequency.NONE
+    requires_prior_period: bool = False
     frequency: Frequency = Frequency.MONTHLY
     coverage_start: str
     coverage_end: str
@@ -82,6 +99,9 @@ class AcquiredSeriesRegistration(BaseModel):
     source_url: str
     observations_sha256: str
     aliases: tuple[str, ...] = ()
+    trust: TrustLevel = TrustLevel.INFERRED
+    aggregation_rule: str = "as_is_monthly"
+    notes: str = "User-approved external source"
 
 
 def _read_rows(path: Path | None) -> list[dict[str, str]]:
@@ -111,8 +131,10 @@ def _json_bytes(payload: object) -> bytes:
 def _require_columns(path: Path, required: tuple[str, ...]) -> None:
     if not path.is_file():
         raise CatalogError(f"Acquired gözlem dosyası yok: {path.as_posix()}")
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        header = tuple(next(csv.reader(handle), ()))
+    try:
+        header = read_table_columns(path)
+    except TableReadError as exc:
+        raise CatalogError(f"Acquired gözlem dosyası okunamadı: {exc}") from exc
     missing = [name for name in required if name not in header]
     if missing:
         raise CatalogError(
@@ -262,19 +284,22 @@ def admit_acquired_series(
 
         registry_row = {
             "series_id": registration.series_id,
-            "source": "web",
-            "official_series_code": registration.series_id.rsplit(".", 1)[-1],
+            "source": registration.source,
+            "official_series_code": registration.official_series_code or registration.series_id.rsplit(".", 1)[-1],
             "series_name": registration.series_name,
             "target_frequency": registration.frequency.value,
             "unit": registration.unit,
             "stock_or_flow": registration.measure_type.value,
-            "aggregation_rule": "as_is_monthly",
+            "cumulation": registration.cumulation.value,
+            "reset_frequency": registration.reset_frequency.value,
+            "requires_prior_period": str(registration.requires_prior_period).lower(),
+            "aggregation_rule": registration.aggregation_rule,
             "status": CatalogStatus.READY.value,
             "start_date": registration.coverage_start,
             "end_date": registration.coverage_end,
-            "trust": TrustLevel.INFERRED.value,
+            "trust": registration.trust.value,
             "source_url": registration.source_url,
-            "notes": "Kullanıcının onayladığı dış kaynaktan edinildi",
+            "notes": registration.notes,
         }
         current = next(
             (row for row in registry_rows if row.get("series_id") == registration.series_id),
@@ -379,6 +404,199 @@ def admit_acquired_series(
             if registered is None:
                 raise CatalogError("Acquired seri yayından sonra katalogda görünmüyor")
             return registered
+        except Exception:
+            rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
+            if previous_pointer is None:
+                if pointer_path.exists():
+                    pointer_path.unlink()
+            else:
+                rollback.write_bytes(previous_pointer)
+                os.replace(rollback, pointer_path)
+            from ..lakehouse.datasets import load_datasets
+
+            load_datasets.cache_clear()
+            raise
+
+
+def admit_acquired_series_batch(
+    repo_root: Path, registrations: Sequence[AcquiredSeriesRegistration]
+) -> tuple[SeriesMeta, ...]:
+    """Publish many quality-passed Silver series with one atomic pointer swap."""
+
+    repo_root = repo_root.resolve()
+    if not registrations:
+        return ()
+    ids = [item.series_id for item in registrations]
+    duplicate_ids = sorted({item for item in ids if ids.count(item) > 1})
+    if duplicate_ids:
+        raise CatalogError(
+            "Acquired batch repeats series ids: " + ", ".join(duplicate_ids)
+        )
+
+    for registration in registrations:
+        observations_path = repo_root / registration.observations_relative_path
+        try:
+            observations_path.resolve().relative_to(repo_root)
+        except ValueError as exc:
+            raise CatalogError("Acquired observation path is outside repository") from exc
+        _require_columns(observations_path, ("period_end", "value"))
+        _require_silver_quality(repo_root, observations_path)
+        if file_sha256(observations_path) != registration.observations_sha256:
+            raise CatalogError(
+                f"{registration.series_id}: Silver snapshot hash does not match admission"
+            )
+
+    with _catalog_lock(repo_root):
+        paths = active_acquired_paths(repo_root)
+        registry_rows = _read_rows(paths.get(SERIES_REGISTRY_NAME))
+        dataset_rows = _read_rows(paths.get(DATASETS_NAME))
+        binding_rows = _read_rows(paths.get(BINDINGS_NAME))
+        alias_rows = _read_rows(paths.get(ALIASES_NAME))
+        acquired_ids = {row.get("series_id", "") for row in registry_rows}
+        static_ids = {
+            item.series_id for item in load_catalog(repo_root)
+            if item.series_id not in acquired_ids
+        }
+
+        for registration in registrations:
+            if registration.series_id in static_ids:
+                raise CatalogError(
+                    f"Series already exists in reviewed catalog: {registration.series_id}"
+                )
+            registry_row = {
+                "series_id": registration.series_id,
+                "source": registration.source,
+                "official_series_code": registration.official_series_code
+                or registration.series_id.rsplit(".", 1)[-1],
+                "series_name": registration.series_name,
+                "target_frequency": registration.frequency.value,
+                "unit": registration.unit,
+                "stock_or_flow": registration.measure_type.value,
+                "cumulation": registration.cumulation.value,
+                "reset_frequency": registration.reset_frequency.value,
+                "requires_prior_period": str(registration.requires_prior_period).lower(),
+                "aggregation_rule": registration.aggregation_rule,
+                "status": CatalogStatus.READY.value,
+                "start_date": registration.coverage_start,
+                "end_date": registration.coverage_end,
+                "trust": registration.trust.value,
+                "source_url": registration.source_url,
+                "notes": registration.notes,
+            }
+            current = next(
+                (row for row in registry_rows if row.get("series_id") == registration.series_id),
+                None,
+            )
+            if current is not None and current != registry_row:
+                raise CatalogError(
+                    f"Acquired series already exists with different content: {registration.series_id}"
+                )
+            registry_rows = [
+                row for row in registry_rows
+                if row.get("series_id") != registration.series_id
+            ]
+            registry_rows.append(registry_row)
+
+            dataset_row = {
+                "dataset_id": registration.dataset_id,
+                "relative_path": registration.observations_relative_path,
+                "kind": "series",
+                "period_encoding": "iso_date",
+                "period_columns": "period_end",
+                "period_grain": registration.frequency.value,
+                "entity_column": "",
+                "aggregate_entities": "",
+            }
+            current_dataset = next(
+                (row for row in dataset_rows if row.get("dataset_id") == registration.dataset_id),
+                None,
+            )
+            if current_dataset is not None and current_dataset != dataset_row:
+                raise CatalogError(
+                    f"Acquired dataset already points elsewhere: {registration.dataset_id}"
+                )
+            dataset_rows = [
+                row for row in dataset_rows
+                if row.get("dataset_id") != registration.dataset_id
+            ]
+            dataset_rows.append(dataset_row)
+
+            binding_row = {
+                "series_id": registration.series_id,
+                "dataset_id": registration.dataset_id,
+                "column": "value",
+                "recompute_dataset_id": "",
+                "recompute_column": "",
+                "notes": "Immutable BDDK Silver snapshot",
+            }
+            current_binding = next(
+                (row for row in binding_rows if row.get("series_id") == registration.series_id),
+                None,
+            )
+            if current_binding is not None and current_binding != binding_row:
+                raise CatalogError(
+                    f"Acquired binding already points elsewhere: {registration.series_id}"
+                )
+            binding_rows = [
+                row for row in binding_rows
+                if row.get("series_id") != registration.series_id
+            ]
+            binding_rows.append(binding_row)
+
+            aliases = {
+                fold(registration.series_name),
+                *(fold(item) for item in registration.aliases),
+            }
+            alias_rows = [
+                row for row in alias_rows
+                if row.get("series_id") != registration.series_id
+            ]
+            alias_rows.extend(
+                {"series_id": registration.series_id, "alias": alias}
+                for alias in sorted(aliases)
+                if alias
+            )
+
+        files = {
+            SERIES_REGISTRY_NAME: _csv_bytes(
+                SERIES_HEADER, sorted(registry_rows, key=lambda row: row["series_id"])
+            ),
+            DATASETS_NAME: _csv_bytes(
+                DATASETS_HEADER, sorted(dataset_rows, key=lambda row: row["dataset_id"])
+            ),
+            BINDINGS_NAME: _csv_bytes(
+                BINDINGS_HEADER, sorted(binding_rows, key=lambda row: row["series_id"])
+            ),
+            ALIASES_NAME: _csv_bytes(
+                ALIASES_HEADER,
+                sorted(alias_rows, key=lambda row: (row["series_id"], row["alias"])),
+            ),
+        }
+        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        previous_pointer = pointer_path.read_bytes() if pointer_path.is_file() else None
+        try:
+            _publish_bundle(repo_root, files)
+            from ..lakehouse.datasets import load_datasets
+            from ..lakehouse.binding import load_bindings
+
+            load_datasets.cache_clear()
+            refreshed = {item.series_id: item for item in load_catalog(repo_root)}
+            datasets = load_datasets(repo_root)
+            bindings = load_bindings(repo_root)
+            for registration in registrations:
+                if registration.series_id not in refreshed:
+                    raise CatalogError(
+                        f"Series missing after batch publication: {registration.series_id}"
+                    )
+                if registration.dataset_id not in datasets:
+                    raise CatalogError(
+                        f"Dataset missing after batch publication: {registration.dataset_id}"
+                    )
+                if registration.series_id not in bindings:
+                    raise CatalogError(
+                        f"Binding missing after batch publication: {registration.series_id}"
+                    )
+            return tuple(refreshed[item.series_id] for item in registrations)
         except Exception:
             rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
             if previous_pointer is None:
