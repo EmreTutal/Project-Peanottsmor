@@ -20,7 +20,13 @@ import json
 from pathlib import Path
 
 from ..contracts import CatalogStatus, SeriesMeta
-from ..contracts.common import Frequency, MeasureType, TrustLevel
+from ..contracts.common import (
+    CumulationType,
+    Frequency,
+    MeasureType,
+    ResetFrequency,
+    TrustLevel,
+)
 from ..validation.dataset import file_sha256
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
@@ -117,6 +123,15 @@ def _enum(kind, value: str, *, field: str, series_id: str):
         raise CatalogError(f"{series_id}: {field} taninmiyor: {value!r}") from exc
 
 
+def _bool(value: str, *, field: str, series_id: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"true", "1", "yes"}:
+        return True
+    if normalized in {"false", "0", "no", ""}:
+        return False
+    raise CatalogError(f"{series_id}: {field} boolean degil: {value!r}")
+
+
 def _aliases(path: Path, known: set[str]) -> dict[str, list[str]]:
     grouped: dict[str, list[str]] = {}
     for row in _rows(path):
@@ -146,9 +161,26 @@ def _series_meta(
     if trust_label and trust_label not in _TRUST:
         raise CatalogError(f"{series_id}: guven duzeyi taninmiyor: {trust_label!r}")
     notes = (row.get("notes") or "").strip()
+    measure_type = _enum(
+        MeasureType,
+        (row.get("stock_or_flow") or "").strip(),
+        field="stock_or_flow",
+        series_id=series_id,
+    )
+    resolved_source = sources[source_label]
+    if (
+        resolved_source == "bddk"
+        and measure_type is MeasureType.FLOW
+        and not (row.get("cumulation") or "").strip()
+    ):
+        raise CatalogError(
+            f"{series_id}: BDDK akim serisinde cumulation acikca belirtilmeli"
+        )
+    cumulation_label = (row.get("cumulation") or CumulationType.NONE.value).strip()
+    reset_label = (row.get("reset_frequency") or ResetFrequency.NONE.value).strip()
     return SeriesMeta(
         series_id=series_id,
-        source=sources[source_label],
+        source=resolved_source,
         source_series_code=(row.get("official_series_code") or "").strip(),
         name_tr=(row.get("series_name") or "").strip(),
         aliases=aliases.get(series_id, []),
@@ -158,10 +190,22 @@ def _series_meta(
             field="target_frequency",
             series_id=series_id,
         ),
-        measure_type=_enum(
-            MeasureType,
-            (row.get("stock_or_flow") or "").strip(),
-            field="stock_or_flow",
+        measure_type=measure_type,
+        cumulation=_enum(
+            CumulationType,
+            cumulation_label,
+            field="cumulation",
+            series_id=series_id,
+        ),
+        reset_frequency=_enum(
+            ResetFrequency,
+            reset_label,
+            field="reset_frequency",
+            series_id=series_id,
+        ),
+        requires_prior_period=_bool(
+            row.get("requires_prior_period") or "",
+            field="requires_prior_period",
             series_id=series_id,
         ),
         unit=(row.get("unit") or "").strip(),

@@ -48,6 +48,7 @@ from .common import (
     MeasureType,
     PriceBasis,
     QualityStatus,
+    ResetFrequency,
     Source,
     TrustLevel,
 )
@@ -162,6 +163,7 @@ __all__ = [
     "verification_subject_sha256",
     "PriceBasis",
     "QualityStatus",
+    "ResetFrequency",
     "QuestionRequest",
     "ReportedClaim",
     "AnalysisPayload",

@@ -9,13 +9,14 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .common import (
     CumulationType,
     Frequency,
     MeasureType,
     PriceBasis,
+    ResetFrequency,
     Source,
     TrustLevel,
     SourceId,
@@ -60,6 +61,8 @@ class SeriesMeta(BaseModel):
     frequency: Frequency
     measure_type: MeasureType
     cumulation: CumulationType = CumulationType.NONE
+    reset_frequency: ResetFrequency = ResetFrequency.NONE
+    requires_prior_period: bool = False
     price_basis: PriceBasis = PriceBasis.NOT_APPLICABLE
 
     unit: str = Field(description="Human-readable unit, e.g. 'milyon TL' or 'percent'")
@@ -87,6 +90,26 @@ class SeriesMeta(BaseModel):
     trust: TrustLevel = TrustLevel.AUTHORITATIVE
     notes: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def validate_cumulation_semantics(self) -> "SeriesMeta":
+        """Reject combinations that would make de-cumulation ambiguous."""
+
+        if self.cumulation is CumulationType.NONE:
+            if self.reset_frequency is not ResetFrequency.NONE:
+                raise ValueError("non-cumulative series cannot declare a reset frequency")
+            return self
+        if self.measure_type is not MeasureType.FLOW:
+            raise ValueError("only flow series may be declared cumulative")
+        if self.cumulation is CumulationType.YEAR_TO_DATE:
+            if self.reset_frequency is not ResetFrequency.YEARLY:
+                raise ValueError("year-to-date series must reset yearly")
+            return self
+        if self.reset_frequency is not ResetFrequency.NEVER:
+            raise ValueError("since-inception series must use reset_frequency=never")
+        if not self.requires_prior_period:
+            raise ValueError("since-inception series must require a prior-period baseline")
+        return self
+
 
 class SeriesCandidate(BaseModel):
     """One retrieval hit shown to the planner model. Kept deliberately small."""
@@ -98,6 +121,8 @@ class SeriesCandidate(BaseModel):
     source: SourceId
     frequency: Frequency
     measure_type: MeasureType
+    cumulation: CumulationType = CumulationType.NONE
+    reset_frequency: ResetFrequency = ResetFrequency.NONE
     unit: str
     coverage_start: str | None = None
     coverage_end: str | None = None

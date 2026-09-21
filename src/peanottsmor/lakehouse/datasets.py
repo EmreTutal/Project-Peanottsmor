@@ -19,6 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..contracts import DatasetKind, DatasetSnapshot, Frequency, PeriodEncoding
+from ..normalization.silver_io import TableReadError, read_table_rows
 from ..validation.dataset import file_sha256
 
 DATASETS_RELATIVE = Path("data") / "catalog" / "datasets.csv"
@@ -116,8 +117,19 @@ def _verify_integrity(repo_root: Path, relative: str) -> None:
             return
 
 
+def _table_rows(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[tuple[str, ...], list[dict[str, str]]]:
+    """A registered data file (reviewed CSV or Parquet Silver) as text rows."""
+
+    try:
+        return read_table_rows(repo_root / snapshot.relative_path)
+    except TableReadError as exc:
+        raise LakehouseError(
+            "data_precondition_failed", f"{snapshot.dataset_id}: {exc}"
+        ) from exc
+
+
 def _coverage(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[str | None, str | None]:
-    rows = _strip_comments(repo_root / snapshot.relative_path)
+    _, rows = _table_rows(repo_root, snapshot)
     periods = sorted({period_key(row, snapshot) for row in rows})
     return (periods[0], periods[-1]) if periods else (None, None)
 
@@ -210,12 +222,8 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
 def read_dataset(repo_root: Path, snapshot: DatasetSnapshot) -> DatasetRows:
     """Load one dataset's rows, in file order, each tagged with its period."""
 
-    with (repo_root / snapshot.relative_path).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as handle:
-        reader = csv.DictReader(handle)
-        rows = tuple(reader)
-        columns = tuple(reader.fieldnames or ())
+    columns, row_list = _table_rows(repo_root, snapshot)
+    rows = tuple(row_list)
     if not rows:
         raise LakehouseError(
             "data_precondition_failed", f"{snapshot.dataset_id}: tablo bos"

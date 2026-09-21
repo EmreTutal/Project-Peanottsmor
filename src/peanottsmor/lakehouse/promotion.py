@@ -13,7 +13,7 @@ from ..catalog.registration import AcquiredSeriesRegistration, admit_acquired_se
 from ..catalog.resolve import fold
 from ..contracts import Frequency, Observation, QualityStatus, SeriesMeta
 from ..ingestion.common import StoredResponse, write_raw_and_manifest
-from ..normalization import SilverSnapshot, materialize_observations
+from ..normalization import SILVER_OBSERVATIONS, SilverSnapshot, materialize_observations
 from ..validation.dataset import file_sha256
 from ..web.fetch import redact_url_for_storage
 from ..web.monthly_series import MonthlySeriesFetch
@@ -161,7 +161,7 @@ def promote_external_monthly_series(
         raise LakehouseError(
             "promotion_quality_failed", "Web serisi kalite kapısından geçemedi"
         )
-    observations_relative = (silver.directory / "observations.csv").relative_to(repo_root).as_posix()
+    observations_relative = (silver.directory / SILVER_OBSERVATIONS).relative_to(repo_root).as_posix()
     meta = admit_acquired_series(
         repo_root,
         AcquiredSeriesRegistration(

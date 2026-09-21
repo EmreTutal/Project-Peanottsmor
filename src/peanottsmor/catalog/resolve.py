@@ -101,6 +101,8 @@ def _candidate(series: SeriesMeta, score: float, why: str) -> SeriesCandidate:
         source=series.source,
         frequency=series.frequency,
         measure_type=series.measure_type,
+        cumulation=series.cumulation,
+        reset_frequency=series.reset_frequency,
         unit=series.unit,
         coverage_start=series.coverage_start,
         coverage_end=series.coverage_end,

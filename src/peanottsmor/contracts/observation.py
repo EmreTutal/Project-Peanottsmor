@@ -27,6 +27,10 @@ class Observation(BaseModel):
     frequency: Frequency
 
     value: float | None
+    reported_value: float | None = Field(
+        default=None,
+        description="Source-published value before any cumulative-to-period conversion",
+    )
     unit: str
     dimensions: dict[str, str] = Field(
         default_factory=dict, description="e.g. {'currency': 'TP', 'party': 'sektor'}"
@@ -35,6 +39,9 @@ class Observation(BaseModel):
     snapshot_id: str
     source_ref: str = Field(description="ingest_id plus a locator inside the raw file")
     quality_status: QualityStatus = QualityStatus.OK
+    transformation_rule: str = "as_published"
+    is_reset: bool = False
+    quality_flags: tuple[str, ...] = ()
     published_at: str | None = Field(
         default=None, description="Publication date, kept apart from the observation period"
     )

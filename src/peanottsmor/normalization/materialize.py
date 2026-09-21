@@ -19,18 +19,24 @@ overwritten. A failure writes a quarantine record instead of a partial Silver.
 
 from __future__ import annotations
 
-import csv
 import hashlib
-import io
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..contracts import Frequency, Observation
+from ..contracts import (
+    CumulationType,
+    Frequency,
+    MeasureType,
+    Observation,
+    ResetFrequency,
+)
 from ..validation.dataset import file_sha256
+from .cumulation import CumulationError, normalize_cumulation
 from .parsers.common import ParseError
 from .parsers.bddk import parse_monthly_report
 from .parsers.evds import parse_series_response
+from .silver_io import SILVER_OBSERVATIONS, silver_parquet_bytes
 
 #: The parser this Silver was produced by. Bumped when its output would change.
 EVDS_PARSER_ID = "evds.parse_series_response@1"
@@ -39,18 +45,6 @@ BDDK_PARSER_ID = "bddk.parse_monthly_report@1"
 MANIFESTS_DIR = Path("data") / "manifests" / "ingestion"
 SILVER_ROOT = Path("data") / "normalized"
 QUARANTINE_ROOT = Path("data") / "quarantine"
-
-SILVER_COLUMNS = (
-    "series_id",
-    "source",
-    "period_start",
-    "period_end",
-    "frequency",
-    "value",
-    "unit",
-    "quality_status",
-    "source_ref",
-)
 
 
 class MedallionError(RuntimeError):
@@ -187,27 +181,6 @@ def read_bronze(repo_root: Path, ingest_id: str) -> Bronze:
     )
 
 
-def _observations_csv(observations: list[Observation]) -> bytes:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(SILVER_COLUMNS)
-    for item in observations:
-        writer.writerow(
-            [
-                item.series_id,
-                str(item.source),
-                item.period_start,
-                item.period_end,
-                item.frequency.value,
-                "" if item.value is None else repr(item.value),
-                item.unit,
-                item.quality_status.value,
-                item.source_ref,
-            ]
-        )
-    return buffer.getvalue().encode("utf-8")
-
-
 def materialize_observations(
     repo_root: Path,
     *,
@@ -219,17 +192,29 @@ def materialize_observations(
     quality_status: str = "pass",
     extra_quality: dict[str, object] | None = None,
     checks: list[str] | None = None,
+    dimension_columns: tuple[str, ...] = (),
 ) -> SilverSnapshot:
-    """Publish already parsed observations in the standard immutable Silver shape."""
+    """Publish already parsed observations in the standard immutable Silver shape.
+
+    `dimension_columns` names the observation dimensions a panel snapshot keeps
+    as ``dim_<name>`` columns; together with series and period they identify a
+    row, so the duplicate check includes them.
+    """
 
     repo_root = repo_root.resolve()
     if not observations:
         raise MedallionError(
             "silver", "data_precondition_failed", "Silver için gözlem bulunamadı"
         )
-    observations_bytes = _observations_csv(observations)
+    observations_bytes = silver_parquet_bytes(observations, dimension_columns)
     periods = [item.period_end for item in observations]
-    duplicate_count = len(periods) - len(set(periods))
+    # A multi-series snapshot repeats periods across series; only a repeat
+    # within one series is a duplicate.
+    keys = [
+        (item.series_id, item.period_end, *(item.dimensions.get(name) for name in dimension_columns))
+        for item in observations
+    ]
+    duplicate_count = len(keys) - len(set(keys))
     effective_status = (
         "quarantine"
         if duplicate_count > 0 and quality_status in {"pass", "ok"}
@@ -258,7 +243,7 @@ def materialize_observations(
         "layer": "silver",
         "native_frequency": frequency.value,
         "outputs": {
-            "observations.csv": {
+            SILVER_OBSERVATIONS: {
                 "sha256": sha256_bytes(observations_bytes),
                 "row_count": len(observations),
             },
@@ -266,7 +251,7 @@ def materialize_observations(
         },
     }
     checked = {
-        "observations.csv": observations_bytes,
+        SILVER_OBSERVATIONS: observations_bytes,
         "quality.json": quality_bytes,
     }
     write_immutable(
@@ -326,7 +311,7 @@ def materialize_evds_silver(
             raise
         raise MedallionError("silver", "parse_failed", str(exc)) from exc
 
-    observations_bytes = _observations_csv(observations)
+    observations_bytes = silver_parquet_bytes(observations)
     periods = [item.period_end for item in observations]
     quality = {
         "layer": "silver",
@@ -362,7 +347,7 @@ def materialize_evds_silver(
             "request_url": (bronze.manifest.get("request") or {}).get("url"),
         },
         "outputs": {
-            "observations.csv": {
+            SILVER_OBSERVATIONS: {
                 "sha256": sha256_bytes(observations_bytes),
                 "row_count": len(observations),
             },
@@ -370,7 +355,7 @@ def materialize_evds_silver(
         },
     }
     directory = repo_root / SILVER_ROOT / "evds" / ingest_id
-    checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
+    checked = {SILVER_OBSERVATIONS: observations_bytes, "quality.json": quality_bytes}
     write_immutable(
         directory,
         {
@@ -397,6 +382,11 @@ def materialize_bddk_silver(
     unit: str = "million_try",
     party: str = "sektor",
     currency: str = "TOPLAM",
+    measure_type: MeasureType = MeasureType.STOCK,
+    cumulation: CumulationType = CumulationType.NONE,
+    reset_frequency: ResetFrequency = ResetFrequency.NONE,
+    requires_prior_period: bool = False,
+    output_start: str | None = None,
 ) -> SilverSnapshot:
     """Parse one Bronze BDDK monthly report into a Silver directory, or quarantine it."""
 
@@ -416,7 +406,15 @@ def materialize_bddk_silver(
             party=party,
             value_columns=(currency,),
         )
-    except (MedallionError, ParseError) as exc:
+        observations, cumulation_report = normalize_cumulation(
+            observations,
+            measure_type=measure_type,
+            cumulation=cumulation,
+            reset_frequency=reset_frequency,
+            requires_prior_period=requires_prior_period,
+            output_start=output_start,
+        )
+    except (MedallionError, ParseError, CumulationError) as exc:
         stage = exc.stage if isinstance(exc, MedallionError) else "silver"
         quarantine(
             repo_root, source="bddk", ingest_id=ingest_id, stage=stage, error=exc,
@@ -426,10 +424,25 @@ def materialize_bddk_silver(
             raise
         raise MedallionError("silver", "parse_failed", str(exc)) from exc
 
-    observations_bytes = _observations_csv(observations)
+    observations_bytes = silver_parquet_bytes(observations)
     periods = [item.period_end for item in observations]
     duplicate_count = len(periods) - len(set(periods))
-    quality_status = "quarantine" if duplicate_count > 0 else "pass"
+    unsafe_flags = {
+        "prior_period_baseline_missing",
+        "non_contiguous_periods",
+    }
+    unsafe_count = sum(
+        bool(unsafe_flags.intersection(item.quality_flags)) for item in observations
+    )
+    negative_count = sum(
+        "negative_period_value" in item.quality_flags for item in observations
+    )
+    if duplicate_count or unsafe_count or cumulation_report.reconstruction_failure_count:
+        quality_status = "quarantine"
+    elif negative_count:
+        quality_status = "review_required"
+    else:
+        quality_status = "pass"
     quality = {
         "layer": "silver",
         "status": quality_status,
@@ -440,11 +453,30 @@ def materialize_bddk_silver(
         "last_period_end": max(periods) if periods else "",
         "native_frequency": Frequency.MONTHLY.value,
         "currency_dimension": currency,
+        "measure_type": measure_type.value,
+        "cumulation": cumulation.value,
+        "reset_frequency": reset_frequency.value,
+        "requires_prior_period": requires_prior_period,
+        "reported_value_column": "reported_value",
+        "analytic_value_column": "value",
+        "reset_count": cumulation_report.reset_count,
+        "baseline_missing_count": unsafe_count,
+        "gap_count": sum(
+            "non_contiguous_periods" in item.quality_flags for item in observations
+        ),
+        "negative_period_value_count": negative_count,
+        "reconstruction_failure_count": (
+            cumulation_report.reconstruction_failure_count
+        ),
         "checks": [
             "bronze_hash_matches_manifest",
             "parser_schema_and_dates",
             "unique_periods",
             "cell_layout_validated",
+            "cumulation_contract_validated",
+            "native_frequency_decumulation",
+            "reported_values_reconstructed",
+            "missing_values_kept_not_zero_filled",
         ],
     }
     quality_bytes = canonical_json(quality)
@@ -453,6 +485,11 @@ def materialize_bddk_silver(
         "series_id": series_id,
         "unit": unit,
         "native_frequency": Frequency.MONTHLY.value,
+        "measure_type": measure_type.value,
+        "cumulation": cumulation.value,
+        "reset_frequency": reset_frequency.value,
+        "requires_prior_period": requires_prior_period,
+        "output_start": output_start,
         "party": party,
         "parser": BDDK_PARSER_ID,
         "bronze": {
@@ -464,7 +501,7 @@ def materialize_bddk_silver(
             "request_url": (bronze.manifest.get("request") or {}).get("url"),
         },
         "outputs": {
-            "observations.csv": {
+            SILVER_OBSERVATIONS: {
                 "sha256": sha256_bytes(observations_bytes),
                 "row_count": len(observations),
             },
@@ -472,7 +509,7 @@ def materialize_bddk_silver(
         },
     }
     directory = repo_root / SILVER_ROOT / "bddk" / ingest_id
-    checked = {"observations.csv": observations_bytes, "quality.json": quality_bytes}
+    checked = {SILVER_OBSERVATIONS: observations_bytes, "quality.json": quality_bytes}
     write_immutable(
         directory,
         {
