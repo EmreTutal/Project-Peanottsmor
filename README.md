@@ -29,6 +29,22 @@ streamlit run src/peanottsmor/ui/app.py
 verisi çekilirken gerekir. Web araması varsayılan olarak kapalıdır; yerel SearXNG
 kullanılacaksa `WEB_SEARCH_BACKEND=searxng` ve `SEARXNG_BASE_URL` ayarlanır.
 
+### Veri paketini alma
+
+Backfill'lerin ürettiği Silver, katalog ve manifest dosyaları Git'e girmez; yeni
+bir klon yalnız küçük örnek veriyi görür. Tam veriyi almak için GitHub CLI
+kurulup giriş yapıldıktan sonra en yeni veri paketi indirilir:
+
+```bash
+winget install --id GitHub.cli        # macOS: brew install gh
+gh auth login                         # kurulumdan sonra yeni bir terminalde
+python scripts/data_bundle.py fetch
+```
+
+`fetch`, repo'nun `data-*` release'lerinden en yenisini indirir, her dosyanın
+SHA-256'sını doğrular ve `data/` altına açar. Paket hazırlama ve yayımlama
+adımları `scripts/README.md` içindedir.
+
 ## Çalışma akışı
 
 1. Qwen sorudan teslim edilecek tablo, analiz ve kanıtları içeren bir plan kurar.

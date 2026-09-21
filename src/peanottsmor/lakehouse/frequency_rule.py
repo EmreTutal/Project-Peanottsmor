@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
-from ..contracts.common import Frequency
+from ..contracts.common import CumulationType, Frequency
 from ..policy.frequency import FrequencyMethod, FrequencyPolicy, FrequencyPolicyError
 from .binding import BoundSeries
 from .datasets import DatasetRows, LakehouseError
@@ -40,6 +40,33 @@ _AGGREGATE_METHODS = frozenset(
         FrequencyMethod.CALENDAR_PERIOD_SUM,
     }
 )
+
+
+#: `normalization/cumulation.py`'s row labels for a value already turned from a
+#: running total into its own period's flow when Silver was written.
+_DECUMULATED_RULES = frozenset(
+    {"year_to_date_difference", "year_to_date_reset", "since_inception_difference"}
+)
+
+
+def _stored_cumulation(dataset: DatasetRows, series: BoundSeries) -> CumulationType:
+    """The cumulation of the values actually stored, not of the publication.
+
+    A catalog `cumulation` describes how the source publishes. A Silver
+    snapshot that de-cumulated its values stamps every row's
+    `transformation_rule`, and those values are per-period flows: resolving the
+    policy with the publication's `year_to_date` would pick a difference method
+    this module refuses, and applying one would difference them a second time.
+    Without that stamp on every row the publication's cumulation stands.
+    """
+
+    declared = series.meta.cumulation
+    if declared is CumulationType.NONE:
+        return declared
+    rules = {row.get("transformation_rule") for row in dataset.rows}
+    if rules and rules <= _DECUMULATED_RULES:
+        return CumulationType.NONE
+    return declared
 
 
 def _target_step(target: Frequency) -> int:
@@ -103,7 +130,7 @@ def frequency_rule_applied(
     try:
         method = policy.resolve(
             measure_type=series.meta.measure_type,
-            cumulation=series.meta.cumulation,
+            cumulation=_stored_cumulation(dataset, series),
             native=series.snapshot.period_grain,
             target=target,
             declared_rule=series.meta.aggregation_rule,

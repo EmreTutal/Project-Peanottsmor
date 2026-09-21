@@ -25,6 +25,12 @@ from .catalog import TOOL_NAME as CATALOG_TOOL_NAME, CatalogCall, CatalogToolReq
 from .causality import TOOL_NAME as CAUSALITY_TOOL_NAME, run_causality
 from .change_detection import TOOL_NAME as CHANGE_DETECTION_TOOL_NAME, run_change_detection
 from .compute import TOOL_NAME as COMPUTE_TOOL_NAME, run_compute
+from .ingest_series import (
+    TOOL_NAME as INGEST_SERIES_TOOL_NAME,
+    IngestSeriesCall,
+    IngestSeriesRequest,
+    run_ingest_series,
+)
 from .lakehouse import (
     TOOL_NAME as LAKEHOUSE_TOOL_NAME,
     LakehouseCall,
@@ -49,6 +55,9 @@ __all__ = [
     "CatalogCall",
     "CatalogToolRequest",
     "LAKEHOUSE_TOOL_NAME",
+    "INGEST_SERIES_TOOL_NAME",
+    "IngestSeriesCall",
+    "IngestSeriesRequest",
     "LakehouseCall",
     "LakehouseToolRequest",
     "SQL_TOOL_NAME",
@@ -69,6 +78,7 @@ __all__ = [
     "run_compute",
     "run_lakehouse",
     "run_sql",
+    "run_ingest_series",
     "status_for_error_code",
     "tool_result",
     "WebSearchCall",

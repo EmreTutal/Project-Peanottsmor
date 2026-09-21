@@ -237,13 +237,15 @@ def main() -> None:
     _write(
         CATALOG / "series_registry_full_v1.csv",
         "# Registrations for data/handoff/agent_questions_full_v1, derived from that\n"
-        "# package's source_manifest.json. The day1 registry is the data\n"
+        "# package's source_manifest.json and README.md. The day1 registry is the data\n"
         "# team's and is never written here.\n",
         ["series_id", "source", "official_series_code", "series_name", "target_frequency",
-         "unit", "stock_or_flow", "aggregation_rule", "status", "start_date", "end_date",
+         "unit", "stock_or_flow", "cumulation", "reset_frequency",
+         "requires_prior_period", "aggregation_rule", "status", "start_date", "end_date",
          "trust", "source_url", "notes"],
         [
-            [sid, src, code, name, _grain_of(dsid), unit, mtype, agg, status,
+            [sid, src, code, name, _grain_of(dsid), unit, mtype,
+             "none", "none", "false", agg, status,
              *_coverage(dsid, col), "verified", url, notes]
             for sid, src, code, name, dsid, col, mtype, unit, agg, status, url, notes in CURATION
         ],

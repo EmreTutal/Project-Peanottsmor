@@ -79,6 +79,7 @@ def fetch_series_raw(
     timeout_seconds: float = 60,
     http_send: Callable[..., HttpResponse] = send,
     chunk_key: str | None = None,
+    ingest_id: str | None = None,
 ) -> StoredResponse:
     resolved_key = api_key or os.environ.get("EVDS_API_KEY")
     if not resolved_key:
@@ -132,6 +133,7 @@ def fetch_series_raw(
             "final_url": response.final_url,
         },
         started_at=started_at,
+        ingest_id=ingest_id,
     )
 
 

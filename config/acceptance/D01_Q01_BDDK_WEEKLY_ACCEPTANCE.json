@@ -1,0 +1,72 @@
+{
+  "record_kind": "acceptance_evidence",
+  "schema_version": "1.0",
+  "gate_id": "D01-Q01",
+  "status": "pass",
+  "series_id": "bddk.housing_loans.total",
+  "source": "BDDK Haftalık Bülten / Gelişmiş Gösterim",
+  "source_url": "https://www.bddk.org.tr/BultenHaftalik/tr/Gelismis/GelismisRaporGetir",
+  "retrieved_at_utc": "2026-09-15T21:21:15.814701+00:00",
+  "request": {
+    "start_date": "2021-01-08",
+    "end_date": "2026-06-26",
+    "item_id": "5690",
+    "item_label": "Krediler / a) Konut",
+    "party": "10001",
+    "party_label": "Sektör",
+    "currency": "TL",
+    "value_column": "Toplam"
+  },
+  "raw_sha256": "a2ac82c595bb3e6caa04e5f0ee2d798d4250d7d2fd8e64246c47241de8137830",
+  "raw_size_bytes": 746239,
+  "weekly_reconciliation": {
+    "source_rows": 286,
+    "packaged_rows": 286,
+    "first_observation": "2021-01-08",
+    "last_observation": "2026-06-26",
+    "rounding_rule": "decimal_quantize_0.01_round_half_up",
+    "maximum_pre_rounding_delta_try_million": "0.005",
+    "half_quantum_adjustment_count": 32,
+    "exact_matches_after_rounding": 286,
+    "status": "pass"
+  },
+  "monthly_reconciliation": {
+    "rule": "last_observation_in_calendar_month",
+    "configured_start_month": "2021-01",
+    "configured_end_month": "2026-06",
+    "expected_months": 66,
+    "source_months": 66,
+    "matches_bddk_monthly": 66,
+    "matches_p0_monthly": 66,
+    "status": "pass"
+  },
+  "curated_hashes": {
+    "weekly_sha256": "595249d094502c27443951a48b9eb5785049d41e920a61971aa76554c5a86c48",
+    "monthly_sha256": "d6f467cfce07514ed232e474dd99c2d894d75ad3a8e11fd8d911c833035b1304",
+    "p0_sha256": "27af3b282d65f85c7911efe6df0f35cb92460f7a20ce200614b6a81a8dd58df5"
+  },
+  "anchor_comparisons": [
+    {
+      "month": "2021-01",
+      "source_observation_date": "2021-01-29",
+      "raw_value_try_million": "276870.674",
+      "published_value_try_million": "276870.67",
+      "match_after_rounding": true
+    },
+    {
+      "month": "2023-10",
+      "source_observation_date": "2023-10-27",
+      "raw_value_try_million": "443314.531",
+      "published_value_try_million": "443314.53",
+      "match_after_rounding": true
+    },
+    {
+      "month": "2026-06",
+      "source_observation_date": "2026-06-26",
+      "raw_value_try_million": "800464.007",
+      "published_value_try_million": "800464.01",
+      "match_after_rounding": true
+    }
+  ],
+  "credential_recorded": false
+}

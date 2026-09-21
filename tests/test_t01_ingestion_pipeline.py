@@ -29,6 +29,7 @@ from peanottsmor.normalization.materialize import (
     materialize_finturk_silver,
 )
 from peanottsmor.normalization.parsers import parse_finturk_report, parse_weekly_report
+from peanottsmor.normalization.silver_io import SILVER_OBSERVATIONS, parquet_rows
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -261,8 +262,10 @@ class T01MedallionTests(unittest.TestCase):
         self.assertEqual(monthly.observations_sha256, same_monthly.observations_sha256)
         self.assertEqual(weekly.manifest["native_frequency"], "weekly")
         self.assertEqual(finturk.manifest["native_frequency"], "quarterly")
-        rows = list(csv.DictReader(io.StringIO((finturk.directory / "observations.csv").read_text(encoding="utf-8"))))
-        self.assertEqual(json.loads(rows[0]["dimensions"])["entity"], "HEPSİ")
+        # Silver is Parquet; the panel's entity keys are typed `dim_<name>` columns.
+        _, rows = parquet_rows(finturk.directory / SILVER_OBSERVATIONS)
+        self.assertEqual(rows[0]["dim_entity"], "HEPSİ")
+        self.assertEqual(rows[0]["dim_entity_kind"], "aggregate")
 
         for ingest_id, code, frequency, name in (
             ("20260921T000000Z_evdsday1", "TP.DK.USD.A.YTL", Frequency.DAILY, "evds_daily_sample.json"),

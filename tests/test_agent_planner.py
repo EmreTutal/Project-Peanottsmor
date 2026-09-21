@@ -101,6 +101,20 @@ def test_plan_builds_a_real_prompt_and_parses_the_reply_at_every_step_index() ->
     assert sent_context["step_index"] == 5
 
 
+def test_full_series_catalogue_is_not_injected_on_planner_turns() -> None:
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=2)
+
+    first = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    second = json.loads(client.chat.completions.calls[1]["messages"][1]["content"])
+    assert "series_catalogue" not in first
+    assert "series_catalogue" not in second
+    assert first["catalogue_policy"]["discovery_action"] == "catalog.search"
+    assert second["catalogue_policy"]["full_catalogue_in_prompt"] is False
+
+
 def test_plan_returns_a_tool_action_with_its_arguments_intact() -> None:
     payload = {
         "action": {
@@ -316,10 +330,9 @@ def test_plan_accepts_the_flat_shape_mia_actually_returns() -> None:
     assert action.arguments["end_month"] == "2024-12"
 
 
-def test_plan_prompt_carries_the_series_catalogue_and_active_table() -> None:
+def test_plan_prompt_carries_catalogue_search_policy_and_active_table() -> None:
     client = FakeClient(_answer_action_json())
-    catalogue = ({"id": "evds.housing_loan_rate", "ad": "Konut kredisi faizi", "birim": "percent", "kapsam": "2021-01..2026-06"},)
-    planner = MiaAgentPlanner(_settings(), client=client, series_catalogue=catalogue)
+    planner = MiaAgentPlanner(_settings(), client=client)
 
     planner.plan(
         question_tr="soru", active_metadata={"columns": ["period", "x"]}, observations=(), step_index=1
@@ -327,7 +340,12 @@ def test_plan_prompt_carries_the_series_catalogue_and_active_table() -> None:
 
     sent = client.chat.completions.calls[0]["messages"][1]["content"]
     context = json.loads(sent)
-    assert context["series_catalogue"] == list(catalogue)
+    assert "series_catalogue" not in context
+    assert context["catalogue_policy"] == {
+        "full_catalogue_in_prompt": False,
+        "discovery_action": "catalog.search",
+        "lakehouse_input": "catalog search exact candidate id",
+    }
     assert context["active_table"] == {"columns": ["period", "x"]}
 
 

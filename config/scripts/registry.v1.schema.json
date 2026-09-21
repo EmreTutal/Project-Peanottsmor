@@ -1,0 +1,167 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "scripts": {
+      "items": {
+        "$defs": {
+          "ScriptRef": {
+            "additionalProperties": false,
+            "description": "Exact internal script identity used by plans and replay.",
+            "properties": {
+              "script_id": {
+                "description": "Stable internal script id, for example 'resample'.",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "title": "Script Id",
+                "type": "string"
+              },
+              "version": {
+                "description": "Exact semantic version, for example '1.0.0'.",
+                "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+                "title": "Version",
+                "type": "string"
+              }
+            },
+            "required": [
+              "script_id",
+              "version"
+            ],
+            "title": "ScriptRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "allowed_phases": {
+            "items": {
+              "const": "recipe_execution",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Allowed Phases",
+            "type": "array"
+          },
+          "audience": {
+            "const": "planner",
+            "default": "planner",
+            "title": "Audience",
+            "type": "string"
+          },
+          "capability_categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capability Categories",
+            "type": "array"
+          },
+          "description_tr": {
+            "minLength": 20,
+            "title": "Description Tr",
+            "type": "string"
+          },
+          "domain": {
+            "enum": [
+              "core",
+              "finance"
+            ],
+            "title": "Domain",
+            "type": "string"
+          },
+          "input_kind": {
+            "enum": [
+              "catalog",
+              "active_artifact",
+              "external_source",
+              "active_external_source",
+              "web_document",
+              "step_table"
+            ],
+            "title": "Input Kind",
+            "type": "string"
+          },
+          "kind": {
+            "default": "recipe",
+            "enum": [
+              "recipe",
+              "operator",
+              "workflow"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lifecycle": {
+            "const": "stable",
+            "default": "stable",
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name_tr": {
+            "minLength": 3,
+            "title": "Name Tr",
+            "type": "string"
+          },
+          "parameters_schema": {
+            "additionalProperties": true,
+            "title": "Parameters Schema",
+            "type": "object"
+          },
+          "public_tool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "lakehouse",
+                  "web_search",
+                  "web_url",
+                  "anomaly",
+                  "causality",
+                  "change_detection"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Tool"
+          },
+          "requires_active_artifact": {
+            "default": false,
+            "title": "Requires Active Artifact",
+            "type": "boolean"
+          },
+          "result_contract": {
+            "const": "ScriptResult",
+            "default": "ScriptResult",
+            "title": "Result Contract",
+            "type": "string"
+          },
+          "script_ref": {
+            "$ref": "#/$defs/ScriptRef"
+          }
+        },
+        "required": [
+          "script_ref",
+          "name_tr",
+          "description_tr",
+          "allowed_phases",
+          "parameters_schema",
+          "public_tool",
+          "domain",
+          "input_kind",
+          "capability_categories"
+        ],
+        "title": "ScriptSpec",
+        "type": "object"
+      },
+      "minItems": 5,
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "scripts"
+  ],
+  "type": "object"
+}

@@ -22,6 +22,7 @@ from openai import APITimeoutError, OpenAI
 from ..config import Settings
 from ..llm.circuit_breaker import CircuitBreaker, CircuitOpenError
 from .catalogue import ACTIONS_TR
+from .conversation import load_persona
 from .contracts import (
     AgentAction,
     AgentActionError,
@@ -68,7 +69,21 @@ _SYSTEM_PROMPT = (
     "\"arguments\": {...}} gibi -- aksiyonu başka bir nesnenin (\"action\" adlı bir "
     "sarmalın) içine koyma. JSON'u tek parça ve dengeli parantezlerle bitir; "
     "nesne veya dizi kapanışlarını fazladan yazma.\n"
-    "İLK TUR (steps_so_far boşken) yalnız action=\"plan\" olabilir: sorunun "
+    "SOHBET: Mesaj bir veri/analiz sorusu değilse -- kim olduğun, neler "
+    "yapabildiğin, hal hatır, ya da senin alanın dışında kalan genel bir soru "
+    "(spor, hava durumu, genel kültür) -- ilk turda action=\"reply\" seç: "
+    "intent (identity | capabilities | smalltalk | off_topic) ve reply_tr ver. "
+    "intent ve reply_tr aksiyonun en üst düzeyindedir, arguments nesnesi "
+    "kullanılmaz. reply_tr en çok 3 cümle, sıcak ama ölçülü, 'siz' hitabıyla "
+    "yazılır. Yalnız identity ve capabilities niyetinde kendini asistan "
+    "alanındaki ad ve kimlikle tanıt; diğerlerinde tanıtım yapma ve cevaba "
+    "selamla başlama, doğrudan konuya gir. reply_tr'de hiçbir "
+    "rakam, sayı, tarih veya oran yazma. Kapsam dışı bir sorunun cevabını "
+    "verme; bunun alanının dışında kaldığını nazikçe söyle ve asistan.kapsam "
+    "içinden yapabileceğin somut bir analiz öner. Veri sorusu olup kayıtlı "
+    "veriyle cevaplanamıyorsa reply değil stop seç.\n"
+    "İLK TUR (steps_so_far boşken) action=\"plan\" olur (sohbet mesajıysa "
+    "reply, cevaplanamayacak bir veri sorusuysa stop): sorunun "
     "gerektirdiği teslimleri (deliverables) ve bunları üretecek sıralı adımları "
     "(steps) bildirirsin. Planı kısa tut -- en çok 6 teslim ve 8 adım, "
     "açıklamalar tek cümle. Her deliverable id, description_tr, required ve "
@@ -79,7 +94,13 @@ _SYSTEM_PROMPT = (
     "ürettiğini sayar ve henüz bir keşif/hazırlık adımıysa (örneğin sonraki "
     "adımı daraltan bir web_search) boş liste olabilir. Adımların sırası "
     "yürütme sırasıdır; ayrı bir bağımlılık alanı yoktur. Aktif tablo yokken "
-    "planın bir yerinde lakehouse (veya web_url) adımı olmalı; document adımı "
+    "planın bir yerinde lakehouse adımı olmalı; katalog seri id'si bilinmiyorsa "
+    "önce catalog (operation=search), sonra onun exact adayıyla lakehouse kullan. "
+    "Kullanıcı doğrudan bir HTTPS URL ve sütun anlamlarını verdiyse katalogda "
+    "olmayan seriyi önce ingest_series ile kaydet, sonraki lakehouse adımında "
+    "tabloya al. Aktif tablo korunarak yeni bir seri sütun olarak eklenecekse "
+    "lakehouse'u extend_active=true ve yalnız eklenecek series_ids ile çağır; "
+    "tabloyu tüm serilerle yeniden kurmaya çalışma. document adımı "
     "yalnız önceki web_url gözlemindeki document_ref ile çalışır. compute/anomaly/"
     "change_detection/causality/correlation/visualize adımları tablo henüz yokken çalıştırılırsa "
     "araç kendisi reddeder. anomaly/change_detection/causality/correlation araçlarını "
@@ -121,15 +142,17 @@ _SYSTEM_PROMPT = (
     "açıklamasını operation=describe ile al; her tur bütün kataloğu tekrar "
     "okumana gerek yok. Sayı hesaplama, Python veya dosya yolu üretme; sql "
     "aracının dışında SQL de yazma -- yalnız verilen aksiyonlardan birini, "
-    "verilen alanlarla kullan. Seri seçerken yalnız series_catalogue "
-    "içindeki id'leri kullan. Bir adımın status alanı invalid veya "
+    "verilen alanlarla kullan. Tam seri kataloğu promptta verilmez: seri "
+    "seçerken catalog search sonucundaki exact adayın id değerini kullan; "
+    "ambiguous sonucunda ayrımı netleştiren yeni bir search yap veya "
+    "kullanıcıdan açıklama iste, sessizce aday seçme. Bir adımın status alanı invalid veya "
     "inconclusive dönerse, o adımın error_code ve summary alanlarına bakıp "
     "farklı bir argümanla devam et; aynı hatayı aynı argümanlarla tekrarlama. "
     "compute çağrısında seçtiğin operation için yalnız "
     "actions.compute.operasyon_argumanlari altında yazan zorunlu ve opsiyonel "
     "alanları gönder; gonderme listesindeki alanları null olarak da yazma. "
     "Operatörü seçmeden önce sütunun ölçü tipine bak (active_table."
-    "column_semantics veya series_catalogue içindeki olcu_tipi) ve "
+    "column_semantics veya catalog sonucundaki olcu_tipi) ve "
     "actions.compute.kabul_edilen_olcu_tipleri ile karşılaştır: rate (faiz gibi) "
     "tipindeki bir sütuna pct_change değil delta uygula; bu iki tipin ikisi de "
     "'yüzde' birimiyle karışabilir ama yalnız delta rate'i kabul eder. "
@@ -148,7 +171,10 @@ _SYSTEM_PROMPT = (
     "gerçekten çalışıp gerçek bir çıktı ürettiğinde doğrulanmış sayılır -- bunu "
     "deliverable_statuses alanından takip et. Planın zorunlu teslimleri "
     "verified olduğunda action=answer seç. Soru hiçbir kayıtlı veri veya "
-    "araçla cevaplanamıyorsa action=stop seç ve reason_code ver. thought_tr "
+    "araçla cevaplanamıyorsa action=stop seç ve reason_code ver; bir veri "
+    "sorusunda no_matching_data ile durmadan önce planına en az bir catalog "
+    "search adımı koy ve çalıştır -- kullanıcıya nereye baktığını ancak "
+    "gerçekten aradıysan söyleyebilirsin. thought_tr "
     "alanına bu adımı neden seçtiğini, goal_tr alanına bu adımdan ne "
     "beklediğini kısa birer Türkçe cümleyle yaz: thought_tr en çok 2 cümle "
     "(400 karakter; plan turunda 800), goal_tr tek cümle (200 karakter). "
@@ -171,7 +197,6 @@ class MiaAgentPlanner:
         *,
         client: OpenAI | None = None,
         circuit_breaker: CircuitBreaker | None = None,
-        series_catalogue: tuple[dict[str, object], ...] = (),
     ) -> None:
         self.settings = settings
         self.client = client or OpenAI(
@@ -181,7 +206,6 @@ class MiaAgentPlanner:
             max_retries=0,
         )
         self.circuit_breaker = circuit_breaker or CircuitBreaker()
-        self.series_catalogue = series_catalogue
 
     def plan(
         self,
@@ -278,10 +302,15 @@ class MiaAgentPlanner:
             if observation.status.value == "ok"
         ]
         context = {
+            "asistan": load_persona().prompt_context(),
             "question_tr": question_tr,
             "active_table": active_metadata,
             "actions": ACTIONS_TR,
-            "series_catalogue": list(self.series_catalogue),
+            "catalogue_policy": {
+                "full_catalogue_in_prompt": False,
+                "discovery_action": "catalog.search",
+                "lakehouse_input": "catalog search exact candidate id",
+            },
             "step_index": step_index,
             "current_plan": (
                 current_plan.model_dump(mode="json") if current_plan is not None else None

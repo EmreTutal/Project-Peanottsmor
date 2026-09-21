@@ -20,6 +20,7 @@ import unittest
 from pathlib import Path
 
 from peanottsmor.catalog import CatalogError, fold, load_catalog, resolve_series
+from peanottsmor.catalog.acquired import SERIES_REGISTRY_NAME, active_acquired_paths
 from peanottsmor.catalog.loader import (
     ALIASES_RELATIVE,
     FULL_V1_REGISTRY_RELATIVE,
@@ -85,12 +86,18 @@ class TheRealCatalogLoadsTests(unittest.TestCase):
         expected = data_rows(ROOT / REGISTRY_RELATIVE) + data_rows(
             ROOT / FULL_V1_REGISTRY_RELATIVE
         )
+        acquired_registry = active_acquired_paths(ROOT).get(SERIES_REGISTRY_NAME)
+        if acquired_registry is not None:
+            expected += data_rows(acquired_registry)
         self.assertEqual(len(self.catalog), expected)
 
     def test_the_revision_identifies_the_files_it_was_read_from(self) -> None:
         revisions = {series.catalog_revision for series in self.catalog}
         self.assertEqual(len(revisions), 1)
-        self.assertRegex(revisions.pop(), r"^day1@[0-9a-f]{12}\+full_v1@[0-9a-f]{12}$")
+        self.assertRegex(
+            revisions.pop(),
+            r"^day1@[0-9a-f]{12}\+full_v1@[0-9a-f]{12}(\+acquired@[0-9a-f]{12})?$",
+        )
 
     def test_a_registration_we_derived_does_not_claim_a_reviewers_standing(self) -> None:
         # The day1 rows were reviewed one by one; the full_v1 rows were derived

@@ -1,31 +1,33 @@
 """The `catalog` tool: bounded discovery over the registered series catalog.
 
-`Goal_Uygulama_Plani.md` P02 item 1: the planner used to see the whole ready
-catalog every turn (`agent/catalogue.py:ready_series_catalogue`). This wraps
-the same registry with two bounded operations instead -- `search` (free-text,
-capped) and `describe` (a named few, in full) -- so a question that only
-needs two series does not have to carry every registered one through the
-model's context on every turn. `ready_series_catalogue` itself is untouched;
-nothing here changes what the full listing means, only how much of it a
-single tool call returns.
+`Goal_Uygulama_Plani.md` P02 item 1: `catalog.search(query, limit)` and
+`catalog.describe(ids)` wrap the existing discovery/resolve functions, and the
+undiscovered catalog is never put into the prompt every turn. `search` goes
+through `lakehouse/discovery.py::discover_series` -- the same resolver the
+`lakehouse` tool binds queries with -- so a candidate the model is shown is
+one `lakehouse` can actually fetch. `describe` returns a named few in full.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..contracts import ExecutionStatus, SeriesMeta, ToolResult
-from .boundary import ToolOutcome, call_tool
-from .catalog_lookup import describe_catalog, search_catalog
+from ..contracts import CatalogStatus, ExecutionStatus, Frequency, SeriesMeta, ToolResult
+from ..lakehouse.discovery import DiscoveryCandidate, DiscoveryResult, discover_series
+from .boundary import SUMMARY_BYTE_LIMIT, ToolOutcome, call_tool, summary_bytes
+from .catalog_lookup import describe_catalog
 
 TOOL_NAME = "catalog"
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 
 #: A search returning more than this has no legitimate single-turn use and
 #: only grows what the model has to read before picking one.
 MAX_SEARCH_RESULTS = 10
+DEFAULT_SEARCH_RESULTS = 3
 #: `describe` is for a few already-named ids, not a second way to list everything.
 MAX_DESCRIBE_IDS = 10
 
@@ -34,9 +36,14 @@ class CatalogToolRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     operation: Literal["search", "describe"]
-    query: str | None = Field(default=None, min_length=2)
-    limit: int = Field(default=MAX_SEARCH_RESULTS, ge=1, le=MAX_SEARCH_RESULTS)
+    query: str | None = Field(default=None, min_length=2, max_length=300)
+    limit: int = Field(default=DEFAULT_SEARCH_RESULTS, ge=1, le=MAX_SEARCH_RESULTS)
     series_ids: tuple[str, ...] = Field(default=(), max_length=MAX_DESCRIBE_IDS)
+    #: Optional deterministic narrowing for `search`; never a ranking hint.
+    start_month: str | None = Field(default=None, pattern=MONTH_PATTERN)
+    end_month: str | None = Field(default=None, pattern=MONTH_PATTERN)
+    source: str | None = Field(default=None, min_length=1, max_length=30)
+    frequency: Frequency | None = None
 
     @model_validator(mode="after")
     def _validate_operation_fields(self) -> "CatalogToolRequest":
@@ -44,6 +51,10 @@ class CatalogToolRequest(BaseModel):
             raise ValueError("search requires query")
         if self.operation == "describe" and not self.series_ids:
             raise ValueError("describe requires series_ids")
+        if (self.start_month is None) != (self.end_month is None):
+            raise ValueError("start_month ve end_month birlikte verilmelidir")
+        if self.start_month is not None and self.start_month > self.end_month:
+            raise ValueError("start_month end_month'dan sonra olamaz")
         return self
 
 
@@ -51,27 +62,126 @@ class CatalogToolRequest(BaseModel):
 class CatalogCall:
     result: ToolResult
     rows: tuple[dict[str, object], ...] = ()
+    discovery: DiscoveryResult | None = None
+
+
+#: A resolver reason longer than this is a list of every tied series name --
+#: the candidates themselves already carry those names.
+_REASON_MAX_CHARS = 200
+_SHORT_REASONS_TR = {
+    "ambiguous": "Birden fazla kayıtlı seri eşit derecede uyuyor; ayrımı netleştiren bir sorgu gerekir.",
+    "blocked": "Eşleşen seri şu an kullanılabilir durumda değil.",
+    "none": "Sorguya uyan kayıtlı bir seri bulunamadı.",
+}
+
+
+def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
+    """The same keys `catalog_lookup._projection` uses, so both operations read alike."""
+
+    return {
+        "id": item.series_id,
+        "ad": item.name_tr,
+        "birim": item.unit,
+        "kaynak": item.source,
+        "frekans": item.frequency.value,
+        "olcu_tipi": item.measure_type.value,
+        "kapsam": f"{item.coverage_start or '?'}..{item.coverage_end or '?'}",
+        "skor": item.score,
+    }
+
+
+def _search_summary(
+    discovery: DiscoveryResult, rows: tuple[dict[str, object], ...]
+) -> dict[str, object]:
+    """The model-facing digest, built to fit `SUMMARY_BYTE_LIMIT`.
+
+    The boundary drops an oversized summary whole, and measured live an
+    ambiguous search over the BDDK monthly backfill produced 1.9-2.5 KB: five
+    long Turkish names plus a reason listing every tied series. The agent then
+    saw no candidate at all. So candidates are added best-first only while the
+    digest still fits, and any left out are counted in
+    `omitted_candidate_count` -- never trimmed silently.
+    """
+
+    reason = discovery.reason_tr
+    if reason and len(reason) > _REASON_MAX_CHARS:
+        reason = _SHORT_REASONS_TR.get(discovery.verdict, reason[:_REASON_MAX_CHARS])
+    summary: dict[str, object] = {
+        "operation": "search",
+        "verdict": discovery.verdict,
+        "result_count": len(rows),
+        "results": [],
+        "requires_confirmation": discovery.requires_confirmation,
+    }
+    if reason:
+        summary["reason_tr"] = reason
+
+    shown: list[dict[str, object]] = []
+    for row in rows:
+        trial = {
+            **summary,
+            "results": [*shown, row],
+            "omitted_candidate_count": len(rows) - len(shown) - 1,
+        }
+        if summary_bytes(trial) > SUMMARY_BYTE_LIMIT:
+            break
+        shown.append(row)
+    summary["results"] = shown
+    omitted = len(rows) - len(shown)
+    if omitted:
+        summary["omitted_candidate_count"] = omitted
+    return summary
 
 
 def run_catalog(
-    request: CatalogToolRequest, *, catalog: tuple[SeriesMeta, ...]
+    request: CatalogToolRequest,
+    *,
+    catalog: tuple[SeriesMeta, ...],
+    repo_root: Path,
 ) -> CatalogCall:
+    """Search or describe the current catalogue; no table or external request is produced."""
+
     held: dict[str, object] = {}
 
     def handler() -> ToolOutcome:
-        if request.operation == "search":
-            rows = search_catalog(request.query or "", limit=request.limit, catalog=catalog)
-        else:
+        if request.operation == "describe":
             rows = describe_catalog(request.series_ids, catalog=catalog)
+            held["rows"] = rows
+            return ToolOutcome(
+                summary={
+                    "operation": "describe",
+                    "result_count": len(rows),
+                    "results": list(rows),
+                },
+                status=ExecutionStatus.OK,
+            )
+
+        period = (
+            (request.start_month, request.end_month)
+            if request.start_month is not None and request.end_month is not None
+            else None
+        )
+        discovery = discover_series(
+            repo_root,
+            request.query or "",
+            period=period,
+            source=request.source,
+            frequency=request.frequency,
+            status_filter=(CatalogStatus.READY,),
+            top_k=request.limit,
+        )
+        rows = tuple(_candidate_row(item) for item in discovery.candidates)
         held["rows"] = rows
-        summary = {
-            "operation": request.operation,
-            "result_count": len(rows),
-            "results": list(rows),
-        }
-        return ToolOutcome(summary=summary, status=ExecutionStatus.OK)
+        held["discovery"] = discovery
+        status = (
+            ExecutionStatus.OK if discovery.verdict == "exact" else ExecutionStatus.INCONCLUSIVE
+        )
+        return ToolOutcome(summary=_search_summary(discovery, rows), status=status)
 
     result = call_tool(TOOL_NAME, handler)
-    if result.status is ExecutionStatus.OK:
-        return CatalogCall(result=result, rows=held.get("rows", ()))
-    return CatalogCall(result=result)
+    discovery = held.get("discovery")
+    return CatalogCall(
+        result=result,
+        rows=held.get("rows", ()) if result.status is not ExecutionStatus.ERROR else (),
+        discovery=discovery if isinstance(discovery, DiscoveryResult) else None,
+    )

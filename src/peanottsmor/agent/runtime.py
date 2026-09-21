@@ -76,6 +76,11 @@ class ToolRuntime:
     #: unstructured OCR text cannot be made into cells.
     document_extractor: object | None = None
 
+    def load_catalog(self) -> tuple[SeriesMeta, ...]:
+        """Read the current catalog so this run can see its own ingestion."""
+
+        return load_catalog(self.repo_root)
+
 
 def _ocr_engine_from_settings(settings: Settings) -> MiaOcrEngine | None:
     """No OCR without a key. `web_url`'s own boundary already returns

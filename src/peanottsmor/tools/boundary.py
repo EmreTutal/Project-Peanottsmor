@@ -129,6 +129,10 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "execution_failed": ExecutionStatus.ERROR,
     "schema_tampered_or_drifted": ExecutionStatus.ERROR,
     "quality_gate_failed": ExecutionStatus.ERROR,
+    "bronze_incomplete": ExecutionStatus.ERROR,
+    "bronze_hash_mismatch": ExecutionStatus.ERROR,
+    "bronze_manifest_missing": ExecutionStatus.ERROR,
+    "promotion_quality_failed": ExecutionStatus.INCONCLUSIVE,
     "dataset_not_found": ExecutionStatus.INVALID,
     "policy_denied": ExecutionStatus.INVALID,
     "coverage_incomplete": ExecutionStatus.INVALID,
@@ -214,6 +218,9 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "measure_type_mismatch": ExecutionStatus.INCONCLUSIVE,
     "period_unit_mismatch": ExecutionStatus.INCONCLUSIVE,
     "extraction_schema_mismatch": ExecutionStatus.INCONCLUSIVE,
+    "ambiguous_series_table": ExecutionStatus.INCONCLUSIVE,
+    "insufficient_observations": ExecutionStatus.INCONCLUSIVE,
+    "duplicate_period": ExecutionStatus.INCONCLUSIVE,
     "source_reconciliation_failed": ExecutionStatus.INCONCLUSIVE,
     "source_policy_unresolved": ExecutionStatus.INCONCLUSIVE,
     "structured_table_missing": ExecutionStatus.INCONCLUSIVE,
@@ -287,7 +294,7 @@ def status_for_error_code(code: str) -> ExecutionStatus | None:
     return _STATUS_BY_ERROR_CODE.get(code)
 
 
-def _summary_bytes(summary: dict[str, object]) -> int:
+def summary_bytes(summary: dict[str, object]) -> int:
     """Size the summary as the model will receive it.
 
     Deliberately not the artifact writer's indented JSON: charging the budget
@@ -325,7 +332,7 @@ def _checked_summary(
     """
 
     try:
-        size = _summary_bytes(summary)
+        size = summary_bytes(summary)
     except (ValueError, TypeError):
         # A NaN mean or a stray date object. Common enough in this domain that
         # letting it raise would make the one layer promising never to raise

@@ -100,8 +100,12 @@ def test_run_sql_refuses_a_many_to_many_join() -> None:
 
 def test_catalog_search_is_bounded_and_ranked() -> None:
     catalog = load_catalog(ROOT)
-    call = run_catalog(CatalogToolRequest(operation="search", query="kredi", limit=3), catalog=catalog)
-    assert call.result.status is ExecutionStatus.OK
+    call = run_catalog(
+        CatalogToolRequest(operation="search", query="kredi", limit=3), catalog=catalog, repo_root=ROOT
+    )
+    # A broad word ties several series: the search still answers, but as
+    # candidates to narrow down rather than a single resolved series.
+    assert call.result.status in (ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE)
     assert call.result.summary["result_count"] <= 3
     assert all("id" in row for row in call.rows)
 
@@ -109,7 +113,9 @@ def test_catalog_search_is_bounded_and_ranked() -> None:
 def test_catalog_describe_returns_only_the_named_ids() -> None:
     catalog = load_catalog(ROOT)
     call = run_catalog(
-        CatalogToolRequest(operation="describe", series_ids=(NPL, "ghost.series")), catalog=catalog
+        CatalogToolRequest(operation="describe", series_ids=(NPL, "ghost.series")),
+        catalog=catalog,
+        repo_root=ROOT,
     )
     assert call.result.status is ExecutionStatus.OK
     assert [row["id"] for row in call.rows] == [NPL]

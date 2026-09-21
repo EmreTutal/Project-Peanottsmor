@@ -20,7 +20,13 @@ import json
 from pathlib import Path
 
 from ..contracts import CatalogStatus, SeriesMeta
-from ..contracts.common import CumulationType, Frequency, MeasureType, TrustLevel
+from ..contracts.common import (
+    CumulationType,
+    Frequency,
+    MeasureType,
+    ResetFrequency,
+    TrustLevel,
+)
 from ..validation.dataset import file_sha256
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
@@ -92,6 +98,11 @@ def registry_sources(repo_root: Path) -> list[tuple[Path, str, TrustLevel]]:
                 raise CatalogError(f"Seri kaydi bulunamadi: {item.get('path')}")
             continue
         found.append((path, label, _TRUST[trust_label]))
+    from .acquired import SERIES_REGISTRY_NAME, active_acquired_paths
+
+    acquired = active_acquired_paths(repo_root)
+    if SERIES_REGISTRY_NAME in acquired:
+        found.append((acquired[SERIES_REGISTRY_NAME], "acquired", TrustLevel.INFERRED))
     if not found:
         raise CatalogError("Katalog manifesti hicbir seri kaydi listelemiyor")
     return found
@@ -126,11 +137,13 @@ def _native_frequency(row: dict[str, str], *, series_id: str) -> Frequency | Non
     return _enum(Frequency, raw, field="original_frequency", series_id=series_id)
 
 
-def _cumulation(row: dict[str, str], *, series_id: str) -> CumulationType:
-    raw = (row.get("cumulation") or "").strip()
-    if not raw:
-        return CumulationType.NONE
-    return _enum(CumulationType, raw, field="cumulation", series_id=series_id)
+def _bool(value: str, *, field: str, series_id: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"true", "1", "yes"}:
+        return True
+    if normalized in {"false", "0", "no", ""}:
+        return False
+    raise CatalogError(f"{series_id}: {field} boolean degil: {value!r}")
 
 
 def _aliases(path: Path, known: set[str]) -> dict[str, list[str]]:
@@ -162,9 +175,26 @@ def _series_meta(
     if trust_label and trust_label not in _TRUST:
         raise CatalogError(f"{series_id}: guven duzeyi taninmiyor: {trust_label!r}")
     notes = (row.get("notes") or "").strip()
+    measure_type = _enum(
+        MeasureType,
+        (row.get("stock_or_flow") or "").strip(),
+        field="stock_or_flow",
+        series_id=series_id,
+    )
+    resolved_source = sources[source_label]
+    if (
+        resolved_source == "bddk"
+        and measure_type is MeasureType.FLOW
+        and not (row.get("cumulation") or "").strip()
+    ):
+        raise CatalogError(
+            f"{series_id}: BDDK akim serisinde cumulation acikca belirtilmeli"
+        )
+    cumulation_label = (row.get("cumulation") or CumulationType.NONE.value).strip()
+    reset_label = (row.get("reset_frequency") or ResetFrequency.NONE.value).strip()
     return SeriesMeta(
         series_id=series_id,
-        source=sources[source_label],
+        source=resolved_source,
         source_series_code=(row.get("official_series_code") or "").strip(),
         name_tr=(row.get("series_name") or "").strip(),
         aliases=aliases.get(series_id, []),
@@ -175,13 +205,24 @@ def _series_meta(
             series_id=series_id,
         ),
         native_frequency=_native_frequency(row, series_id=series_id),
-        measure_type=_enum(
-            MeasureType,
-            (row.get("stock_or_flow") or "").strip(),
-            field="stock_or_flow",
+        measure_type=measure_type,
+        cumulation=_enum(
+            CumulationType,
+            cumulation_label,
+            field="cumulation",
             series_id=series_id,
         ),
-        cumulation=_cumulation(row, series_id=series_id),
+        reset_frequency=_enum(
+            ResetFrequency,
+            reset_label,
+            field="reset_frequency",
+            series_id=series_id,
+        ),
+        requires_prior_period=_bool(
+            row.get("requires_prior_period") or "",
+            field="requires_prior_period",
+            series_id=series_id,
+        ),
         unit=(row.get("unit") or "").strip(),
         coverage_start=(row.get("start_date") or "").strip()[:7] or None,
         coverage_end=(row.get("end_date") or "").strip()[:7] or None,
@@ -240,8 +281,18 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
             )
         seen[series_id] = label
 
-    alias_path = repo_root / ALIASES_RELATIVE
-    aliases = _aliases(alias_path, set(seen)) if alias_path.is_file() else {}
+    alias_paths = [repo_root / ALIASES_RELATIVE]
+    from .acquired import ALIASES_NAME, active_acquired_paths
+
+    acquired = active_acquired_paths(repo_root)
+    if ALIASES_NAME in acquired:
+        alias_paths.append(acquired[ALIASES_NAME])
+    aliases: dict[str, list[str]] = {}
+    for alias_path in alias_paths:
+        if not alias_path.is_file():
+            continue
+        for series_id, values in _aliases(alias_path, set(seen)).items():
+            aliases.setdefault(series_id, []).extend(values)
 
     catalog = [
         _series_meta(

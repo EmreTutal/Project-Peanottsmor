@@ -39,19 +39,28 @@ def parse_monthly_report(
     unit: str,
     value_columns: Sequence[str] = DEFAULT_VALUE_COLUMNS,
     party: str = "sektor",
+    party_label: str | None = None,
 ) -> list[Observation]:
     """Turn one raw BDDK monthly response into normalized observations.
 
     One source row becomes one observation per value column, distinguished by
     the `currency` dimension. Period bounds come from the row's own year/month
     cells; they are never guessed from the requested range or the file name.
+
+    A multi-party response repeats every month once per party; `party_label`
+    keeps only the rows whose first cell names that party. Without it every row
+    is read, and a repeated month refuses the file as before.
     """
-    rows = _rows(content)
+    payload, rows = _payload_and_rows(content)
+    selected_columns = _selected_columns(payload, value_columns)
     observations: list[Observation] = []
     seen_periods: set[tuple[int, int]] = set()
+    wanted = None if party_label is None else _fold(party_label)
 
     for row_index, row in enumerate(rows):
         cells = _cells(row, row_index)
+        if wanted is not None and _fold(cells[0]) != wanted:
+            continue
         year, month = _period(cells, row_index)
         if (year, month) in seen_periods:
             raise ParseError(f"Aynı ay birden çok satırda: {year:04d}-{month:02d}")
@@ -60,14 +69,13 @@ def parse_monthly_report(
 
         value_offset = len(CELL_LAYOUT) - 1
         available = len(cells) - value_offset
-        if available < len(value_columns):
+        if available < len(selected_columns):
             raise ParseError(
                 f"{row_index}. satırda {len(value_columns)} değer sütunu bekleniyordu, "
                 f"{max(available, 0)} bulundu: {cells!r}"
             )
 
-        for column_index, column in enumerate(value_columns):
-            cell_index = value_offset + column_index
+        for column, cell_index in selected_columns:
             value = parse_number(cells[cell_index])
             observations.append(
                 Observation(
@@ -77,6 +85,7 @@ def parse_monthly_report(
                     period_end=period_end,
                     frequency=Frequency.MONTHLY,
                     value=value,
+                    reported_value=value,
                     unit=unit,
                     dimensions={"currency": column, "party": party},
                     snapshot_id=snapshot_id,
@@ -94,7 +103,7 @@ def parse_monthly_report(
     return observations
 
 
-def _rows(content: bytes) -> list[Any]:
+def _payload_and_rows(content: bytes) -> tuple[dict[str, Any], list[Any]]:
     try:
         payload = json.loads(content)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -108,7 +117,45 @@ def _rows(content: bytes) -> list[Any]:
     rows = payload.get("Json", {}).get("data", {}).get("rows")
     if not isinstance(rows, list) or not rows:
         raise ParseError(f"Beklenen satır listesi yok; üst anahtarlar: {sorted(payload)}")
-    return rows
+    return payload, rows
+
+
+def _fold(value: object) -> str:
+    text = str(value).replace("Ä°", "I").replace("Ä±", "i")
+    return "".join(
+        character
+        for character in unicodedata.normalize("NFKD", text).casefold()
+        if not unicodedata.combining(character)
+    ).strip()
+
+
+def _selected_columns(
+    payload: dict[str, Any], requested: Sequence[str]
+) -> tuple[tuple[str, int], ...]:
+    """Map requested labels to jqGrid positions instead of assuming TP first."""
+
+    names = payload.get("Json", {}).get("colNames")
+    if not isinstance(names, list) or not names:
+        offset = len(CELL_LAYOUT) - 1
+        return tuple((column, offset + index) for index, column in enumerate(requested))
+
+    folded: dict[str, list[int]] = {}
+    for index, name in enumerate(names):
+        if index < 3 or _fold(name) in {"sira", "sıra"}:
+            continue
+        folded.setdefault(_fold(name), []).append(index)
+
+    selected: list[tuple[str, int]] = []
+    for column in requested:
+        matches = folded.get(_fold(column), [])
+        if not matches:
+            raise ParseError(
+                f"BDDK yanÄ±tÄ±nda {column!r} sÃ¼tunu yok; bulunanlar: {names!r}"
+            )
+        if len(matches) > 1:
+            raise ParseError(f"BDDK yanÄ±tÄ±nda {column!r} sÃ¼tunu birden fazla")
+        selected.append((column, matches[0]))
+    return tuple(selected)
 
 
 def _cells(row: Any, row_index: int) -> list[Any]:

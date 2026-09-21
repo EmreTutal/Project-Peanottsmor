@@ -101,6 +101,8 @@ def _columns(
             unit=series.meta.unit,
             measure_type=series.meta.measure_type,
             frequency=target_frequency or series.meta.frequency,
+            cumulation=series.meta.cumulation,
+            reset_frequency=series.meta.reset_frequency,
             aggregation_rule=series.meta.aggregation_rule,
         )
         for series in bound

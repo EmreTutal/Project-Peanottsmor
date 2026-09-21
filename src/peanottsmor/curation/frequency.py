@@ -48,6 +48,11 @@ from ..normalization.materialize import (
     sha256_bytes,
     write_immutable,
 )
+from ..normalization.silver_io import (
+    TableReadError,
+    silver_observation_file,
+    silver_observation_rows,
+)
 from ..policy.frequency import FrequencyMethod
 from .monthly import GOLD_ROOT
 
@@ -113,15 +118,18 @@ def _read_silver(silver_dir: Path) -> tuple[dict[str, object], bytes, list[dict[
     """
 
     manifest_path = silver_dir / "normalization_manifest.json"
-    observations_path = silver_dir / "observations.csv"
-    if not manifest_path.is_file() or not observations_path.is_file():
+    observations_name = silver_observation_file(silver_dir)
+    if not manifest_path.is_file() or observations_name is None:
         raise MedallionError("gold", "silver_missing", f"{silver_dir.as_posix()} tam bir Silver değil")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    content = observations_path.read_bytes()
-    recorded = (manifest.get("outputs") or {}).get("observations.csv") or {}
+    content = (silver_dir / observations_name).read_bytes()
+    recorded = (manifest.get("outputs") or {}).get(observations_name) or {}
     if sha256_bytes(content) != recorded.get("sha256"):
         raise MedallionError("gold", "silver_hash_mismatch", "Silver gözlemleri manifestle uyuşmuyor")
-    rows = list(csv.DictReader(io.StringIO(content.decode("utf-8"))))
+    try:
+        rows = silver_observation_rows(observations_name, content)
+    except TableReadError as exc:
+        raise MedallionError("gold", "silver_unreadable", str(exc)) from exc
     if len(rows) != recorded.get("row_count"):
         raise MedallionError("gold", "silver_row_count", "Silver satır sayısı manifestle uyuşmuyor")
     return manifest, content, rows

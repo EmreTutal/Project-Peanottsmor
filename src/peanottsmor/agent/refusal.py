@@ -470,6 +470,22 @@ EXPLANATIONS: dict[str, str] = {
         "Veri kümesinin kalite ve doğrulama raporu beklenen standartları sağlamıyor veya bozulmuş görünüyor. "
         "Güvenlik ve veri tutarlılığı ilkeleri gereği doğrulanmamış veriyle işlem yürütülmez."
     ),
+    "bronze_incomplete": (
+        "Kaynağın ham kopyası ile ona ait kayıt birlikte ve eksiksiz bulunamadı. "
+        "Yarım kalmış bir edinimi kullanmadım; kaynak yeniden alınarak işlem tekrarlanmalıdır."
+    ),
+    "bronze_hash_mismatch": (
+        "Kaynağın saklanan ham içeriği ile doğrulama kaydındaki parmak izi uyuşmuyor. "
+        "Değişmiş olabilecek veriden hesap yapmadım; kaynak yeniden alınarak doğrulanmalıdır."
+    ),
+    "bronze_manifest_missing": (
+        "Kaynağın ham kopyasına eşlik etmesi gereken edinim kaydı okunamadı. "
+        "Kökeni kanıtlanamayan veriyi kullanmadım; kaynak yeniden alınarak kayıt tamamlanmalıdır."
+    ),
+    "promotion_quality_failed": (
+        "Dış kaynaktan çıkarılan seri gerekli veri kalitesi kontrollerini geçemedi. "
+        "Doğrulanamayan gözlemleri kataloğa eklemedim; kaynak veya seçilen sütunlar gözden geçirilmelidir."
+    ),
     "coverage_incomplete": (
         "Birleştirilmek istenen serilerin dönem kapsamları tam olarak örtüşmüyor. "
         "Tam kapsam kuralı seçildiğinde eksik dönemlerin sessizce düşürülmesine izin verilmez."
@@ -656,6 +672,18 @@ EXPLANATIONS: dict[str, str] = {
         "Belgede beklediğim tablo ya da etiket düzenini bulamadım, bu yüzden "
         "konum ezberinden sayı okumadım. Düzen değişince eski satırdan değer "
         "çekmek, size başka bir kalemin sayısını vermek olurdu."
+    ),
+    "ambiguous_series_table": (
+        "Verdiğiniz etiketler belgede birden fazla tabloyla eşleştiği için hangisinin doğru seri olduğunu belirleyemedim. "
+        "İlk eşleşmeyi seçmedim; daha ayırt edici bir değer sütunu etiketi gerekir."
+    ),
+    "insufficient_observations": (
+        "Belgeden güvenle çıkarabildiğim aylık gözlem sayısı bir zaman serisi oluşturmak için yeterli değil. "
+        "Tek bir değeri seri gibi kaydetmedim; en az iki açık dönem ve değer gerekir."
+    ),
+    "duplicate_period": (
+        "Belgede aynı ay için birden fazla değer bulunduğu için tek bir aylık gözlem seçemedim. "
+        "Değerleri birleştirmedim veya ilkini almadım; doğru boyut ya da tablo açıkça belirtilmelidir."
     ),
     "source_reconciliation_failed": (
         "Dış belgeden okuduğum sayı ile kayıtlı veri kaynağındaki değer aynı "

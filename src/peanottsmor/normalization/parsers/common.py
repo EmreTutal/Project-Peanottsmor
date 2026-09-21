@@ -10,6 +10,7 @@ Two rules are enforced here rather than in each parser:
 
 from __future__ import annotations
 
+import re
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 
@@ -28,16 +29,14 @@ def month_bounds(year: int, month: int) -> tuple[str, str]:
     return f"{year:04d}-{month:02d}-01", f"{year:04d}-{month:02d}-{last_day:02d}"
 
 
-def quarter_bounds(year: int, ending_month: int) -> tuple[str, str]:
-    """Return the calendar quarter ending in the source's stated month."""
-
-    if ending_month not in {3, 6, 9, 12}:
-        raise ParseError(
-            f"Çeyreklik kaynak döneminin ayı 03, 06, 09 veya 12 olmalıdır: {ending_month!r}"
-        )
-    period_start, _ = month_bounds(year, ending_month - 2)
-    _, period_end = month_bounds(year, ending_month)
-    return period_start, period_end
+def quarter_bounds(year: int, month: int) -> tuple[str, str]:
+    """Return ISO period start and end for the calendar quarter holding `month`."""
+    if not 1 <= month <= 12:
+        raise ParseError(f"Geçersiz ay: {month!r}")
+    first = 3 * ((month - 1) // 3) + 1
+    start, _ = month_bounds(year, first)
+    _, end = month_bounds(year, first + 2)
+    return start, end
 
 
 def week_bounds(observed: date, *, anchor: str = "end") -> tuple[str, str]:
@@ -59,13 +58,20 @@ def week_bounds(observed: date, *, anchor: str = "end") -> tuple[str, str]:
 def parse_source_date(raw: object) -> tuple[date, str]:
     """Parse a source date and report which granularity it carried.
 
-    Returns the date plus one of `day`, `month` or `year`. EVDS uses
-    `GG-AA-YYYY` for sub-monthly series and `YYYY-AA` or `YYYY` for coarser
-    ones, so the granularity decides how period bounds are built.
+    Returns the date plus one of `day`, `month`, `quarter` or `year`. EVDS
+    uses `GG-AA-YYYY` for sub-monthly series, `YYYY-AA` for monthly,
+    `YYYY-Qn` for quarterly (dated to the quarter's first day) and `YYYY` --
+    sometimes as a JSON number -- for yearly ones, so the granularity decides
+    how period bounds are built.
     """
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        raw = str(raw)
     if not isinstance(raw, str) or not raw.strip():
         raise ParseError(f"Tarih alanı okunamadı: {raw!r}")
     text = raw.strip()
+    quarter = re.fullmatch(r"(\d{4})-Q([1-4])", text)
+    if quarter:
+        return date(int(quarter.group(1)), 3 * int(quarter.group(2)) - 2, 1), "quarter"
     for pattern, grain in (("%d-%m-%Y", "day"), ("%Y-%m", "month"), ("%Y", "year")):
         try:
             return datetime.strptime(text, pattern).date(), grain

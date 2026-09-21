@@ -39,6 +39,7 @@ from peanottsmor.lakehouse import (
     read_dataset,
     reduce_panel_to_series,
 )
+from peanottsmor.normalization.silver_io import read_table_columns
 from peanottsmor.validation import load_housing_dataset
 from peanottsmor.validation.dataset import file_sha256
 
@@ -131,12 +132,8 @@ class TheBindingsTests(unittest.TestCase):
         for series_id, binding in self.bindings.items():
             with self.subTest(series=series_id):
                 snapshot = self.datasets[binding.dataset_id]
-                header = (
-                    (ROOT / snapshot.relative_path)
-                    .read_text(encoding="utf-8-sig")
-                    .splitlines()[0]
-                )
-                self.assertIn(binding.column, header.split(","))
+                columns = read_table_columns(ROOT / snapshot.relative_path)
+                self.assertIn(binding.column, columns)
 
     def test_every_ready_series_is_readable_or_says_why_not(self) -> None:
         # The refusal this layer exists for: registered, ready, and still not

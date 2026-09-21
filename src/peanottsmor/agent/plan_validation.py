@@ -87,12 +87,16 @@ def validate_analysis_plan(
 
     # 3. Data dependency verification if no active table exists.
     if not has_active_table:
-        data_steps = [s for s in plan.steps if s.tool in ("lakehouse", "web_url")]
+        data_steps = [
+            s
+            for s in plan.steps
+            if s.tool in ("lakehouse", "web_url", "ingest_series")
+        ]
         if not data_steps:
             return (
                 False,
                 "Aktif tablo yokken planın en az bir veri getirme adımı "
-                "(lakehouse veya web_url) olmalıdır.",
+                "(lakehouse, web_url veya ingest_series) olmalıdır.",
             )
 
     return True, None

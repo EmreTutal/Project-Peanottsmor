@@ -46,6 +46,11 @@ from .join import (
     validate_join,
     verify_join_capability,
 )
+from .promotion import (
+    ExternalSeriesPromotion,
+    build_web_series_id,
+    promote_external_monthly_series,
+)
 from .schema_snapshot import (
     build_schema_snapshot,
     canonical_schema_hash,
@@ -75,6 +80,7 @@ __all__ = [
     "DiscoveryResult",
     "EvdsSourceAdapter",
     "IS_AGGREGATE_ENTITY_COLUMN",
+    "ExternalSeriesPromotion",
     "JoinCandidate",
     "JoinCapabilityRef",
     "JoinValidationResult",
@@ -91,6 +97,7 @@ __all__ = [
     "bind_series",
     "build_default_adapter_registry",
     "build_panel_table",
+    "build_web_series_id",
     "build_schema_snapshot",
     "build_series_table",
     "canonical_schema_hash",
@@ -107,6 +114,7 @@ __all__ = [
     "reduce_panel_to_series",
     "require_schema_capability",
     "resolve_catalog_series",
+    "promote_external_monthly_series",
     "series_table_from_validated_join",
     "UserDecision",
     "validate_join",

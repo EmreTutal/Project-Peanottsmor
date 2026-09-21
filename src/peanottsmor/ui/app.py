@@ -11,18 +11,26 @@ import polars as pl
 
 from peanottsmor.agent import (
     AgentProgressEvent,
+    AgentResumeState,
     MiaAgentPlanner,
     build_tool_runtime,
     load_agent_budget,
     run_agent,
 )
-from peanottsmor.agent.catalogue import ready_series_catalogue
+from peanottsmor.agent.narration import AnswerNarrator, narrator_from_settings
 from peanottsmor.config import Settings, SettingsError
-from peanottsmor.contracts import ActiveArtifactRef, AnswerResponse, ExecutionStatus
+from peanottsmor.contracts import (
+    ActiveArtifactRef,
+    AnswerResponse,
+    ApprovalRequest,
+    ExecutionStatus,
+    UserDecision,
+)
 from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_block
 
 
 QUESTION_WIDGET_KEY = "agent_question_input"
+PENDING_INGESTION_KEY = "agent_pending_ingestion"
 _SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
 
 def _bridge_streamlit_secrets_into_env(st) -> None:
@@ -147,7 +155,9 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
 
 
 def _render_transcript(st, transcript: list[dict[str, object]]) -> None:
-    if not transcript:
+    # A conversational reply has no plan to show: its one `reply` step listed
+    # under "Plan ve araç adımları" is exactly the machinery a greeting hides.
+    if not transcript or all(item.get("action") == "reply" for item in transcript):
         return
     with st.expander("Plan ve araç adımları", expanded=False):
         for observation in transcript:
@@ -190,15 +200,23 @@ def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerRe
                 mime="text/html",
                 key=f"download-report-{artifact.artifact_id}-{artifact.version}",
             )
+def _render_assistant_message(st, text: str) -> None:
+    with st.chat_message("assistant", avatar="🥜"):
+        st.markdown(text)
 
 
 def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
+    # A reply and a refusal are both the assistant talking, not a system
+    # alert: rendered as a chat message, never as a coloured status box.
+    if answer.conversational:
+        _render_assistant_message(st, answer.answer_tr)
+        return
     if answer.status is ExecutionStatus.OK:
         st.success(answer.answer_tr)
     elif answer.status is ExecutionStatus.ERROR:
         st.error(answer.answer_tr)
     else:
-        st.info(answer.answer_tr)
+        _render_assistant_message(st, answer.answer_tr)
 
     for warning in answer.warnings_tr:
         st.warning(warning)
@@ -207,7 +225,8 @@ def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
     _render_downloads_and_presentations(st, settings, answer)
 
     if answer.sources or answer.artifacts or answer.error_code:
-        with st.expander("Kaynak ve kanıt", expanded=False):
+        label = "Kaynak ve kanıt" if answer.sources or answer.artifacts else "Teknik ayrıntı"
+        with st.expander(label, expanded=False):
             if answer.error_code:
                 st.caption(f"Durum: `{answer.status.value}` · Kod: `{answer.error_code}`")
             for source in answer.sources:
@@ -225,7 +244,70 @@ def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
 def _clear_analysis(st) -> None:
     st.session_state.pop("agent_active_artifact", None)
     st.session_state.pop("agent_last_result", None)
+    st.session_state.pop(PENDING_INGESTION_KEY, None)
     st.session_state.pop(QUESTION_WIDGET_KEY, None)
+
+
+def _run_with_progress(
+    st,
+    *,
+    question: str,
+    planner: MiaAgentPlanner,
+    runtime,
+    run_id: str | None = None,
+    active: ActiveArtifactRef | None = None,
+    resume: AgentResumeState | None = None,
+    approval_decision: UserDecision | None = None,
+    narrator: AnswerNarrator | None = None,
+):
+    status = st.status(PLANNING_LABEL_TR, expanded=True)
+    reached_done = False
+
+    def on_progress(event: AgentProgressEvent) -> None:
+        nonlocal reached_done
+        render_progress_block(st, status, event)
+        if event.stage == "done":
+            reached_done = True
+
+    try:
+        result = run_agent(
+            question,
+            planner=planner,
+            runtime=runtime,
+            budget=None if resume is not None else load_agent_budget(runtime.repo_root),
+            run_id=run_id,
+            on_progress=on_progress,
+            initial_active_artifact=active,
+            resume=resume,
+            approval_decision=approval_decision,
+            narrator=narrator,
+        )
+    finally:
+        if not reached_done:
+            status.update(state="error")
+    if result.answer.conversational:
+        # Nothing was planned or computed; the reply below is the whole answer.
+        status.update(label="Cevap hazır", state="complete", expanded=False)
+    return result
+
+
+def _store_agent_result(st, result) -> list[dict[str, object]]:
+    transcript = [item.model_dump(mode="json") for item in result.transcript]
+    st.session_state["agent_last_result"] = {
+        "answer": result.answer.model_dump(mode="json"),
+        "transcript": transcript,
+    }
+    if result.pending_approval is not None and result.resume_state is not None:
+        st.session_state[PENDING_INGESTION_KEY] = {
+            "approval": result.pending_approval.model_dump(mode="json"),
+            "resume": result.resume_state.model_dump(mode="json"),
+        }
+    else:
+        st.session_state.pop(PENDING_INGESTION_KEY, None)
+    produced = _latest_table_ref(result.answer)
+    if produced is not None:
+        st.session_state["agent_active_artifact"] = produced.model_dump(mode="json")
+    return transcript
 
 
 def _render_agent(st, settings: Settings) -> None:
@@ -238,6 +320,42 @@ def _render_agent(st, settings: Settings) -> None:
         if columns[1].button("Yeni analiz", use_container_width=True):
             _clear_analysis(st)
             st.rerun()
+
+    pending_raw = st.session_state.get(PENDING_INGESTION_KEY)
+    if pending_raw:
+        approval = ApprovalRequest.model_validate(pending_raw["approval"])
+        resume = AgentResumeState.model_validate(pending_raw["resume"])
+        st.info(f"{approval.title_tr}\n\n{approval.summary_tr}")
+        decision_columns = st.columns(2)
+        approved = decision_columns[0].button(
+            "Onayla ve devam et", type="primary", use_container_width=True
+        )
+        rejected = decision_columns[1].button(
+            "Reddet ve durdur", use_container_width=True
+        )
+        if not approved and not rejected:
+            stored = st.session_state.get("agent_last_result")
+            if stored:
+                _render_transcript(st, list(stored["transcript"]))
+            return
+
+        runtime = build_tool_runtime(settings, run_id=resume.run_id)
+        planner = MiaAgentPlanner(settings)
+        result = _run_with_progress(
+            st,
+            question=resume.question_tr,
+            planner=planner,
+            runtime=runtime,
+            resume=resume,
+            approval_decision=(
+                UserDecision.APPROVE if approved else UserDecision.REJECT
+            ),
+            narrator=narrator_from_settings(settings),
+        )
+        transcript = _store_agent_result(st, result)
+        _render_answer(st, settings, result.answer)
+        _render_transcript(st, transcript)
+        return
 
     with st.form("agent_ask", clear_on_submit=False):
         question = st.text_area(
@@ -257,46 +375,17 @@ def _render_agent(st, settings: Settings) -> None:
 
     run_id = f"agent_ui_{uuid.uuid4().hex}"
     runtime = build_tool_runtime(settings, run_id=run_id)
-    planner = MiaAgentPlanner(
-        settings,
-        series_catalogue=ready_series_catalogue(settings.repo_root),
+    planner = MiaAgentPlanner(settings)
+    result = _run_with_progress(
+        st,
+        question=question,
+        planner=planner,
+        runtime=runtime,
+        run_id=run_id,
+        active=active,
+        narrator=narrator_from_settings(settings),
     )
-    status = st.status(PLANNING_LABEL_TR, expanded=True)
-    reached_done = False
-
-    def on_progress(event: AgentProgressEvent) -> None:
-        nonlocal reached_done
-        render_progress_block(st, status, event)
-        if event.stage == "done":
-            reached_done = True
-
-    try:
-        result = run_agent(
-            question,
-            planner=planner,
-            runtime=runtime,
-            budget=load_agent_budget(settings.repo_root),
-            run_id=run_id,
-            on_progress=on_progress,
-            initial_active_artifact=active,
-        )
-    finally:
-        # `run_agent` closes the block on every path it controls (loop.py's
-        # `finish()` always emits a `stage="done"` event), but an exception it
-        # does not itself catch -- an artifact load failure, a bug in a tool
-        # -- would otherwise leave `status` spinning "Düşünüyor..." forever
-        # with no answer ever rendered under it. This is a pure safety net
-        # for that case, not a second source of truth for the happy path.
-        if not reached_done:
-            status.update(state="error")
-    transcript = [item.model_dump(mode="json") for item in result.transcript]
-    st.session_state["agent_last_result"] = {
-        "answer": result.answer.model_dump(mode="json"),
-        "transcript": transcript,
-    }
-    produced = _latest_table_ref(result.answer)
-    if produced is not None:
-        st.session_state["agent_active_artifact"] = produced.model_dump(mode="json")
+    transcript = _store_agent_result(st, result)
 
     _render_answer(st, settings, result.answer)
     _render_transcript(st, transcript)

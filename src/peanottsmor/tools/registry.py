@@ -27,12 +27,14 @@ from ..contracts import DocumentToolRequest, WebSearchArgs, WebUrlArgs
 from . import (
     CatalogToolRequest,
     CorrelationToolRequest,
+    IngestSeriesRequest,
     LakehouseToolRequest,
     SqlToolRequest,
     VisualizeToolRequest,
     run_anomaly,
     run_catalog,
     run_correlation,
+    run_ingest_series,
     run_causality,
     run_change_detection,
     run_compute,
@@ -62,7 +64,10 @@ class ToolSpec:
 TOOL_REGISTRY: dict[str, ToolSpec] = {
     "lakehouse": ToolSpec(
         name="lakehouse",
-        description_tr="Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir.",
+        description_tr=(
+            "Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir; "
+            "extend_active=true ile aktif tabloyu koruyup seriyi yeni sütun olarak ekler."
+        ),
         params_model=LakehouseToolRequest,
         handler=run_lakehouse,
         requires_active_table=False,
@@ -88,7 +93,9 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         name="web_url",
         description_tr=(
             "Bir web sayfasını veya bir önceki web_search adımının adayını "
-            "getirip okur; HTML, PDF, Excel, görsel içerikten metin/tablo çıkarır."
+            "getirip okur; HTML, PDF, Excel, görsel içerikten metin/tablo çıkarır. "
+            "Aktif tablo üretmez: belgedeki tabloyu kullanmak için document, "
+            "aylık bir seriyi kalıcı kataloğa almak için ingest_series kullan."
         ),
         params_model=WebUrlArgs,
         handler=run_web_url,
@@ -96,6 +103,24 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         produces=frozenset({"evidence"}),
         intent_tags=frozenset({"fetch_document", "extract", "url"}),
         negative_intent_tags=frozenset({"compute"}),
+        default_timeout_seconds=30.0,
+        mutates_table=False,
+    ),
+    "ingest_series": ToolSpec(
+        name="ingest_series",
+        description_tr=(
+            "Kullanıcının verdiği HTTPS kaynaktan açıkça adlandırılmış tek bir "
+            "aylık seriyi edinir, kalite kapısından geçirir ve lakehouse kataloğuna "
+            "kaydeder; kullanıcı onayı olmadan ağ çağrısı ve yazım yapmaz."
+        ),
+        params_model=IngestSeriesRequest,
+        handler=run_ingest_series,
+        requires_active_table=False,
+        # The registration is evidenced by its source URL; it renders no
+        # verified sentence of its own, so it cannot satisfy a summary.
+        produces=frozenset({"evidence"}),
+        intent_tags=frozenset({"ingest", "acquire", "register", "external_url"}),
+        negative_intent_tags=frozenset({"analysis", "compute", "search"}),
         default_timeout_seconds=30.0,
         mutates_table=False,
     ),

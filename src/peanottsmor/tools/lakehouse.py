@@ -30,6 +30,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ..analytics._series import resolve_semantics, table_sha256
+from ..analytics.column_semantics import ColumnSemanticsError
+from ..analytics.compute import lift_measure
 from ..contracts import (
     ActiveArtifactRef,
     ExecutionStatus,
@@ -37,9 +40,10 @@ from ..contracts import (
     SeriesMeta,
     SeriesTable,
     TableArtifactMetadata,
+    TableColumn,
     ToolResult,
 )
-from ..evidence.artifacts import ArtifactStore, publish_table
+from ..evidence.artifacts import ArtifactStore, LoadedArtifact, load_table, publish_table
 from ..lakehouse import (
     JoinCandidate,
     LakehouseError,
@@ -54,6 +58,7 @@ from ..lakehouse import (
     validate_join,
 )
 from ..lakehouse.binding import load_bindings
+from ..lakehouse.extend import ParentTable, extend_table, extension_evidence, parent_from_table
 from .boundary import ToolOutcome, call_tool
 
 TOOL_NAME = "lakehouse"
@@ -84,6 +89,10 @@ class LakehouseToolRequest(BaseModel):
     #: (`policy/frequency.py`) -- and a conversion the policy does not allow
     #: (wrong stock/flow method, upsampling) is refused by name.
     target_frequency: Frequency | None = None
+    #: Keep the active table and add these series to it as new columns, joined
+    #: on the month (`lakehouse/extend.py`). The window is the active table's
+    #: own, so `start_month`/`end_month` are ignored when this is set.
+    extend_active: bool = False
 
     @model_validator(mode="after")
     def _validate_inputs(self) -> "LakehouseToolRequest":
@@ -124,6 +133,134 @@ def _summary(table: SeriesTable) -> dict[str, object]:
     }
 
 
+_MONTH_COLUMNS = ("period", "month_start")
+
+
+def _cell(raw: str) -> str | float | None:
+    """A stored CSV cell back as a value: empty is NULL, never 0."""
+
+    if raw == "":
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return raw
+
+
+def _parent_from_recipe(artifact: LoadedArtifact, repo_root: Path) -> ParentTable:
+    """A `compute`-published version, whose record carries no column descriptions.
+
+    Each column is described the way `compute` itself lifts the active table:
+    by the semantics its name resolves to, with this run's own derived columns
+    read from `runtime_column_semantics`. A column nothing can describe refuses
+    the extension rather than being published with a guessed unit.
+    """
+
+    period_column = next((name for name in _MONTH_COLUMNS if name in artifact.columns), None)
+    if period_column is None:
+        raise LakehouseError("missing_context", "Aktif tabloda ay sütunu (period/month_start) yok")
+    evidence = artifact.evidence or {}
+    runtime = evidence.get("runtime_column_semantics")
+    runtime_map = runtime if isinstance(runtime, dict) else None
+    ref = artifact.ref
+    dataset_id = f"artifact:{ref.artifact_id}@v{ref.version}"
+    parent_sha = table_sha256(artifact.rows)
+    columns: list[TableColumn] = []
+    for name in artifact.columns:
+        if name == period_column:
+            continue
+        try:
+            semantics = resolve_semantics(name, repo_root, runtime_map)
+        except ColumnSemanticsError:
+            semantics = None
+        if semantics is None:
+            raise LakehouseError(
+                "column_semantics_unknown",
+                f"{name!r} sütununun birimi ve ölçü türü kayıtlı değil; tablo genişletilemez",
+            )
+        columns.append(
+            TableColumn(
+                name=name,
+                series_id=f"{dataset_id}#{name}",
+                source_column=name,
+                dataset_id=dataset_id,
+                snapshot_id=parent_sha,
+                unit=semantics.unit or "unitless",
+                measure_type=lift_measure(semantics),
+                frequency=Frequency.MONTHLY,
+                aggregation_rule=semantics.aggregation_rule or "as_published",
+            )
+        )
+    snapshots = tuple(str(item) for item in evidence.get("snapshot_ids") or ())
+    return ParentTable(
+        ref=ref,
+        period_column=period_column,
+        columns=tuple(columns),
+        derived_columns=(),
+        rows=tuple({key: _cell(value) for key, value in row.items()} for row in artifact.rows),
+        series_ids=tuple(str(item) for item in evidence.get("series_ids") or ()),
+        snapshot_ids=snapshots or (parent_sha,),
+    )
+
+
+def _load_parent(
+    store: ArtifactStore, parent: ActiveArtifactRef, repo_root: Path
+) -> tuple[ParentTable, dict[str, object] | None]:
+    """The active version as a `ParentTable`, plus its evidence, whoever wrote it."""
+
+    artifact = store.load(parent)
+    version_dir = store.root / parent.artifact_id / f"v{parent.version:04d}"
+    if (version_dir / "metadata.json").is_file():
+        return parent_from_table(load_table(store, parent)), artifact.evidence
+    return _parent_from_recipe(artifact, repo_root), artifact.evidence
+
+
+def _extension_outcome(
+    store: ArtifactStore,
+    *,
+    run_id: str,
+    parent: ActiveArtifactRef,
+    extended: ParentTable,
+    parent_evidence: dict[str, object] | None,
+    addition: SeriesTable,
+) -> tuple[ToolOutcome, TableArtifactMetadata]:
+    """Publish the active table plus `addition` as the next version of it."""
+
+    table, missing = extend_table(extended, addition)
+    evidence = extension_evidence(extended, parent_evidence, addition, table, missing)
+    metadata = publish_table(
+        store,
+        run_id=run_id,
+        producer_kind="tool",
+        producer=TOOL_NAME,
+        table=table,
+        evidence=evidence,
+        parent=parent,
+    )
+    warnings: list[str] = []
+    if missing:
+        warnings.append(
+            f"Eklenen sütunlarda {missing} boş hücre var; seri bu ayları kapsamıyor, "
+            "eksik gözlem doldurulmadı."
+        )
+    added = [column.name for column in addition.columns]
+    outcome = ToolOutcome(
+        summary={
+            "row_count": len(table.rows),
+            "series_count": len(table.source_columns),
+            "start_period": table.periods[0] if table.periods else None,
+            "end_period": table.periods[-1] if table.periods else None,
+            "added_columns": added,
+            "missing_cells": missing,
+            "artifact_version": metadata.version,
+            "table_sha256": metadata.table.sha256,
+        },
+        warnings_tr=warnings,
+        artifact_ids=(metadata.artifact_id,),
+    )
+    return outcome, metadata
+
+
 def run_lakehouse(
     request: LakehouseToolRequest,
     *,
@@ -138,13 +275,27 @@ def run_lakehouse(
     held: dict[str, object] = {}
 
     def handler() -> ToolOutcome:
+        window_start, window_end = request.start_month, request.end_month
+        extended = None
+        if request.extend_active:
+            if parent is None or store is None:
+                raise LakehouseError(
+                    "missing_context", "Seri eklemek için önce aktif bir tablo gerekiyor"
+                )
+            extended, parent_evidence = _load_parent(store, parent, repo_root)
+            months = [
+                str(row.get(extended.period_column) or "")[:7] for row in extended.rows
+            ]
+            if not months:
+                raise LakehouseError("missing_context", "Aktif tablo boş; seri eklenemez")
+            window_start, window_end = months[0], months[-1]
         resolved_series = list(request.series_ids)
         if request.queries:
             for q in request.queries:
                 c_ref = resolve_catalog_series(
                     repo_root,
                     q,
-                    period=(request.start_month, request.end_month),
+                    period=(window_start, window_end),
                 )
                 resolved_series.append(c_ref.matched_series_id)
         effective_series_ids = tuple(dict.fromkeys(resolved_series))
@@ -185,8 +336,8 @@ def run_lakehouse(
                     right_snapshot=snapshots[ds_list[1]],
                     left_series_id=datasets_by_id[ds_list[0]],
                     right_series_id=datasets_by_id[ds_list[1]],
-                    start_period=request.start_month,
-                    end_period=request.end_month,
+                    start_period=window_start,
+                    end_period=window_end,
                 )
                 j_res = validate_join(candidate, repo_root)
                 if not j_res.passed:
@@ -211,8 +362,8 @@ def run_lakehouse(
                 effective_series_ids,
                 catalog=catalog,
                 repo_root=repo_root,
-                start_period=request.start_month,
-                end_period=request.end_month,
+                start_period=window_start,
+                end_period=window_end,
                 target_frequency=request.target_frequency,
             )
             if join_output is not None:
@@ -222,11 +373,22 @@ def run_lakehouse(
                 effective_series_ids,
                 catalog=catalog,
                 repo_root=repo_root,
-                start_period=request.start_month,
-                end_period=request.end_month,
+                start_period=window_start,
+                end_period=window_end,
             )
             table = reduce_panel_to_series(panel, request.entity)
         held["table"] = table
+        if extended is not None:
+            outcome, metadata = _extension_outcome(
+                store,
+                run_id=run_id,
+                parent=parent,
+                extended=extended,
+                parent_evidence=parent_evidence,
+                addition=table,
+            )
+            held["artifact"] = metadata
+            return outcome
 
         warnings: list[str] = []
         missing = sum(

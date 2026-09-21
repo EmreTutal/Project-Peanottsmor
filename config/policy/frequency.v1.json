@@ -12,6 +12,7 @@
   },
   "legacy_aggregation_rule_aliases": {
     "as_is": null,
+    "as_is_monthly": null,
     "mean": "calendar_period_mean@1",
     "last_observation": "calendar_period_end@1",
     "sum": "calendar_period_sum@1",

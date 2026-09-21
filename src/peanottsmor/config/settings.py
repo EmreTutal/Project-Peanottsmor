@@ -27,6 +27,14 @@ _ALLOWED_WEB_SEARCH_BACKENDS = frozenset({"searxng", "unavailable"})
 DEFAULT_AGENT_PLANNER_MAX_TOKENS = 2048
 DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS = 300.0
 
+# The narration turn rewrites a handful of already-verified sentences, so it is
+# sized for a paragraph rather than a plan: at the same ~11 tokens/second, 320
+# tokens decode in ~30 s. Its failure is never fatal (`narration.py` falls back
+# to the deterministic text), so the wall clock stays short enough that a slow
+# endpoint costs a plainer answer instead of a stalled run.
+DEFAULT_AGENT_NARRATOR_MAX_TOKENS = 320
+DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS = 60.0
+
 # The live model endpoint was measured on 2026-09-13: response_format
 # json_schema returns an empty choices list and tool calling returns no call, so
 # prompt-only JSON is the only mode this endpoint actually serves.
@@ -71,6 +79,9 @@ class Settings:
     web_ca_bundle: str | None = None
     agent_planner_max_tokens: int = DEFAULT_AGENT_PLANNER_MAX_TOKENS
     agent_planner_timeout_seconds: float = DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
+    answer_narration_enabled: bool = True
+    agent_narrator_max_tokens: int = DEFAULT_AGENT_NARRATOR_MAX_TOKENS
+    agent_narrator_timeout_seconds: float = DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
@@ -105,6 +116,13 @@ class Settings:
             ),
             agent_planner_timeout_seconds=_positive_float_from_env(
                 "MIA_AGENT_PLANNER_TIMEOUT_SECONDS", DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
+            ),
+            answer_narration_enabled=os.getenv("MIA_ANSWER_NARRATION", "1") != "0",
+            agent_narrator_max_tokens=_positive_int_from_env(
+                "MIA_AGENT_NARRATOR_MAX_TOKENS", DEFAULT_AGENT_NARRATOR_MAX_TOKENS
+            ),
+            agent_narrator_timeout_seconds=_positive_float_from_env(
+                "MIA_AGENT_NARRATOR_TIMEOUT_SECONDS", DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
             ),
         )
 

@@ -72,12 +72,20 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             "data_precondition_failed",
             f"Seri baglama dosyasi bulunamadi: {BINDINGS_RELATIVE.as_posix()}",
         )
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        rows = list(
-            csv.DictReader(
-                [line for line in handle if not line.lstrip().startswith("#")]
+    paths = [path]
+    from ..catalog.acquired import BINDINGS_NAME, active_acquired_paths
+
+    acquired = active_acquired_paths(repo_root)
+    if BINDINGS_NAME in acquired:
+        paths.append(acquired[BINDINGS_NAME])
+    rows: list[dict[str, str]] = []
+    for binding_path in paths:
+        with binding_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            rows.extend(
+                csv.DictReader(
+                    [line for line in handle if not line.lstrip().startswith("#")]
+                )
             )
-        )
 
     bindings: dict[str, SeriesBinding] = {}
     for row in rows:

@@ -17,6 +17,7 @@ ToolName = Literal[
     "lakehouse",
     "web_search",
     "web_url",
+    "ingest_series",
     "anomaly",
     "causality",
     "change_detection",

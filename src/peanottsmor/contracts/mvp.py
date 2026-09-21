@@ -100,6 +100,10 @@ class AnswerResponse(BaseModel):
     #: Domain revision the next UI command must send as `expected_revision`.
     session_revision: int | None = Field(default=None, ge=0)
     clarification: ClarificationView | None = None
+    #: A conversational reply (greeting, identity, off-topic), not an analysis:
+    #: no plan ran, no number is claimed, and the UI renders it as a chat
+    #: message rather than an analysis result.
+    conversational: bool = False
 
 
 CellValue = str | float | int | bool | None

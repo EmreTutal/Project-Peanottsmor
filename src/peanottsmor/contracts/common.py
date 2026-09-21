@@ -72,6 +72,15 @@ class CumulationType(StrEnum):
     SINCE_INCEPTION = "since_inception"
 
 
+class ResetFrequency(StrEnum):
+    """When a cumulative source series restarts its running total."""
+
+    NONE = "none"
+    YEARLY = "yearly"
+    NEVER = "never"
+    SOURCE_SPECIFIC = "source_specific"
+
+
 class PriceBasis(StrEnum):
     """Nominal vs inflation-adjusted. Never inferred, always carried."""
 

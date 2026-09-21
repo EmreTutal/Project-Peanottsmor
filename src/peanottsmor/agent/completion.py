@@ -16,8 +16,10 @@ from dataclasses import dataclass
 
 from ..contracts import ExecutionStatus
 from .answer_composition import compose_answer_tr
+from .narration import AnswerNarrator, narrate_or_fallback
 from .deliverables import compute_deliverable_statuses
 from .refusal import explain_refusal
+from .search_trail import search_trail_tr
 from .contracts import (
     AgentBudget,
     AgentObservation,
@@ -39,6 +41,25 @@ class CompletionGateOutcome:
 
 class CompletionGate:
     """Evaluates whether an agent run meets the rigorous requirements to finish."""
+
+    def __init__(
+        self,
+        *,
+        narrator: AnswerNarrator | None = None,
+        question_tr: str = "",
+    ) -> None:
+        # The narrator only rephrases what this gate already verified, and
+        # `narrate_or_fallback` swallows every failure, so a run without one
+        # behaves exactly as it did before: the deterministic composition.
+        self.narrator = narrator
+        self.question_tr = question_tr
+
+    def _narrate(self, verified_text: str) -> str:
+        return narrate_or_fallback(
+            self.narrator,
+            question_tr=self.question_tr,
+            verified_text=verified_text,
+        )
 
     def evaluate(
         self,
@@ -80,7 +101,7 @@ class CompletionGate:
             return CompletionGateOutcome(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code=err,
-                answer_tr=explain_refusal(err),
+                answer_tr=_with_search_trail(explain_refusal(err), observations),
                 warnings_tr=warnings_tr,
                 verified_claims=tuple(unique_claims),
                 deliverable_statuses=deliverable_statuses,
@@ -158,7 +179,9 @@ class CompletionGate:
         )
 
         if can_be_ok:
-            answer_tr = compose_answer_tr(plan, observations, tuple(unique_claims))
+            answer_tr = self._narrate(
+                compose_answer_tr(plan, observations, tuple(unique_claims))
+            )
             return CompletionGateOutcome(
                 status=ExecutionStatus.OK,
                 error_code=None,
@@ -211,14 +234,23 @@ class CompletionGate:
     ) -> CompletionGateOutcome:
         refusal_msg = explain_refusal(error_code)
         if unique_claims:
-            joined_claims = compose_answer_tr(plan, observations, tuple(unique_claims))
+            # The partial answer is narrated too, but the stop reason below is
+            # appended afterwards: a refusal explanation is a contract string,
+            # never something the model may rewrite.
+            joined_claims = self._narrate(
+                compose_answer_tr(plan, observations, tuple(unique_claims))
+            )
             answer_tr = (
                 f"{joined_claims}\n"
                 f"(Çalışma tamamlanamadı; yukarıdakiler o ana kadar doğrulanmış kısmi sonuçlardır. "
                 f"Durma nedeni: {refusal_msg})"
             )
-        else:
+        elif status is ExecutionStatus.ERROR:
+            # A verification failure is about what was computed, not about
+            # where the data was looked for; the trail would only distract.
             answer_tr = refusal_msg
+        else:
+            answer_tr = _with_search_trail(refusal_msg, observations)
 
         return CompletionGateOutcome(
             status=status,
@@ -228,6 +260,13 @@ class CompletionGate:
             verified_claims=tuple(unique_claims),
             deliverable_statuses=deliverable_statuses,
         )
+
+
+def _with_search_trail(refusal_tr: str, observations: list[AgentObservation]) -> str:
+    """The refusal, followed by what this run actually searched, if anything."""
+
+    trail = search_trail_tr(observations)
+    return f"{refusal_tr}\n\n{trail}" if trail else refusal_tr
 
 
 def _last_success_step_index(observations: list[AgentObservation]) -> dict[str, int]:

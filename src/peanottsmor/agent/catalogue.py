@@ -21,10 +21,15 @@ from ..tools.registry import TOOL_REGISTRY
 
 _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
     "lakehouse": {
-        "series_ids": "aşağıdaki katalogdan kayıtlı seri id listesi (en az 1)",
+        "series_ids": "catalog search sonucundan seçilmiş kayıtlı seri id listesi (en az 1)",
+        "queries": "geriye uyumluluk için doğal dil sorguları; yeni planlarda önce catalog search kullan",
         "start_month": "YYYY-MM",
         "end_month": "YYYY-MM",
         "entity": "panel serisiyse il/varlık adı; değilse null",
+        "extend_active": (
+            "true ise aktif tablo korunur ve series_ids yeni sütun olarak ay "
+            "anahtarıyla eklenir (pencere aktif tablonunkidir); false/yoksa yeni tablo kurulur"
+        ),
     },
     "web_search": {
         "query": "arama sorgusu, en az 3 karakter",
@@ -36,6 +41,15 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "url": "doğrudan https URL; candidate_id ile birlikte kullanılamaz",
         "candidate_id": "önceki web_search adımının döndürdüğü aday id'si",
         "expected_content_hint": "içerik türü ipucu",
+    },
+    "ingest_series": {
+        "url": "kullanıcının verdiği doğrudan HTTPS kaynak adresi",
+        "series_name": "serinin açık insan adı",
+        "period_label": "kaynak tablodaki dönem sütununun etiketi; gerekirse Yıl|Ay",
+        "value_label": "kaynak tablodaki değer sütununun etiketi",
+        "unit": "serinin açık birimi",
+        "measure_type": "stock | flow | rate | ratio | index",
+        "expected_content_hint": "auto | html | text | excel | pdf | image",
     },
     "compute": {
         "operation": "uygulanacak analitik operatör",
@@ -77,9 +91,16 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
     },
     "catalog": {
         "operation": "search | describe (zorunlu)",
-        "query": "yalnız search için serbest metin arama ifadesi (en az 2 karakter)",
-        "limit": "yalnız search için en fazla sonuç sayısı (1-10)",
+        "query": (
+            "yalnız search için aranan ekonomik kavramı, kapsamı ve gerekiyorsa "
+            "banka grubunu açıkça belirten doğal dil sorgusu"
+        ),
+        "limit": "yalnız search için en fazla aday sayısı (1-10); varsayılan 3",
         "series_ids": "yalnız describe için tam açıklaması istenen seri id listesi",
+        "start_month": "yalnız search için opsiyonel kapsam başlangıcı YYYY-MM; end_month ile birlikte",
+        "end_month": "yalnız search için opsiyonel kapsam sonu YYYY-MM; start_month ile birlikte",
+        "source": "yalnız search için opsiyonel kaynak filtresi: bddk | evds",
+        "frequency": "yalnız search için opsiyonel frekans filtresi",
     },
     "sql": {
         "inputs": (
@@ -248,6 +269,16 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             "reason_code": "no_matching_data | missing_context | unsupported_question (zorunlu)",
         },
     }
+    menu["reply"] = {
+        "aciklama": (
+            "Mesaj veri/analiz sorusu değilse (kimlik, yetenekler, hal hatır, "
+            "alan dışı genel soru) yalnız ilk turda seç; plan kurulmaz."
+        ),
+        "alanlar": {
+            "intent": "identity | capabilities | smalltalk | off_topic (zorunlu)",
+            "reply_tr": "en çok 3 cümlelik Türkçe cevap; rakam, sayı veya tarih içermez (zorunlu)",
+        },
+    }
     return menu
 
 
@@ -406,6 +437,12 @@ def ready_series_catalogue(repo_root: Path) -> tuple[dict[str, object], ...]:
             "ad": series.name_tr,
             "birim": series.unit,
             "olcu_tipi": series.measure_type.value,
+            "kaynak_kumulasyon": series.cumulation.value,
+            "analitik_deger": (
+                "donemsel_value"
+                if series.cumulation.value != "none"
+                else "kaynakla_ayni"
+            ),
             "kapsam": f"{series.coverage_start or '?'}..{series.coverage_end or '?'}",
         }
         for series in catalog

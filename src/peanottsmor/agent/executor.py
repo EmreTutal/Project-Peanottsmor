@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from ..contracts import (
     ActiveArtifactRef,
+    ApprovalRequest,
     ArtifactRef,
     DocumentToolRequest,
     ExecutionStatus,
@@ -32,12 +33,14 @@ from ..evidence.artifacts import LoadedArtifact, publish_sql_table
 from ..tools import (
     CatalogToolRequest,
     CorrelationToolRequest,
+    IngestSeriesRequest,
     LakehouseToolRequest,
     SqlToolRequest,
     VisualizeToolRequest,
     run_document,
     run_catalog,
     run_correlation,
+    run_ingest_series,
     run_lakehouse,
     run_sql,
     run_web_search,
@@ -59,6 +62,7 @@ class ActionOutcome:
     published_table: ArtifactRef | None = None
     document: ArtifactRef | None = None
     artifacts: tuple[ArtifactRef, ...] = ()
+    approval_request: ApprovalRequest | None = None
 
 
 def _normalise_optional_null_arguments(action: ToolAgentAction) -> ToolAgentAction:
@@ -277,6 +281,7 @@ def _lakehouse_outcome(
     step_index: int,
     runtime: ToolRuntime,
     run_id: str,
+    active: LoadedArtifact | None = None,
     planned_ms: float = 0.0,
 ) -> ActionOutcome:
     t_start = time.perf_counter()
@@ -301,11 +306,13 @@ def _lakehouse_outcome(
     t_exec_start = time.perf_counter()
     call = run_lakehouse(
         request=request,
-        catalog=runtime.catalog,
+        catalog=runtime.load_catalog(),
         repo_root=runtime.repo_root,
         run_id=run_id,
         store=runtime.artifact_store,
-        parent=None,
+        # Only an extension continues the active table; a plain lakehouse call
+        # starts a new one, exactly as before.
+        parent=active.ref if request.extend_active and active is not None else None,
     )
     result = call.result
     executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
@@ -517,7 +524,7 @@ def _catalog_outcome(
         )
 
     t_exec_start = time.perf_counter()
-    call = run_catalog(request, catalog=runtime.catalog)
+    call = run_catalog(request, catalog=runtime.load_catalog(), repo_root=runtime.repo_root)
     result = call.result
     executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
     total_ms = (time.perf_counter() - t_start) * 1000.0
@@ -534,6 +541,83 @@ def _catalog_outcome(
             total_ms=total_ms,
         ),
         active=None,
+    )
+
+
+def _ingest_series_outcome(
+    action: ToolAgentAction,
+    *,
+    step_index: int,
+    active: LoadedArtifact | None,
+    runtime: ToolRuntime,
+    budget: AgentBudget,
+    approved_external_fetch: bool,
+    planned_ms: float = 0.0,
+) -> ActionOutcome:
+    """Run the governed ingestion action without letting model JSON approve it."""
+
+    t_start = time.perf_counter()
+    try:
+        request = IngestSeriesRequest.model_validate(action.arguments)
+    except ValidationError as exc:
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INVALID,
+                error_code="arguments_invalid",
+                summary=invalid_arguments_summary(exc),
+                warnings_tr=("ingest_series parametreleri geçerli değil.",),
+                planned_ms=planned_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+
+    if approved_external_fetch:
+        if budget.document_fetches >= budget.max_document_fetches:
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return ActionOutcome(
+                observation=_observation(
+                    action,
+                    step_index=step_index,
+                    status=ExecutionStatus.INVALID,
+                    error_code="budget_exhausted",
+                    warnings_tr=("Bu çalıştırmada izin verilen belge edinme sayısı doldu.",),
+                    planned_ms=planned_ms,
+                    total_ms=total_ms,
+                ),
+                active=active,
+            )
+        budget.document_fetches += 1
+
+    t_exec_start = time.perf_counter()
+    call = run_ingest_series(
+        request,
+        repo_root=runtime.repo_root,
+        fetcher=runtime.fetcher,
+        approved=approved_external_fetch,
+        ocr_engine=runtime.ocr_engine,
+    )
+    executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
+    total_ms = (time.perf_counter() - t_start) * 1000.0
+    return ActionOutcome(
+        observation=_observation(
+            action,
+            step_index=step_index,
+            status=call.result.status,
+            summary=call.result.summary,
+            error_code=call.result.error_code,
+            warnings_tr=tuple(call.result.warnings_tr),
+            artifact_ids=tuple(call.result.artifact_ids),
+            sources=tuple(call.result.sources),
+            planned_ms=planned_ms,
+            executed_ms=executed_ms,
+            total_ms=total_ms,
+        ),
+        active=active,
+        approval_request=call.approval_request,
     )
 
 
@@ -1169,6 +1253,7 @@ def execute_action(
     planned_ms: float = 0.0,
     table_refs: dict[str, ActiveArtifactRef] | None = None,
     document_refs: dict[str, ArtifactRef] | None = None,
+    approved_external_fetch: bool = False,
 ) -> ActionOutcome:
     """Run one action for real, or refuse it inside an observation."""
     action = _normalise_optional_null_arguments(action)
@@ -1192,6 +1277,7 @@ def execute_action(
         planned_ms=planned_ms,
         table_refs=table_refs or {},
         document_refs=document_refs or {},
+        approved_external_fetch=approved_external_fetch,
     )
     # A call rejected purely on its own arguments never ran -- its
     # fingerprint must stay free so a corrected retry of the same step is
@@ -1199,7 +1285,10 @@ def execute_action(
     # sent an operator-specific field to the wrong operator, was refused
     # with `arguments_invalid`, and the very next (corrected) attempt was
     # then blocked as "already tried" by this same bookkeeping.
-    if outcome.observation.error_code != "arguments_invalid":
+    if (
+        outcome.observation.error_code != "arguments_invalid"
+        and outcome.observation.status is not ExecutionStatus.WAITING
+    ):
         budget.spent_fingerprints = (*budget.spent_fingerprints, fingerprint)
         budget.spent_fingerprint_steps = {
             **budget.spent_fingerprint_steps,
@@ -1220,10 +1309,22 @@ def _dispatch(
     planned_ms: float,
     table_refs: dict[str, ActiveArtifactRef],
     document_refs: dict[str, ArtifactRef],
+    approved_external_fetch: bool = False,
 ) -> ActionOutcome:
     if action.action == "lakehouse":
         return _lakehouse_outcome(
-            action, step_index=step_index, runtime=runtime, run_id=run_id, planned_ms=planned_ms
+            action, step_index=step_index, runtime=runtime, run_id=run_id, active=active,
+            planned_ms=planned_ms,
+        )
+    if action.action == "ingest_series":
+        return _ingest_series_outcome(
+            action,
+            step_index=step_index,
+            active=active,
+            runtime=runtime,
+            budget=budget,
+            approved_external_fetch=approved_external_fetch,
+            planned_ms=planned_ms,
         )
     if action.action == "web_search":
         return _web_search_outcome(

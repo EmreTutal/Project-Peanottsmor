@@ -28,7 +28,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .common import Frequency, MeasureType, TrustLevel
+from .common import CumulationType, Frequency, MeasureType, ResetFrequency, TrustLevel
 
 
 class CatalogResolutionRef(BaseModel):
@@ -176,6 +176,8 @@ class TableColumn(BaseModel):
     unit: str
     measure_type: MeasureType
     frequency: Frequency
+    cumulation: CumulationType = CumulationType.NONE
+    reset_frequency: ResetFrequency = ResetFrequency.NONE
     aggregation_rule: str
 
 

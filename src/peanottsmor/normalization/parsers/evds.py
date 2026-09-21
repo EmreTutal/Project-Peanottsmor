@@ -2,6 +2,7 @@
 
 EVDS returns one item per observation date and names each value column after
 the series code with dots replaced by underscores (`TP.KTF12` -> `TP_KTF12`).
+One response may carry many series; they share the item dates.
 
 The native frequency is preserved. A weekly rate stays weekly here; turning it
 into a monthly figure is a curated-layer transform with its own recorded policy,
@@ -11,7 +12,8 @@ not something a parser may do quietly.
 from __future__ import annotations
 
 import json
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Sequence
 
 from ...contracts import Frequency, Observation, QualityStatus, Source
 from .common import (
@@ -19,6 +21,7 @@ from .common import (
     month_bounds,
     parse_number,
     parse_source_date,
+    quarter_bounds,
     week_bounds,
 )
 
@@ -26,8 +29,18 @@ from .common import (
 GRAIN_FREQUENCIES: dict[str, tuple[Frequency, ...]] = {
     "day": (Frequency.DAILY, Frequency.WEEKLY),
     "month": (Frequency.MONTHLY, Frequency.QUARTERLY),
+    "quarter": (Frequency.QUARTERLY,),
     "year": (Frequency.YEARLY,),
 }
+
+
+@dataclass(frozen=True)
+class SeriesSpec:
+    """One series to read out of a (possibly multi-series) response."""
+
+    series_id: str
+    series_code: str
+    unit: str
 
 
 def value_column(series_code: str) -> str:
@@ -52,8 +65,77 @@ def parse_series_response(
     made from the data. The parser checks that the source's date granularity can
     actually carry that frequency and refuses the file when it cannot.
     """
+    return _parse_column(
+        _items(content),
+        ingest_id=ingest_id,
+        snapshot_id=snapshot_id,
+        spec=SeriesSpec(series_id=series_id, series_code=series_code, unit=unit),
+        frequency=frequency,
+        week_anchor=week_anchor,
+    )
+
+
+def parse_multi_series_response(
+    *,
+    content: bytes,
+    ingest_id: str,
+    snapshot_id: str,
+    series: Sequence[SeriesSpec],
+    frequency: Frequency,
+    week_anchor: str = "end",
+) -> list[Observation]:
+    """All series of one response, parsed once, in request order.
+
+    Every series is held to the single-series rules; one malformed column
+    refuses the whole response rather than publishing the others around it.
+    """
+    if not series:
+        raise ParseError("En az bir seri gerekir")
     items = _items(content)
-    column = value_column(series_code)
+    observations: list[Observation] = []
+    for spec in series:
+        observations.extend(
+            _parse_column(
+                items,
+                ingest_id=ingest_id,
+                snapshot_id=snapshot_id,
+                spec=spec,
+                frequency=frequency,
+                week_anchor=week_anchor,
+            )
+        )
+    return observations
+
+
+def _period(observed, grain: str, frequency: Frequency, week_anchor: str) -> tuple[str, str]:
+    if frequency not in GRAIN_FREQUENCIES.get(grain, ()):
+        raise ParseError(
+            f"{observed.isoformat()} tarihi {grain!r} çözünürlüğünde; "
+            f"{frequency.value!r} frekansı bu kaynaktan doğrulanamaz"
+        )
+    if frequency is Frequency.WEEKLY:
+        return week_bounds(observed, anchor=week_anchor)
+    if frequency is Frequency.DAILY:
+        return observed.isoformat(), observed.isoformat()
+    if frequency is Frequency.MONTHLY:
+        return month_bounds(observed.year, observed.month)
+    if frequency is Frequency.QUARTERLY:
+        return quarter_bounds(observed.year, observed.month)
+    if frequency is Frequency.YEARLY:
+        return f"{observed.year:04d}-01-01", f"{observed.year:04d}-12-31"
+    raise ParseError(f"{frequency.value!r} frekansı için dönem kuralı tanımlı değil")
+
+
+def _parse_column(
+    items: list[Any],
+    *,
+    ingest_id: str,
+    snapshot_id: str,
+    spec: SeriesSpec,
+    frequency: Frequency,
+    week_anchor: str,
+) -> list[Observation]:
+    column = value_column(spec.series_code)
     observations: list[Observation] = []
     seen_periods: set[str] = set()
 
@@ -65,25 +147,7 @@ def parse_series_response(
                 f"{index}. gözlemde {column!r} sütunu yok; bulunanlar: {sorted(item)}"
             )
         observed, grain = parse_source_date(item.get("Tarih"))
-        if frequency not in GRAIN_FREQUENCIES.get(grain, ()):
-            raise ParseError(
-                f"{observed.isoformat()} tarihi {grain!r} çözünürlüğünde; "
-                f"{frequency.value!r} frekansı bu kaynaktan doğrulanamaz"
-            )
-
-        if frequency is Frequency.WEEKLY:
-            period_start, period_end = week_bounds(observed, anchor=week_anchor)
-        elif frequency is Frequency.DAILY:
-            period_start = period_end = observed.isoformat()
-        elif frequency is Frequency.MONTHLY:
-            period_start, period_end = month_bounds(observed.year, observed.month)
-        elif frequency is Frequency.YEARLY:
-            period_start = f"{observed.year:04d}-01-01"
-            period_end = f"{observed.year:04d}-12-31"
-        else:
-            raise ParseError(
-                f"{frequency.value!r} frekansı için dönem kuralı tanımlı değil"
-            )
+        period_start, period_end = _period(observed, grain, frequency, week_anchor)
 
         if period_start in seen_periods:
             raise ParseError(f"Aynı dönem birden çok gözlemde: {period_start}")
@@ -92,13 +156,14 @@ def parse_series_response(
         value = parse_number(item[column])
         observations.append(
             Observation(
-                series_id=series_id,
+                series_id=spec.series_id,
                 source=Source.EVDS,
                 period_start=period_start,
                 period_end=period_end,
                 frequency=frequency,
                 value=value,
-                unit=unit,
+                reported_value=value,
+                unit=spec.unit,
                 dimensions={},
                 snapshot_id=snapshot_id,
                 source_ref=f"{ingest_id}:items[{index}].{column}",
