@@ -274,6 +274,7 @@ def _lakehouse_outcome(
     step_index: int,
     runtime: ToolRuntime,
     run_id: str,
+    active: LoadedArtifact | None = None,
     planned_ms: float = 0.0,
 ) -> ActionOutcome:
     t_start = time.perf_counter()
@@ -302,7 +303,9 @@ def _lakehouse_outcome(
         repo_root=runtime.repo_root,
         run_id=run_id,
         store=runtime.artifact_store,
-        parent=None,
+        # Only an extension continues the active table; a plain lakehouse call
+        # starts a new one, exactly as before.
+        parent=active.ref if request.extend_active and active is not None else None,
     )
     result = call.result
     executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
@@ -910,7 +913,12 @@ def _dispatch(
         )
     if action.action == "lakehouse":
         return _lakehouse_outcome(
-            action, step_index=step_index, runtime=runtime, run_id=run_id, planned_ms=planned_ms
+            action,
+            step_index=step_index,
+            runtime=runtime,
+            run_id=run_id,
+            active=active,
+            planned_ms=planned_ms,
         )
     if action.action == "web_search":
         return _web_search_outcome(

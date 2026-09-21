@@ -61,7 +61,10 @@ TOOL_CAPABILITIES: dict[ToolActionName, ToolCapability] = {
     ),
     "lakehouse": ToolCapability(
         action="lakehouse",
-        description_tr="Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir.",
+        description_tr=(
+            "Kayıtlı seri id'lerini ve ay aralığını lakehouse'tan tek tabloya getirir; "
+            "extend_active=true ile aktif tabloyu koruyup seriyi yeni sütun olarak ekler."
+        ),
         params_model=LakehouseToolRequest,
         requires_active_table=False,
         produces=frozenset({"table", "evidence"}),
@@ -185,6 +188,10 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "start_month": "YYYY-MM",
         "end_month": "YYYY-MM",
         "entity": "panel serisiyse il/varlık adı; değilse null",
+        "extend_active": (
+            "true ise aktif tablo korunur ve series_ids yeni sütun olarak ay "
+            "anahtarıyla eklenir (pencere aktif tablonunkidir); false/yoksa yeni tablo kurulur"
+        ),
     },
     "web_search": {
         "query": "arama sorgusu, en az 3 karakter",
