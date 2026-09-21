@@ -60,7 +60,13 @@ def verify_recompute(data: VerificationInput) -> VerificationCheck:
         )
 
     try:
-        window = _window(data.table_rows, column, spec["start"], spec["end"])
+        window = _window(
+            data.table_rows,
+            column,
+            spec["start"],
+            spec["end"],
+            spec["frequency"],
+        )
     except ValueError as exc:
         return failed(RECOMPUTE_ID, rule, failure_code="window_unreadable", observed=str(exc))
     values = [value for _, _, value in window]
@@ -298,7 +304,9 @@ def verify_flag_column_wellformed(data: VerificationInput) -> VerificationCheck:
             )
         if flag == "1":
             try:
-                flagged.append((_month_key(row), score))
+                flagged.append(
+                    (_period_key(row, str(data.summary.get("frequency", "monthly"))), score)
+                )
             except ValueError as exc:
                 return failed(
                     FLAG_COLUMN_ID, rule, failure_code="month_keys_unreadable", observed=str(exc)
@@ -364,6 +372,7 @@ def _summary_spec(summary: dict[str, object]) -> dict[str, object]:
         "per_regime": flag("per_regime"),
         "start": text("start_month"),
         "end": text("end_month"),
+        "frequency": str(summary.get("frequency", "monthly")),
         "n_observations": count("n_observations"),
         "n_anomalies": count("n_anomalies"),
         "anomalies": anomalies,
@@ -371,11 +380,15 @@ def _summary_spec(summary: dict[str, object]) -> dict[str, object]:
 
 
 def _window(
-    rows: tuple[dict[str, object], ...], column: str, start: str, end: str
+    rows: tuple[dict[str, object], ...],
+    column: str,
+    start: str,
+    end: str,
+    frequency: str,
 ) -> list[tuple[int, str, float]]:
     window: list[tuple[int, str, float]] = []
     for index, row in enumerate(rows):
-        month = _month_key(row)
+        month = _period_key(row, frequency)
         if not start <= month <= end:
             continue
         if column not in row:
@@ -443,10 +456,16 @@ def _cell_text(value: object) -> str:
     return str(value)
 
 
-def _month_key(row: dict[str, object]) -> str:
+def _period_key(row: dict[str, object], frequency: str = "monthly") -> str:
     """`2021-01-01` or `2021-01` -> `2021-01`, from `month_start` or `period`."""
     for key in ("month_start", "period"):
         raw = row.get(key)
         if isinstance(raw, str) and len(raw) >= 7:
-            return raw[:7]
+            return raw if frequency in {"daily", "weekly"} else raw[:7]
     raise ValueError(f"ay anahtarı okunamadı: {row.get('month_start', row.get('period'))!r}")
+
+
+def _month_key(row: dict[str, object]) -> str:
+    """Backward-compatible monthly key used by older focused tests."""
+
+    return _period_key(row)

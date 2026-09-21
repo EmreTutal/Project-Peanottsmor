@@ -159,6 +159,26 @@ class CompletionGate:
 
         if can_be_ok:
             answer_tr = compose_answer_tr(plan, observations, tuple(unique_claims))
+            # An evidence-only plan can verify that a source/artifact exists
+            # without producing anything that can safely be said to the user.
+            # Returning OK with an empty answer is therefore a false success:
+            # the requested value or comparison may never have been extracted.
+            has_verified_output_artifact = any(
+                deliverable_statuses.get(deliverable.id) == "verified"
+                and deliverable.kind in {"table", "chart", "report"}
+                for deliverable in plan.deliverables
+                if deliverable.required
+            )
+            if not answer_tr.strip() and not has_verified_output_artifact:
+                return self._format_incomplete(
+                    status=ExecutionStatus.INCONCLUSIVE,
+                    error_code="deliverable_not_verified",
+                    plan=plan,
+                    observations=observations,
+                    unique_claims=unique_claims,
+                    warnings_tr=warnings_tr,
+                    deliverable_statuses=deliverable_statuses,
+                )
             return CompletionGateOutcome(
                 status=ExecutionStatus.OK,
                 error_code=None,

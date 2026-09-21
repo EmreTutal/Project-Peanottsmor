@@ -128,6 +128,63 @@ def test_plan_and_revise_plan_parse() -> None:
     assert action_rev.reason_code == "data_limitation"
 
 
+def test_complete_plan_with_omitted_discriminator_is_canonicalised() -> None:
+    raw = json.dumps(
+        {
+            "thought_tr": "Plan kuruyorum",
+            "goal_tr": "Plan",
+            "plan": {
+                "question_summary_tr": "Test sorusu",
+                "deliverables": [
+                    {"id": "d1", "description_tr": "Tablo", "kind": "table"}
+                ],
+                "steps": [
+                    {
+                        "id": "s1",
+                        "tool": "lakehouse",
+                        "purpose_tr": "Tabloyu getir",
+                        "outputs_for": ["d1"],
+                    }
+                ],
+            },
+        }
+    )
+
+    action = parse_agent_action(raw)
+
+    assert isinstance(action, PlanAgentAction)
+    assert action.plan.steps[0].id == "s1"
+
+
+def test_tool_style_arguments_key_around_a_complete_plan_is_canonicalised() -> None:
+    raw = json.dumps(
+        {
+            "action": "plan",
+            "thought_tr": "Plan kuruyorum",
+            "goal_tr": "Plan",
+            "arguments": {
+                "question_summary_tr": "Test sorusu",
+                "deliverables": [
+                    {"id": "d1", "description_tr": "Tablo", "kind": "table"}
+                ],
+                "steps": [
+                    {
+                        "id": "s1",
+                        "tool": "lakehouse",
+                        "purpose_tr": "Tabloyu getir",
+                        "outputs_for": ["d1"],
+                    }
+                ],
+            },
+        }
+    )
+
+    action = parse_agent_action(raw)
+
+    assert isinstance(action, PlanAgentAction)
+    assert action.plan.deliverables[0].id == "d1"
+
+
 def test_analysis_plan_rejects_duplicate_ids() -> None:
     # Duplicate deliverable ID
     with pytest.raises(Exception):

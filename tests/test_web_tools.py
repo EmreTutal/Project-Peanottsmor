@@ -195,3 +195,39 @@ def test_web_url_publishes_redacted_redirect_chain(tmp_path: Path) -> None:
     assert metadata["redirect_chain"]
     assert "FINALSECRET" not in metadata["source"]["url"]
     assert "FINALSECRET" not in "".join(call.result.sources)
+
+
+def test_web_url_image_ocr_markup_table_becomes_a_structured_table(tmp_path: Path) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "web" / "q19_total_credit.png"
+    url = "https://fixture.test/credit.png"
+
+    class ImageTransport:
+        def get(self, requested: str, **kwargs: object) -> TransportResponse:
+            return TransportResponse(
+                status=200, headers={"Content-Type": "image/png"}, body=fixture.read_bytes()
+            )
+
+    class TableOcr:
+        name = "fixture-ocr"
+
+        def extract(self, image_bytes: bytes, *, media_type: str) -> str:
+            return (
+                "<|det|>table [36, 288, 967, 848]<|/det|><table>"
+                "<tr><td>Dönem</td><td>Toplam</td></tr>"
+                "<tr><td>2025 Aralık</td><td>23.122.195</td></tr></table>"
+            )
+
+    store = ArtifactStore(tmp_path, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
+    call = run_web_url(
+        WebUrlArgs(url=url, expected_content_hint="image"),
+        fetcher=SafeFetcher(transport=ImageTransport(), test_allowed_urls=frozenset({url})),
+        store=store,
+        run_id="ocr_table",
+        ocr_engine=TableOcr(),
+    )
+
+    assert call.parsed is not None
+    [table] = call.parsed.tables
+    assert table.name == "ocr_table_1"
+    assert table.rows[1][1].value == "23.122.195"
+    assert table.rows[1][1].locator == "ocr/table[1]/r2c2"

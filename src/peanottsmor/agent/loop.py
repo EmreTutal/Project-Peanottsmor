@@ -10,17 +10,19 @@ All claims and warnings are bound to deliverables and deduplicated.
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, get_args
+from urllib.parse import urlsplit, urlunsplit
 
 from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
 from ..evidence.artifacts import LoadedArtifact
 from .completion import CompletionGate
 from .context import active_metadata
-from .deliverables import compute_deliverable_statuses
+from .deliverables import compute_deliverable_statuses, produced_real_output
 from .contracts import (
     AgentActionError,
     AgentActionName,
@@ -132,6 +134,75 @@ def _register_outcome(
         return True
     budget.consecutive_unproductive += 1
     return budget.consecutive_unproductive < budget.max_consecutive_unproductive
+
+
+#: Tools that transform the active table in place, so their output keeps its lineage.
+_ACTIVE_TABLE_TOOLS = frozenset({"compute", "anomaly", "change_detection", "causality"})
+
+_QUESTION_URL = re.compile(r"https?://[^\s<>\"'«»]+", re.IGNORECASE)
+
+
+def _normalise_url(url: str) -> str:
+    parts = urlsplit(url.strip())
+    return urlunsplit(
+        (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query, "")
+    )
+
+
+def requested_source_urls(question_tr: str) -> tuple[str, ...]:
+    """URLs the person named in the question, in order, trailing punctuation removed.
+
+    A named source is part of the request: answering from other data (a
+    registered series standing in for the linked spreadsheet, say) answers a
+    different question, however correct its numbers are.
+    """
+
+    found = (match.rstrip(".,;:!?)]}") for match in _QUESTION_URL.findall(question_tr))
+    return tuple(dict.fromkeys(_normalise_url(url) for url in found if url))
+
+
+def _retroactive_deliverable_error(
+    old_plan: AnalysisPlan,
+    new_plan: AnalysisPlan,
+    verified_deliverable_ids: set[str],
+    completed_step_ids: set[str],
+) -> str | None:
+    """Refuse a revision that would verify an unmet request after the fact.
+
+    Deleting a required deliverable is already refused; these are the two
+    quieter ways to reach the same false success. Changing an unverified
+    deliverable's `kind` (a requested table becoming mere `evidence`) lowers
+    what counts as delivered, and binding it to a step that has already run
+    credits output produced for something else. Both were measured live: an
+    image-extraction table was re-declared as evidence of the fetch step and
+    the run answered OK without the image ever being read.
+    """
+
+    old_deliverables = {d.id: d for d in old_plan.deliverables}
+    old_bindings = {
+        step.id: set(step.outputs_for) for step in old_plan.steps
+    }
+    for deliverable in new_plan.deliverables:
+        previous = old_deliverables.get(deliverable.id)
+        if previous is None or deliverable.id in verified_deliverable_ids:
+            continue
+        if previous.required and deliverable.kind != previous.kind:
+            return (
+                f"Henüz doğrulanmamış zorunlu teslimin ({deliverable.id!r}) türü "
+                f"{previous.kind!r} iken {deliverable.kind!r} yapılamaz; teslimi üreten "
+                "adımı çalıştır ya da eksik kaldığını bildir."
+            )
+    for step in new_plan.steps:
+        if step.id not in completed_step_ids:
+            continue
+        newly_bound = set(step.outputs_for) - old_bindings.get(step.id, set())
+        retroactive = sorted(newly_bound - verified_deliverable_ids)
+        if retroactive:
+            return (
+                f"Tamamlanmış adım {step.id!r}, sonradan eklenen teslim(ler)i "
+                f"({', '.join(retroactive)}) karşılayamaz; bu teslim için yeni bir adım planla."
+            )
+    return None
 
 
 def _parse_failure_observation(
@@ -283,8 +354,25 @@ def run_agent(
     documents: list[ArtifactRef] = []
     presentations: list[ArtifactRef] = []
     verified_claims: list[VerifiedClaimRef] = []
+    # Steps that ran successfully at least once (what the planner is shown,
+    # and what a revision may not re-bind), and the subset closed to further
+    # calls because they produced their deliverables. A step bound to no
+    # deliverable is exploratory and never closes: paging through a
+    # document's links under it must not need a plan revision per page.
     completed_step_ids: set[str] = set()
+    closed_step_ids: set[str] = set()
     verified_deliverable_ids: set[str] = set()
+    requested_urls = requested_source_urls(question_tr)
+    # A named source counts as used only when the answer rests on it: a
+    # verified statement derived from its content (quoted passages, or a
+    # computation whose inputs trace back to a table extracted from it).
+    # Downloading it, or extracting it and then answering from other data,
+    # is not use. With no verified statement at all, the extracted table
+    # itself is the answer. `named_artifacts` carries that lineage forward.
+    requested_document_refs: dict[str, str] = {}
+    named_artifacts: dict[str, set[str]] = {}
+    named_extractions: set[str] = set()
+    used_urls: set[str] = set()
 
     active: LoadedArtifact | None = None
     # Short refs (`t1`, `t2`, ...) every published table gets, so a later
@@ -572,6 +660,11 @@ def run_agent(
                                     "isteğe bağlı (required=False) yapılamaz."
                                 )
                                 break
+                if is_valid:
+                    err_msg = _retroactive_deliverable_error(
+                        current_plan, action.plan, verified_deliverable_ids, completed_step_ids
+                    )
+                    is_valid = err_msg is None
 
             if not is_valid:
                 obs = AgentObservation(
@@ -630,7 +723,9 @@ def run_agent(
                 for d in current_plan.deliverables
                 if d.required and statuses.get(d.id) != "verified"
             ]
-            if not missing:
+            satisfied = used_urls if verified_claims else used_urls | named_extractions
+            unused_sources = [url for url in requested_urls if url not in satisfied]
+            if not missing and not unused_sources:
                 # `finish()` itself only emits a `stage="done"` event, which
                 # carries no `action` and is invisible as a transcript line
                 # (`step_line_tr` needs both `status` and `action`) -- the
@@ -651,27 +746,37 @@ def run_agent(
                 _record(observations, emit)
                 return finish("answer")
 
-            missing_ids = ", ".join(d.id for d in missing)
+            if missing:
+                error_code = "deliverable_not_verified"
+                warning = (
+                    f"Şu zorunlu teslimler henüz doğrulanmadı: {', '.join(d.id for d in missing)}. "
+                    "Bunları üreten adımları çalıştırın, ya da acceptance "
+                    "alanlarını adımların gerçekte ürettiği sütun adlarıyla "
+                    "eşleşecek şekilde revize edin."
+                )
+            else:
+                error_code = "requested_source_not_used"
+                warning = (
+                    "Soruda verilen kaynağın içeriği henüz sonuca girmedi: "
+                    f"{', '.join(unused_sources)}. Kaynağı web_url ile açıp document "
+                    "extract/excerpt ile okuyun; cevap bu kaynağa dayanmalı. Açılamıyor veya "
+                    "okunamıyorsa başka veriyle cevaplamak yerine stop ile durumu bildirin."
+                )
             obs = AgentObservation(
                 step_index=step_index,
                 action="answer",
                 thought_tr=action.thought_tr,
                 goal_tr=action.goal_tr,
                 status=ExecutionStatus.INVALID,
-                error_code="deliverable_not_verified",
-                warnings_tr=(
-                    f"Şu zorunlu teslimler henüz doğrulanmadı: {missing_ids}. "
-                    "Bunları üreten adımları çalıştırın, ya da acceptance "
-                    "alanlarını adımların gerçekte ürettiği sütun adlarıyla "
-                    "eşleşecek şekilde revize edin.",
-                ),
+                error_code=error_code,
+                warnings_tr=(warning,),
                 planned_ms=planned_ms,
                 total_ms=planned_ms,
             )
             observations.append(obs)
             _record(observations, emit)
             if not _register_outcome(budget, obs):
-                return finish("action_invalid", fallback_error_code="deliverable_not_verified")
+                return finish("action_invalid", fallback_error_code=error_code)
             continue
 
         if not isinstance(action, ToolAgentAction):
@@ -695,7 +800,7 @@ def run_agent(
         # Step validation against current plan
         assert current_plan is not None
         step_valid, step_err = validate_plan_step(
-            action, current_plan, completed_step_ids, verified_deliverable_ids
+            action, current_plan, closed_step_ids, verified_deliverable_ids
         )
         if not step_valid:
             obs = AgentObservation(
@@ -740,8 +845,36 @@ def run_agent(
             table_refs=table_refs,
             document_refs=document_refs,
         )
+        prior_active_id = active.ref.artifact_id if active is not None else None
         active = outcome.active
         observations.append(outcome.observation)
+        if outcome.observation.status is ExecutionStatus.OK:
+            if action.action == "document":
+                derived_from = (
+                    {requested_document_refs[action.arguments["input_ref"]]}
+                    if action.arguments.get("input_ref") in requested_document_refs
+                    else set()
+                )
+            elif action.action in ("sql", "correlation", "visualize"):
+                inputs = action.arguments.get("inputs") or [action.arguments.get("input_ref")]
+                derived_from = {
+                    url
+                    for ref in inputs
+                    if ref in table_refs
+                    for url in named_artifacts.get(table_refs[ref].artifact_id, ())
+                }
+            elif action.action in _ACTIVE_TABLE_TOOLS:
+                derived_from = set(named_artifacts.get(prior_active_id or "", ()))
+            else:
+                derived_from = set()
+            if derived_from and outcome.observation.verified_answer_tr:
+                used_urls.update(derived_from)
+            if derived_from and outcome.published_table is not None:
+                named_artifacts.setdefault(outcome.published_table.artifact_id, set()).update(
+                    derived_from
+                )
+                if action.action == "document":
+                    named_extractions.update(derived_from)
         assert current_plan is not None
         if outcome.published_table is not None:
             published_tables[outcome.published_table.artifact_id] = outcome.published_table
@@ -755,15 +888,41 @@ def run_agent(
         if outcome.document is not None:
             documents.append(outcome.document)
             new_document_ref = _assign_document_ref(outcome.document)
+            requested_url = (
+                _normalise_url(action.arguments["url"])
+                if action.action == "web_url" and isinstance(action.arguments.get("url"), str)
+                else None
+            )
+            if requested_url in requested_urls:
+                requested_document_refs[new_document_ref] = requested_url
             observations[-1] = observations[-1].model_copy(
                 update={"document_ref": new_document_ref}
             )
         presentations.extend(outcome.artifacts)
 
-        if outcome.observation.status is ExecutionStatus.OK:
+        verified_outcome = (
+            outcome.observation.status is ExecutionStatus.OK
+            or (
+                outcome.observation.status is ExecutionStatus.INCONCLUSIVE
+                and outcome.observation.verified_answer_tr is not None
+            )
+        )
+        deliverable_kinds = {d.id: d.kind for d in current_plan.deliverables}
+        produced_deliverables = [
+            deliv_id
+            for deliv_id in action.outputs_for
+            if produced_real_output(outcome.observation, deliverable_kinds.get(deliv_id, ""))
+        ]
+        if verified_outcome:
+            # A step is complete once it produced what it is bound to. An
+            # exploratory call under the same step (document inspect/excerpt,
+            # one page of a paged read) leaves it open, so the producing call
+            # that follows needs no plan revision.
             completed_step_ids.add(action.planned_step_id)
+            if produced_deliverables:
+                closed_step_ids.add(action.planned_step_id)
+            verified_deliverable_ids.update(produced_deliverables)
             for deliv_id in action.outputs_for:
-                verified_deliverable_ids.add(deliv_id)
                 if outcome.observation.verified_answer_tr:
                     if outcome.published_table is not None:
                         art_id = outcome.published_table.artifact_id
@@ -792,9 +951,9 @@ def run_agent(
         _record(observations, emit)
 
         # A tool step reaches here only after `validate_plan_step` confirmed
-        # its `planned_step_id` is in the plan and not in `completed_step_ids`
-        # -- so any `OK` outcome here is, by construction, a planned step
-        # completed for the first time. Narrowing "productive" further, as
+        # its `planned_step_id` is in the plan and not in `closed_step_ids`
+        # -- so any `OK` outcome here is, by construction, progress on an
+        # open planned step. Narrowing "productive" further, as
         # this used to (requiring a newly-verified deliverable or a produced
         # column matching a required `output_column`), had no real target: it
         # excluded every successful step whose deliverable had no
@@ -805,7 +964,9 @@ def run_agent(
         # ended the run with `execution_failed`. `_register_outcome`'s own
         # default (`is_productive=None` -> `status is OK`) is exactly this
         # rule, so no override is passed here at all.
-        if not _register_outcome(budget, outcome.observation):
+        if not _register_outcome(
+            budget, outcome.observation, is_productive=verified_outcome
+        ):
             return finish(
                 "execution_failed",
                 fallback_error_code=outcome.observation.error_code or "execution_failed",

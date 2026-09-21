@@ -4,6 +4,7 @@ and the ready slice of the series catalog.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -169,6 +170,54 @@ def _format_property_description(
     return prefix
 
 
+def _references_nested_type(schema: dict[str, Any]) -> bool:
+    return '"$ref"' in json.dumps(schema)
+
+
+def _schema_type_tr(schema: dict[str, Any]) -> str:
+    """A compact type expression for one JSON-schema node."""
+
+    if "$ref" in schema:
+        return schema["$ref"].rsplit("/", 1)[-1]
+    if "const" in schema:
+        return json.dumps(schema["const"], ensure_ascii=False)
+    if "enum" in schema:
+        return "|".join(str(value) for value in schema["enum"])
+    branches = schema.get("oneOf") or schema.get("anyOf")
+    if branches:
+        return " | ".join(
+            _schema_type_tr(branch) for branch in branches if branch.get("type") != "null"
+        )
+    if schema.get("type") == "array":
+        return f"[{_schema_type_tr(schema.get('items', {}))}, ...]"
+    return str(schema.get("type", "any"))
+
+
+def _nested_types_tr(schema: dict[str, Any]) -> dict[str, str]:
+    """Every nested type a tool's arguments reference, rendered from `$defs`.
+
+    A field typed as a nested model (a predicate tree, an operand) is
+    otherwise shown to the planner only by its prose description, which left
+    it guessing the shape: measured live, `conditional_flag` predicates came
+    back without their `kind` discriminator and with `<` instead of `lt`.
+    A `const` field (a discriminator) is always shown as required, since the
+    union cannot be resolved without it; other optional fields end in `?`.
+    """
+
+    rendered: dict[str, str] = {}
+    for name, definition in schema.get("$defs", {}).items():
+        if "enum" in definition:
+            rendered[name] = _schema_type_tr(definition)
+            continue
+        required = set(definition.get("required", ()))
+        parts = []
+        for field, field_schema in definition.get("properties", {}).items():
+            optional = field not in required and "const" not in field_schema
+            parts.append(f"{field}{'?' if optional else ''}: {_schema_type_tr(field_schema)}")
+        rendered[name] = "{" + ", ".join(parts) + "}"
+    return rendered
+
+
 def _build_action_menu() -> dict[str, dict[str, object]]:
     menu: dict[str, dict[str, object]] = {}
     for action_name, capability in TOOL_REGISTRY.items():
@@ -185,6 +234,8 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             fields[prop_name] = _format_property_description(
                 prop_name, base_desc, enums, default, is_req
             )
+            if not enums and _references_nested_type(prop_schema):
+                fields[prop_name] += f"; tip: {_schema_type_tr(prop_schema)}"
 
         menu[action_name] = {
             "aciklama": capability.description_tr,
@@ -211,6 +262,9 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             },
             "alanlar": fields,
         }
+        nested_types = _nested_types_tr(schema)
+        if nested_types:
+            menu[action_name]["tipler"] = nested_types
 
     # Control actions
     menu["plan"] = {

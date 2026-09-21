@@ -103,6 +103,7 @@ _TRANSFORM_TR = {
 }
 
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_PERIOD = re.compile(r"^\d{4}-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?$")
 
 
 def render_change_point(
@@ -194,7 +195,7 @@ def render_anomaly(
         raise ValueError("özet aykırı ay listesi eksik")
     items: list[str] = []
     for index, entry in enumerate(listed, start=1):
-        month = _month(values, f"anomaly_{index}_month")
+        month = _period(values, f"anomaly_{index}_month")
         score = _number(values, f"anomaly_{index}_score")
         direction = _DIRECTION_TR.get(str(entry.get("direction")) if isinstance(entry, dict) else "")
         if direction is None:
@@ -353,6 +354,13 @@ def _month(values: dict[str, VerifiedValue], name: str) -> str:
     item = values.get(name)
     if item is None or not isinstance(item.value, str) or not _MONTH.match(item.value):
         raise ValueError(f"Doğrulanmış ay eksik: {name}")
+    return item.value
+
+
+def _period(values: dict[str, VerifiedValue], name: str) -> str:
+    item = values.get(name)
+    if item is None or not isinstance(item.value, str) or not _PERIOD.match(item.value):
+        raise ValueError(f"Doğrulanmış dönem eksik: {name}")
     return item.value
 
 

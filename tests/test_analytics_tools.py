@@ -170,3 +170,41 @@ def test_a_lakehouse_produced_table_is_accepted_with_its_period_key() -> None:
     assert call.payload.evidence["series_ids"] == [NPL]
     assert f"regime_{npl_column}" in call.payload.table_rows[0]
     assert call.report is not None and call.report.safe_to_synthesize
+
+
+def test_native_weekly_lakehouse_table_passes_anomaly_and_its_verifiers() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        store = ArtifactStore(
+            ROOT,
+            artifact_root=Path(directory) / "artifacts",
+            temp_root=Path(directory) / "tmp",
+        )
+        lakehouse = run_lakehouse(
+            LakehouseToolRequest(
+                series_ids=("bddk.total_credit.weekly", "bddk.total_deposits.weekly"),
+                start_month="2024-07",
+                end_month="2026-06",
+                target_frequency="weekly",
+            ),
+            catalog=load_catalog(ROOT),
+            repo_root=ROOT,
+            store=store,
+        )
+        assert lakehouse.artifact is not None
+        active = store.load(lakehouse.artifact.active_ref)
+
+        call = run_anomaly(
+            {
+                "column": "bddk_total_credit_weekly",
+                "start_month": "2024-07",
+                "end_month": "2026-06",
+            },
+            repo_root=ROOT,
+            active=active,
+        )
+
+        assert call.result.status in {ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE}
+        assert call.result.error_code is None
+        assert call.result.summary["frequency"] == "weekly"
+        assert call.result.summary["n_observations"] == 103
+        assert call.report is not None and call.report.safe_to_synthesize

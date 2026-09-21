@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import shutil
@@ -54,8 +55,10 @@ from peanottsmor.agent.loop import AgentRunResult, run_agent
 from peanottsmor.agent.planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
 from peanottsmor.agent.runtime import ToolRuntime, build_tool_runtime, load_agent_budget
 from peanottsmor.config import Settings
+from peanottsmor.contracts import ActiveArtifactRef, ArtifactRef
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.validation.dataset import file_sha256
+from peanottsmor.web.artifacts import load_web_document
 
 ROOT = Path(__file__).resolve().parents[1]
 LIVE_OPT_IN_VAR = "PEANOTTSMOR_LIVE_MODEL"
@@ -282,12 +285,12 @@ SCENARIOS: tuple[LiveScenario, ...] = (
     LiveScenario(
         "G11", "Search -> fetch -> excerpt; kaynaklı nitel cevap",
         (
-            "BIST 100 endeksinin 2025 yılındaki aylık değişimini şu "
-            "sayfadaki veriden hesapla: https://www.borsaistanbul.com/endeks/xtumy",
-            "https://www.borsaistanbul.com/endeks/xtumy sayfasını kullanarak "
-            "BIST 100'ün 2025'teki ay ay değişimini bul.",
-            "2025 yılı için BIST 100 endeksinin aylık performansını "
-            "https://www.borsaistanbul.com/endeks/xtumy adresinden öğren.",
+            "BIST 100 endeksinin neyi ölçtüğünü ve hangi payları kapsadığını "
+            "web'de araştır; güvenilir bir kaynaktan alıntı yaparak kısaca açıkla.",
+            "Borsa İstanbul'un BIST 100 endeksi nasıl tanımlanıyor? Web'de bir "
+            "kaynak bul, oku ve kaynağını göstererek özetle.",
+            "BIST 100 endeksinin kapsamı ve hesaplama esasları hakkında resmî "
+            "bir web kaynağı ara ve alıntılarla nitel bir özet ver.",
         ),
     ),
     LiveScenario(
@@ -383,13 +386,16 @@ class _MetricsPlanner(MiaAgentPlanner):
         self.total_context_bytes = 0
         self.repairs_attempted = 0
         self.repairs_succeeded = 0
+        self.responses: list[str] = []
 
     def _call(self, messages: list[dict[str, str]]) -> str:
         self.calls += 1
         self.total_context_bytes += sum(len(m["content"].encode("utf-8")) for m in messages)
         started = time.perf_counter()
         try:
-            return super()._call(messages)
+            response = super()._call(messages)
+            self.responses.append(response)
+            return response
         finally:
             self.total_call_ms += (time.perf_counter() - started) * 1000.0
 
@@ -415,10 +421,31 @@ class _ImmediateStopPlanner:
 
 
 def _git_commit() -> str | None:
-    try:
+    """HEAD, plus a digest of uncommitted changes when the tree is dirty.
+
+    Records produced from different uncommitted states must not summarise as
+    one version, so the digest covers the tracked diff and untracked files.
+    """
+
+    def git(*args: str) -> str:
         return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
-        ).strip()
+            ["git", *args], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
+        )
+
+    try:
+        head = git("rev-parse", "HEAD").strip()
+        status = git("status", "--porcelain", "--untracked-files=all")
+        if not status.strip():
+            return head
+        digest = hashlib.sha256()
+        digest.update(git("diff", "HEAD", "--binary").encode("utf-8"))
+        for line in sorted(status.splitlines()):
+            digest.update(line.encode("utf-8"))
+            if line.startswith("??"):
+                path = ROOT / line[3:]
+                if path.is_file():
+                    digest.update(path.read_bytes())
+        return f"{head}+dirty.{digest.hexdigest()[:12]}"
     except (OSError, subprocess.CalledProcessError):
         return None
 
@@ -432,6 +459,64 @@ def _json_error_codes(transcript) -> list[str]:
         if observation.error_code
         and (observation.error_code == "action_invalid" or observation.error_code.startswith("json_"))
     ]
+
+
+def _artifact_snapshots(
+    store: ArtifactStore, artifacts: list[ArtifactRef]
+) -> list[dict[str, Any]]:
+    """Keep enough bounded evidence for T03 correctness/source review.
+
+    Live runs intentionally use a temporary artifact store.  Counts and a
+    terminal ``OK`` status are not enough to check the plan's real-source
+    requirements after that store is removed, so the evaluation record keeps
+    small table/document previews and the verification metadata alongside the
+    immutable refs.  Runtime evaluation files remain git-ignored.
+    """
+
+    snapshots: list[dict[str, Any]] = []
+    for artifact in artifacts:
+        snapshot: dict[str, Any] = {"ref": artifact.model_dump(mode="json")}
+        try:
+            if artifact.kind == "table":
+                loaded = store.load(
+                    ActiveArtifactRef(
+                        artifact_id=artifact.artifact_id,
+                        version=artifact.version,
+                    )
+                )
+                snapshot.update(
+                    {
+                        "columns": list(loaded.columns),
+                        "row_count": len(loaded.rows),
+                        "rows": [dict(row) for row in loaded.rows[:20]],
+                        "evidence": loaded.evidence,
+                    }
+                )
+            elif artifact.kind == "document":
+                document = load_web_document(store, artifact)
+                snapshot.update(
+                    {
+                        "source_url": str(document.source.url),
+                        "document_kind": document.parsed.kind,
+                        "text_preview": document.parsed.text[:12000],
+                        "tables": [
+                            {
+                                "name": table.name,
+                                "row_count": len(table.rows),
+                                "preview": [
+                                    [str(cell.value or "")[:240] for cell in row]
+                                    for row in table.rows[:10]
+                                ],
+                            }
+                            for table in document.parsed.tables[:10]
+                        ],
+                        "links": list(document.parsed.links[:50]),
+                    }
+                )
+        except Exception as exc:
+            snapshot["snapshot_error"] = f"{type(exc).__name__}: {exc}"
+        snapshots.append(snapshot)
+    return snapshots
 
 
 def run_one(
@@ -470,7 +555,14 @@ def run_one(
         except PlannerUnavailableError as exc:
             result = None
             crashed = f"{exc.args[0] if exc.args else 'planner_unavailable'}: {exc}"
+        except Exception as exc:
+            result = None
+            crashed = f"{type(exc).__name__}: {exc}"
         duration_ms = (time.perf_counter() - started) * 1000.0
+
+        artifact_snapshots = (
+            [] if result is None else _artifact_snapshots(store, result.answer.artifacts)
+        )
 
     record: dict[str, Any] = {
         "format_version": 1,
@@ -507,9 +599,15 @@ def run_one(
             "final_status": result.answer.status.value,
             "final_error_code": result.answer.error_code,
             "answer_tr": result.answer.answer_tr,
+            "warnings_tr": result.answer.warnings_tr,
+            "sources": result.answer.sources,
             "artifact_count": len(result.answer.artifacts),
+            "artifacts": artifact_snapshots,
             "source_count": len(result.answer.sources),
             "clarification_pending": result.answer.clarification is not None,
+            "transcript": [
+                observation.model_dump(mode="json") for observation in result.transcript
+            ],
             "tool_calls": tool_calls,
             "tool_call_count": len(tool_calls),
             "argument_error_count": len(argument_errors),
@@ -526,6 +624,7 @@ def run_one(
                 "planner_context_bytes": planner.total_context_bytes,
                 "repairs_attempted": planner.repairs_attempted,
                 "repairs_succeeded": planner.repairs_succeeded,
+                "planner_responses": planner.responses,
             }
         )
     return record
@@ -548,21 +647,35 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     total_json_errors = sum(r.get("json_error_count", 0) for r in ran)
     total_repairs_attempted = sum(r.get("repairs_attempted", 0) for r in ran)
     total_repairs_succeeded = sum(r.get("repairs_succeeded", 0) for r in ran)
-    total_tool_calls = sum(r.get("tool_call_count", 0) for r in ran)
     total_argument_errors = sum(r.get("argument_error_count", 0) for r in ran)
+    total_planner_calls = sum(r.get("planner_calls", 0) for r in ran)
+    commits = sorted({r["commit"] for r in records if r.get("commit")})
+    ok_rate = round(len(ok) / len(ran), 4) if ran else None
+    empty_ok = [r for r in ok if not str(r.get("answer_tr") or "").strip()]
     return {
         "format_version": 1,
-        "commit": records[0]["commit"] if records else None,
+        "commit": commits[0] if len(commits) == 1 else None,
+        "commits": commits,
         "scenarios_attempted": len(records),
         "scenarios_ran": len(ran),
         "scenarios_crashed": len(records) - len(ran),
         "final_status_ok_count": len(ok),
-        "final_status_ok_rate": round(len(ok) / len(ran), 4) if ran else None,
+        "final_status_ok_rate": ok_rate,
+        "empty_ok_count": len(empty_ok),
+        # This is only an automatic safety floor, not a substitute for the
+        # scenario-by-scenario correctness review required by T03. An empty
+        # answer can never be counted as a successful outcome.
+        "target_ok_rate_met": (
+            ok_rate is not None and ok_rate >= 0.9 and not empty_ok
+        ),
         "g01_g04_each_completed_at_least_once": sorted(core_completed) == sorted(core_g01_g04),
         "g01_g04_completed_ids": sorted(core_completed),
         "json_error_count_total": total_json_errors,
+        "planner_call_count_total": total_planner_calls,
         "json_valid_rate": (
-            round(1 - (total_json_errors / max(total_tool_calls + total_json_errors, 1)), 4)
+            round(max(total_planner_calls - total_json_errors, 0) / total_planner_calls, 4)
+            if total_planner_calls
+            else None
         ),
         "argument_error_count_total": total_argument_errors,
         "repairs_attempted_total": total_repairs_attempted,
@@ -601,19 +714,42 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Wire the real runtime/settings but plan with a stub that makes no live call.",
     )
+    parser.add_argument(
+        "--summarize-only",
+        action="store_true",
+        help="Rebuild the aggregate from saved live records without making calls.",
+    )
     return parser.parse_args()
 
 
+def _saved_records(output_dir: Path) -> list[dict[str, Any]]:
+    expected = {
+        (scenario.scenario_id, variation_index)
+        for scenario in SCENARIOS
+        for variation_index in range(1, len(scenario.questions) + 1)
+    }
+    records: list[dict[str, Any]] = []
+    for path in sorted(output_dir.glob("t03_G*_v*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            key = (str(record["scenario_id"]), int(record["variation_index"]))
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            continue
+        if key in expected:
+            records.append(record)
+    return records
+
+
 def main() -> None:
-    if os.environ.get(LIVE_OPT_IN_VAR) != "1":
+    args = _parse_args()
+    if not args.summarize_only and os.environ.get(LIVE_OPT_IN_VAR) != "1":
         raise SystemExit(
             f"{LIVE_OPT_IN_VAR}=1 is required to run this script -- it makes real, "
             "billed calls against the configured MIA_API_KEY and, for G11/G14, a "
             "real SearXNG backend."
         )
-    args = _parse_args()
     settings = Settings.from_env(repo_root=ROOT)
-    if not args.dry_run:
+    if not args.dry_run and not args.summarize_only:
         settings.require_mia_key()
         settings = replace(settings, enable_format_repair=True)
 
@@ -624,9 +760,18 @@ def main() -> None:
             g_id, _, variation = item.partition(":")
             only.add((g_id.strip().upper(), int(variation) if variation else 1))
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir = OUTPUT_DIR / "dry_run" if args.dry_run else OUTPUT_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if args.summarize_only:
+        records = _saved_records(output_dir)
+        summary = _summarize(records)
+        (output_dir / "t03_summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        print(json.dumps(summary, ensure_ascii=False))
+        return
+
     commit = _git_commit()
-    records: list[dict[str, Any]] = []
     for scenario in SCENARIOS:
         for variation_index, question in enumerate(scenario.questions, start=1):
             if only is not None and (scenario.scenario_id, variation_index) not in only:
@@ -636,8 +781,7 @@ def main() -> None:
                 scenario, variation_index, question,
                 settings=settings, dry_run=args.dry_run, commit=commit,
             )
-            records.append(record)
-            out_path = OUTPUT_DIR / f"t03_{scenario.scenario_id}_v{variation_index}.json"
+            out_path = output_dir / f"t03_{scenario.scenario_id}_v{variation_index}.json"
             out_path.write_text(
                 json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
             )
@@ -648,9 +792,10 @@ def main() -> None:
                 flush=True,
             )
 
+    records = _saved_records(output_dir)
     if records:
         summary = _summarize(records)
-        summary_path = OUTPUT_DIR / "t03_summary.json"
+        summary_path = output_dir / "t03_summary.json"
         summary_path.write_text(
             json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

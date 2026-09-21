@@ -25,6 +25,7 @@ from peanottsmor.agent.contracts import (
     PlannedStep,
     ToolAgentAction,
 )
+from peanottsmor.agent.loop import _retroactive_deliverable_error
 from peanottsmor.agent.plan_validation import (
     validate_analysis_plan,
     validate_plan_step,
@@ -287,3 +288,63 @@ def test_tool_capability_produces_mismatch_rejected() -> None:
     valid_step, err_step = validate_plan_step(action, plan, completed_step_ids=set(), verified_deliverables=set())
     assert valid_step is False
     assert "türünde teslim üretemez" in (err_step or "")
+
+
+def _image_plan(*, d1_kind: str = "table", s1_outputs: tuple[str, ...] = ()) -> AnalysisPlan:
+    return AnalysisPlan(
+        question_summary_tr="Görseldeki değeri çıkar",
+        deliverables=(
+            DeliverableSpec(id="d1", description_tr="Görsel tablosu", kind=d1_kind),
+            DeliverableSpec(id="d2", description_tr="Karşılaştırma", kind="summary"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="web_url", purpose_tr="Görseli al", outputs_for=s1_outputs),
+            PlannedStep(
+                id="s2",
+                tool="document",
+                purpose_tr="Tabloyu çıkar",
+                outputs_for=() if s1_outputs else ("d1",),
+            ),
+            PlannedStep(id="s3", tool="sql", purpose_tr="Karşılaştır", outputs_for=("d2",)),
+        ),
+    )
+
+
+def test_revision_cannot_weaken_an_unverified_required_deliverable() -> None:
+    error = _retroactive_deliverable_error(
+        _image_plan(), _image_plan(d1_kind="evidence"), set(), {"s1"}
+    )
+    assert error is not None and "'d1'" in error
+
+
+def test_revision_cannot_credit_an_already_completed_step() -> None:
+    old = _image_plan(d1_kind="evidence")
+    new = _image_plan(d1_kind="evidence", s1_outputs=("d1",))
+    error = _retroactive_deliverable_error(old, new, set(), {"s1"})
+    assert error is not None and "'s1'" in error
+
+
+def test_revision_changing_only_future_steps_is_accepted() -> None:
+    new = _image_plan().model_copy(
+        update={
+            "steps": (
+                *_image_plan().steps[:2],
+                PlannedStep(id="s4", tool="sql", purpose_tr="Yeniden karşılaştır", outputs_for=("d2",)),
+            )
+        }
+    )
+    assert _retroactive_deliverable_error(_image_plan(), new, set(), {"s1"}) is None
+
+
+def test_step_mismatch_names_the_open_steps_for_the_tool() -> None:
+    action = ToolAgentAction(
+        action="document",
+        thought_tr="Tabloyu çıkarıyorum",
+        goal_tr="Tablo",
+        planned_step_id="s1",
+        outputs_for=(),
+        arguments={},
+    )
+    valid, message = validate_plan_step(action, _image_plan(), set(), set())
+    assert not valid
+    assert "'document' için açık adım(lar): s2." in message

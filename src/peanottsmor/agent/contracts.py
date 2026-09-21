@@ -374,6 +374,33 @@ def _truncate_prose_fields(action: dict[str, object]) -> dict[str, object]:
     return action
 
 
+def _normalise_plan_envelope(action: dict[str, object]) -> dict[str, object]:
+    """Canonicalise two measured MIA spellings of the same complete plan.
+
+    This does not create a plan, a step, or an argument.  It only moves the
+    already-complete ``AnalysisPlan`` object from the generic tool-style
+    ``arguments`` key to the plan action's ``plan`` key, or restores the
+    omitted discriminator when a top-level ``plan`` object makes that
+    discriminator unambiguous.  The resulting object still passes through
+    the same frozen Pydantic models and plan validation.
+    """
+
+    normalised = dict(action)
+    if "action" not in normalised and isinstance(normalised.get("plan"), dict):
+        normalised["action"] = "plan"
+
+    if normalised.get("action") in _PLAN_LIKE_ACTIONS and "plan" not in normalised:
+        candidate = normalised.get("arguments")
+        if isinstance(candidate, dict) and {
+            "question_summary_tr",
+            "deliverables",
+            "steps",
+        } <= set(candidate):
+            normalised["plan"] = candidate
+            del normalised["arguments"]
+    return normalised
+
+
 def _bind_missing_tool_plan_fields(
     action: dict[str, object],
     *,
@@ -472,6 +499,7 @@ def parse_agent_action(
         wrapped = payload.get("action") if isinstance(payload, dict) else None
         action = wrapped if isinstance(wrapped, dict) else payload
         if isinstance(action, dict):
+            action = _normalise_plan_envelope(action)
             action = _bind_missing_tool_plan_fields(
                 action,
                 current_plan=current_plan,

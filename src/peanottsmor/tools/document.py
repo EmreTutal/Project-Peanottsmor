@@ -19,6 +19,7 @@ TOOL_NAME = "document"
 MAX_INSPECT_PARTS = 20
 MAX_INSPECT_BYTES = 12 * 1024
 MAX_TABLE_PREVIEW_ROWS = 5
+MAX_AMBIGUOUS_CELLS_SHOWN = 10
 
 
 class DocumentError(RuntimeError):
@@ -83,30 +84,73 @@ def _parse_cursor(cursor: str | None, *, input_ref: str, section: str) -> int:
     return offset
 
 
-def _matches(value: object, query: str | None) -> bool:
-    return query is None or query.casefold() in str(value).casefold()
+_QUERY_STOPWORDS = frozenset(
+    {"ve", "veya", "ile", "için", "bir", "bu", "şu", "ne", "nedir", "nasıl", "hangi",
+     "the", "and", "for", "what", "how", "which", "with"}
+)
+
+
+_I_VARIANTS = str.maketrans({"İ": "i", "I": "i", "ı": "i"})
+
+
+def _fold(value: object) -> str:
+    """Casefold for matching, treating every Turkish/Latin i variant alike
+    (`BIST`, `bist`, `İşlem`, `işlem` must meet whichever way they are cased)."""
+
+    return str(value).translate(_I_VARIANTS).casefold()
+
+
+def _query_terms(query: str) -> tuple[str, ...]:
+    """Significant query words, trimmed to a stem so inflections still match
+    (`kapsamı` finds `kapsam`, `hesaplanır` finds `hesaplama`)."""
+
+    words = re.findall(r"\w+", _fold(query))
+    return tuple(
+        dict.fromkeys(
+            word[:5] if len(word) > 5 else word
+            for word in words
+            if word not in _QUERY_STOPWORDS and (len(word) >= 3 or word.isdigit())
+        )
+    )
+
+
+def _match_score(value: object, query: str | None) -> int:
+    """0 when `value` does not match; higher for closer matches.
+
+    A natural-language query rarely occurs verbatim in a source, so a
+    passage matches when it contains any significant query term and ranks by
+    how many it contains; the exact phrase ranks above every partial match.
+    """
+
+    if query is None:
+        return 1
+    text = _fold(value)
+    terms = _query_terms(query)
+    if _fold(query) in text:
+        return len(terms) + 1
+    return sum(1 for term in terms if term in text)
 
 
 def _inspect(request: DocumentToolRequest, document: LoadedWebDocument) -> dict[str, object]:
     offset = _parse_cursor(request.cursor, input_ref=request.input_ref, section=request.section)
-    items: list[dict[str, object]] = []
+    scored: list[tuple[int, dict[str, object]]] = []
     if request.section == "text":
         for ordinal, part in enumerate(_text_parts(document), start=1):
-            if _matches(part["text"], request.query):
-                items.append(
-                    {
+            if score := _match_score(part["text"], request.query):
+                scored.append(
+                    (score, {
                         "ref": f"{request.input_ref}:passage:{ordinal}",
                         "locator": part["locator"],
                         "text": str(part["text"])[:800],
                         **({"page": part["page"]} if "page" in part else {}),
-                    }
+                    })
                 )
     elif request.section == "tables":
         for ordinal, table in enumerate(document.parsed.tables, start=1):
             rendered = " ".join(str(cell.value or "") for row in table.rows[:2] for cell in row)
-            if _matches(f"{table.name} {rendered}", request.query):
-                items.append(
-                    {
+            if score := _match_score(f"{table.name} {rendered}", request.query):
+                scored.append(
+                    (score, {
                         "ref": f"{request.input_ref}:table:{ordinal}",
                         "table_id": f"table{ordinal}",
                         "name": table.name,
@@ -115,12 +159,24 @@ def _inspect(request: DocumentToolRequest, document: LoadedWebDocument) -> dict[
                             [str(cell.value or "")[:160] for cell in row]
                             for row in table.rows[:MAX_TABLE_PREVIEW_ROWS]
                         ],
-                    }
+                    })
                 )
     else:
+        labels = document.parsed.metadata.get("link_labels")
+        labels = labels if isinstance(labels, dict) else {}
         for ordinal, link in enumerate(document.parsed.links, start=1):
-            if _matches(link, request.query):
-                items.append({"ref": f"{request.input_ref}:link:{ordinal}", "url": link})
+            label = str(labels.get(link) or "")
+            if score := _match_score(f"{label} {link}", request.query):
+                scored.append(
+                    (score, {
+                        "ref": f"{request.input_ref}:link:{ordinal}",
+                        "url": link,
+                        **({"text": label} if label else {}),
+                    })
+                )
+    # Best matches first; source order breaks ties, so paging stays stable.
+    scored.sort(key=lambda pair: -pair[0])
+    items = [item for _, item in scored]
 
     selected: list[dict[str, object]] = []
     used = 0
@@ -194,21 +250,79 @@ def _normalise_value(
     candidate = text.replace("%", "").replace(" ", "")
     if not re.fullmatch(r"[+-]?[0-9][0-9.,]*", candidate):
         return text, "parsed"
-    if "," in candidate and "." in candidate:
+    number = _locale_number(candidate, locale)
+    if number is None:
+        return None, "ambiguous"
+    return number, "parsed"
+
+
+_DECIMAL_SEPARATOR = {"tr_TR": ",", "en_US": "."}
+
+
+def _grouped_thousands(digits: str, separator: str) -> bool:
+    """Return whether ``digits`` is a well-formed thousands grouping."""
+
+    unsigned = digits.lstrip("+-")
+    return re.fullmatch(rf"[1-9][0-9]{{0,2}}(?:{re.escape(separator)}[0-9]{{3}})+", unsigned) is not None
+
+
+def _locale_number(candidate: str, locale: str | None) -> float | None:
+    """Parse a numeric string, or return ``None`` when separators are ambiguous.
+
+    A separator is only read as a thousands mark when its digit grouping is
+    valid; a lone separator is read according to ``locale`` and stays
+    ambiguous without one if it could be either role.
+    """
+
+    decimal_for_locale = _DECIMAL_SEPARATOR.get(locale or "")
+    separators = {char for char in candidate if char in ",."}
+    if len(separators) == 2:
         decimal = "," if candidate.rfind(",") > candidate.rfind(".") else "."
         thousands = "." if decimal == "," else ","
-        candidate = candidate.replace(thousands, "").replace(decimal, ".")
-    elif "," in candidate:
-        if locale == "en_US" or (locale is None and len(candidate.rsplit(",", 1)[1]) == 3):
-            if locale is None:
-                return None, "ambiguous"
-            candidate = candidate.replace(",", "")
+        if candidate.count(decimal) != 1 or (decimal_for_locale not in (None, decimal)):
+            return None
+        whole, fraction = candidate.split(decimal)
+        if not _grouped_thousands(whole, thousands):
+            return None
+        candidate = f"{whole.replace(thousands, '')}.{fraction}"
+    elif separators:
+        separator = separators.pop()
+        grouped = _grouped_thousands(candidate, separator)
+        if separator == decimal_for_locale:
+            if candidate.count(separator) != 1:
+                return None
+            candidate = candidate.replace(separator, ".")
+        elif decimal_for_locale is not None or candidate.count(separator) > 1:
+            if not grouped:
+                return None
+            candidate = candidate.replace(separator, "")
+        elif grouped:
+            return None
         else:
-            candidate = candidate.replace(",", ".")
+            candidate = candidate.replace(separator, ".")
     try:
-        return float(candidate), "parsed"
+        return float(candidate)
     except ValueError:
-        return None, "ambiguous"
+        return None
+
+
+def _ambiguous_cell_summary(provenance: list[dict[str, object]]) -> dict[str, object]:
+    """Name the cells whose value could not be read unambiguously.
+
+    The planner sees the raw text and source of each such cell, so it can
+    re-extract with an explicit locale or report the gap instead of treating
+    an empty cell as a real value.
+    """
+
+    cells = [
+        {"row": row_number, "column": column, "raw": source["raw"], "source_ref": source["source_ref"]}
+        for row_number, row in enumerate(provenance, start=1)
+        for column, source in row.items()
+        if isinstance(source, dict) and source.get("status") == "ambiguous"
+    ]
+    if not cells:
+        return {}
+    return {"ambiguous_cells": cells[:MAX_AMBIGUOUS_CELLS_SHOWN]}
 
 
 def _table_for_request(request: DocumentToolRequest, document: LoadedWebDocument) -> ExtractedTable:
@@ -304,6 +418,7 @@ def _extract(
         "cell_status_counts": statuses,
         "source_document": source_artifact.artifact_id,
     }
+    summary.update(_ambiguous_cell_summary(provenance))
     return summary, metadata.table
 
 
@@ -418,6 +533,7 @@ def _extract_model_fields(
             "row_count": len(output_rows),
             "cell_status_counts": statuses,
             "source_document": document.ref.artifact_id,
+            **_ambiguous_cell_summary(provenance),
         },
         metadata.table,
     )
@@ -449,14 +565,36 @@ def run_document(
             )
         document = load_web_document(store, document_ref)
         source = (str(document.source.url),)
-        if validated.operation == "inspect":
-            return ToolOutcome(summary=_inspect(validated, document), sources=source)
-        if validated.operation == "excerpt":
-            return ToolOutcome(summary=_excerpt(validated, document), sources=source)
+        if validated.operation in ("inspect", "excerpt"):
+            summary = (
+                _inspect(validated, document)
+                if validated.operation == "inspect"
+                else _excerpt(validated, document)
+            )
+            # A read that returned nothing is not evidence from the source:
+            # without a source it cannot verify an `evidence` deliverable.
+            read_something = bool(summary.get("items") or summary.get("passages"))
+            return ToolOutcome(summary=summary, sources=source if read_something else ())
         summary, table = _extract(
             validated, document, store=store, run_id=run_id, model_extractor=model_extractor
         )
         held["table"] = table
+        if summary.get("ambiguous_cells"):
+            # The table stays published (partial analysis may still use its
+            # unambiguous cells) but is not a verified extraction: an empty
+            # cell standing in for an unreadable number is not a value.
+            return ToolOutcome(
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code="uncertain_source_cells",
+                summary=summary,
+                artifact_ids=(table.artifact_id,),
+                sources=source,
+                warnings_tr=(
+                    "Bazı hücrelerdeki sayılar ondalık/binlik ayırıcısı belirsiz olduğu için "
+                    "okunamadı ve boş bırakıldı. Belgenin dilini locale ile belirterek "
+                    "yeniden çıkarın veya bu hücreleri sonuçta eksik olarak bildirin.",
+                ),
+            )
         return ToolOutcome(summary=summary, artifact_ids=(table.artifact_id,), sources=source)
 
     result = call_tool(TOOL_NAME, handler)

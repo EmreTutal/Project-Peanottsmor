@@ -24,9 +24,14 @@ DeliverableStatus = str  # "pending" | "verified" | "failed" | "unavailable"
 _UNAVAILABLE_ERROR_CODES = frozenset({"data_limitation", "missing_context", "no_matching_data"})
 
 
-def _produced_real_output(observation: AgentObservation, kind: str) -> bool:
+def produced_real_output(observation: AgentObservation, kind: str) -> bool:
     """Did this one `OK` observation actually produce the kind of artifact a
-    deliverable of `kind` needs -- not merely finish without error."""
+    deliverable of `kind` needs -- not merely finish without error.
+
+    `loop.py` also uses this to decide whether a step is complete: an
+    exploratory call (inspecting a document, reading one page of it) leaves
+    its step open for the call that produces the deliverable.
+    """
 
     if kind in ("summary", "analysis"):
         # A document merely being fetched (`artifact_ids`) is not a computed
@@ -64,7 +69,16 @@ def compute_deliverable_statuses(
             continue
 
         ok_obs = [o for o in bound_obs if o.status is ExecutionStatus.OK]
-        if any(_produced_real_output(o, deliv.kind) for o in ok_obs):
+        verified_obs = [
+            o
+            for o in bound_obs
+            if o.status is ExecutionStatus.OK
+            or (
+                o.status is ExecutionStatus.INCONCLUSIVE
+                and o.verified_answer_tr is not None
+            )
+        ]
+        if any(produced_real_output(o, deliv.kind) for o in verified_obs):
             statuses[deliv.id] = "verified"
         elif any(o.error_code in _UNAVAILABLE_ERROR_CODES for o in bound_obs):
             statuses[deliv.id] = "unavailable"

@@ -9,7 +9,7 @@ from ..evidence.artifacts import ArtifactStore
 from ..web.artifacts import PublishedWebDocument, publish_web_document
 from ..web.fetch import FetchedResource, SafeFetcher, redact_url_for_storage
 from ..web.isolation import MAX_OCR_PDF_PAGES, parse_isolated, render_pdf_pages_isolated
-from ..web.parsers import OcrEngine, ParsedDocument
+from ..web.parsers import OcrEngine, ParsedDocument, tables_from_ocr_markup
 from ..web.search import SearchBackend
 from .boundary import ToolOutcome, call_tool
 
@@ -70,6 +70,7 @@ def run_web_url(
             parsed = ParsedDocument(
                 kind="image",
                 text=ocr_text,
+                tables=tables_from_ocr_markup(ocr_text, source_url=fetched.final_url),
                 metadata={**parsed.metadata, "ocr_engine": ocr_engine.name},
             )
         if parsed.kind == "pdf" and ocr_engine is not None:
@@ -80,15 +81,25 @@ def run_web_url(
                 rendered = render_pdf_pages_isolated(
                     fetched.content, page_numbers=required_pages
                 )
-                ocr_parts = [
-                    f"[page:{page}][ocr]\n{ocr_engine.extract(image, media_type='image/png')}"
+                ocr_pages = [
+                    (page, ocr_engine.extract(image, media_type="image/png"))
                     for page, image in rendered
                 ]
+                ocr_parts = [f"[page:{page}][ocr]\n{text}" for page, text in ocr_pages]
+                # Page-prefixed names keep `document.extract(pages=...)`
+                # selecting OCR tables the same way as text-layer tables.
+                ocr_tables = tuple(
+                    table
+                    for page, text in ocr_pages
+                    for table in tables_from_ocr_markup(
+                        text, source_url=fetched.final_url, name_prefix=f"page_{page}_"
+                    )
+                )
                 parsed = ParsedDocument(
                     kind="pdf",
                     text="\n".join((parsed.text, *ocr_parts)),
                     links=parsed.links,
-                    tables=parsed.tables,
+                    tables=(*parsed.tables, *ocr_tables),
                     metadata={
                         **parsed.metadata,
                         "ocr_engine": ocr_engine.name,

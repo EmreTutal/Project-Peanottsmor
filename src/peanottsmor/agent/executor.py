@@ -18,7 +18,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import pyarrow as pa
+import sqlglot
 from pydantic import ValidationError
+from sqlglot import expressions as exp
 
 from ..contracts import (
     ActiveArtifactRef,
@@ -49,7 +51,13 @@ from ..tools._analytics import ToolInvocation
 from ..tools.registry import TOOL_REGISTRY
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
-from .sql_bridge import TablePreservationError, check_table_preserved, loaded_artifact_to_arrow
+from .sql_bridge import (
+    UNCERTAIN_INPUTS_KEY,
+    TablePreservationError,
+    check_table_preserved,
+    loaded_artifact_to_arrow,
+    uncertain_source_columns,
+)
 
 
 @dataclass(frozen=True)
@@ -589,17 +597,47 @@ def _document_outcome(
         new_active = runtime.artifact_store.load(
             ActiveArtifactRef(artifact_id=published_table.artifact_id, version=published_table.version)
         )
+    verified_answer_tr = (
+        _render_excerpt_tr(result.summary, tuple(result.sources))
+        if request.operation == "excerpt" and result.status is ExecutionStatus.OK
+        else None
+    )
     total_ms = (time.perf_counter() - t_start) * 1000.0
     return ActionOutcome(
         observation=_observation(
             action, step_index=step_index, status=result.status, summary=result.summary,
             error_code=result.error_code, warnings_tr=tuple(result.warnings_tr),
             artifact_ids=tuple(result.artifact_ids), sources=tuple(result.sources),
+            verified_answer_tr=verified_answer_tr,
             planned_ms=planned_ms, executed_ms=executed_ms, total_ms=total_ms,
         ),
         active=new_active,
         published_table=published_table,
     )
+
+
+def _render_excerpt_tr(summary: dict[str, object], sources: tuple[str, ...]) -> str | None:
+    """Verbatim source passages, attributed, as the step's verified statement.
+
+    A qualitative sourced answer is exactly this: text that is literally in a
+    hash-bound document, with where it came from. Nothing is paraphrased or
+    inferred, so it is as verifiable as a SQL result is for a number.
+    """
+
+    passages = summary.get("passages")
+    if not isinstance(passages, list) or not passages or not sources:
+        return None
+    lines = [f"Kaynak: {sources[0]}"]
+    used = len(lines[0])
+    for passage in passages:
+        if not isinstance(passage, dict) or not str(passage.get("text") or "").strip():
+            continue
+        line = f"«{str(passage['text']).strip()}» ({passage.get('locator')})"
+        if used + len(line) > MAX_EXCERPT_ANSWER_CHARS and len(lines) > 1:
+            break
+        lines.append(line)
+        used += len(line)
+    return "\n".join(lines) if len(lines) > 1 else None
 
 
 def _correlation_outcome(
@@ -733,6 +771,13 @@ def _visualize_outcome(
     )
 
 
+#: Rows of a multi-row SQL summary rendered into the answer.
+MAX_SQL_ANSWER_ROWS = 24
+
+#: Upper bound on the quoted text one `excerpt` step contributes to an answer.
+MAX_EXCERPT_ANSWER_CHARS = 2400
+
+
 def _render_sql_summary_tr(execution) -> str:
     """A deterministic Turkish sentence for a one-off SQL summary/count.
 
@@ -745,10 +790,52 @@ def _render_sql_summary_tr(execution) -> str:
 
     if execution.row_count == 0:
         return "Sorgu hiç satır döndürmedi."
-    first_row = ", ".join(f"{col}={execution.rows[0].get(col)}" for col in execution.columns)
+
+    def render(row: dict[str, object]) -> str:
+        return ", ".join(f"{col}={row.get(col)}" for col in execution.columns)
+
     if execution.row_count == 1:
-        return f"Sorgu sonucu: {first_row}."
-    return f"Sorgu {execution.row_count} satır döndürdü; ilk satır: {first_row}."
+        return f"Sorgu sonucu: {render(execution.rows[0])}."
+    # Every row up to a bound: a multi-row result (a month-by-month change,
+    # a side-by-side comparison) *is* the answer, and showing only its first
+    # row hid it from the person asking.
+    shown = execution.rows[:MAX_SQL_ANSWER_ROWS]
+    lines = [f"Sorgu {execution.row_count} satır döndürdü:"]
+    lines.extend(f"- {render(row)}" for row in shown)
+    if execution.row_count > len(shown):
+        lines.append(f"(ilk {len(shown)} satır gösterildi)")
+    return "\n".join(lines)
+
+
+def _uncertain_cells_used(
+    query: str, loaded_tables: dict[str, LoadedArtifact], execution
+) -> dict[str, list[str]]:
+    """Input columns with uncertain source cells that this query read.
+
+    Ambiguous cells always taint a column the query reads: an aggregate may
+    silently skip them and still return a precise-looking number. A blank
+    (missing) source cell taints only a single-row answer that itself carries
+    a null: there the requested value is visibly absent, whereas a multi-row
+    table shows its gaps row by row (and e.g. a first-row LAG null is not a
+    source gap).
+    """
+
+    tree = sqlglot.parse_one(query, read="duckdb")
+    reads_all = tree.find(exp.Star) is not None
+    referenced = {column.name for column in tree.find_all(exp.Column)}
+    result_has_null = execution.row_count == 1 and any(
+        value is None for value in execution.rows[0].values()
+    )
+    uncertain: dict[str, list[str]] = {}
+    for ref, loaded in loaded_tables.items():
+        ambiguous, missing = uncertain_source_columns(loaded)
+        used = set(loaded.columns) if reads_all else referenced & set(loaded.columns)
+        hits = used & ambiguous
+        if result_has_null:
+            hits |= used & missing
+        if hits:
+            uncertain[ref] = sorted(hits)
+    return uncertain
 
 
 def _sql_outcome(
@@ -844,6 +931,55 @@ def _sql_outcome(
         )
 
     execution = call.verified.execution
+    if execution.row_count == 0 and sqlglot.parse_one(request.query, read="duckdb").find(exp.Join):
+        # An empty join is almost always keys that never meet (`2025 Aralık`
+        # against `2025-12`), not a finding that nothing matches.
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code="sql_join_no_matches",
+                summary=result.summary,
+                warnings_tr=(
+                    "JOIN hiç eşleşen satır üretmedi. Anahtar sütunların değerlerini "
+                    "(ör. dönem biçimi) iki tabloda karşılaştırıp aynı biçime getirin.",
+                ),
+                planned_ms=planned_ms,
+                executed_ms=executed_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+    uncertain_cells = _uncertain_cells_used(request.query, loaded_tables, execution)
+    null_columns = (
+        [column for column in execution.columns if execution.rows[0].get(column) is None]
+        if execution.row_count == 1 and not request.preserve_current_table
+        else []
+    )
+    if null_columns and not uncertain_cells:
+        # A one-row answer is the requested value itself; a null there means
+        # it could not be computed (a filter that matched nothing, a missing
+        # input), which is not a finding to report as verified.
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code="sql_result_null",
+                summary=result.summary,
+                warnings_tr=(
+                    f"Tek satırlık sonuçta değer hesaplanamadı (NULL): {', '.join(null_columns)}. "
+                    "Filtre değerlerinin tablodaki gerçek değerlerle eşleştiğini kontrol edin.",
+                ),
+                planned_ms=planned_ms,
+                executed_ms=executed_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
     new_active = active
     published_table = None
     t_pub_start = time.perf_counter()
@@ -897,7 +1033,11 @@ def _sql_outcome(
                 query=request.query,
                 input_refs=request.inputs,
                 parent=active.ref,
-                inherited_evidence=active.evidence,
+                inherited_evidence=(
+                    {**(active.evidence or {}), UNCERTAIN_INPUTS_KEY: uncertain_cells}
+                    if uncertain_cells
+                    else active.evidence
+                ),
             )
         except Exception as exc:
             total_ms = (time.perf_counter() - t_start) * 1000.0
@@ -918,7 +1058,9 @@ def _sql_outcome(
         published_table = metadata.table
 
     verified_answer_tr = (
-        None if request.preserve_current_table else _render_sql_summary_tr(execution)
+        None
+        if request.preserve_current_table or uncertain_cells
+        else _render_sql_summary_tr(execution)
     )
     published_ms = (time.perf_counter() - t_pub_start) * 1000.0
     total_ms = (time.perf_counter() - t_start) * 1000.0
@@ -926,8 +1068,21 @@ def _sql_outcome(
         observation=_observation(
             action,
             step_index=step_index,
-            status=ExecutionStatus.OK,
-            summary=result.summary,
+            status=ExecutionStatus.INCONCLUSIVE if uncertain_cells else ExecutionStatus.OK,
+            error_code="uncertain_source_cells" if uncertain_cells else None,
+            summary=(
+                {**result.summary, "uncertain_source_columns": uncertain_cells}
+                if uncertain_cells
+                else result.summary
+            ),
+            warnings_tr=(
+                (
+                    "Sorgu, belgeden belirsiz veya boş okunmuş hücreler içeren sütunları "
+                    "kullandı; sonuç kesin bir bulgu olarak sunulamaz.",
+                )
+                if uncertain_cells
+                else ()
+            ),
             artifact_ids=(published_table.artifact_id,) if published_table else (),
             verified_answer_tr=verified_answer_tr,
             planned_ms=planned_ms,
@@ -1095,7 +1250,16 @@ def _analytics_outcome(
     verified_answer_tr = None
 
     t_pub_start = time.perf_counter()
-    if result.status is ExecutionStatus.OK and call.payload is not None:
+    # A verified analytical null finding (for example, no anomaly crossed the
+    # registered threshold) is intentionally INCONCLUSIVE at the method level,
+    # but it is still a checked answer to "is there one?". `call.payload`
+    # exists only after all independent verifiers and the safe renderer pass,
+    # so publish that evidence just like a positive finding. An ordinary
+    # inconclusive/refused call has no payload and still publishes nothing.
+    if (
+        result.status in (ExecutionStatus.OK, ExecutionStatus.INCONCLUSIVE)
+        and call.payload is not None
+    ):
         try:
             answer = runtime.artifact_store.publish_analysis(
                 run_id=run_id,

@@ -14,8 +14,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import get_args
 
+from pydantic import ValidationError
+
 from peanottsmor.agent.catalogue import ACTIONS_TR, ready_series_catalogue
 from peanottsmor.contracts import ToolName
+from peanottsmor.tools.boundary import invalid_arguments_summary
+from peanottsmor.tools.compute import RequestParams
 from peanottsmor.tools.registry import TOOL_REGISTRY
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -210,3 +214,38 @@ def test_the_series_catalogue_names_the_measure_type_not_only_the_unit() -> None
     by_id = {entry["id"]: entry for entry in catalogue}
     assert by_id["evds.housing_loan_rate"]["olcu_tipi"] == "rate"
     assert by_id["bddk.housing_loans.total"]["olcu_tipi"] == "stock"
+
+
+def test_nested_argument_types_are_rendered_from_the_params_schema() -> None:
+    """A nested argument's shape reaches the planner from the schema itself."""
+
+    for action_name, capability in TOOL_REGISTRY.items():
+        defs = capability.params_model.model_json_schema().get("$defs", {})
+        assert set(ACTIONS_TR[action_name].get("tipler", {})) == set(defs)
+
+    types = ACTIONS_TR["compute"]["tipler"]
+    assert types["ComparisonPredicate"].startswith('{kind: "comparison", op: lt|lte|gt|gte|eq|ne,')
+    assert "ComparisonPredicate | BooleanPredicate | NotPredicate" in ACTIONS_TR["compute"]["alanlar"]["predicate"]
+
+
+def test_invalid_arguments_summary_echoes_the_value_that_failed() -> None:
+    try:
+        RequestParams.model_validate(
+            {
+                "operation": "conditional_flag",
+                "output_column": "flag",
+                "predicate": {
+                    "kind": "comparison",
+                    "op": "<",
+                    "left": {"kind": "column", "name": "x"},
+                    "right": {"kind": "literal", "value": 0},
+                },
+            }
+        )
+    except ValidationError as exc:
+        fields = invalid_arguments_summary(exc)["invalid_fields"]
+    else:
+        raise AssertionError("predicate with '<' must be refused")
+
+    op_error = next(field for field in fields if field["field"].endswith(".op"))
+    assert op_error["received"] == '"<"'

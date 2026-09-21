@@ -109,19 +109,32 @@ def validate_plan_step(
     Returns (True, None) if valid to execute, or (False, error_message_tr).
     """
     step_map = {step.id: step for step in plan.steps}
+    open_for_tool = [
+        step.id
+        for step in plan.steps
+        if step.tool == action.action and step.id not in completed_step_ids
+    ]
+    # Every refusal below names where this action can go, so a repeat of the
+    # same mismatch is never the model's only option.
+    hint = (
+        f" {action.action!r} için açık adım(lar): {', '.join(open_for_tool)}."
+        if open_for_tool
+        else f" Planda açık {action.action!r} adımı yok; bu aracı kullanmak için "
+        "revise_plan ile yeni bir adım ekle."
+    )
 
     # 1. Step must be in plan
     if action.planned_step_id not in step_map:
         return (
             False,
-            f"planned_step_id {action.planned_step_id!r} mevcut planda bulunmuyor.",
+            f"planned_step_id {action.planned_step_id!r} mevcut planda bulunmuyor." + hint,
         )
 
     # 2. Step must not already be completed
     if action.planned_step_id in completed_step_ids:
         return (
             False,
-            f"planned_step_id {action.planned_step_id!r} daha önce tamamlanmış bir adımdır.",
+            f"planned_step_id {action.planned_step_id!r} daha önce tamamlanmış bir adımdır." + hint,
         )
 
     planned_step = step_map[action.planned_step_id]
@@ -130,7 +143,8 @@ def validate_plan_step(
     if action.action != planned_step.tool:
         return (
             False,
-            f"Aksiyon adı {action.action!r}, planlanan araç {planned_step.tool!r} ile eşleşmiyor.",
+            f"Aksiyon adı {action.action!r}, planlanan araç {planned_step.tool!r} ile eşleşmiyor."
+            + hint,
         )
 
     # 4. outputs_for must match exactly and be producible by the action

@@ -18,6 +18,7 @@ import io
 import math
 import re
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 
 from ..contracts.common import Frequency
@@ -53,23 +54,49 @@ def table_sha256(rows: tuple[dict[str, str], ...]) -> str:
     return hashlib.sha256(buffer.getvalue().encode("utf-8")).hexdigest()
 
 
-def month_keys(rows: tuple[dict[str, str], ...]) -> list[str]:
-    """`YYYY-MM` per row; refuses unreadable, unsorted or repeated months."""
+def period_keys(
+    rows: tuple[dict[str, str], ...], frequency: Frequency = Frequency.MONTHLY
+) -> list[str]:
+    """Canonical period labels at the table's declared frequency.
+
+    Monthly-or-coarser tables use ``YYYY-MM`` (an optional ``-01`` is accepted
+    for existing artifacts). Daily and weekly tables retain their full ISO
+    date; collapsing them to a month would make several observations share a
+    key and made native weekly analytics impossible.
+    """
 
     key = row_key(rows)
-    months: list[str] = []
+    periods: list[str] = []
     for index, row in enumerate(rows):
         raw = str(row.get(key, ""))
-        if len(raw) < 7 or raw[4] != "-" or raw[8:10] not in {"", "01"}:
-            raise ScriptExecutionError(
-                "data_precondition_failed", f"Row {index} has no readable month_start: {raw!r}"
-            )
-        months.append(raw[:7])
-    if months != sorted(months) or len(set(months)) != len(months):
+        if frequency in (Frequency.DAILY, Frequency.WEEKLY):
+            try:
+                parsed = date.fromisoformat(raw)
+            except ValueError as exc:
+                raise ScriptExecutionError(
+                    "data_precondition_failed",
+                    f"Row {index} has no readable period date: {raw!r}",
+                ) from exc
+            period = parsed.isoformat()
+        else:
+            if len(raw) < 7 or raw[4] != "-" or raw[8:10] not in {"", "01"}:
+                raise ScriptExecutionError(
+                    "data_precondition_failed",
+                    f"Row {index} has no readable month_start: {raw!r}",
+                )
+            period = raw[:7]
+        periods.append(period)
+    if periods != sorted(periods) or len(set(periods)) != len(periods):
         raise ScriptExecutionError(
-            "data_precondition_failed", "Active table months are not unique and ascending"
+            "data_precondition_failed", "Active table periods are not unique and ascending"
         )
-    return months
+    return periods
+
+
+def month_keys(rows: tuple[dict[str, str], ...]) -> list[str]:
+    """Backward-compatible monthly period reader."""
+
+    return period_keys(rows, Frequency.MONTHLY)
 
 
 def resolve_window(
@@ -93,12 +120,37 @@ def resolve_window(
     end = end_month or months[-1]
     if start > end:
         raise ScriptExecutionError("arguments_invalid", "start_month must not be after end_month")
-    if start not in months or end not in months:
-        raise ScriptExecutionError(
-            "data_out_of_range", f"Window {start}..{end} is outside the active table"
-        )
-    window = [index for index, month in enumerate(months) if start <= month <= end]
+    if frequency in (Frequency.DAILY, Frequency.WEEKLY):
+        first_month, last_month = months[0][:7], months[-1][:7]
+        requested_start = start_month or first_month
+        requested_end = end_month or last_month
+        if requested_start < first_month or requested_end > last_month:
+            raise ScriptExecutionError(
+                "data_out_of_range",
+                f"Window {requested_start}..{requested_end} is outside the active table",
+            )
+        window = [
+            index for index, period in enumerate(months)
+            if requested_start <= period[:7] <= requested_end
+        ]
+        if not window:
+            raise ScriptExecutionError(
+                "data_out_of_range",
+                f"Window {requested_start}..{requested_end} is outside the active table",
+            )
+        start, end = months[window[0]], months[window[-1]]
+    else:
+        if start not in months or end not in months:
+            raise ScriptExecutionError(
+                "data_out_of_range", f"Window {start}..{end} is outside the active table"
+            )
+        window = [index for index, month in enumerate(months) if start <= month <= end]
     for previous, current in zip(window, window[1:]):
+        if frequency is Frequency.WEEKLY:
+            expected_week = (date.fromisoformat(months[previous]) + timedelta(days=7)).isocalendar()[:2]
+            actual_week = date.fromisoformat(months[current]).isocalendar()[:2]
+            if actual_week == expected_week:
+                continue
         expected = next_period(months[previous], frequency)
         if months[current] != expected:
             raise ScriptExecutionError(
@@ -108,16 +160,26 @@ def resolve_window(
     return start, end, window
 
 
-#: How many months make one step forward at each supported analytics
-#: frequency. Only the grains a table can actually carry once T02's lakehouse
-#: conversion has run: daily/weekly are always turned into monthly before
-#: reaching an analytics tool (G16), so the only grain besides monthly an
-#: analytics table needs here is quarterly, e.g. a native FinTürk panel.
-_PERIOD_STEP: dict[Frequency, int] = {Frequency.MONTHLY: 1, Frequency.QUARTERLY: 3}
+#: How many months make one step forward for month-labelled frequencies.
+_PERIOD_STEP: dict[Frequency, int] = {
+    Frequency.MONTHLY: 1,
+    Frequency.QUARTERLY: 3,
+    Frequency.YEARLY: 12,
+}
 
 
 def next_period(period: str, frequency: Frequency = Frequency.MONTHLY) -> str:
     """The next period after `period` at `frequency`'s own step."""
+
+    if frequency in (Frequency.DAILY, Frequency.WEEKLY):
+        try:
+            current = date.fromisoformat(period)
+        except ValueError as exc:
+            raise ScriptExecutionError(
+                "data_precondition_failed", f"Okunamayan {frequency.value} dönem: {period!r}"
+            ) from exc
+        days = 1 if frequency is Frequency.DAILY else 7
+        return (current + timedelta(days=days)).isoformat()
 
     step = _PERIOD_STEP.get(frequency)
     if step is None:
