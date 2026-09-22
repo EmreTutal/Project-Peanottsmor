@@ -30,7 +30,15 @@ from pathlib import Path
 
 import pyarrow as pa
 
-from ..contracts import DatasetKind, Frequency, PanelTable, SeriesMeta, SeriesTable, TableColumn
+from ..contracts import (
+    CatalogStatus,
+    DatasetKind,
+    Frequency,
+    PanelTable,
+    SeriesMeta,
+    SeriesTable,
+    TableColumn,
+)
 from ..policy.frequency import FrequencyPolicy, load_frequency_policy
 from .binding import BoundSeries, bind_series
 from .datasets import DatasetRows, LakehouseError, read_dataset
@@ -109,6 +117,44 @@ def _columns(
     )
 
 
+def _binding_view(dataset: DatasetRows, series: BoundSeries) -> DatasetRows:
+    """Return only the rows selected by a long-format series binding."""
+
+    column = series.row_filter_column
+    value = series.row_filter_value
+    if not column:
+        return dataset
+    if column not in dataset.columns:
+        raise LakehouseError(
+            "series_not_materialised",
+            f"{series.series_id}: {series.snapshot.dataset_id} icinde "
+            f"satir filtre sutunu yok ({column!r})",
+        )
+    selected = [
+        (row, period)
+        for row, period in zip(dataset.rows, dataset.periods, strict=True)
+        if (row.get(column) or "").strip() == value
+    ]
+    if not selected:
+        raise LakehouseError(
+            "series_not_materialised",
+            f"{series.series_id}: {series.snapshot.dataset_id} icinde "
+            f"{column}={value!r} satiri yok",
+        )
+    rows, periods = zip(*selected, strict=True)
+    if series.snapshot.kind is DatasetKind.SERIES and len(set(periods)) != len(periods):
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"{series.series_id}: filtrelenmis seride yinelenen donem var",
+        )
+    return DatasetRows(
+        snapshot=dataset.snapshot,
+        rows=tuple(rows),
+        periods=tuple(periods),
+        columns=dataset.columns,
+    )
+
+
 def _read_once(
     repo_root: Path,
     bound: tuple[BoundSeries, ...],
@@ -136,7 +182,7 @@ def _read_once(
         dataset_id = series.snapshot.dataset_id
         if dataset_id not in raw:
             raw[dataset_id] = read_dataset(repo_root, series.snapshot)
-        dataset = raw[dataset_id]
+        dataset = _binding_view(raw[dataset_id], series)
         if series.source_column not in dataset.columns:
             raise LakehouseError(
                 "series_not_materialised",
@@ -200,6 +246,19 @@ def build_series_table(
         repo_root=repo_root,
         period=(start_period, end_period),
     )
+    if target_frequency is not None:
+        blocked = [
+            series.series_id
+            for series in bound
+            if series.meta.status is CatalogStatus.NATIVE_ONLY
+            and series.meta.frequency is not target_frequency
+        ]
+        if blocked:
+            raise LakehouseError(
+                "native_only_transformation_forbidden",
+                "native_only seriler semantik review tamamlanmadan frekans "
+                "dönüşümüne giremez: " + ", ".join(blocked),
+            )
     _require_kind(bound, DatasetKind.SERIES)
     policy = None
     if target_frequency is None:

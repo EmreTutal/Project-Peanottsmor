@@ -75,6 +75,23 @@ def test_run_sql_refuses_an_unknown_input_ref() -> None:
     assert call.result.error_code == "unknown_table_ref"
 
 
+def test_run_sql_refuses_native_only_input() -> None:
+    call = run_sql(
+        SqlToolRequest(inputs=("t1",), query="SELECT AVG(credit) FROM t1"),
+        tables={"t1": _table()},
+        input_evidence={
+            "t1": {
+                "runtime_column_semantics": {
+                    "credit": {"status": "native_only"}
+                }
+            }
+        },
+    )
+
+    assert call.result.status is ExecutionStatus.INVALID
+    assert call.result.error_code == "native_only_transformation_forbidden"
+
+
 def test_run_sql_refuses_a_policy_violation_through_the_boundary() -> None:
     call = run_sql(
         SqlToolRequest(inputs=("t1",), query="SELECT * FROM t1; SELECT * FROM t1"),

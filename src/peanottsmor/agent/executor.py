@@ -1003,7 +1003,11 @@ def _sql_outcome(
             active=active,
         )
 
-    call = run_sql(request, tables=arrow_tables)
+    call = run_sql(
+        request,
+        tables=arrow_tables,
+        input_evidence={ref: loaded.evidence for ref, loaded in loaded_tables.items()},
+    )
     result = call.result
     executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
 

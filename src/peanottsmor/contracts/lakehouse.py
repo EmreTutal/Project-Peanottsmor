@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .common import CumulationType, Frequency, MeasureType, ResetFrequency, TrustLevel
 
@@ -141,6 +141,12 @@ class SeriesBinding(BaseModel):
     dataset_id: str
     column: str
 
+    #: Long-format Silver snapshots store several series in one immutable
+    #: Parquet file.  These two fields select the rows owned by this binding;
+    #: both are empty for the existing one-series-per-file and wide datasets.
+    row_filter_column: str = ""
+    row_filter_value: str = ""
+
     #: The finer-grained pair this series' aggregation rule can be replayed
     #: from, empty when that source is not in this repository. A monthly value
     #: reached by `last_observation` is only checkable against the weekly rows
@@ -150,6 +156,12 @@ class SeriesBinding(BaseModel):
     recompute_column: str = ""
 
     notes: str = ""
+
+    @model_validator(mode="after")
+    def complete_row_filter(self) -> "SeriesBinding":
+        if bool(self.row_filter_column) != bool(self.row_filter_value):
+            raise ValueError("row_filter_column ve row_filter_value birlikte tanımlanmalı")
+        return self
 
     @property
     def recomputable(self) -> bool:

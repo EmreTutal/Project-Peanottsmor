@@ -13,6 +13,7 @@ from scipy import stats
 from ..contracts import ExecutionStatus, ToolResult
 from ..evidence.artifacts import LoadedArtifact
 from .boundary import ToolOutcome, call_tool, invalid_arguments_summary
+from .native_only import NATIVE_ONLY_ERROR, native_only_refusal, native_only_warning
 
 TOOL_NAME = "correlation"
 
@@ -60,6 +61,14 @@ def run_correlation(
                 error_code="arguments_invalid",
                 summary=invalid_arguments_summary(exc),
                 warnings_tr=("correlation parametreleri geçerli değil.",),
+            )
+        native_only = native_only_refusal(active, (request.x, request.y))
+        if native_only:
+            return ToolOutcome(
+                status=ExecutionStatus.INVALID,
+                error_code=NATIVE_ONLY_ERROR,
+                summary={"native_only_columns": list(native_only)},
+                warnings_tr=(native_only_warning(native_only),),
             )
         if request.x not in active.columns or request.y not in active.columns:
             return ToolOutcome(

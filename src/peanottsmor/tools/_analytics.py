@@ -24,6 +24,7 @@ from ..evidence import ArtifactStore, LoadedArtifact, UnsafeSynthesis
 from ..evidence.claims import ClaimMaterial, render_verified_tool_result
 from ..verification import verify_tool_payload
 from .boundary import ToolOutcome, call_tool, invalid_arguments_summary
+from .native_only import NATIVE_ONLY_ERROR, native_only_refusal, native_only_warning
 
 
 VERIFICATION_FAILED_STATUS = ExecutionStatus.ERROR
@@ -90,6 +91,15 @@ def run_analytics_tool(
                 error_code="arguments_invalid",
                 summary={"error_code": "arguments_invalid", **invalid_arguments_summary(exc)},
                 warnings_tr=[f"{tool_name} parametreleri geçerli değil: {exc.error_count()} hata."],
+            )
+
+        native_only = native_only_refusal(active, params.model_dump(mode="json"))
+        if native_only:
+            return ToolOutcome(
+                status=ExecutionStatus.INVALID,
+                error_code=NATIVE_ONLY_ERROR,
+                summary={"native_only_columns": list(native_only)},
+                warnings_tr=[native_only_warning(native_only)],
             )
 
         context = AnalysisContext(

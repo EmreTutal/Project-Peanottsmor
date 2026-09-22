@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -11,10 +11,12 @@ import pytest
 from peanottsmor.contracts import Frequency
 from peanottsmor.ingestion.evds_backfill import (
     BackfillError,
+    _silver,
     load_plan,
     request_ingest_id,
     run_backfill,
 )
+from peanottsmor.ingestion.common import StoredResponse
 from peanottsmor.ingestion.evds_inventory import (
     INVENTORY_COLUMNS,
     INVENTORY_PATH,
@@ -26,6 +28,28 @@ from peanottsmor.normalization.parsers.evds import SeriesSpec, parse_multi_serie
 from peanottsmor.normalization.silver_io import SILVER_OBSERVATIONS, read_table_rows
 
 API_KEY = "backfill-test-key"
+
+
+def test_daily_response_capped_at_1000_dates_is_not_published(tmp_path: Path) -> None:
+    first = date(2023, 1, 1)
+    items = [
+        {"Tarih": (first + timedelta(days=offset)).strftime("%d-%m-%Y"), "TP_D_A": "1"}
+        for offset in range(1000)
+    ]
+    raw_path = tmp_path / "response.json"
+    raw_path.write_text(json.dumps({"items": items}), encoding="utf-8")
+    bronze = StoredResponse("evdsb_test", raw_path, tmp_path / "manifest.json", "0" * 64, 0)
+    request = {
+        "request_id": "daily-test", "datagroup_code": "bie_d", "native_frequency": "daily",
+        "series_codes": ["TP.D.A"], "start_date": "01-01-2021", "end_date": "31-12-2025",
+    }
+    inventory = {"TP.D.A": {"inventory_id": "evds.TP.D.A", "unit": "Adet",
+                            "coverage_start": "2021-01-01"}}
+
+    status, rows, reason = _silver(tmp_path, request, bronze, inventory)
+    assert status == "quarantined"
+    assert rows == 0
+    assert "1.000" in reason
 
 SERIES = {
     # code: (datagroup, native frequency, unit, coverage start, coverage end)

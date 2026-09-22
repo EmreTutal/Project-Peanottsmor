@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Sequence
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from ..contracts import (
     CatalogStatus,
@@ -22,7 +22,11 @@ from ..contracts import (
     SeriesMeta,
     TrustLevel,
 )
-from ..normalization.silver_io import TableReadError, read_table_columns
+from ..normalization.silver_io import (
+    TableReadError,
+    read_table_columns,
+    read_table_distinct_values,
+)
 from ..validation.dataset import file_sha256
 from .acquired import (
     ACQUIRED_POINTER_RELATIVE,
@@ -70,6 +74,8 @@ BINDINGS_HEADER = (
     "series_id",
     "dataset_id",
     "column",
+    "row_filter_column",
+    "row_filter_value",
     "recompute_dataset_id",
     "recompute_column",
     "notes",
@@ -119,10 +125,57 @@ class AcquiredSeriesRegistration(BaseModel):
     observations_relative_path: str
     source_url: str
     observations_sha256: str
+    row_filter_column: str = ""
+    row_filter_value: str = ""
     aliases: tuple[str, ...] = ()
     trust: TrustLevel = TrustLevel.INFERRED
+    status: CatalogStatus = CatalogStatus.READY
     aggregation_rule: str = "as_is_monthly"
     notes: str = "User-approved external source"
+
+    @model_validator(mode="after")
+    def complete_row_filter(self) -> "AcquiredSeriesRegistration":
+        if bool(self.row_filter_column) != bool(self.row_filter_value):
+            raise ValueError("row_filter_column ve row_filter_value birlikte tanımlanmalı")
+        return self
+
+
+class AcquiredSemanticRevision(BaseModel):
+    """Human-reviewed semantics for one immutable acquired series."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    measure_type: MeasureType
+    cumulation: CumulationType = CumulationType.NONE
+    reset_frequency: ResetFrequency = ResetFrequency.NONE
+    requires_prior_period: bool = False
+    aggregation_rule: str
+    unit: str | None = None
+    reviewer: str
+    evidence_url: str
+    review_id: str
+
+    @model_validator(mode="after")
+    def valid_semantics(self) -> "AcquiredSemanticRevision":
+        if self.measure_type is MeasureType.UNKNOWN:
+            raise ValueError("reviewed measure_type unknown olamaz")
+        if not self.reviewer.strip() or not self.review_id.strip():
+            raise ValueError("reviewer ve review_id zorunludur")
+        if not self.evidence_url.startswith("https://"):
+            raise ValueError("evidence_url HTTPS olmalıdır")
+        if self.unit is not None and not self.unit.strip():
+            raise ValueError("reviewed unit boş olamaz")
+        if self.cumulation is CumulationType.NONE:
+            if self.reset_frequency is not ResetFrequency.NONE or self.requires_prior_period:
+                raise ValueError("non-cumulative review reset/baseline isteyemez")
+        elif self.measure_type is not MeasureType.FLOW:
+            raise ValueError("yalnız flow serisi cumulative olabilir")
+        elif self.cumulation is CumulationType.YEAR_TO_DATE:
+            if self.reset_frequency is not ResetFrequency.YEARLY:
+                raise ValueError("year_to_date review yearly reset ister")
+        elif self.reset_frequency is not ResetFrequency.NEVER or not self.requires_prior_period:
+            raise ValueError("since_inception review never reset ve prior period ister")
+        return self
 
 
 def _read_rows(path: Path | None) -> list[dict[str, str]]:
@@ -130,6 +183,16 @@ def _read_rows(path: Path | None) -> list[dict[str, str]]:
         return []
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
+
+
+def _read_binding_rows(path: Path | None) -> list[dict[str, str]]:
+    """Read old and new binding CSV revisions with the same in-memory shape."""
+
+    rows = _read_rows(path)
+    for row in rows:
+        row.setdefault("row_filter_column", "")
+        row.setdefault("row_filter_value", "")
+    return rows
 
 
 def _csv_bytes(header: Sequence[str], rows: Sequence[dict[str, str]]) -> bytes:
@@ -161,6 +224,13 @@ def _require_columns(path: Path, required: tuple[str, ...]) -> None:
         raise CatalogError(
             "Acquired gözlem dosyasında beklenen sütunlar yok: " + ", ".join(missing)
         )
+
+
+def _filter_values(path: Path, column: str) -> set[str]:
+    try:
+        return read_table_distinct_values(path, column)
+    except TableReadError as exc:
+        raise CatalogError(f"Acquired satır filtresi okunamadı: {exc}") from exc
 
 
 def _require_silver_quality(repo_root: Path, observations_path: Path) -> None:
@@ -273,6 +343,79 @@ def _publish_bundle(repo_root: Path, files: dict[str, bytes]) -> str:
     return digest
 
 
+def rebind_acquired_series_snapshots(
+    repo_root: Path, replacements: dict[str, str]
+) -> str:
+    """Atomically point existing series at verified, immutable Silver snapshots.
+
+    Semantic registry rows and aliases are copied byte for byte. The old bundle
+    remains available for rollback; only the acquired pointer changes.
+    """
+    if not replacements:
+        raise CatalogError("Yeniden bağlanacak seri yok")
+    repo_root = repo_root.resolve()
+    with _catalog_lock(repo_root):
+        paths = active_acquired_paths(repo_root)
+        registry = _read_rows(paths.get(SERIES_REGISTRY_NAME))
+        datasets = _read_rows(paths.get(DATASETS_NAME))
+        bindings = _read_binding_rows(paths.get(BINDINGS_NAME))
+        known = {row["series_id"] for row in registry}
+        if unknown := set(replacements) - known:
+            raise CatalogError(f"Acquired katalogda olmayan seri: {sorted(unknown)[0]}")
+        binding_by_id = {row["series_id"]: row for row in bindings}
+        dataset_by_id = {row["dataset_id"]: row for row in datasets}
+        for series_id, relative in sorted(replacements.items()):
+            path = (repo_root / relative).resolve()
+            if not path.is_relative_to(repo_root):
+                raise CatalogError(f"Silver yolu çalışma alanının dışında: {series_id}")
+            _require_silver_quality(repo_root, path)
+            _require_columns(path, ("series_id", "period_end", "value"))
+            if series_id not in _filter_values(path, "series_id"):
+                raise CatalogError(f"Yeni Silver'da seri yok: {series_id}")
+            old_binding = binding_by_id.get(series_id)
+            if old_binding is None:
+                raise CatalogError(f"Serinin mevcut bağı yok: {series_id}")
+            old_dataset = dataset_by_id.get(old_binding["dataset_id"])
+            if old_dataset is None:
+                raise CatalogError(f"Serinin mevcut veri kümesi yok: {series_id}")
+            dataset_id = "evds_history_" + hashlib.sha256(relative.encode()).hexdigest()[:24]
+            dataset_by_id[dataset_id] = {
+                **old_dataset,
+                "dataset_id": dataset_id,
+                "relative_path": relative,
+            }
+            binding_by_id[series_id] = {
+                **old_binding,
+                "dataset_id": dataset_id,
+                "row_filter_column": "series_id",
+                "row_filter_value": series_id,
+            }
+        files = {
+            SERIES_REGISTRY_NAME: paths[SERIES_REGISTRY_NAME].read_bytes(),
+            ALIASES_NAME: paths[ALIASES_NAME].read_bytes(),
+            DATASETS_NAME: _csv_bytes(DATASETS_HEADER, sorted(dataset_by_id.values(), key=lambda row: row["dataset_id"])),
+            BINDINGS_NAME: _csv_bytes(BINDINGS_HEADER, sorted(binding_by_id.values(), key=lambda row: row["series_id"])),
+        }
+        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        previous_pointer = pointer_path.read_bytes()
+        try:
+            revision = _publish_bundle(repo_root, files)
+            from ..lakehouse.datasets import load_datasets
+            from ..lakehouse.binding import load_bindings
+            load_datasets.cache_clear()
+            actual = load_bindings(repo_root)
+            if any(actual[series_id].dataset_id != binding_by_id[series_id]["dataset_id"] for series_id in replacements):
+                raise CatalogError("Yeni katalog bağları doğrulanamadı")
+            return revision
+        except Exception:
+            rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
+            rollback.write_bytes(previous_pointer)
+            os.replace(rollback, pointer_path)
+            from ..lakehouse.datasets import load_datasets
+            load_datasets.cache_clear()
+            raise
+
+
 def admit_acquired_series(
     repo_root: Path, registration: AcquiredSeriesRegistration
 ) -> SeriesMeta:
@@ -288,12 +431,20 @@ def admit_acquired_series(
     _require_silver_quality(repo_root, observations_path)
     if file_sha256(observations_path) != registration.observations_sha256:
         raise CatalogError("Silver snapshot hash'i admission isteğiyle uyuşmuyor")
+    if registration.row_filter_column:
+        _require_columns(observations_path, (registration.row_filter_column,))
+        if registration.row_filter_value not in _filter_values(
+            observations_path, registration.row_filter_column
+        ):
+            raise CatalogError(
+                f"{registration.series_id}: Silver satır filtresi hiçbir kayıt seçmiyor"
+            )
 
     with _catalog_lock(repo_root):
         paths = active_acquired_paths(repo_root)
         registry_rows = _read_rows(paths.get(SERIES_REGISTRY_NAME))
         dataset_rows = _read_rows(paths.get(DATASETS_NAME))
-        binding_rows = _read_rows(paths.get(BINDINGS_NAME))
+        binding_rows = _read_binding_rows(paths.get(BINDINGS_NAME))
         alias_rows = _read_rows(paths.get(ALIASES_NAME))
 
         acquired_ids = {row.get("series_id", "") for row in registry_rows}
@@ -315,7 +466,7 @@ def admit_acquired_series(
             "reset_frequency": registration.reset_frequency.value,
             "requires_prior_period": str(registration.requires_prior_period).lower(),
             "aggregation_rule": registration.aggregation_rule,
-            "status": CatalogStatus.READY.value,
+            "status": registration.status.value,
             "start_date": registration.coverage_start,
             "end_date": registration.coverage_end,
             "trust": registration.trust.value,
@@ -362,6 +513,8 @@ def admit_acquired_series(
             "series_id": registration.series_id,
             "dataset_id": registration.dataset_id,
             "column": "value",
+            "row_filter_column": registration.row_filter_column,
+            "row_filter_value": registration.row_filter_value,
             "recompute_dataset_id": "",
             "recompute_column": "",
             "notes": "Acquired immutable Silver snapshot",
@@ -454,24 +607,41 @@ def admit_acquired_series_batch(
             "Acquired batch repeats series ids: " + ", ".join(duplicate_ids)
         )
 
+    verified_snapshots: dict[Path, str] = {}
+    filter_values: dict[tuple[Path, str], set[str]] = {}
     for registration in registrations:
         observations_path = repo_root / registration.observations_relative_path
         try:
             observations_path.resolve().relative_to(repo_root)
         except ValueError as exc:
             raise CatalogError("Acquired observation path is outside repository") from exc
-        _require_columns(observations_path, ("period_end", "value"))
-        _require_silver_quality(repo_root, observations_path)
-        if file_sha256(observations_path) != registration.observations_sha256:
+        observed_hash = verified_snapshots.get(observations_path)
+        if observed_hash is None:
+            _require_columns(observations_path, ("period_end", "value"))
+            _require_silver_quality(repo_root, observations_path)
+            observed_hash = file_sha256(observations_path)
+            verified_snapshots[observations_path] = observed_hash
+        if observed_hash != registration.observations_sha256:
             raise CatalogError(
                 f"{registration.series_id}: Silver snapshot hash does not match admission"
             )
+        if registration.row_filter_column:
+            key = (observations_path, registration.row_filter_column)
+            if key not in filter_values:
+                _require_columns(observations_path, (registration.row_filter_column,))
+                filter_values[key] = _filter_values(
+                    observations_path, registration.row_filter_column
+                )
+            if registration.row_filter_value not in filter_values[key]:
+                raise CatalogError(
+                    f"{registration.series_id}: Silver satır filtresi hiçbir kayıt seçmiyor"
+                )
 
     with _catalog_lock(repo_root):
         paths = active_acquired_paths(repo_root)
         registry_rows = _read_rows(paths.get(SERIES_REGISTRY_NAME))
         dataset_rows = _read_rows(paths.get(DATASETS_NAME))
-        binding_rows = _read_rows(paths.get(BINDINGS_NAME))
+        binding_rows = _read_binding_rows(paths.get(BINDINGS_NAME))
         alias_rows = _read_rows(paths.get(ALIASES_NAME))
         acquired_ids = {row.get("series_id", "") for row in registry_rows}
         # Keyed once, so each registration is a lookup rather than a rescan of
@@ -505,7 +675,7 @@ def admit_acquired_series_batch(
                 "reset_frequency": registration.reset_frequency.value,
                 "requires_prior_period": str(registration.requires_prior_period).lower(),
                 "aggregation_rule": registration.aggregation_rule,
-                "status": CatalogStatus.READY.value,
+                "status": registration.status.value,
                 "start_date": registration.coverage_start,
                 "end_date": registration.coverage_end,
                 "trust": registration.trust.value,
@@ -540,9 +710,15 @@ def admit_acquired_series_batch(
                 "series_id": registration.series_id,
                 "dataset_id": registration.dataset_id,
                 "column": "value",
+                "row_filter_column": registration.row_filter_column,
+                "row_filter_value": registration.row_filter_value,
                 "recompute_dataset_id": "",
                 "recompute_column": "",
-                "notes": "Immutable BDDK Silver snapshot",
+                "notes": (
+                    "Immutable filtered Silver snapshot"
+                    if registration.row_filter_column
+                    else "Immutable BDDK Silver snapshot"
+                ),
             }
             current_binding = binding_by_id.get(registration.series_id)
             if current_binding is not None and current_binding != binding_row:
@@ -666,7 +842,8 @@ def revise_acquired_aggregation_rules(
         by_id = {row.get("series_id", ""): row for row in registry_rows}
         dataset_by_id = {row.get("dataset_id", ""): row for row in dataset_rows}
         binding_by_series = {
-            row.get("series_id", ""): row for row in _read_rows(paths.get(BINDINGS_NAME))
+            row.get("series_id", ""): row
+            for row in _read_binding_rows(paths.get(BINDINGS_NAME))
         }
 
         unknown = sorted(set(rules) - set(by_id))
@@ -716,6 +893,115 @@ def revise_acquired_aggregation_rules(
                 if refreshed[series_id].aggregation_rule != rule.strip():
                     raise CatalogError(f"{series_id}: düzeltme yayından sonra görünmüyor")
             return tuple(refreshed[series_id] for series_id in sorted(rules))
+        except Exception:
+            rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
+            rollback.write_bytes(previous_pointer)
+            os.replace(rollback, pointer_path)
+            raise
+
+
+def promote_acquired_series_semantics(
+    repo_root: Path, revisions: dict[str, AcquiredSemanticRevision]
+) -> tuple[SeriesMeta, ...]:
+    """Atomically promote reviewed native-only rows without moving their data."""
+
+    from ..policy.frequency import load_frequency_policy
+
+    repo_root = repo_root.resolve()
+    if not revisions:
+        return ()
+    policy = load_frequency_policy(repo_root)
+    aliases = policy.document.legacy_aggregation_rule_aliases
+
+    with _catalog_lock(repo_root):
+        paths = active_acquired_paths(repo_root)
+        if SERIES_REGISTRY_NAME not in paths:
+            raise CatalogError("Acquired katalog yayımlanmamış; terfi edilecek kayıt yok")
+        registry_rows = _read_rows(paths.get(SERIES_REGISTRY_NAME))
+        by_id = {row.get("series_id", ""): row for row in registry_rows}
+        unknown = sorted(set(revisions) - set(by_id))
+        if unknown:
+            raise CatalogError("Acquired katalogda olmayan seri: " + ", ".join(unknown[:5]))
+
+        revised: list[dict[str, str]] = []
+        for row in registry_rows:
+            series_id = row.get("series_id", "")
+            decision = revisions.get(series_id)
+            if decision is None:
+                revised.append(row)
+                continue
+            rule = decision.aggregation_rule.strip()
+            if row.get("status") == CatalogStatus.READY.value:
+                already_applied = (
+                    row.get("stock_or_flow") == decision.measure_type.value
+                    and row.get("cumulation") == decision.cumulation.value
+                    and row.get("reset_frequency") == decision.reset_frequency.value
+                    and row.get("requires_prior_period")
+                    == str(decision.requires_prior_period).lower()
+                    and row.get("aggregation_rule") == rule
+                    and (decision.unit is None or row.get("unit") == decision.unit)
+                    and f"semantic_review={decision.review_id}" in row.get("notes", "")
+                )
+                if already_applied:
+                    revised.append(row)
+                    continue
+                raise CatalogError(
+                    f"{series_id}: ready seri farklı semantik kararla değiştirilemez"
+                )
+            if row.get("status") != CatalogStatus.NATIVE_ONLY.value:
+                raise CatalogError(f"{series_id}: yalnız native_only seri semantik terfi alabilir")
+            if rule not in aliases:
+                raise CatalogError(f"{series_id}: aggregation_rule taninmiyor: {rule!r}")
+            method = aliases[rule]
+            if method is not None:
+                allowed = policy.allowed_methods(decision.measure_type, decision.cumulation)
+                if method not in allowed:
+                    raise CatalogError(
+                        f"{series_id}: {rule!r} {decision.measure_type.value}/"
+                        f"{decision.cumulation.value} için onaylı değil"
+                    )
+            old_notes = row.get("notes", "").strip()
+            review_note = (
+                f"semantic_review={decision.review_id}; reviewer={decision.reviewer.strip()}; "
+                f"evidence={decision.evidence_url}"
+            )
+            revised.append(
+                {
+                    **row,
+                    "stock_or_flow": decision.measure_type.value,
+                    "cumulation": decision.cumulation.value,
+                    "reset_frequency": decision.reset_frequency.value,
+                    "requires_prior_period": str(decision.requires_prior_period).lower(),
+                    "aggregation_rule": rule,
+                    "unit": decision.unit if decision.unit is not None else row.get("unit", ""),
+                    "status": CatalogStatus.READY.value,
+                    "notes": f"{old_notes}; {review_note}" if old_notes else review_note,
+                }
+            )
+
+        files = {
+            name: paths[name].read_bytes()
+            for name in (DATASETS_NAME, BINDINGS_NAME, ALIASES_NAME)
+            if name in paths
+        }
+        files[SERIES_REGISTRY_NAME] = _csv_bytes(
+            SERIES_HEADER, sorted(revised, key=lambda row: row["series_id"])
+        )
+        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        previous_pointer = pointer_path.read_bytes()
+        try:
+            _publish_bundle(repo_root, files)
+            refreshed = {item.series_id: item for item in load_catalog(repo_root)}
+            for series_id, decision in revisions.items():
+                item = refreshed[series_id]
+                if (
+                    item.status is not CatalogStatus.READY
+                    or item.measure_type is not decision.measure_type
+                    or item.aggregation_rule != decision.aggregation_rule.strip()
+                    or (decision.unit is not None and item.unit != decision.unit)
+                ):
+                    raise CatalogError(f"{series_id}: semantik terfi yayından sonra görünmüyor")
+            return tuple(refreshed[series_id] for series_id in sorted(revisions))
         except Exception:
             rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
             rollback.write_bytes(previous_pointer)

@@ -44,6 +44,8 @@ class CatalogToolRequest(BaseModel):
     end_month: str | None = Field(default=None, pattern=MONTH_PATTERN)
     source: str | None = Field(default=None, min_length=1, max_length=30)
     frequency: Frequency | None = None
+    datagroup: str | None = Field(default=None, min_length=1, max_length=100)
+    status: CatalogStatus | None = None
 
     @model_validator(mode="after")
     def _validate_operation_fields(self) -> "CatalogToolRequest":
@@ -90,8 +92,10 @@ def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
         "ad": item.name_tr,
         "birim": item.unit,
         "kaynak": item.source,
+        "veri_grubu": item.datagroup_code,
         "frekans": item.frequency.value,
         "olcu_tipi": item.measure_type.value,
+        "durum": item.status.value,
         "kapsam": f"{item.coverage_start or '?'}..{item.coverage_end or '?'}",
         "skor": item.score,
     }
@@ -180,8 +184,10 @@ def run_catalog(
             period=period,
             source=request.source,
             frequency=request.frequency,
-            status_filter=(CatalogStatus.READY,),
+            datagroup=request.datagroup,
+            status_filter=(request.status,) if request.status is not None else None,
             top_k=request.limit,
+            catalog=catalog,
         )
         rows = tuple(_candidate_row(item) for item in discovery.candidates)
         held["rows"] = rows

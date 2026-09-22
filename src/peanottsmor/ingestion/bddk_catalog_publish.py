@@ -263,9 +263,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--inventory-id", action="append")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument(
+        "--apply-all-ready",
+        metavar="EXPECTED_DIGEST",
+        help=(
+            "dry-run çıktısındaki digest ile bütün hazır kalemleri tek "
+            "atomik katalog revizyonunda yayınla"
+        ),
+    )
     args = parser.parse_args(argv)
+    if args.apply and args.apply_all_ready:
+        parser.error("--apply ve --apply-all-ready birlikte kullanılamaz")
     if args.apply and not args.inventory_id:
         parser.error("--apply için en az bir --inventory-id zorunludur")
+    if args.apply_all_ready and args.inventory_id:
+        parser.error("--apply-all-ready ile --inventory-id kullanılamaz")
+    if args.apply_all_ready and args.limit is not None:
+        parser.error("--apply-all-ready ile --limit kullanılamaz")
     try:
         plan = build_catalog_publish_plan(
             args.repo_root,
@@ -273,10 +287,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             inventory_ids=set(args.inventory_id) if args.inventory_id else None,
             limit=args.limit,
         )
-        registered = publish_catalog_plan(args.repo_root, plan) if args.apply else 0
+        if args.apply_all_ready and plan.digest != args.apply_all_ready:
+            raise CatalogPublishError(
+                "Toplu yayın digest'i dry-run planıyla uyuşmuyor; planı yeniden inceleyin"
+            )
+        apply_plan = args.apply or bool(args.apply_all_ready)
+        registered = publish_catalog_plan(args.repo_root, plan) if apply_plan else 0
     except (BackfillError, CatalogPublishError, ValueError) as exc:
         parser.error(str(exc))
-    print(json.dumps(_summary(plan, applied=args.apply, registered=registered), ensure_ascii=False, indent=2))
+    print(json.dumps(_summary(plan, applied=apply_plan, registered=registered), ensure_ascii=False, indent=2))
     return 0
 
 

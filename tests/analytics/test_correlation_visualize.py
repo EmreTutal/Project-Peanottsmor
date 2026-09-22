@@ -5,6 +5,7 @@ from pathlib import Path
 from peanottsmor.contracts import ActiveArtifactRef, ExecutionStatus
 from peanottsmor.evidence.artifacts import ArtifactStore, LoadedArtifact
 from peanottsmor.tools.correlation import run_correlation
+from peanottsmor.tools.describe import run_describe
 from peanottsmor.tools.visualize import run_visualize
 
 
@@ -61,6 +62,45 @@ def test_correlation_refuses_constant_or_too_short_series() -> None:
 
     assert call.result.status is ExecutionStatus.INCONCLUSIVE
     assert call.result.error_code == "correlation_constant_series"
+
+
+def test_correlation_refuses_native_only_columns() -> None:
+    active = _active(
+        (
+            {"period": "2024-01", "x": "1", "y": "2"},
+            {"period": "2024-02", "x": "2", "y": "3"},
+            {"period": "2024-03", "x": "3", "y": "5"},
+        )
+    )
+    active = LoadedArtifact(
+        **{
+            **active.__dict__,
+            "evidence": {
+                "runtime_column_semantics": {
+                    "x": {"status": "native_only"},
+                    "y": {"status": "ready"},
+                }
+            },
+        }
+    )
+
+    call = run_correlation(
+        {"input_ref": "t1", "x": "x", "y": "y"}, active=active
+    )
+
+    assert call.result.status is ExecutionStatus.INVALID
+    assert call.result.error_code == "native_only_transformation_forbidden"
+
+    described = run_describe(
+        {"input_ref": "t1", "column": "x"}, active=active
+    )
+    assert described.result.status is ExecutionStatus.INVALID
+    assert described.result.error_code == "native_only_transformation_forbidden"
+
+    ready_only = run_correlation(
+        {"input_ref": "t1", "x": "y", "y": "y"}, active=active
+    )
+    assert ready_only.result.status is ExecutionStatus.OK
 
 
 def test_visualize_uses_only_active_table_values_and_escapes_report_html(tmp_path: Path) -> None:

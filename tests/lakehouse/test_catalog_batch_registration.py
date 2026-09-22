@@ -185,3 +185,67 @@ def test_batch_registration_publishes_all_series_with_one_catalog_revision(tmp_p
     assert hashlib.sha256(
         (tmp_path / "data/catalog/acquired" / pointer["revision"] / "manifest.json").read_bytes()
     ).hexdigest() == pointer["manifest_sha256"]
+
+
+def test_batch_registration_reuses_one_long_snapshot_with_distinct_row_filters(
+    tmp_path: Path,
+) -> None:
+    _base_repo(tmp_path)
+    directory = tmp_path / "data/normalized/bddk/shared"
+    series_ids = ("bddk.shared.1", "bddk.shared.2")
+    snapshot = materialize_observations(
+        tmp_path,
+        directory=directory,
+        ingest_id="shared",
+        observations=[
+            Observation(
+                series_id=series_id,
+                source=Source.BDDK,
+                period_start="2021-01-01",
+                period_end="2021-01-31",
+                frequency=Frequency.MONTHLY,
+                value=float(index),
+                reported_value=float(index),
+                unit="TRY_million",
+                dimensions={},
+                snapshot_id="snapshot_shared",
+                source_ref=f"fixture:{index}",
+                quality_status=QualityStatus.OK,
+            )
+            for index, series_id in enumerate(series_ids, start=1)
+        ],
+        frequency=Frequency.MONTHLY,
+        manifest_metadata={"fixture": True, "series_ids": list(series_ids)},
+    )
+    registrations = [
+        AcquiredSeriesRegistration(
+            series_id=series_id,
+            dataset_id="bddk.shared.dataset",
+            source="bddk",
+            official_series_code=str(index),
+            series_name=f"Shared {index}",
+            unit="TRY_million",
+            measure_type=MeasureType.STOCK,
+            coverage_start="2021-01",
+            coverage_end="2021-01",
+            observations_relative_path=(directory / SILVER_OBSERVATIONS)
+            .relative_to(tmp_path)
+            .as_posix(),
+            observations_sha256=snapshot.observations_sha256,
+            row_filter_column="series_id",
+            row_filter_value=series_id,
+            source_url="https://www.bddk.org.tr/",
+            trust=TrustLevel.AUTHORITATIVE,
+        )
+        for index, series_id in enumerate(series_ids, start=1)
+    ]
+
+    admit_acquired_series_batch(tmp_path, registrations)
+
+    bindings = load_bindings(tmp_path)
+    assert {bindings[series_id].dataset_id for series_id in series_ids} == {
+        "bddk.shared.dataset"
+    }
+    assert {
+        bindings[series_id].row_filter_value for series_id in series_ids
+    } == set(series_ids)

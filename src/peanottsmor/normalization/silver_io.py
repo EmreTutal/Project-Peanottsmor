@@ -228,3 +228,25 @@ def read_table_columns(path: Path) -> tuple[str, ...]:
         lines = _csv_lines(path)
         return tuple(next(csv.reader(lines), ()))
     raise TableReadError(f"Desteklenmeyen tablo biçimi: {path.name}")
+
+
+def read_table_distinct_values(path: Path, column: str) -> set[str]:
+    """Read one column only and return its non-null values as text."""
+
+    suffix = path.suffix.lower()
+    if suffix == ".parquet":
+        try:
+            table = pq.read_table(path, columns=[column])
+        except (OSError, pa.ArrowException) as exc:
+            raise TableReadError(f"Parquet filtre sütunu okunamadı: {exc}") from exc
+        return {
+            _cell_text(value)
+            for value in table.column(column).to_pylist()
+            if value is not None
+        }
+    if suffix == ".csv":
+        reader = csv.DictReader(_csv_lines(path))
+        if column not in (reader.fieldnames or ()):
+            raise TableReadError(f"CSV filtre sütunu yok: {column}")
+        return {(row.get(column) or "").strip() for row in reader if row.get(column)}
+    raise TableReadError(f"Desteklenmeyen tablo biçimi: {path.name}")

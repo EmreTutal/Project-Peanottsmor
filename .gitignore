@@ -20,6 +20,8 @@
 !/data/catalog/registries.json
 !/data/catalog/series_bindings.csv
 !/data/catalog/series_registry_full_v1.csv
+# Semantic review decisions are source-controlled; generated queue and snapshots stay local.
+!/data/manifests/evds_semantic_review/decisions_v1.json
 # The reference medallion slice (TP.KTF12), all three layers: the catalog binds
 # `evds.housing_loan_rate` to its Gold, and with Bronze (raw response + ingestion
 # manifest, no credential: the key travels only as a request header) and Silver

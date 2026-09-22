@@ -105,6 +105,23 @@ def a_made_up_table(
 
 
 class DeltaTests(unittest.TestCase):
+    def test_price_change_keeps_currency_unit(self) -> None:
+        table = a_made_up_table(
+            [100.0, 110.0], measure_type=MeasureType.PRICE, unit="TL/m²"
+        )
+
+        changed = apply_delta(DeltaParams(column="value"), table).table
+
+        self.assertEqual(changed.derived_columns[0].unit, "TL/m²")
+
+    def test_unknown_native_only_measure_is_not_transformed(self) -> None:
+        table = a_made_up_table([100.0, 110.0], measure_type=MeasureType.UNKNOWN)
+
+        with self.assertRaises(OperatorError) as caught:
+            apply_delta(DeltaParams(column="value"), table)
+
+        self.assertEqual(caught.exception.error_code, MEASURE_TYPE_UNSUPPORTED)
+
     def test_the_difference_is_taken_against_the_previous_period(self) -> None:
         table = a_made_up_table([100.0, 110.0, 105.0])
 

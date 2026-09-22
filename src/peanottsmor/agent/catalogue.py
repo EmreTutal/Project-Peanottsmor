@@ -116,6 +116,8 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "end_month": "yalnız search için opsiyonel kapsam sonu YYYY-MM; start_month ile birlikte",
         "source": "yalnız search için opsiyonel kaynak filtresi: bddk | evds",
         "frequency": "yalnız search için opsiyonel frekans filtresi",
+        "datagroup": "yalnız search için opsiyonel EVDS veri grubu kodu filtresi",
+        "status": "yalnız search için opsiyonel katalog durum filtresi; kullanım izni değildir",
     },
     "sql": {
         "inputs": (
@@ -604,8 +606,8 @@ ACTIONS_TR["compute"]["karsilastirma_kurallari"] = _compute_comparison_rules_tr(
 
 
 def ready_series_catalogue(repo_root: Path) -> tuple[dict[str, object], ...]:
-    """The `status == ready` slice of the catalog, projected to what a planner
-    needs to name a series: id, human name, unit, measure type, coverage.
+    """The usable catalog slice, projected to what a planner needs to name a
+    series: id, human name, unit, measure type, status, and coverage.
 
     `olcu_tipi` is here because it decides which `compute` operators a column
     will accept (`ACTIONS_TR["compute"]["kabul_edilen_olcu_tipleri"]`). Naming
@@ -619,6 +621,7 @@ def ready_series_catalogue(repo_root: Path) -> tuple[dict[str, object], ...]:
             "ad": series.name_tr,
             "birim": series.unit,
             "olcu_tipi": series.measure_type.value,
+            "kullanim_durumu": series.status.value,
             "kaynak_kumulasyon": series.cumulation.value,
             "analitik_deger": (
                 "donemsel_value"
@@ -628,5 +631,5 @@ def ready_series_catalogue(repo_root: Path) -> tuple[dict[str, object], ...]:
             "kapsam": f"{series.coverage_start or '?'}..{series.coverage_end or '?'}",
         }
         for series in catalog
-        if series.status == CatalogStatus.READY
+        if series.status.usable
     )

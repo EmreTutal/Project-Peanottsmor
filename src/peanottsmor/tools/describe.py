@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from ..contracts import ExecutionStatus, ToolResult
 from ..evidence.artifacts import LoadedArtifact
 from .boundary import ToolOutcome, call_tool, invalid_arguments_summary
+from .native_only import NATIVE_ONLY_ERROR, native_only_refusal, native_only_warning
 
 TOOL_NAME = "describe"
 
@@ -144,6 +145,14 @@ def run_describe(arguments: Mapping[str, object], *, active: LoadedArtifact) -> 
                 error_code="arguments_invalid",
                 summary=invalid_arguments_summary(exc),
                 warnings_tr=("describe parametreleri geçerli değil.",),
+            )
+        native_only = native_only_refusal(active, request.column)
+        if native_only:
+            return ToolOutcome(
+                status=ExecutionStatus.INVALID,
+                error_code=NATIVE_ONLY_ERROR,
+                summary={"native_only_columns": list(native_only)},
+                warnings_tr=(native_only_warning(native_only),),
             )
         if not active.rows or request.column not in active.columns:
             return ToolOutcome(

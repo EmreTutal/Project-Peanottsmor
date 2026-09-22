@@ -9,11 +9,13 @@ import pytest
 
 from peanottsmor.catalog import (
     AcquiredSeriesRegistration,
+    AcquiredSemanticRevision,
     CatalogError,
     admit_acquired_series_batch,
     backfill_aggregation_rule,
     load_catalog,
     revise_acquired_aggregation_rules,
+    promote_acquired_series_semantics,
 )
 from peanottsmor.catalog.acquired import (
     ACQUIRED_POINTER_RELATIVE,
@@ -24,6 +26,7 @@ from peanottsmor.catalog.acquired import (
 )
 from peanottsmor.contracts import (
     CumulationType,
+    CatalogStatus,
     Frequency,
     MeasureType,
     Observation,
@@ -40,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STOCK = "bddk.rule.stock"
 FLOW = "bddk.rule.flow"
 RAW_FLOW = "bddk.rule.raw_flow"
+NATIVE = "evds.rule.native"
 
 
 def _observation(series_id: str, month: int, value: float, rule: str) -> Observation:
@@ -61,7 +65,12 @@ def _observation(series_id: str, month: int, value: float, rule: str) -> Observa
 
 
 def _registration(
-    root: Path, series_id: str, *, measure_type: MeasureType, rules: tuple[str, ...]
+    root: Path,
+    series_id: str,
+    *,
+    measure_type: MeasureType,
+    rules: tuple[str, ...],
+    status: CatalogStatus = CatalogStatus.READY,
 ) -> AcquiredSeriesRegistration:
     directory = root / "data/normalized/bddk" / series_id
     snapshot = materialize_observations(
@@ -93,6 +102,7 @@ def _registration(
         source_url="https://www.bddk.org.tr/",
         observations_sha256=snapshot.observations_sha256,
         trust=TrustLevel.AUTHORITATIVE,
+        status=status,
         notes="reviewed fixture",
     )
 
@@ -116,6 +126,13 @@ def repo(tmp_path: Path) -> Path:
             ),
             _registration(
                 tmp_path, RAW_FLOW, measure_type=MeasureType.FLOW, rules=("as_published",) * 3
+            ),
+            _registration(
+                tmp_path,
+                NATIVE,
+                measure_type=MeasureType.UNKNOWN,
+                rules=("as_published",) * 3,
+                status=CatalogStatus.NATIVE_ONLY,
             ),
         ],
     )
@@ -173,3 +190,45 @@ def test_backfill_rules_follow_the_measure_type() -> None:
     assert backfill_aggregation_rule(MeasureType.FLOW) == "sum"
     assert backfill_aggregation_rule(MeasureType.RATIO) == "last_observation"
     assert backfill_aggregation_rule(MeasureType.RATE) == "as_is_monthly"
+
+
+def test_reviewed_semantics_promote_native_only_without_moving_data(repo: Path) -> None:
+    before = active_acquired_paths(repo)
+    untouched = {
+        name: before[name].read_bytes()
+        for name in (DATASETS_NAME, BINDINGS_NAME, ALIASES_NAME)
+    }
+
+    decision = AcquiredSemanticRevision(
+        measure_type=MeasureType.INDEX,
+        aggregation_rule="as_is",
+        reviewer="fixture-reviewer",
+        evidence_url="https://example.test/metadata",
+        review_id="cohort-fixture",
+    )
+    promoted = promote_acquired_series_semantics(repo, {NATIVE: decision})
+
+    assert promoted[0].status is CatalogStatus.READY
+    assert promoted[0].measure_type is MeasureType.INDEX
+    after = active_acquired_paths(repo)
+    assert {name: after[name].read_bytes() for name in untouched} == untouched
+    repeated = promote_acquired_series_semantics(repo, {NATIVE: decision})
+    assert repeated[0].status is CatalogStatus.READY
+
+
+def test_review_can_correct_unit_and_register_a_price(repo: Path) -> None:
+    decision = AcquiredSemanticRevision(
+        measure_type=MeasureType.PRICE,
+        aggregation_rule="mean",
+        unit="TL/m²",
+        reviewer="fixture-reviewer",
+        evidence_url="https://example.test/metadata",
+        review_id="price-cohort",
+    )
+
+    first = promote_acquired_series_semantics(repo, {NATIVE: decision})
+    repeated = promote_acquired_series_semantics(repo, {NATIVE: decision})
+
+    assert first[0].unit == repeated[0].unit == "TL/m²"
+    assert first[0].measure_type is MeasureType.PRICE
+    assert first[0].aggregation_rule == "mean"

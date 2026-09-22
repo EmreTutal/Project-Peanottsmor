@@ -110,7 +110,13 @@ class LakehouseCall:
     artifact: TableArtifactMetadata | None = None
 
 
-def _summary(table: SeriesTable) -> dict[str, object]:
+def _series_by_id(catalog: tuple[SeriesMeta, ...]) -> dict[str, SeriesMeta]:
+    return {series.series_id: series for series in catalog}
+
+
+def _summary(
+    table: SeriesTable, *, catalog: tuple[SeriesMeta, ...]
+) -> dict[str, object]:
     """Shape, not content, and a size that does not grow with the request.
 
     Per-series detail is deliberately left out. A twelve-series table would put
@@ -122,6 +128,15 @@ def _summary(table: SeriesTable) -> dict[str, object]:
 
     units = sorted({column.unit for column in table.columns})
     grains = sorted({column.frequency.value for column in table.columns})
+    by_id = _series_by_id(catalog)
+    usage_modes = sorted(
+        {
+            by_id[column.series_id].status.value
+            for column in table.columns
+            if column.series_id in by_id
+        }
+    )
+    measure_types = sorted({column.measure_type.value for column in table.columns})
     return {
         "row_count": len(table.rows),
         "series_count": len(table.columns),
@@ -129,8 +144,42 @@ def _summary(table: SeriesTable) -> dict[str, object]:
         "end_period": table.periods[-1] if table.periods else None,
         "units": units,
         "grain": grains[0] if len(grains) == 1 else grains,
+        "measure_types": measure_types,
+        "usage_modes": usage_modes,
+        "raw_value_only": "native_only" in usage_modes,
         "snapshot_ids": list(table.snapshot_ids),
     }
+
+
+def _table_evidence(
+    table: SeriesTable, *, catalog: tuple[SeriesMeta, ...]
+) -> dict[str, object]:
+    """Persist catalog semantics so every continuation sees usage limits."""
+
+    by_id = _series_by_id(catalog)
+    runtime: dict[str, object] = {}
+    for column in table.columns:
+        series = by_id.get(column.series_id)
+        if series is None:
+            continue
+        runtime[column.name] = {
+            "series_id": series.series_id,
+            "stock_or_flow": series.measure_type.value,
+            "unit": series.unit,
+            "status": series.status.value,
+            "source_url": series.source_url,
+            "aggregation_rule": series.aggregation_rule,
+            "inputs": [],
+        }
+    evidence: dict[str, object] = {
+        "runtime_column_semantics": runtime,
+        "series_ids": list(table.series_ids),
+        "snapshot_ids": list(table.snapshot_ids),
+    }
+    table_frequency_value = table.columns[0].frequency if table.columns else None
+    if table_frequency_value is not None and table_frequency_value is not Frequency.MONTHLY:
+        evidence["runtime_frequency"] = table_frequency_value.value
+    return evidence
 
 
 _MONTH_COLUMNS = ("period", "month_start")
@@ -404,7 +453,12 @@ def run_lakehouse(
                 f"Tabloda {missing} boş hücre var; eksik gözlem sıfıra çevrilmedi."
             )
 
-        summary = _summary(table)
+        summary = _summary(table, catalog=catalog)
+        if summary["raw_value_only"]:
+            warnings.append(
+                "native_only seriler kaynak frekansındaki ham değerlerdir; "
+                "semantik review tamamlanana kadar dönüşüm ve analiz kapalıdır."
+            )
         if request.target_frequency is not None:
             summary["frequency_conversion"] = {
                 "target_frequency": request.target_frequency.value,
@@ -429,13 +483,7 @@ def run_lakehouse(
             # `agent/executor.py::_lineage_hash`'s repeated-call fingerprint
             # (which treats "no evidence" as one comparable state) is
             # unaffected for the overwhelming monthly case.
-            table_frequency_value = table.columns[0].frequency if table.columns else None
-            evidence = (
-                {"runtime_frequency": table_frequency_value.value}
-                if table_frequency_value is not None
-                and table_frequency_value is not Frequency.MONTHLY
-                else None
-            )
+            evidence = _table_evidence(table, catalog=catalog)
             metadata = publish_table(
                 store,
                 run_id=run_id,

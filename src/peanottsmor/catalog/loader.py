@@ -16,6 +16,7 @@ otherwise fails silently as a phrase that never matches.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from ..contracts.common import (
     TrustLevel,
 )
 from ..validation.dataset import file_sha256
+from ..ingestion.evds_inventory import INVENTORY_PATH
 
 REGISTRY_RELATIVE = Path("data") / "handoff" / "day1" / "series_registry.csv"
 FULL_V1_REGISTRY_RELATIVE = Path("data") / "catalog" / "series_registry_full_v1.csv"
@@ -196,6 +198,7 @@ def _series_meta(
         series_id=series_id,
         source=resolved_source,
         source_series_code=(row.get("official_series_code") or "").strip(),
+        source_url=(row.get("source_url") or "").strip(),
         name_tr=(row.get("series_name") or "").strip(),
         aliases=aliases.get(series_id, []),
         frequency=_enum(
@@ -300,6 +303,74 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
         )
         for row, _label, trust in all_rows
     ]
+    # The EVDS admission audit also contains discoverable but unpublished
+    # series. Keep them visible with an unusable status and no dataset binding.
+    audit_path = repo_root / "data/manifests/evds_catalog_audit/evds_catalog_admission_v1.json"
+    inventory_path = repo_root / INVENTORY_PATH
+    if audit_path.is_file() and inventory_path.is_file():
+        audit = _json(audit_path, "EVDS kabul denetimi")
+        categories = audit.get("categories")
+        if not isinstance(categories, dict):
+            raise CatalogError("EVDS kabul denetimi kategorileri eksik")
+        missing_unit = set(categories.get("unit_missing_with_values", []))
+        no_values = set(categories.get("no_values_with_unit", [])) | set(
+            categories.get("no_values_and_unit_missing", [])
+        )
+        recovered: set[str] = set()
+        recheck_paths = sorted((repo_root / "data/manifests/evds_backfill").glob(
+            "evds_no_values_recheck_*/no_values_summary.json"
+        ))
+        for recheck_path in recheck_paths:
+            recheck = _json(recheck_path, "EVDS tarih kontrolü")
+            if (recheck.get("audit_sha256") != file_sha256(audit_path)
+                    or recheck.get("inventory_sha256") != file_sha256(inventory_path)):
+                continue
+            ids = set(recheck.get("recovered_ids", []))
+            if not ids <= no_values:
+                raise CatalogError("EVDS tarih kontrolü denetim dışı seri içeriyor")
+            recovered.update(ids)
+        with inventory_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            inventory = {row["inventory_id"]: row for row in csv.DictReader(handle)}
+        inventory_revision = hashlib.sha256(
+            (file_sha256(audit_path) + file_sha256(inventory_path)
+             + "".join(file_sha256(path) for path in recheck_paths)).encode("ascii")
+        ).hexdigest()[:12]
+        revision += f"+evds_inventory@{inventory_revision}"
+        catalog = [
+            item.model_copy(update={"datagroup_code": inventory[item.series_id]["datagroup_code"],
+                                    "catalog_revision": revision})
+            if item.series_id in inventory else item.model_copy(update={"catalog_revision": revision})
+            for item in catalog
+        ]
+        for series_id in sorted(missing_unit | no_values):
+            if series_id in seen:
+                continue
+            row = inventory.get(series_id)
+            if row is None:
+                raise CatalogError(f"EVDS kabul denetiminde envantersiz seri: {series_id}")
+            catalog.append(SeriesMeta(
+                series_id=series_id,
+                source="evds",
+                source_series_code=row["series_code"],
+                source_url=row.get("metadata_link", ""),
+                name_tr=row["series_name"],
+                description_tr=row.get("datagroup_name", ""),
+                datagroup_code=row["datagroup_code"],
+                frequency=Frequency(row["catalog_frequency"]),
+                native_frequency=Frequency(row["catalog_frequency"]),
+                measure_type=MeasureType.UNKNOWN,
+                unit=row.get("unit", ""),
+                coverage_start=(row.get("coverage_start") or "")[:7] or None,
+                coverage_end=(row.get("coverage_end") or "")[:7] or None,
+                status=(CatalogStatus.INSUFFICIENT_COVERAGE if series_id in no_values - recovered
+                        else CatalogStatus.NEEDS_DEFINITION_CHECK),
+                aggregation_rule="as_is",
+                catalog_revision=revision,
+                trust=TrustLevel.AUTHORITATIVE,
+                notes=["EVDS tarih kontrolünde değer bulundu; semantik kabul bekliyor"
+                       if series_id in recovered else
+                       "EVDS kabul denetimi: sayısal kullanım için henüz uygun değil"],
+            ))
     if not catalog:
         raise CatalogError("Seri kaydi bos")
     return tuple(catalog)

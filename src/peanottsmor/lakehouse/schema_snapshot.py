@@ -90,7 +90,11 @@ def build_schema_snapshot(
     # Gather bindings for this dataset
     all_bindings = load_bindings(repo_root)
     dataset_bindings = sorted(
-        f"{b.series_id}:{b.column}"
+        (
+            f"{b.series_id}:{b.column}:{b.row_filter_column}={b.row_filter_value}"
+            if b.row_filter_column
+            else f"{b.series_id}:{b.column}"
+        )
         for b in all_bindings.values()
         if b.dataset_id == dataset_id
     )

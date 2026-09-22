@@ -1,17 +1,26 @@
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
+from peanottsmor.catalog import load_catalog
+from peanottsmor.catalog.registration import (
+    ALIASES_HEADER,
+    BINDINGS_HEADER,
+    DATASETS_HEADER,
+    SERIES_HEADER,
+)
 from peanottsmor.contracts import Frequency, Observation, QualityStatus
 from peanottsmor.ingestion.bddk_catalog_publish import (
     CatalogPublishError,
     build_catalog_publish_plan,
     main,
 )
+from peanottsmor.lakehouse.binding import load_bindings
 from peanottsmor.normalization.materialize import canonical_json, checksums_text, sha256_bytes
 from peanottsmor.normalization.silver_io import SILVER_OBSERVATIONS, silver_parquet_bytes
 
@@ -23,9 +32,63 @@ PLAN_ID = "bddk_monthly_fixture"
 
 
 def _fixture(root: Path) -> Path:
+    config_catalog = root / "config" / "catalog"
+    config_catalog.mkdir(parents=True)
+    (config_catalog / "sources.json").write_text(
+        json.dumps({"sources": [{"source_id": "bddk", "labels": ["BDDK"]}]}),
+        encoding="utf-8",
+    )
     classification = root / "data" / "catalog" / "bddk_source_classification.csv"
     classification.parent.mkdir(parents=True)
     classification.write_text("inventory_id,review_status\nfixture,reviewed\n", encoding="utf-8")
+    (classification.parent / "registries.json").write_text(
+        json.dumps(
+            {
+                "registries": [
+                    {
+                        "label": "base",
+                        "path": "data/catalog/base_registry.csv",
+                        "default_trust": "inferred",
+                        "required": True,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    for name, header in (
+        ("base_registry.csv", SERIES_HEADER),
+        ("series_aliases.csv", ALIASES_HEADER),
+        ("datasets.csv", DATASETS_HEADER),
+        ("series_bindings.csv", BINDINGS_HEADER),
+    ):
+        (classification.parent / name).write_text(",".join(header) + "\n", encoding="utf-8")
+    with (classification.parent / "base_registry.csv").open(
+        "w", encoding="utf-8", newline=""
+    ) as handle:
+        writer = csv.DictWriter(handle, fieldnames=SERIES_HEADER)
+        writer.writeheader()
+        writer.writerow(
+            {
+                "series_id": "bddk.base",
+                "source": "bddk",
+                "official_series_code": "base",
+                "series_name": "Base",
+                "target_frequency": "monthly",
+                "unit": "unit",
+                "stock_or_flow": "stock",
+                "cumulation": "none",
+                "reset_frequency": "none",
+                "requires_prior_period": "false",
+                "aggregation_rule": "as_is_monthly",
+                "status": "ready",
+                "start_date": "2021-01",
+                "end_date": "2021-01",
+                "trust": "inferred",
+                "source_url": "https://www.bddk.org.tr/",
+                "notes": "fixture",
+            }
+        )
     classification_sha = hashlib.sha256(classification.read_bytes()).hexdigest()
 
     run_dir = root / "data" / "manifests" / "bddk_monthly_backfill" / PLAN_ID
@@ -158,3 +221,41 @@ def test_apply_requires_explicit_inventory_id(tmp_path: Path) -> None:
         main(["--repo-root", str(tmp_path), "--run", str(run_path), "--apply"])
 
     assert exc.value.code == 2
+
+
+def test_apply_all_ready_requires_the_reviewed_plan_digest(tmp_path: Path) -> None:
+    run_path = _fixture(tmp_path)
+
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "--repo-root",
+                str(tmp_path),
+                "--run",
+                str(run_path),
+                "--apply-all-ready",
+                "wrong-digest",
+            ]
+        )
+
+    assert exc.value.code == 2
+    assert not (tmp_path / "data/catalog/acquired/current.json").exists()
+
+
+def test_apply_all_ready_publishes_the_complete_plan_atomically(tmp_path: Path) -> None:
+    run_path = _fixture(tmp_path)
+    plan = build_catalog_publish_plan(tmp_path, run_path=run_path)
+
+    assert main(
+        [
+            "--repo-root",
+            str(tmp_path),
+            "--run",
+            str(run_path),
+            "--apply-all-ready",
+            plan.digest,
+        ]
+    ) == 0
+
+    assert SERIES_ID in {item.series_id for item in load_catalog(tmp_path)}
+    assert SERIES_ID in load_bindings(tmp_path)

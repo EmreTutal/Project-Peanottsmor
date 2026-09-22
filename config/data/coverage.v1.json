@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "measured_at": "2026-09-21",
+  "measured_at": "2026-09-23",
   "target_window": {
     "calendar_start": "2021-01",
     "calendar_end": "2026-06",
@@ -45,6 +45,7 @@
   "status_values": {
     "live_complete": "canlı çalıştı, planlanan bütün istekler tamamlandı",
     "live_partial": "canlı çalıştı, yalnız bir kısmı bu aşamayı geçti",
+    "live_native_only": "ajan seriyi bulup kaynak frekansında okuyabilir; semantik inceleme tamamlanana kadar dönüşüm ve riskli hesap kapalı",
     "not_admitted": "Silver hazır ama seri henüz kataloğa alınmadı; ajan göremez"
   },
   "sources": [
@@ -56,7 +57,7 @@
         "discovered": "live_complete",
         "downloaded": "live_complete",
         "normalized": "live_complete",
-        "analysis_ready": "live_partial"
+        "analysis_ready": "live_complete"
       },
       "real_published_window": {
         "start": "2021-01-31",
@@ -72,7 +73,7 @@
         },
         "silver_series": 20240,
         "catalog_eligible_series": 19770,
-        "catalog_ready_series": 110,
+        "catalog_ready_series": 19770,
         "non_null_observations": 1381018
       }
     },
@@ -129,13 +130,15 @@
       "native_frequencies": [
         "daily",
         "weekly",
-        "monthly"
+        "monthly",
+        "quarterly",
+        "yearly"
       ],
       "status": {
         "discovered": "live_complete",
         "downloaded": "live_complete",
         "normalized": "live_complete",
-        "analysis_ready": "not_admitted"
+        "analysis_ready": "live_partial"
       },
       "real_published_window": {
         "start": "2020-12-30",
@@ -143,10 +146,27 @@
       },
       "measured": {
         "report": "data/manifests/evds_backfill/evds_dry_run_1f78f03aa98c33c6/report.json",
+        "catalog_admission_audit": "data/manifests/evds_catalog_audit/evds_catalog_admission_v1.json",
+        "semantic_review_queue": "data/manifests/evds_semantic_review/review_queue_v1.json",
+        "semantic_review_decisions": "data/manifests/evds_semantic_review/decisions_v1.json",
         "requests": 983,
         "silver_series": 36796,
         "silver_rows": 7009041,
-        "catalog_ready_series": 0,
+        "native_candidate_series": 28393,
+        "catalog_native_only_series": 0,
+        "agent_available_series": 28393,
+        "catalog_discoverable_series": 36796,
+        "semantic_review_cohorts": 444,
+        "semantic_review_decided_cohorts": 444,
+        "semantic_review_promoted_series": 28393,
+        "semantic_review_pipeline_status": "complete",
+        "unit_missing_with_values": 7478,
+        "series_without_values": 925,
+        "historical_no_values_rechecked": 668,
+        "historical_no_values_recovered": 668,
+        "remaining_no_values": 257,
+        "silver_datagroups": 520,
+        "catalog_ready_series": 28393,
         "non_null_observations": 4290093
       }
     }

@@ -44,7 +44,7 @@ AnyColumn = TableColumn | DerivedColumn
 #: a period. A boolean has no difference -- "the change between true and
 #: false" is not a quantity, and letting it through here is exactly how it
 #: would end up labelled "yüzde puan" downstream.
-_DELTA_ACCEPTS = frozenset(MeasureType) - {MeasureType.FLAG}
+_DELTA_ACCEPTS = frozenset(MeasureType) - {MeasureType.FLAG, MeasureType.UNKNOWN}
 
 #: Measures whose values are proportions, so a difference between two of them
 #: is in percentage points. `RATIO` belongs here as much as `RATE` does:
@@ -55,7 +55,7 @@ _PROPORTIONS = frozenset({MeasureType.RATE, MeasureType.RATIO})
 
 #: What a relative change or a rebasing may be taken of. A level may be
 #: rebased and compared proportionally; a rate or a ratio may not.
-_LEVEL_ONLY = frozenset({MeasureType.STOCK, MeasureType.FLOW, MeasureType.INDEX})
+_LEVEL_ONLY = frozenset({MeasureType.STOCK, MeasureType.FLOW, MeasureType.INDEX, MeasureType.PRICE})
 
 #: What a ratio may be taken of, and only against its own kind. A stock over a
 #: flow -- debt to income, credit to GDP -- is a legitimate economic ratio and

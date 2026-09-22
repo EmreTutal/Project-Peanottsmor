@@ -4,8 +4,8 @@
   "policy_version": "1",
   "_comment": "The reviewed method a native-frequency series may use to reach a coarser target frequency. A series' own aggregation_rule (in the registry CSVs) declares which of these methods it uses; this file only says which declarations are legal for a measure_type/cumulation pair and which (native, target) transitions exist at all. It never picks a method on its own -- SeriesMeta.aggregation_rule remains the reviewed decision, not the model's.",
   "methods": {
-    "calendar_period_end@1": "Value observed at the end of the target period; stock balances only.",
-    "calendar_period_mean@1": "Average of the native-period values observed within the target period; rates/indices/ratios the source reports as an average.",
+    "calendar_period_end@1": "Value observed at the end of the target period; stock balances and reviewed end-period prices, rates, indices or ratios.",
+    "calendar_period_mean@1": "Average of the native-period values observed within the target period; reviewed prices, rates, indices or ratios the source reports as an average.",
     "calendar_period_sum@1": "Sum of non-overlapping native-period flows observed within the target period.",
     "ytd_successive_difference@1": "Difference a year-to-date cumulative publication against its immediately preceding publication; resets in January.",
     "since_inception_difference@1": "Difference a since-inception cumulative publication against its immediately preceding publication."
@@ -25,6 +25,7 @@
     {"measure_type": "flow", "cumulation": "year_to_date", "methods": ["ytd_successive_difference@1"]},
     {"measure_type": "flow", "cumulation": "since_inception", "methods": ["since_inception_difference@1"]},
     {"measure_type": "rate", "cumulation": "none", "methods": ["calendar_period_mean@1", "calendar_period_end@1"]},
+    {"measure_type": "price", "cumulation": "none", "methods": ["calendar_period_mean@1", "calendar_period_end@1"]},
     {"measure_type": "index", "cumulation": "none", "methods": ["calendar_period_mean@1", "calendar_period_end@1"]},
     {"measure_type": "ratio", "cumulation": "none", "methods": ["calendar_period_mean@1", "calendar_period_end@1"]}
   ],

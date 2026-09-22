@@ -16,6 +16,9 @@ from ..catalog.bank_groups import load_bank_groups
 from ..catalog.bddk_structure import BddkStructure, load_bddk_structure
 from ..catalog.loader import load_catalog
 from ..catalog.resolve import fold, resolve_series
+from ..catalog.search_index import search_index
+from ..catalog.search_index import lexical_candidates
+from ..catalog.matching import load_series_matching
 from ..contracts import (
     CatalogResolutionRef,
     CatalogStatus,
@@ -37,6 +40,7 @@ class DiscoveryCandidate(BaseModel):
     name_tr: str
     description_tr: str = ""
     source: str
+    datagroup_code: str | None = None
     dataset_id: str | None = None
     frequency: Frequency
     grain: Frequency
@@ -84,8 +88,10 @@ def discover_series(
     period: tuple[str, str] | None = None,
     source: str | None = None,
     frequency: Frequency | None = None,
+    datagroup: str | None = None,
     status_filter: tuple[CatalogStatus, ...] | None = None,
     top_k: int = 5,
+    catalog: tuple[SeriesMeta, ...] | None = None,
 ) -> DiscoveryResult:
     """Discover registered catalog series matching a natural language query.
 
@@ -100,19 +106,16 @@ def discover_series(
     repo_root = repo_root.resolve()
     query_digest = hashlib.sha256(fold(query).encode("utf-8")).hexdigest()
 
-    all_catalog = load_catalog(repo_root)
+    all_catalog = catalog if catalog is not None else load_catalog(repo_root)
     bindings = load_bindings(repo_root)
 
     # 1. Apply deterministic filters
-    filtered_catalog = []
-    for item in all_catalog:
-        if source is not None and item.source != source:
-            continue
-        if frequency is not None and item.frequency is not frequency:
-            continue
-        if status_filter is not None and item.status not in status_filter:
-            continue
-        filtered_catalog.append(item)
+    selected_ids = search_index(all_catalog).select(
+        source=source, frequency=frequency, datagroup=datagroup, statuses=status_filter
+    )
+    matching = load_series_matching(repo_root)
+    selected_ids &= lexical_candidates(all_catalog, query, matching)
+    filtered_catalog = [item for item in all_catalog if item.series_id in selected_ids]
 
     if not filtered_catalog:
         return DiscoveryResult(
@@ -122,15 +125,31 @@ def discover_series(
         )
 
     # 2. Resolve query against filtered catalog
-    bank_groups = load_bank_groups(repo_root)
-    structure = load_bddk_structure(repo_root)
-    resolution = resolve_series(
-        query,
-        catalog=tuple(filtered_catalog),
-        period=period,
-        bank_groups=bank_groups,
-        structure=structure,
-    )
+    # BDDK's variant vocabulary is irrelevant once an EVDS-only scope is set.
+    bank_groups = None if source == "evds" else load_bank_groups(repo_root)
+    structure = None if source == "evds" else load_bddk_structure(repo_root)
+    # Score the all-word candidates first. When the best candidate has a
+    # full-length alias match, no one-word candidate can tie it. Otherwise
+    # resolve the full safe superset so legacy ranking stays unchanged.
+    words = {token.literal for token in matching.phrase_tokens(query)}
+    all_word_ids = lexical_candidates(all_catalog, query, matching, require_all=True)
+    narrowed = tuple(item for item in filtered_catalog if item.series_id in all_word_ids)
+    resolution = None
+    if len(words) >= 2 and narrowed:
+        candidate_result = resolve_series(
+            query, catalog=narrowed, period=period, bank_groups=bank_groups,
+            structure=structure, matching=matching,
+        )
+        if (candidate_result.verdict in {"exact", "ambiguous", "blocked"}
+                and candidate_result.candidates
+                and candidate_result.candidates[0].score >= len(words)):
+            resolution = candidate_result
+            filtered_catalog = list(narrowed)
+    if resolution is None:
+        resolution = resolve_series(
+            query, catalog=tuple(filtered_catalog), period=period,
+            bank_groups=bank_groups, structure=structure, matching=matching,
+        )
 
     # Map catalog candidates to rich DiscoveryCandidate models. Variants of one
     # BDDK item collapse to their first (the resolver puts the default variant
@@ -138,7 +157,7 @@ def discover_series(
     # phrase naming several bank groups keeps one row per item and group.
     meta_by_id = {item.series_id: item for item in filtered_catalog}
     named_groups = bank_groups.detect(query).groups if bank_groups is not None else ()
-    variants = _item_variants(filtered_catalog, structure)
+    variants = _item_variants(filtered_catalog, structure) if structure is not None else {}
     every_group = {party for parties, _ in variants.values() for party in parties}
     rich_candidates: list[DiscoveryCandidate] = []
     seen: set[tuple[str, str | None]] = set()
@@ -148,9 +167,9 @@ def discover_series(
         meta = meta_by_id.get(c.series_id)
         if meta is None:
             continue
-        variant = structure.variant(c.series_id)
+        variant = structure.variant(c.series_id) if structure is not None else None
         key = (
-            structure.item_key(c.series_id),
+            structure.item_key(c.series_id) if structure is not None else c.series_id,
             variant.party if variant is not None and len(named_groups) > 1 else None,
         )
         if key in seen:
@@ -165,6 +184,7 @@ def discover_series(
                 name_tr=meta.name_tr,
                 description_tr=meta.description_tr,
                 source=meta.source,
+                datagroup_code=meta.datagroup_code,
                 dataset_id=dataset_id,
                 frequency=meta.frequency,
                 grain=meta.frequency,

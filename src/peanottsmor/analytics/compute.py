@@ -147,6 +147,7 @@ _MEASURE_FOR_KIND: dict[str, MeasureType] = {
     "stock": MeasureType.STOCK,
     "flow": MeasureType.FLOW,
     "rate": MeasureType.RATE,
+    "price": MeasureType.PRICE,
     "index": MeasureType.INDEX,
     "ratio": MeasureType.RATIO,
     "flag": MeasureType.FLAG,

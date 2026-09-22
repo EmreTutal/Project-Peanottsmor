@@ -116,6 +116,7 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "arguments_invalid": ExecutionStatus.INVALID,
     "series_not_registered": ExecutionStatus.INVALID,
     "series_not_ready": ExecutionStatus.INVALID,
+    "native_only_transformation_forbidden": ExecutionStatus.INVALID,
     "panel_requires_entity": ExecutionStatus.INVALID,
     "panel_entity_unknown": ExecutionStatus.INVALID,
     "data_out_of_range": ExecutionStatus.INVALID,

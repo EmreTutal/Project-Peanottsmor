@@ -13,6 +13,7 @@ agent-layer decisions this tool only carries the flag for.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict, Field
 import pyarrow as pa
@@ -21,6 +22,7 @@ from ..contracts import ExecutionStatus, ToolResult
 from ..lakehouse.sql import MAX_INPUT_REFS
 from ..verification.sql import VerifiedSqlResult, verify_sql_execution
 from .boundary import SUMMARY_BYTE_LIMIT, ToolOutcome, call_tool, summary_bytes
+from .native_only import NATIVE_ONLY_ERROR, native_only_columns, native_only_warning
 
 TOOL_NAME = "sql"
 
@@ -55,6 +57,7 @@ def run_sql(
     request: SqlToolRequest,
     *,
     tables: dict[str, pa.Table],
+    input_evidence: Mapping[str, Mapping[str, object] | None] | None = None,
 ) -> SqlCall:
     """Run one policy-checked query over exactly the named input tables."""
 
@@ -68,6 +71,24 @@ def run_sql(
             raise SqlPolicyError(
                 "unknown_table_ref",
                 f"Bilinmeyen tablo ref'i: {', '.join(missing)}.",
+            )
+        native_only = tuple(
+            sorted(
+                {
+                    column
+                    for ref in request.inputs
+                    for column in native_only_columns(
+                        (input_evidence or {}).get(ref)
+                    )
+                }
+            )
+        )
+        if native_only:
+            return ToolOutcome(
+                status=ExecutionStatus.INVALID,
+                error_code=NATIVE_ONLY_ERROR,
+                summary={"native_only_columns": list(native_only)},
+                warnings_tr=(native_only_warning(native_only),),
             )
         selected = {ref: tables[ref] for ref in request.inputs}
         verified = verify_sql_execution(selected, request.query)

@@ -24,7 +24,7 @@ from .common import (
 
 
 class CatalogStatus(str, Enum):
-    """Whether a reviewed series may stand behind a published number.
+    """Whether and how a reviewed series may stand behind a published number.
 
     This is not `TrustLevel`. Trust is about the source: EVDS is authoritative
     whatever we do with it. Status is about fitness for *our* use, and the two
@@ -34,6 +34,7 @@ class CatalogStatus(str, Enum):
     """
 
     READY = "ready"
+    NATIVE_ONLY = "native_only"
     COMPARISON_ONLY = "comparison_only"
     DEFINITION_MISMATCH = "definition_mismatch"
     INSUFFICIENT_COVERAGE = "insufficient_coverage"
@@ -42,8 +43,8 @@ class CatalogStatus(str, Enum):
 
     @property
     def usable(self) -> bool:
-        """Only `ready` may be bound to a claim. The model cannot override it."""
-        return self is CatalogStatus.READY
+        """Whether source values may be read without inventing semantics."""
+        return self in {CatalogStatus.READY, CatalogStatus.NATIVE_ONLY}
 
 
 class SeriesMeta(BaseModel):
@@ -54,6 +55,8 @@ class SeriesMeta(BaseModel):
     series_id: str = Field(description="Our stable internal id, safe for file paths")
     source: SourceId
     source_series_code: str = Field(description="The institution's own code, e.g. TP.KTF12")
+    source_url: str = ""
+    datagroup_code: str | None = None
     name_tr: str
     description_tr: str = ""
     aliases: list[str] = Field(default_factory=list, description="Lexical search synonyms")
@@ -79,7 +82,10 @@ class SeriesMeta(BaseModel):
 
     status: CatalogStatus = Field(
         default=CatalogStatus.READY,
-        description="Fitness for use; only `ready` may back a published number",
+        description=(
+            "Fitness for use; native_only may expose source values but not "
+            "semantic transforms"
+        ),
     )
     aggregation_rule: str = Field(
         default="as_is",

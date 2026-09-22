@@ -249,6 +249,24 @@ def _silver(
             frequency=frequency,
             week_anchor=WEEK_ANCHOR,
         )
+        # EVDS can return only the latest 1,000 daily dates for a longer
+        # request. A parseable response is not necessarily a complete one.
+        if native in {"daily", "business_daily"}:
+            periods = {item.period_end for item in observations}
+            requested_start = datetime.strptime(str(request["start_date"]), "%d-%m-%Y").date()
+            earliest_expected = min(
+                (
+                    max(requested_start, datetime.fromisoformat(inventory[code]["coverage_start"]).date())
+                    for code in codes
+                    if inventory[code].get("coverage_start")
+                ),
+                default=requested_start,
+            )
+            if len(periods) >= 1000 and periods and min(periods) > earliest_expected.isoformat():
+                raise ParseError(
+                    "EVDS yanıtı 1.000 günlük tarihte kesilmiş; istenen erken dönem eksik. "
+                    "Daha kısa tarih aralıklarıyla yeniden alınmalı"
+                )
     except ParseError as exc:
         quarantine(
             repo_root,

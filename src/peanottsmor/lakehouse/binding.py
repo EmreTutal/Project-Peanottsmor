@@ -48,6 +48,8 @@ class BoundSeries:
     meta: SeriesMeta
     snapshot: DatasetSnapshot
     source_column: str
+    row_filter_column: str = ""
+    row_filter_value: str = ""
 
     @property
     def series_id(self) -> str:
@@ -100,6 +102,8 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             series_id=series_id,
             dataset_id=(row.get("dataset_id") or "").strip(),
             column=(row.get("column") or "").strip(),
+            row_filter_column=(row.get("row_filter_column") or "").strip(),
+            row_filter_value=(row.get("row_filter_value") or "").strip(),
             recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
             recompute_column=(row.get("recompute_column") or "").strip(),
             notes=(row.get("notes") or "").strip(),
@@ -180,6 +184,12 @@ def bind_series(
                 f"istenen donem {period[0]}..{period[1]} disinda kaliyor",
             )
         bound.append(
-            BoundSeries(meta=meta, snapshot=snapshot, source_column=binding.column)
+            BoundSeries(
+                meta=meta,
+                snapshot=snapshot,
+                source_column=binding.column,
+                row_filter_column=binding.row_filter_column,
+                row_filter_value=binding.row_filter_value,
+            )
         )
     return tuple(bound)

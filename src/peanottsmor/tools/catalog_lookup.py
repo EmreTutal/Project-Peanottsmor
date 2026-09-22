@@ -17,10 +17,11 @@ def _projection(series: SeriesMeta) -> dict[str, object]:
         "birim": series.unit,
         "kaynak": series.source,
         "frekans": series.frequency.value,
+        "veri_grubu": series.datagroup_code,
         "olcu_tipi": series.measure_type.value,
         "kapsam": f"{series.coverage_start or '?'}..{series.coverage_end or '?'}",
         "durum": series.status.value,
-        "hazir": series.status is CatalogStatus.READY,
+        "hazir": series.status.usable,
     }
 
 

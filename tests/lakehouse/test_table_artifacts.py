@@ -211,6 +211,11 @@ class TheToolPublishesTests(ArtifactStoreTestCase):
         self.assertEqual(call.result.summary["table_sha256"], call.artifact.table.sha256)
         loaded = load_table(self.store, call.artifact.active_ref)
         self.assertEqual(len(loaded.rows), 5)
+        active = self.store.load(call.artifact.active_ref)
+        self.assertEqual(
+            active.evidence["runtime_column_semantics"]["bddk_housing_loans_total"]["status"],
+            "ready",
+        )
 
     def test_without_a_store_it_claims_no_artifact(self) -> None:
         call = run_lakehouse(

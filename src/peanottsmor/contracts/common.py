@@ -59,9 +59,11 @@ class MeasureType(StrEnum):
     STOCK = "stock"
     FLOW = "flow"
     RATE = "rate"
+    PRICE = "price"
     INDEX = "index"
     RATIO = "ratio"
     FLAG = "flag"
+    UNKNOWN = "unknown"
 
 
 class CumulationType(StrEnum):
