@@ -141,6 +141,15 @@ class SeriesBinding(BaseModel):
     dataset_id: str
     column: str
 
+    #: When several series share one physical dataset file (an EVDS datagroup
+    #: parquet holding dozens of series, a BDDK weekly file holding hundreds),
+    #: this pair selects this series' own rows before anything else reads the
+    #: file. Empty for a one-series-per-file dataset -- today's default. A
+    #: dataset whose rows carry an unfiltered `series_id` column requires every
+    #: binding onto it to set this; see `lakehouse.binding.bind_series`.
+    row_filter_column: str = ""
+    row_filter_value: str = ""
+
     #: The finer-grained pair this series' aggregation rule can be replayed
     #: from, empty when that source is not in this repository. A monthly value
     #: reached by `last_observation` is only checkable against the weekly rows
@@ -150,6 +159,10 @@ class SeriesBinding(BaseModel):
     recompute_column: str = ""
 
     notes: str = ""
+
+    @property
+    def has_row_filter(self) -> bool:
+        return bool(self.row_filter_column and self.row_filter_value)
 
     @property
     def recomputable(self) -> bool:

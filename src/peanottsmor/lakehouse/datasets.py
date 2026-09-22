@@ -90,31 +90,56 @@ def period_key(row: dict[str, str], snapshot: DatasetSnapshot) -> str:
     return raw[:7]
 
 
-def _verify_integrity(repo_root: Path, relative: str) -> None:
+def _verify_integrity(
+    repo_root: Path,
+    relative: str,
+    *,
+    hash_cache: dict[Path, str] | None = None,
+    checksum_cache: dict[Path, tuple[tuple[str, Path], ...]] | None = None,
+) -> str | None:
     """Fail unless the file matches the hash its own package published for it.
 
     A file with no checksums manifest beside it passes. Not every directory
     ships one, and inventing a failure for a missing manifest would block work
-    the data team never promised to cover.
+    the data team never promised to cover. Returns the file's own hash when
+    computed here, so a caller that needs it too (`load_datasets` building
+    `DatasetSnapshot.sha256`) does not hash the same bytes a second time.
     """
 
     target = (repo_root / relative).resolve()
-    for name in _CHECKSUM_NAMES:
-        manifest = (repo_root / relative).parent / name
-        if not manifest.is_file():
-            continue
-        for line in manifest.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
+    parent = target.parent
+    entries: tuple[tuple[str, Path], ...]
+    if checksum_cache is not None and parent in checksum_cache:
+        entries = checksum_cache[parent]
+    else:
+        parsed: list[tuple[str, Path]] = []
+        for name in _CHECKSUM_NAMES:
+            manifest = parent / name
+            if not manifest.is_file():
                 continue
-            expected, listed = line.split(None, 1)
-            if (repo_root / listed.strip().lstrip("*")).resolve() != target:
-                continue
-            if file_sha256(repo_root / relative) != expected:
-                raise LakehouseError(
-                    "data_precondition_failed",
-                    f"{relative}: paket checksum'i tutmuyor",
+            for line in manifest.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                expected, listed = line.split(None, 1)
+                parsed.append(
+                    (expected, (repo_root / listed.strip().lstrip("*")).resolve())
                 )
-            return
+        entries = tuple(parsed)
+        if checksum_cache is not None:
+            checksum_cache[parent] = entries
+    for expected, listed in entries:
+        if listed != target:
+            continue
+        actual = file_sha256(target)
+        if hash_cache is not None:
+            hash_cache[target] = actual
+        if actual != expected:
+            raise LakehouseError(
+                "data_precondition_failed",
+                f"{relative}: paket checksum'i tutmuyor",
+            )
+        return actual
+    return None
 
 
 def _table_rows(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[tuple[str, ...], list[dict[str, str]]]:
@@ -128,7 +153,18 @@ def _table_rows(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[tuple[str, 
         ) from exc
 
 
-def _coverage(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[str | None, str | None]:
+def dataset_coverage(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[str | None, str | None]:
+    """The first and last period this dataset's file actually contains.
+
+    Reads every row to find it, so it is deliberately not part of
+    `load_datasets` (which used to call this for every registered dataset --
+    fine at ~120 datasets, but a full-row scan of the whole corpus once the
+    catalog holds tens of thousands: 7M EVDS rows alone). `SeriesMeta`'s own
+    `coverage_start`/`coverage_end` -- the reviewed, declared coverage every
+    binding and resolution check actually reads -- is unaffected; call this
+    only when a dataset's own file-level extent is specifically wanted.
+    """
+
     _, rows = _table_rows(repo_root, snapshot)
     periods = sorted({period_key(row, snapshot) for row in rows})
     return (periods[0], periods[-1]) if periods else (None, None)
@@ -158,6 +194,8 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
         paths.append(acquired[DATASETS_NAME])
 
     snapshots: dict[str, DatasetSnapshot] = {}
+    hash_cache: dict[Path, str] = {}
+    checksum_cache: dict[Path, tuple[tuple[str, Path], ...]] = {}
     rows = [row for registry_path in paths for row in _strip_comments(registry_path)]
     for row in rows:
         dataset_id = (row.get("dataset_id") or "").strip()
@@ -172,7 +210,12 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
             raise LakehouseError(
                 "data_precondition_failed", f"{dataset_id}: dosya yok ({relative})"
             )
-        _verify_integrity(repo_root, relative)
+        _verify_integrity(
+            repo_root,
+            relative,
+            hash_cache=hash_cache,
+            checksum_cache=checksum_cache,
+        )
 
         try:
             kind = DatasetKind((row.get("kind") or "").strip())
@@ -207,20 +250,54 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
                 for part in (row.get("aggregate_entities") or "").split("|")
                 if part.strip()
             ),
-            sha256=file_sha256(repo_root / relative),
+            sha256=hash_cache.get(
+                (repo_root / relative).resolve()
+            ) or file_sha256(repo_root / relative),
         )
-        start, end = _coverage(repo_root, snapshot)
-        snapshots[dataset_id] = snapshot.model_copy(
-            update={"coverage_start": start, "coverage_end": end}
-        )
+        snapshots[dataset_id] = snapshot
 
     if not snapshots:
         raise LakehouseError("data_precondition_failed", "Veri kumesi kaydi bos")
     return snapshots
 
 
+def _validate_panel_keys(dataset: DatasetRows) -> None:
+    """`(period, entity)` must be unique -- the axis a panel is actually keyed on.
+
+    Run this on the rows a single series will actually be read from. A file
+    holding several series (`filter_rows` below) legitimately repeats
+    `(period, entity)` once per series before filtering; checking the
+    unfiltered file would reject every multi-series panel outright.
+    """
+
+    snapshot = dataset.snapshot
+    assert snapshot.entity_column is not None
+    seen: set[tuple[str, str]] = set()
+    for row, period in zip(dataset.rows, dataset.periods, strict=True):
+        entity = (row.get(snapshot.entity_column) or "").strip()
+        key = (period, entity)
+        if not entity:
+            raise LakehouseError(
+                "data_precondition_failed",
+                f"{snapshot.dataset_id}: bos panel varlik anahtari ({period})",
+            )
+        if key in seen:
+            raise LakehouseError(
+                "data_precondition_failed",
+                f"{snapshot.dataset_id}: yinelenen panel anahtari {key}",
+            )
+        seen.add(key)
+
+
 def read_dataset(repo_root: Path, snapshot: DatasetSnapshot) -> DatasetRows:
-    """Load one dataset's rows, in file order, each tagged with its period."""
+    """Load one dataset's rows, in file order, each tagged with its period.
+
+    Does not itself enforce panel-key uniqueness: a file bound to more than
+    one series is expected to repeat `(period, entity)` once per series until
+    `filter_rows` selects one series' rows. A caller reading a dataset it
+    knows is single-series in full (no row filter will ever apply) should
+    call `filter_rows(dataset, "", "")` to get that check for free.
+    """
 
     columns, row_list = _table_rows(repo_root, snapshot)
     rows = tuple(row_list)
@@ -229,26 +306,47 @@ def read_dataset(repo_root: Path, snapshot: DatasetSnapshot) -> DatasetRows:
             "data_precondition_failed", f"{snapshot.dataset_id}: tablo bos"
         )
     periods = tuple(period_key(row, snapshot) for row in rows)
-    if snapshot.kind is DatasetKind.PANEL:
-        assert snapshot.entity_column is not None
-        seen: set[tuple[str, str]] = set()
-        for row, period in zip(rows, periods, strict=True):
-            entity = (row.get(snapshot.entity_column) or "").strip()
-            key = (period, entity)
-            if not entity:
-                raise LakehouseError(
-                    "data_precondition_failed",
-                    f"{snapshot.dataset_id}: bos panel varlik anahtari ({period})",
-                )
-            if key in seen:
-                raise LakehouseError(
-                    "data_precondition_failed",
-                    f"{snapshot.dataset_id}: yinelenen panel anahtari {key}",
-                )
-            seen.add(key)
     return DatasetRows(
         snapshot=snapshot,
         rows=rows,
         periods=periods,
         columns=columns,
     )
+
+
+def filter_rows(dataset: DatasetRows, column: str, value: str) -> DatasetRows:
+    """Select one series' own rows from a (possibly multi-series) dataset.
+
+    Empty `column` is a no-op selection: the caller is asserting the whole
+    file already belongs to one series. Either way, the panel-key uniqueness
+    check (`_validate_panel_keys`) runs on the *result* -- on the true keyed
+    axis, not on a multi-series file's necessarily-repeating raw rows.
+    """
+
+    if not column:
+        selected = dataset
+    else:
+        if column not in dataset.columns:
+            raise LakehouseError(
+                "data_precondition_failed",
+                f"{dataset.snapshot.dataset_id}: satır seçici sütun yok ({column})",
+            )
+        indices = [
+            index for index, row in enumerate(dataset.rows) if row.get(column) == value
+        ]
+        if not indices:
+            raise LakehouseError(
+                "data_precondition_failed",
+                f"{dataset.snapshot.dataset_id}: satır seçici hiçbir satır seçmedi "
+                f"({column}={value!r})",
+            )
+        selected = DatasetRows(
+            snapshot=dataset.snapshot,
+            rows=tuple(dataset.rows[i] for i in indices),
+            periods=tuple(dataset.periods[i] for i in indices),
+            columns=dataset.columns,
+        )
+
+    if selected.snapshot.kind is DatasetKind.PANEL:
+        _validate_panel_keys(selected)
+    return selected

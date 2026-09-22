@@ -25,9 +25,11 @@ from __future__ import annotations
 import csv
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from ..contracts import DatasetSnapshot, SeriesBinding, SeriesMeta
+from ..normalization.silver_io import TableReadError, table_holds_multiple_series
 from .datasets import LakehouseError, load_datasets
 
 BINDINGS_RELATIVE = Path("data") / "catalog" / "series_bindings.csv"
@@ -48,6 +50,11 @@ class BoundSeries:
     meta: SeriesMeta
     snapshot: DatasetSnapshot
     source_column: str
+    #: Non-empty when `snapshot`'s file holds more than this one series and
+    #: the rows must be selected before anything reads them; see
+    #: `SeriesBinding.row_filter_column` and `lakehouse.datasets.filter_rows`.
+    row_filter_column: str = ""
+    row_filter_value: str = ""
 
     @property
     def series_id(self) -> str:
@@ -58,6 +65,7 @@ class BoundSeries:
         return column_name(self.meta.series_id)
 
 
+@lru_cache(maxsize=4)
 def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
     """Read `series_id -> (dataset, column)`.
 
@@ -100,6 +108,8 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             series_id=series_id,
             dataset_id=(row.get("dataset_id") or "").strip(),
             column=(row.get("column") or "").strip(),
+            row_filter_column=(row.get("row_filter_column") or "").strip(),
+            row_filter_value=(row.get("row_filter_value") or "").strip(),
             recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
             recompute_column=(row.get("recompute_column") or "").strip(),
             notes=(row.get("notes") or "").strip(),
@@ -179,7 +189,45 @@ def bind_series(
                 f"{series_id} kapsami {meta.coverage_start}..{meta.coverage_end}; "
                 f"istenen donem {period[0]}..{period[1]} disinda kaliyor",
             )
+        if not binding.has_row_filter:
+            _require_no_row_ambiguity(repo_root, series_id, snapshot)
         bound.append(
-            BoundSeries(meta=meta, snapshot=snapshot, source_column=binding.column)
+            BoundSeries(
+                meta=meta,
+                snapshot=snapshot,
+                source_column=binding.column,
+                row_filter_column=binding.row_filter_column,
+                row_filter_value=binding.row_filter_value,
+            )
         )
     return tuple(bound)
+
+
+def _require_no_row_ambiguity(
+    repo_root: Path, series_id: str, snapshot: DatasetSnapshot
+) -> None:
+    """Refuse a selector-less binding onto a file that holds several series.
+
+    A file packing many series together (an EVDS datagroup parquet, a BDDK
+    weekly/FinTürk file) still carries a `series_id` column even for a
+    single-series file -- see `lakehouse.promotion._observations` -- so the
+    real signal is more than one *distinct* value in it. Reading such a file
+    without a row selector does not fail loudly -- it silently returns
+    whichever series' row happens to win the last-value merge for each
+    period. This check turns that into a refusal at bind time, before any
+    number is produced.
+    """
+
+    path = repo_root / snapshot.relative_path
+    try:
+        ambiguous = table_holds_multiple_series(path)
+    except TableReadError as exc:
+        raise LakehouseError(
+            "data_precondition_failed", f"{series_id}: dosya şeması okunamadı: {exc}"
+        ) from exc
+    if ambiguous:
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"{series_id}: çok serili dosyada satır seçicisi yok "
+            f"({snapshot.dataset_id})",
+        )
