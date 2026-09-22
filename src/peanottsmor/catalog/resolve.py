@@ -273,17 +273,9 @@ def _resolve_for_groups(
     """
 
     by_group: dict[str, list[tuple[SeriesMeta, float, str]]] = {group: [] for group in groups}
-    for series in catalog:
-        if not bank_groups.matches(series, groups):
-            continue
-
-        def view(value: str, series: SeriesMeta = series) -> str:
-            return bank_groups.without_label(value, series)
-
-        score, why = _score(series, content_tokens, view)
-        if score <= 0:
-            continue
-        group_id = bank_groups.group_of(series) or bank_groups.document.system_wide_group
+    for group_id, series, score, why in _scored_in_groups(
+        groups, content_tokens, catalog=catalog, bank_groups=bank_groups
+    ):
         by_group.setdefault(group_id, []).append((series, score, why))
 
     labels = ", ".join(groups)
@@ -339,6 +331,73 @@ def _resolve_for_groups(
         candidates=tuple(candidates),
         reason_tr=reason,
     )
+
+
+def _scored_in_groups(
+    groups: tuple[str, ...],
+    content_tokens: frozenset[str],
+    *,
+    catalog: tuple[SeriesMeta, ...],
+    bank_groups: "BankGroupVocabulary",
+) -> list[tuple[str, SeriesMeta, float, str]]:
+    """Every series of the named groups that scores, with the group it counts for."""
+
+    scored: list[tuple[str, SeriesMeta, float, str]] = []
+    for series in catalog:
+        if not bank_groups.matches(series, groups):
+            continue
+
+        def view(value: str, series: SeriesMeta = series) -> str:
+            return bank_groups.without_label(value, series)
+
+        score, why = _score(series, content_tokens, view)
+        if score <= 0:
+            continue
+        group_id = bank_groups.group_of(series) or bank_groups.document.system_wide_group
+        scored.append((group_id, series, score, why))
+    return scored
+
+
+def rank_series(
+    phrase: str,
+    *,
+    catalog: tuple[SeriesMeta, ...],
+    bank_groups: "BankGroupVocabulary | None" = None,
+) -> tuple[SeriesCandidate, ...]:
+    """Every series that scored for `phrase`, best first. Read-only.
+
+    This is the measurement view of `resolve_series`, not a second resolver:
+    it scores exactly as `resolve_series` does (bank-group phrases score only
+    inside the named groups) but returns the whole ranking instead of a
+    verdict, so top-k hit rates can be computed. It never decides anything --
+    a series ranked first here is not thereby `exact`.
+
+    Order is fixed: higher score first, then usable before not usable, then
+    `series_id`. Coverage is not considered; a period narrows a verdict, not
+    a ranking.
+    """
+
+    scored: list[tuple[SeriesMeta, float, str]]
+    mention = bank_groups.detect(phrase) if bank_groups is not None else None
+    if bank_groups is not None and mention is not None and mention.groups:
+        scored = [
+            (series, score, why)
+            for _, series, score, why in _scored_in_groups(
+                mention.groups, mention.content_tokens, catalog=catalog, bank_groups=bank_groups
+            )
+        ]
+    else:
+        phrase_tokens = _tokens(phrase)
+        scored = [
+            (series, score, why)
+            for series in catalog
+            for score, why in (_score(series, phrase_tokens),)
+            if score > 0
+        ]
+    ordered = sorted(
+        scored, key=lambda item: (-item[1], not item[0].status.usable, item[0].series_id)
+    )
+    return tuple(_candidate(series, score, why) for series, score, why in ordered)
 
 
 def usable_series(catalog: tuple[SeriesMeta, ...]) -> dict[str, SeriesMeta]:

@@ -30,6 +30,12 @@ Usage:
     PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --dry-run
     PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --only G01:1
     PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py
+
+T04.0 catalog-binding group: one question per reviewed phrase in
+`tests/fixtures/catalog_phrases_v1.json`, recording the turns until the first
+successful `lakehouse` read and whether the series read match the labels:
+    PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --group catalog_binding
+    PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --group catalog_binding --only S01
 """
 
 from __future__ import annotations
@@ -40,6 +46,7 @@ import hashlib
 import json
 import os
 import shutil
+import statistics
 import subprocess
 import tempfile
 import time
@@ -54,6 +61,7 @@ from peanottsmor.agent.contracts import AgentAction, AgentBudget, AnswerAgentAct
 from peanottsmor.agent.loop import AgentRunResult, run_agent
 from peanottsmor.agent.planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
 from peanottsmor.agent.runtime import ToolRuntime, build_tool_runtime, load_agent_budget
+from peanottsmor.catalog.evaluation import PhraseCase, PhraseSuite
 from peanottsmor.config import Settings
 from peanottsmor.contracts import ActiveArtifactRef, ArtifactRef
 from peanottsmor.evidence import ArtifactStore
@@ -74,7 +82,8 @@ OUTPUT_DIR = ROOT / "runtime" / "evaluations" / "live"
 class LiveScenario:
     scenario_id: str
     behavior_tr: str
-    questions: tuple[str, str, str]
+    #: Three phrasings for the G scenarios; one for a catalog-binding case.
+    questions: tuple[str, ...]
     #: When set, the run uses a repo root other than ROOT (G19's synthetic
     #: health-only catalog -- built fresh per invocation, see
     #: `_health_fixture_root`).
@@ -367,6 +376,100 @@ SCENARIOS: tuple[LiveScenario, ...] = (
         repo_root_factory=_health_fixture_root,
     ),
 )
+
+
+# ---------------------------------------------------------------------------
+# Catalog-binding group (T04.0): turns until the planner reads a series
+# ---------------------------------------------------------------------------
+
+#: The reviewed phrase set; the live questions are built from it so the labels
+#: a run is judged by and the phrase it was asked about cannot drift apart.
+CATALOG_PHRASES = ROOT / "tests" / "fixtures" / "catalog_phrases_v1.json"
+CATALOG_BINDING_DIR = OUTPUT_DIR / "catalog_binding"
+_BINDING_QUESTION_TR = "2021 Ocak-2025 Aralık arasında aylık {phrase} verisini tablo olarak göster."
+
+
+def catalog_binding_scenarios(suite: PhraseSuite) -> tuple[LiveScenario, ...]:
+    return tuple(
+        LiveScenario(
+            f"CB_{case.id}",
+            f"Seri bağlama ({case.category}): {case.phrase}",
+            (_BINDING_QUESTION_TR.format(phrase=case.phrase),),
+        )
+        for case in suite.cases
+    )
+
+
+def binding_outcome(record: dict[str, Any], case: PhraseCase) -> dict[str, Any]:
+    """How many turns the planner took to read a series, and whether it was right.
+
+    The turn is the step index of the first successful `lakehouse` read. Which
+    series were read comes from the table artifacts' own evidence -- what was
+    actually fetched, not what the model said it would fetch.
+    """
+
+    transcript = record.get("transcript") or []
+    first_read = next(
+        (
+            observation
+            for observation in transcript
+            if observation["action"] == "lakehouse" and observation["status"] == "ok"
+        ),
+        None,
+    )
+    turns = first_read["step_index"] if first_read else None
+    searches = sum(
+        1
+        for observation in transcript
+        if observation["action"] == "catalog"
+        and (turns is None or observation["step_index"] < turns)
+    )
+    bound = sorted(
+        {
+            str(series_id)
+            for artifact in record.get("artifacts") or []
+            for series_id in (artifact.get("evidence") or {}).get("series_ids") or ()
+        }
+    )
+    if case.category in ("series", "acceptable_series"):
+        correct = bool(set(bound) & set(case.expected))
+    elif case.category == "multi_series":
+        correct = set(case.expected) <= set(bound)
+    elif case.category == "derived":
+        correct = set(case.components) <= set(bound)
+    else:
+        correct = not bound and record.get("final_error_code") == "no_matching_data"
+    return {
+        "case_id": case.id,
+        "category": case.category,
+        "turns_to_binding": turns,
+        "catalog_searches_before_binding": searches,
+        "bound_series_ids": bound,
+        "correct": correct,
+    }
+
+
+def _summarize_binding(records: list[dict[str, Any]]) -> dict[str, Any]:
+    ran = [r for r in records if r["live_status"] == "ran"]
+    outcomes = [r["binding"] for r in ran]
+    turns = sorted(o["turns_to_binding"] for o in outcomes if o["turns_to_binding"] is not None)
+    by_category: dict[str, dict[str, int]] = {}
+    for outcome in outcomes:
+        bucket = by_category.setdefault(outcome["category"], {"ran": 0, "correct": 0, "bound": 0})
+        bucket["ran"] += 1
+        bucket["correct"] += outcome["correct"]
+        bucket["bound"] += outcome["turns_to_binding"] is not None
+    return {
+        "format_version": 1,
+        "commits": sorted({r["commit"] for r in records if r.get("commit")}),
+        "cases_attempted": len(records),
+        "cases_ran": len(ran),
+        "correct": sum(o["correct"] for o in outcomes),
+        "bound": len(turns),
+        "turns_to_binding_median": statistics.median(turns) if turns else None,
+        "turns_to_binding_max": turns[-1] if turns else None,
+        "by_category": by_category,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -715,6 +818,13 @@ def _parse_args() -> argparse.Namespace:
         help="Wire the real runtime/settings but plan with a stub that makes no live call.",
     )
     parser.add_argument(
+        "--group",
+        choices=("goal", "catalog_binding"),
+        default="goal",
+        help="goal: the T03 G scenarios. catalog_binding: one question per T04.0 phrase "
+        "case; --only then takes case ids (e.g. S01).",
+    )
+    parser.add_argument(
         "--summarize-only",
         action="store_true",
         help="Rebuild the aggregate from saved live records without making calls.",
@@ -760,6 +870,10 @@ def main() -> None:
             g_id, _, variation = item.partition(":")
             only.add((g_id.strip().upper(), int(variation) if variation else 1))
 
+    if args.group == "catalog_binding":
+        _run_catalog_binding(args, settings)
+        return
+
     output_dir = OUTPUT_DIR / "dry_run" if args.dry_run else OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     if args.summarize_only:
@@ -800,6 +914,53 @@ def main() -> None:
             json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         print(json.dumps(summary, ensure_ascii=False))
+
+
+def _run_catalog_binding(args: argparse.Namespace, settings: Settings) -> None:
+    """The T04.0 live group: each reviewed phrase asked once, judged by its labels."""
+
+    suite = PhraseSuite.model_validate_json(CATALOG_PHRASES.read_text(encoding="utf-8"))
+    cases = {f"CB_{case.id}": case for case in suite.cases}
+    only = {f"CB_{item.strip().upper()}" for item in args.only or ()}
+    unknown = only - set(cases)
+    if unknown:
+        raise SystemExit(f"Bilinmeyen case: {sorted(unknown)}")
+    output_dir = CATALOG_BINDING_DIR / "dry_run" if args.dry_run else CATALOG_BINDING_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    if not args.summarize_only:
+        commit = _git_commit()
+        for scenario in catalog_binding_scenarios(suite):
+            if only and scenario.scenario_id not in only:
+                continue
+            print(f"[t04] running {scenario.scenario_id} ...", flush=True)
+            record = run_one(
+                scenario, 1, scenario.questions[0],
+                settings=settings, dry_run=args.dry_run, commit=commit,
+            )
+            if record["live_status"] == "ran":
+                record["binding"] = binding_outcome(record, cases[scenario.scenario_id])
+            out_path = output_dir / f"{scenario.scenario_id.lower()}.json"
+            out_path.write_text(
+                json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            binding = record.get("binding") or {}
+            print(
+                f"[t04] {scenario.scenario_id} -> turns={binding.get('turns_to_binding')} "
+                f"correct={binding.get('correct')} ({record['duration_ms']:.0f} ms)",
+                flush=True,
+            )
+
+    records = []
+    for path in sorted(output_dir.glob("cb_*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if record.get("scenario_id") in cases:
+            records.append(record)
+    summary = _summarize_binding(records)
+    (output_dir / "catalog_binding_summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(summary, ensure_ascii=False))
 
 
 if __name__ == "__main__":

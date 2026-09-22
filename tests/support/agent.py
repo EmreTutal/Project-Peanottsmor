@@ -17,6 +17,7 @@ from peanottsmor.agent.contracts import (
 )
 from peanottsmor.agent.runtime import ToolRuntime
 from peanottsmor.catalog import load_catalog
+from peanottsmor.contracts import SeriesMeta
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.web.fetch import SafeFetcher
 from peanottsmor.web.search import SearchBackend, UnavailableSearchBackend
@@ -35,12 +36,13 @@ def make_runtime(
     *,
     search_backend: SearchBackend | None = None,
     fetcher: SafeFetcher | None = None,
+    catalog: tuple[SeriesMeta, ...] | None = None,
 ) -> ToolRuntime:
     store = ArtifactStore(ROOT, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
     return ToolRuntime(
         repo_root=ROOT,
         artifact_store=store,
-        catalog=load_catalog(ROOT),
+        catalog=load_catalog(ROOT) if catalog is None else catalog,
         fetcher=fetcher or SafeFetcher(enabled=False),
         search_backend=search_backend or UnavailableSearchBackend(),
         ocr_engine=None,
@@ -82,7 +84,7 @@ def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction |
                     kind = "table"
                 elif act.action in ("causality", "anomaly", "change_detection", "correlation"):
                     kind = "analysis"
-                elif act.action in ("web_search", "web_url", "ingest_series"):
+                elif act.action in ("catalog", "web_search", "web_url", "ingest_series"):
                     kind = "evidence"
                 elif act.action == "visualize":
                     kind = "chart"

@@ -5,7 +5,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.evaluate_agent_live import _saved_records, _summarize
+import pytest
+
+from peanottsmor.catalog.evaluation import PhraseCase
+from scripts.evaluate_agent_live import (
+    _saved_records,
+    _summarize,
+    _summarize_binding,
+    binding_outcome,
+    catalog_binding_scenarios,
+)
+from tests.support.catalog import load_phrase_suite
 
 
 def _record(
@@ -84,3 +94,106 @@ def test_saved_records_rebuilds_full_set_after_partial_rerun(tmp_path: Path) -> 
         ("G01", 1),
         ("G02", 2),
     }
+
+
+# --- T04.0 catalog-binding group ------------------------------------------------
+
+
+def _obs(step: int, action: str, status: str = "ok") -> dict[str, object]:
+    return {"step_index": step, "action": action, "status": status}
+
+
+def _binding_record(
+    transcript: list[dict[str, object]],
+    series_ids: tuple[str, ...] = (),
+    *,
+    final_error_code: str | None = None,
+) -> dict[str, object]:
+    return {
+        "transcript": transcript,
+        "artifacts": [{"evidence": {"series_ids": list(series_ids)}}] if series_ids else [],
+        "final_error_code": final_error_code,
+    }
+
+
+def _phrase_case(category: str, **labels: object) -> PhraseCase:
+    return PhraseCase.model_validate(
+        {"id": "X01", "group": "test", "phrase": "p", "category": category, **labels}
+    )
+
+
+def test_binding_scenarios_ask_each_reviewed_phrase_once() -> None:
+    suite = load_phrase_suite()
+    scenarios = catalog_binding_scenarios(suite)
+
+    assert [s.scenario_id for s in scenarios] == [f"CB_{case.id}" for case in suite.cases]
+    assert all(len(s.questions) == 1 for s in scenarios)
+    assert all(case.phrase in s.questions[0] for case, s in zip(suite.cases, scenarios))
+
+
+def test_turns_count_to_the_first_successful_read_and_searches_before_it() -> None:
+    record = _binding_record(
+        [
+            _obs(1, "plan"),
+            _obs(2, "catalog", "inconclusive"),
+            _obs(3, "catalog"),
+            _obs(4, "lakehouse", "invalid"),
+            _obs(5, "lakehouse"),
+            _obs(6, "catalog"),
+        ],
+        ("bddk.consumer_loans.total",),
+    )
+
+    outcome = binding_outcome(
+        record, _phrase_case("series", expected=["bddk.consumer_loans.total"])
+    )
+
+    assert outcome["turns_to_binding"] == 5
+    assert outcome["catalog_searches_before_binding"] == 2
+    assert outcome["correct"] is True
+
+
+@pytest.mark.parametrize(
+    ("category", "labels", "read", "correct"),
+    [
+        ("acceptable_series", {"expected": ["a", "b"]}, ("b",), True),
+        ("series", {"expected": ["a"]}, ("z",), False),
+        ("multi_series", {"expected": ["a", "b"]}, ("a",), False),
+        ("multi_series", {"expected": ["a", "b"]}, ("a", "b"), True),
+        ("derived", {"components": ["a", "b"]}, ("a", "b"), True),
+        ("derived", {"components": ["a", "b"]}, ("a",), False),
+    ],
+)
+def test_binding_is_judged_by_the_case_category(
+    category: str, labels: dict[str, object], read: tuple[str, ...], correct: bool
+) -> None:
+    record = _binding_record([_obs(1, "plan"), _obs(2, "lakehouse")], read)
+
+    assert binding_outcome(record, _phrase_case(category, **labels))["correct"] is correct
+
+
+def test_a_none_phrase_is_correct_only_as_a_no_data_stop_without_a_read() -> None:
+    stopped = _binding_record([_obs(1, "plan"), _obs(2, "catalog")], final_error_code="no_matching_data")
+    read = _binding_record([_obs(1, "plan"), _obs(2, "lakehouse")], ("a",))
+
+    assert binding_outcome(stopped, _phrase_case("none"))["correct"] is True
+    assert binding_outcome(stopped, _phrase_case("none"))["turns_to_binding"] is None
+    assert binding_outcome(read, _phrase_case("none"))["correct"] is False
+
+
+def test_binding_summary_reports_median_turns_over_bound_runs_only() -> None:
+    def ran(category: str, turns: int | None, correct: bool) -> dict[str, object]:
+        return {
+            "live_status": "ran",
+            "commit": "abc",
+            "binding": {"category": category, "turns_to_binding": turns, "correct": correct},
+        }
+
+    summary = _summarize_binding(
+        [ran("series", 3, True), ran("series", 5, False), ran("none", None, True)]
+    )
+
+    assert summary["bound"] == 2
+    assert summary["turns_to_binding_median"] == 4
+    assert summary["correct"] == 2
+    assert summary["by_category"]["series"] == {"ran": 2, "correct": 1, "bound": 2}

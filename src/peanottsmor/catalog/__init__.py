@@ -11,7 +11,7 @@ from .registration import (
     backfill_aggregation_rule,
     revise_acquired_aggregation_rules,
 )
-from .resolve import fold, resolve_series, usable_series
+from .resolve import fold, rank_series, resolve_series, usable_series
 
 __all__ = [
     "AcquiredSeriesRegistration",
@@ -21,6 +21,7 @@ __all__ = [
     "backfill_aggregation_rule",
     "fold",
     "load_catalog",
+    "rank_series",
     "resolve_series",
     "revise_acquired_aggregation_rules",
     "usable_series",
