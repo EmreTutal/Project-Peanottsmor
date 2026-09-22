@@ -3,8 +3,9 @@
 Verifies:
 1. Unique IDs check (deliverable and step IDs).
 2. Every required deliverable must be named by at least one step's `outputs_for`.
-3. Active table requirement: plan must include a table-fetching step
-   (lakehouse/web_url) if no active table exists.
+3. Active table requirement: plan must include a data-fetching step
+   (lakehouse, web_url or ingest_series) if no active table exists; web_url
+   itself publishes a document, not a table.
 4. Analytical tools (causality, change_detection, anomaly) cannot be added
    without a matching `analysis` deliverable.
 5. Runtime step validation: matching tool and exact `outputs_for` match.

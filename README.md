@@ -90,7 +90,7 @@ python -m pytest -q -p no:cacheprovider
 Canlı ağ testleri varsayılan koşuya girmez. Yerel runtime state, artifact'lar,
 anahtarlar ve indirilen ham dosyalar Git dışında tutulur.
 
-Ürün hedefi [Goal.md](docs/Vision/Goal.md), yarışma beklentileri ise
+Ürün hedefi [Goal.md](Goal.md), yarışma beklentileri ise
 [Acilis_Konusmasi.md](docs/Vision/Acilis_Konusmasi.md) içindedir.
 
 ## Kaynak gerçekler

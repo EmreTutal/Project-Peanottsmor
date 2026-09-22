@@ -6,7 +6,9 @@ Guarantees:
 - `outputs_for` references valid deliverables; may be empty (a discovery /
   preparation step is not forced to invent a deliverable it does not serve).
 - A tool may only be assigned to satisfy a deliverable kind it can produce.
-- First data step produces a table (lakehouse/web_url) if no active table exists.
+- Without an active table, the plan fetches data at least once (lakehouse,
+  web_url or ingest_series). `web_url` publishes a document, never a table;
+  a table from it comes from a later `document` extract.
 - Analytical tools (causality, change_detection, anomaly) cannot be included
   unless an `analysis` deliverable is declared.
 - Runtime step validation checks tool matching and exact `outputs_for` match.

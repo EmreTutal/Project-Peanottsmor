@@ -6,7 +6,7 @@ This Python 3.11+ project uses a `src` layout. In `src/peanottsmor/`, `agent/` o
 
 ## Product Behavior
 
-Follow `docs/Vision/Goal.md` as the behavioral source of truth. Qwen must not calculate an answer independently. For each question, the agent first plans the required data, tools, and order; executes those tools; evaluates their outputs; revises the plan when necessary; and only then answers. Preserve this plan-execute-observe-replan-answer lifecycle across planner, tool, verification, and UI changes.
+Follow `Goal.md` as the behavioral source of truth. Qwen must not calculate an answer independently. For each question, the agent first plans the required data, tools, and order; executes those tools; evaluates their outputs; revises the plan when necessary; and only then answers. Preserve this plan-execute-observe-replan-answer lifecycle across planner, tool, verification, and UI changes.
 
 ## Documentation Rules
 
