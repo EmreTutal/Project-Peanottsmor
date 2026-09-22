@@ -4,6 +4,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
+import pytest
+
 from peanottsmor.contracts import ExecutionStatus, WebSearchArgs, WebUrlArgs
 from peanottsmor.evidence.artifacts import ArtifactStore
 from peanottsmor.tools import run_web_search, run_web_url
@@ -231,3 +233,92 @@ def test_web_url_image_ocr_markup_table_becomes_a_structured_table(tmp_path: Pat
     assert table.name == "ocr_table_1"
     assert table.rows[1][1].value == "23.122.195"
     assert table.rows[1][1].locator == "ocr/table[1]/r2c2"
+
+
+@dataclass
+class _FixtureTransport:
+    body: bytes
+    content_type: str
+
+    def get(self, url: str, **kwargs: object) -> TransportResponse:
+        del url, kwargs
+        return TransportResponse(status=200, headers={"content-type": self.content_type}, body=self.body)
+
+
+def test_image_ocr_text_becomes_inspectable_text_blocks(tmp_path: Path) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "web" / "q19_total_credit.png"
+    url = "https://fixture.test/regions.png"
+
+    class RegionOcr:
+        name = "region-ocr"
+
+        def extract(self, image_bytes: bytes, *, media_type: str) -> str:
+            return (
+                "<|det|>title [1, 1, 2, 2]<|/det|>BANKACILIK SEKTÖRÜ TOPLAM KREDİ\n"
+                "<|det|>text [1, 1, 2, 2]<|/det|>Kaynak: BDDK Aylık Bülten"
+            )
+
+    store = ArtifactStore(tmp_path, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
+    call = run_web_url(
+        WebUrlArgs(url=url, expected_content_hint="image"),
+        fetcher=SafeFetcher(
+            transport=_FixtureTransport(fixture.read_bytes(), "image/png"),
+            test_allowed_urls=frozenset({url}),
+        ),
+        store=store,
+        run_id="region_ocr",
+        ocr_engine=RegionOcr(),
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.parsed is not None
+    blocks = call.parsed.metadata["text_blocks"]
+    assert [b["text"] for b in blocks] == [
+        "BANKACILIK SEKTÖRÜ TOPLAM KREDİ",
+        "Kaynak: BDDK Aylık Bülten",
+    ]
+    assert all(b["locator"].startswith("ocr[") for b in blocks)
+
+
+def test_mixed_pdf_ocr_pages_land_in_text_blocks_alongside_text_layer_pages(
+    tmp_path: Path,
+) -> None:
+    pymupdf = pytest.importorskip("pymupdf")
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Sayfa bir metin katmani")
+    document.new_page()  # scanned-like: no text layer, OCR required
+    content = document.tobytes()
+    document.close()
+
+    url = "https://fixture.test/mixed.pdf"
+
+    class PageOcr:
+        name = "page-ocr"
+
+        def extract(self, image_bytes: bytes, *, media_type: str) -> str:
+            return "<|det|>text [1, 1, 2, 2]<|/det|>Taranmis sayfa icerigi"
+
+    store = ArtifactStore(tmp_path, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
+    call = run_web_url(
+        WebUrlArgs(url=url),
+        fetcher=SafeFetcher(
+            transport=_FixtureTransport(content, "application/pdf"),
+            test_allowed_urls=frozenset({url}),
+        ),
+        store=store,
+        run_id="mixed_pdf_ocr",
+        ocr_engine=PageOcr(),
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.parsed is not None
+    blocks = call.parsed.metadata["text_blocks"]
+    texts = [b["text"] for b in blocks]
+    assert any("Sayfa bir metin katmani" in t for t in texts)
+    assert any("Taranmis sayfa icerigi" in t for t in texts)
+    # Page-1 (text-layer) content precedes page-2 (OCR) content: merging by
+    # page number, not appended after the truncation boundary.
+    assert texts.index(next(t for t in texts if "Sayfa bir" in t)) < texts.index(
+        next(t for t in texts if "Taranmis" in t)
+    )

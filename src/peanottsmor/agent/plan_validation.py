@@ -101,10 +101,17 @@ def validate_analysis_plan(
 def validate_plan_step(
     action: ToolAgentAction,
     plan: AnalysisPlan,
-    completed_step_ids: set[str],
+    closed_step_ids: set[str],
     verified_deliverables: set[str],
 ) -> tuple[bool, str | None]:
     """Validate one ToolAgentAction against the current AnalysisPlan.
+
+    ``closed_step_ids`` -- steps that already produced their bound
+    deliverable(s) -- is the set that actually blocks re-selection. A step
+    that ran (maybe more than once, an exploratory read) but produced no
+    deliverable yet stays open; only `agent/loop.py`'s `closed_step_ids`
+    (not its broader `completed_step_ids`) is ever passed here, so the two
+    names must not be confused at any call site.
 
     Returns (True, None) if valid to execute, or (False, error_message_tr).
     """
@@ -112,7 +119,7 @@ def validate_plan_step(
     open_for_tool = [
         step.id
         for step in plan.steps
-        if step.tool == action.action and step.id not in completed_step_ids
+        if step.tool == action.action and step.id not in closed_step_ids
     ]
     # Every refusal below names where this action can go, so a repeat of the
     # same mismatch is never the model's only option.
@@ -130,8 +137,8 @@ def validate_plan_step(
             f"planned_step_id {action.planned_step_id!r} mevcut planda bulunmuyor." + hint,
         )
 
-    # 2. Step must not already be completed
-    if action.planned_step_id in completed_step_ids:
+    # 2. Step must not already be closed
+    if action.planned_step_id in closed_step_ids:
         return (
             False,
             f"planned_step_id {action.planned_step_id!r} daha önce tamamlanmış bir adımdır." + hint,

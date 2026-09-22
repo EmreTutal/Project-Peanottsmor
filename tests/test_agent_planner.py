@@ -510,3 +510,328 @@ def test_the_prompt_says_there_is_no_plan_yet_on_the_first_turn() -> None:
     context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
     assert context["current_plan"] is None
     assert context["completed_step_ids"] == []
+
+
+def test_a_never_run_step_is_preferred_over_a_still_open_one() -> None:
+    """s1 already ran (exploratory, no deliverable yet) and stays selectable;
+    s2 never ran. With no explicit `planned_step_id`, the never-run step
+    binds -- the plan's own next fresh step, not a guess by list order."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="Belgeyi oku",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),),
+        steps=(
+            PlannedStep(id="s1", tool="document", purpose_tr="Gözat", outputs_for=()),
+            PlannedStep(id="s2", tool="document", purpose_tr="Çıkar", outputs_for=("d1",)),
+        ),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "document",
+                "thought_tr": "Tabloyu çıkarıyorum",
+                "goal_tr": "Tablo",
+                "arguments": {"operation": "extract", "input_ref": "doc1", "target": "x"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru", active_metadata=None, observations=(), step_index=3,
+        current_plan=plan, completed_step_ids=("s1",), closed_step_ids=(),
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.planned_step_id == "s2"
+    assert action.outputs_for == ("d1",)
+
+
+def test_binding_falls_back_to_the_single_still_open_step() -> None:
+    """No never-run step for this tool; the one still-open (ran, not closed)
+    step binds -- continuing an exploratory read, not starting a new one."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="Belgeyi oku",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="document", purpose_tr="Sayfala", outputs_for=("d1",)),),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "document",
+                "thought_tr": "Devam ediyorum",
+                "goal_tr": "Tablo",
+                "arguments": {"operation": "inspect", "input_ref": "doc1", "section": "tables"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru", active_metadata=None, observations=(), step_index=3,
+        current_plan=plan, completed_step_ids=("s1",), closed_step_ids=(),
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.planned_step_id == "s1"
+    assert action.outputs_for == ("d1",)
+
+
+def test_a_closed_step_is_never_a_binding_candidate() -> None:
+    """The only step for this tool already closed (produced its deliverable);
+    with no other candidate, nothing binds and the plain schema refusal
+    applies -- there is no plausible step left to name."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="Belgeyi oku",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="document", purpose_tr="Çıkar", outputs_for=("d1",)),),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "document",
+                "thought_tr": "Tekrar deniyorum",
+                "goal_tr": "Tablo",
+                "arguments": {"operation": "extract", "input_ref": "doc1", "target": "x"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    with pytest.raises(AgentActionError) as excinfo:
+        planner.plan(
+            question_tr="soru", active_metadata=None, observations=(), step_index=3,
+            current_plan=plan, completed_step_ids=("s1",), closed_step_ids=("s1",),
+        )
+
+    assert "planned_step_id" in str(excinfo.value)
+
+
+def test_a_never_run_step_binds_even_when_another_step_is_still_open() -> None:
+    """Exactly one never-run step outranks any number of still-open ones --
+    the plan's next fresh step is preferred over continuing an old one."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="İki belge adımı",
+        deliverables=(
+            DeliverableSpec(id="d1", description_tr="Tablo 1", kind="table"),
+            DeliverableSpec(id="d2", description_tr="Tablo 2", kind="table"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="document", purpose_tr="Sayfala", outputs_for=("d1",)),
+            PlannedStep(id="s2", tool="document", purpose_tr="Çıkar", outputs_for=("d2",)),
+        ),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "document",
+                "thought_tr": "Devam",
+                "goal_tr": "Tablo",
+                "arguments": {"operation": "inspect", "input_ref": "doc1"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru", active_metadata=None, observations=(), step_index=3,
+        current_plan=plan, completed_step_ids=("s1",), closed_step_ids=(),
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.planned_step_id == "s2"
+
+
+def test_two_still_open_steps_with_no_never_run_step_names_both_in_the_refusal() -> None:
+    """Zero never-run steps and two still-open ones for the tool: genuinely
+    ambiguous which is being continued, refused with every open id named."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="İki belge adımı",
+        deliverables=(
+            DeliverableSpec(id="d1", description_tr="Tablo 1", kind="table"),
+            DeliverableSpec(id="d2", description_tr="Tablo 2", kind="table"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="document", purpose_tr="Sayfala", outputs_for=("d1",)),
+            PlannedStep(id="s2", tool="document", purpose_tr="Sayfala", outputs_for=("d2",)),
+        ),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "document",
+                "thought_tr": "Devam",
+                "goal_tr": "Tablo",
+                "arguments": {"operation": "inspect", "input_ref": "doc1"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    with pytest.raises(AgentActionError) as excinfo:
+        planner.plan(
+            question_tr="soru", active_metadata=None, observations=(), step_index=3,
+            current_plan=plan, completed_step_ids=("s1", "s2"), closed_step_ids=(),
+        )
+
+    message = str(excinfo.value)
+    assert "s1" in message and "s2" in message
+
+
+def test_outputs_for_is_corrected_to_the_plans_own_value_even_when_wrong() -> None:
+    """`outputs_for` is server-owned plan metadata with no information content
+    beyond the step id: a wrong value the model sent (not just a missing or
+    empty one) is corrected, never trusted as a signal."""
+
+    plan = AnalysisPlan(
+        question_summary_tr="Tek adım",
+        deliverables=(
+            DeliverableSpec(id="d1", description_tr="Tablo 1", kind="table"),
+            DeliverableSpec(id="d2", description_tr="Tablo 2", kind="table"),
+        ),
+        steps=(PlannedStep(id="s1", tool="compute", purpose_tr="Hesapla", outputs_for=("d2",)),),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "compute",
+                "planned_step_id": "s1",
+                "outputs_for": ["d1"],
+                "thought_tr": "Hesaplıyorum",
+                "goal_tr": "Sonuç",
+                "arguments": {"operation": "delta", "column": "credit"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru", active_metadata={"columns": ["credit"]}, observations=(),
+        step_index=2, current_plan=plan,
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.outputs_for == ("d2",)
+
+
+def test_the_prompt_sends_closed_and_completed_step_ids_separately() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="ozet",
+        deliverables=(DeliverableSpec(id="tbl", description_tr="tablo", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="getir", outputs_for=("tbl",)),),
+    )
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(
+        question_tr="q", active_metadata=None, observations=(), step_index=2,
+        current_plan=plan, completed_step_ids=("s1",), closed_step_ids=("s1",),
+    )
+
+    context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    assert context["closed_step_ids"] == ["s1"]
+    assert context["completed_step_ids"] == ["s1"]
+
+    from peanottsmor.agent.planner import _SYSTEM_PROMPT
+
+    assert "closed_step_ids" in _SYSTEM_PROMPT
+    assert "completed_step_ids içinde" not in _SYSTEM_PROMPT
+
+
+def test_outputs_for_empty_list_is_still_backfilled_from_the_plan() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="Tek adım",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="compute", purpose_tr="Hesapla", outputs_for=("d1",)),),
+    )
+    client = FakeClient(
+        json.dumps(
+            {
+                "action": "compute",
+                "planned_step_id": "s1",
+                "outputs_for": [],
+                "thought_tr": "Hesaplıyorum",
+                "goal_tr": "Sonuç",
+                "arguments": {"operation": "delta", "column": "credit"},
+            }
+        )
+    )
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    action = planner.plan(
+        question_tr="soru", active_metadata={"columns": ["credit"]}, observations=(),
+        step_index=2, current_plan=plan,
+    )
+
+    assert isinstance(action, ToolAgentAction)
+    assert action.outputs_for == ("d1",)
+
+
+class _AlwaysUnparseablePlanner:
+    """A planner whose every reply fails to become a valid `AgentAction`,
+    the same shape `MiaAgentPlanner.plan` raises for genuinely unreadable
+    MIA output -- used to drive `run_agent`'s own handling of that failure,
+    not `MiaAgentPlanner`'s internals (covered above)."""
+
+    def plan(self, **kwargs: object):
+        raise AgentActionError("action_invalid", "Agent action is not valid JSON")
+
+
+def test_an_unparseable_planner_reply_is_labelled_parse_error_not_stop(tmp_path: Path) -> None:
+    from peanottsmor.agent.contracts import AgentBudget, ExecutionStatus
+
+    runtime = make_runtime(tmp_path)
+    result = run_agent(
+        "soru", planner=_AlwaysUnparseablePlanner(), runtime=runtime, budget=AgentBudget()
+    )
+
+    parse_failures = [o for o in result.transcript if o.status is ExecutionStatus.INVALID]
+    assert parse_failures
+    for obs in parse_failures:
+        assert obs.action == "parse_error"
+        assert obs.action != "stop"
+        assert any("arguments alanı yoktur" in warning for warning in obs.warnings_tr)
+
+
+def test_tur_kurallari_names_the_required_first_action_with_no_plan() -> None:
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(question_tr="q", active_metadata=None, observations=(), step_index=1)
+
+    context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    assert context["tur_kurallari"] == {"zorunlu_aksiyon": "plan"}
+
+
+def test_tur_kurallari_lists_open_and_closed_steps_and_revisions_left() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="ozet",
+        deliverables=(
+            DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),
+            DeliverableSpec(id="d2", description_tr="Özet", kind="summary"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="getir", outputs_for=("d1",)),
+            PlannedStep(id="s2", tool="sql", purpose_tr="özetle", outputs_for=("d2",)),
+        ),
+    )
+    client = FakeClient(_answer_action_json())
+    planner = MiaAgentPlanner(_settings(), client=client)
+
+    planner.plan(
+        question_tr="q", active_metadata=None, observations=(), step_index=3,
+        current_plan=plan, completed_step_ids=("s1",), closed_step_ids=("s1",),
+        plan_revisions_left=2,
+    )
+
+    context = json.loads(client.chat.completions.calls[0]["messages"][1]["content"])
+    assert context["tur_kurallari"] == {
+        "acik_adimlar": ["s2"],
+        "kapali_adimlar": ["s1"],
+        "ayni_plani_tekrar_gonderme": True,
+        "kalan_plan_revizyonu": 2,
+    }

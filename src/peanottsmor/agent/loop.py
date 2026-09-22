@@ -47,11 +47,15 @@ from .runtime import ToolRuntime
 
 logger = logging.getLogger(__name__)
 
-#: `AgentObservation.action` also holds `"unknown"` (an unrecognised action
-#: type, `loop.py`'s own `getattr(action, "action", "unknown")` fallback),
-#: which is not a member of `AgentActionName` and must not be forwarded to
-#: `AgentProgressEvent.action` (`extra="forbid"`, `Literal`-typed).
-_ACTION_NAMES: frozenset[str] = frozenset(get_args(AgentActionName))
+#: Matches `AgentObservation.action`'s own type (`ObservationActionName` --
+#: `AgentActionName` plus `"parse_error"`, see `contracts.py`), so every
+#: value that type accepts also forwards cleanly to
+#: `AgentProgressEvent.action` (`extra="forbid"`, `Literal`-typed) below.
+#: `get_args(AgentActionName)` already flattens the model-facing names;
+#: `"parse_error"` is added by hand rather than via
+#: `get_args(ObservationActionName)`, which (a `Literal | Literal` union)
+#: returns the two `Literal` type objects themselves, not bare strings.
+_ACTION_NAMES: frozenset[str] = frozenset(get_args(AgentActionName)) | {"parse_error"}
 
 ProgressCallback = Callable[[AgentProgressEvent], None]
 
@@ -210,20 +214,47 @@ def _parse_failure_observation(
     exc: Exception,
     planned_ms: float = 0.0,
 ) -> AgentObservation:
+    """The model's reply never became a valid `AgentAction`.
+
+    Labelled `action="parse_error"`, never `"stop"`: a real `stop` is the
+    model's own decision to give up, reported in `AgentObservation` history
+    the same way. Mislabelling a parse failure as `stop` let a later
+    planning turn read its own unreadable output back as if it had chosen
+    to stop -- a different, wrong signal about what happened. The warning
+    is Turkish and names the concrete, actionable rule the raw exception
+    message (English, `AgentActionError`'s own `str()`) does not: control
+    actions carry no `arguments` field.
+    """
+
     error_code = getattr(exc, "error_code", "action_invalid")
     status = (
         ExecutionStatus.ERROR
         if isinstance(exc, PlannerUnavailableError)
         else ExecutionStatus.INVALID
     )
+    # `str(exc)` still carries whatever specific detail the raised error
+    # constructed -- field names from a pydantic mismatch, or (since Faz
+    # 1.2) an already-Turkish, already-actionable sentence naming the open
+    # step ids for an ambiguous `planned_step_id`. It is kept as the first
+    # warning rather than replaced outright; the general envelope-shape
+    # reminder is appended unconditionally as a second, since a model whose
+    # reply had no readable shape at all benefits from it even when the
+    # specific detail is missing or in English.
+    detail = str(exc)
+    guidance = (
+        "Model çıktısı geçerli, tek bir düz JSON aksiyon nesnesi değildi. "
+        "Aksiyonu başka bir nesnenin içine sarmalama; kontrol aksiyonlarında "
+        "(plan/revise_plan/answer/stop) arguments alanı yoktur, alanlar "
+        "doğrudan aksiyon nesnesinin kökünde bulunur."
+    )
     return AgentObservation(
         step_index=step_index,
-        action="stop",
-        thought_tr="(model çıktısı ayrıştırılamadı)",
-        goal_tr="(model çıktısı ayrıştırılamadı)",
+        action="parse_error",
+        thought_tr="(model çıktısı okunabilir bir aksiyona dönüşmedi)",
+        goal_tr="(model çıktısı okunabilir bir aksiyona dönüşmedi)",
         status=status,
         error_code=error_code,
-        warnings_tr=(str(exc),) if str(exc) else (),
+        warnings_tr=(detail, guidance) if detail else (guidance,),
         planned_ms=planned_ms,
         total_ms=planned_ms,
     )
@@ -465,8 +496,14 @@ def run_agent(
                 # transcript, and `plan_step_mismatch` is what that costs.
                 current_plan=current_plan,
                 completed_step_ids=tuple(sorted(completed_step_ids)),
+                closed_step_ids=tuple(sorted(closed_step_ids)),
                 deliverable_statuses=(
                     compute_deliverable_statuses(current_plan, observations, verified_claims)
+                    if current_plan is not None
+                    else None
+                ),
+                plan_revisions_left=(
+                    max(budget.max_plan_revisions - budget.plan_revisions, 0)
                     if current_plan is not None
                     else None
                 ),

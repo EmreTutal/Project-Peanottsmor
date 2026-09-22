@@ -553,3 +553,232 @@ def test_named_source_extracted_but_answered_from_other_data_is_not_ok(tmp_path:
 
     assert result.answer.status is not ExecutionStatus.OK
     assert any(o.error_code == "requested_source_not_used" for o in result.transcript)
+
+
+class _MixedQualityExtractor:
+    """One good candidate, one with a source_text not in the document, one
+    with `fields` not even a dict -- the kind of mixed batch a real model
+    call was measured to return live."""
+
+    def extract_fields(self, *, target: str, passages, locale):
+        return (
+            {
+                "fields": {"toplam kredi": "1.234,56"},
+                "source_ref": "html/p[1]",
+                "source_text": "Toplam kredi 1.234,56 TL",
+            },
+            {
+                "fields": "not-a-dict",
+                "source_ref": "html/p[1]",
+                "source_text": "Toplam kredi 1.234,56 TL",
+            },
+            {
+                "fields": {"toplam kredi": "9.999,99"},
+                "source_ref": "html/p[1]",
+                "source_text": "Bu cümle belgede hiç geçmiyor",
+            },
+        )
+
+
+class _AllRejectedExtractor:
+    def extract_fields(self, *, target: str, passages, locale):
+        return (
+            {"fields": "not-a-dict", "source_ref": "html/p[1]", "source_text": "x"},
+        )
+
+
+def test_one_unverifiable_candidate_does_not_discard_the_verifiable_ones(tmp_path: Path) -> None:
+    store, ref = _published_document(
+        tmp_path, b"<html><body><p>Toplam kredi 1.234,56 TL</p></body></html>"
+    )
+
+    call = run_document(
+        DocumentToolRequest(operation="extract", input_ref="doc1", target="toplam kredi"),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=_MixedQualityExtractor(),
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary["rejected_candidates"] == 2
+    assert "2 model çıkarım adayı" in call.result.warnings_tr[0]
+    assert call.table is not None
+    loaded = store.load(
+        ActiveArtifactRef(artifact_id=call.table.artifact_id, version=call.table.version)
+    )
+    assert len(loaded.rows) == 1
+    assert loaded.rows[0]["toplam_kredi"] == "1234.56"
+    extraction = loaded.evidence["document_extraction"]
+    assert len(extraction["rejected_candidates"]) == 2
+    reasons = {item["reason"] for item in extraction["rejected_candidates"]}
+    assert reasons == {"fields_alani_okunamadi", "alinti_kaynakta_yok"}
+
+
+def test_extraction_is_refused_only_when_every_candidate_is_rejected(tmp_path: Path) -> None:
+    store, ref = _published_document(
+        tmp_path, b"<html><body><p>Toplam kredi 1.234,56 TL</p></body></html>"
+    )
+
+    call = run_document(
+        DocumentToolRequest(operation="extract", input_ref="doc1", target="toplam kredi"),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=_AllRejectedExtractor(),
+    )
+
+    assert call.result.status is not ExecutionStatus.OK
+    assert call.result.error_code == "extraction_schema_mismatch"
+    assert call.table is None
+
+
+class _TurkishCapitalIExtractor:
+    """The source uses undotted capital I (`TOPLAM IŞLEM HACMİ`); the model's
+    field name/value use the normal lowercase form -- a real OCR/prompt
+    case-mismatch, not a scenario-specific fixture."""
+
+    def extract_fields(self, *, target: str, passages, locale):
+        return (
+            {
+                "fields": {"işlem hacmi": "1.234,56"},
+                "source_ref": "html/p[1]",
+                "source_text": "TOPLAM IŞLEM HACMİ: 1.234,56 TL",
+            },
+        )
+
+
+def test_turkish_capital_i_in_the_source_still_matches_the_quote(tmp_path: Path) -> None:
+    store, ref = _published_document(
+        tmp_path, "<html><body><p>TOPLAM IŞLEM HACMİ: 1.234,56 TL</p></body></html>".encode()
+    )
+
+    call = run_document(
+        DocumentToolRequest(operation="extract", input_ref="doc1", target="işlem hacmi"),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=_TurkishCapitalIExtractor(),
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary.get("rejected_candidates") is None
+
+
+class _ZeroWidthSpaceExtractor:
+    """The value the model echoes back contains a zero-width space the
+    source text (a PDF text layer) also carries around the number."""
+
+    def extract_fields(self, *, target: str, passages, locale):
+        return (
+            {
+                "fields": {"toplam kredi": "1.234,56"},
+                "source_ref": "html/p[1]",
+                "source_text": "Toplam kredi 1.​234,56 TL",
+            },
+        )
+
+
+def test_a_zero_width_space_around_the_value_still_matches(tmp_path: Path) -> None:
+    store, ref = _published_document(
+        tmp_path, "<html><body><p>Toplam kredi 1.​234,56 TL</p></body></html>".encode()
+    )
+
+    call = run_document(
+        DocumentToolRequest(operation="extract", input_ref="doc1", target="toplam kredi"),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=_ZeroWidthSpaceExtractor(),
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary.get("rejected_candidates") is None
+
+
+def test_a_single_row_table_still_falls_back_to_model_extraction(tmp_path: Path) -> None:
+    """A header-only (or otherwise garbage) table is, for extraction
+    purposes, the same "nothing structural here" situation `_extract`
+    already falls back from when no table exists at all."""
+
+    html = (
+        "<html><body><p>Toplam kredi 1.234,56 TL</p>"
+        "<table><tr><th>Başlık</th></tr></table></body></html>"
+    ).encode()
+    store, ref = _published_document(tmp_path, html)
+
+    call = run_document(
+        DocumentToolRequest(
+            operation="extract", input_ref="doc1", target="toplam kredi", locale="tr_TR"
+        ),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=_Extractor(),
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary["source_document"] is not None
+    assert call.table is not None
+
+
+def test_an_explicit_table_id_naming_a_single_row_table_never_falls_back(tmp_path: Path) -> None:
+    html = (
+        "<html><body><p>Toplam kredi 1.234,56 TL</p>"
+        "<table><tr><th>Başlık</th></tr></table></body></html>"
+    ).encode()
+    store, ref = _published_document(tmp_path, html)
+
+    call = run_document(
+        DocumentToolRequest(
+            operation="extract", input_ref="doc1", target="toplam kredi", table_id="table1"
+        ),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=_Extractor(),
+    )
+
+    assert call.result.status is ExecutionStatus.INCONCLUSIVE
+    assert call.result.error_code == "structured_table_missing"
+    assert call.table is None
+
+
+def test_unqueried_large_link_list_gets_a_narrowing_hint(tmp_path: Path) -> None:
+    links = "".join(f'<a href="/f{index}.pdf">Rapor {index}</a>' for index in range(50))
+    store, ref = _published_document(tmp_path, f"<html><body>{links}</body></html>".encode())
+
+    call = run_document(
+        DocumentToolRequest(operation="inspect", input_ref="doc1", section="links"),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+    )
+
+    assert call.result.summary["total_matching"] == 50
+    assert "ipucu" in call.result.summary
+    assert "query" in call.result.summary["ipucu"]
+
+
+def test_a_queried_or_small_link_list_gets_no_hint(tmp_path: Path) -> None:
+    links = "".join(f'<a href="/f{index}.pdf">Rapor {index}</a>' for index in range(50))
+    store, ref = _published_document(tmp_path, f"<html><body>{links}</body></html>".encode())
+
+    queried = run_document(
+        DocumentToolRequest(operation="inspect", input_ref="doc1", section="links", query="Rapor 1"),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+    )
+    assert "ipucu" not in queried.result.summary
+
+    store2, ref2 = _published_document(
+        tmp_path, '<html><body><a href="/f.pdf">Rapor</a></body></html>'.encode()
+    )
+    small = run_document(
+        DocumentToolRequest(operation="inspect", input_ref="doc1", section="links"),
+        document_ref=ref2,
+        store=store2,
+        run_id="document-test",
+    )
+    assert "ipucu" not in small.result.summary

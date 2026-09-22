@@ -197,7 +197,7 @@ def test_runtime_step_validation_checks_id_tool_and_outputs_for() -> None:
         outputs_for=("d1",),
         arguments={},
     )
-    valid, err = validate_plan_step(action_unknown, plan, completed_step_ids=set(), verified_deliverables=set())
+    valid, err = validate_plan_step(action_unknown, plan, closed_step_ids=set(), verified_deliverables=set())
     assert valid is False
     assert "bulunmuyor" in (err or "")
 
@@ -210,7 +210,7 @@ def test_runtime_step_validation_checks_id_tool_and_outputs_for() -> None:
         outputs_for=("d1",),
         arguments={},
     )
-    valid, err = validate_plan_step(action_tool_mismatch, plan, completed_step_ids=set(), verified_deliverables=set())
+    valid, err = validate_plan_step(action_tool_mismatch, plan, closed_step_ids=set(), verified_deliverables=set())
     assert valid is False
     assert "Aksiyon adı" in (err or "")
 
@@ -224,7 +224,7 @@ def test_runtime_step_validation_checks_id_tool_and_outputs_for() -> None:
         arguments={},
     )
     valid, err = validate_plan_step(
-        action_outputs_for_mismatch, plan, completed_step_ids=set(), verified_deliverables=set()
+        action_outputs_for_mismatch, plan, closed_step_ids=set(), verified_deliverables=set()
     )
     assert valid is False
     assert "birebir eşleşmiyor" in (err or "")
@@ -238,12 +238,12 @@ def test_runtime_step_validation_checks_id_tool_and_outputs_for() -> None:
         outputs_for=("d1",),
         arguments={},
     )
-    valid, err = validate_plan_step(valid_step1, plan, completed_step_ids=set(), verified_deliverables=set())
+    valid, err = validate_plan_step(valid_step1, plan, closed_step_ids=set(), verified_deliverables=set())
     assert valid is True
     assert err is None
 
     # 5. Already-completed step is rejected
-    valid, err = validate_plan_step(valid_step1, plan, completed_step_ids={"s1"}, verified_deliverables=set())
+    valid, err = validate_plan_step(valid_step1, plan, closed_step_ids={"s1"}, verified_deliverables=set())
     assert valid is False
     assert "daha önce tamamlanmış" in (err or "")
 
@@ -256,7 +256,7 @@ def test_runtime_step_validation_checks_id_tool_and_outputs_for() -> None:
         outputs_for=("d2",),
         arguments={},
     )
-    valid, err = validate_plan_step(valid_step2, plan, completed_step_ids={"s1"}, verified_deliverables={"d1"})
+    valid, err = validate_plan_step(valid_step2, plan, closed_step_ids={"s1"}, verified_deliverables={"d1"})
     assert valid is True
     assert err is None
 
@@ -285,7 +285,7 @@ def test_tool_capability_produces_mismatch_rejected() -> None:
         outputs_for=("d1",),
         arguments={},
     )
-    valid_step, err_step = validate_plan_step(action, plan, completed_step_ids=set(), verified_deliverables=set())
+    valid_step, err_step = validate_plan_step(action, plan, closed_step_ids=set(), verified_deliverables=set())
     assert valid_step is False
     assert "türünde teslim üretemez" in (err_step or "")
 

@@ -127,9 +127,16 @@ def decode_registered_text(content: bytes) -> tuple[str, str]:
         ) from exc
 
 
-def _bounded_text_blocks(
+def bound_text_blocks(
     blocks: list[dict[str, object]], *, limit: int = MAX_EXTRACTED_TEXT
 ) -> list[dict[str, object]]:
+    """Cap a `text_blocks` list at `MAX_TEXT_BLOCKS` items and `limit` total
+    characters, truncating (never dropping) the block that crosses the
+    limit. Public so a caller that builds `text_blocks` outside this
+    module's own parse functions -- `tools/web_url.py`, merging OCR-derived
+    blocks into a PDF's text-layer blocks after the fact -- can apply the
+    exact same bound a parse-time call already would have."""
+
     out: list[dict[str, object]] = []
     used = 0
     for block in blocks[:MAX_TEXT_BLOCKS]:
@@ -281,7 +288,7 @@ def parse_html(content: bytes, *, source_url: str) -> ParsedDocument:
                 link: parser.link_labels[link] for link in unique_links if link in parser.link_labels
             },
             "javascript_executed": False,
-            "text_blocks": _bounded_text_blocks(parser.text_blocks),
+            "text_blocks": bound_text_blocks(parser.text_blocks),
         },
     )
 
@@ -718,7 +725,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                     if not text.split("\n", 1)[-1].strip()
                 ],
                 "table_extraction": "pymupdf",
-                "text_blocks": _bounded_text_blocks(text_blocks),
+                "text_blocks": bound_text_blocks(text_blocks),
                 "words": words[:MAX_PDF_WORDS],
                 "positional_fallback": False,
             },

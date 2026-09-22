@@ -18,6 +18,11 @@ from typing import Annotated, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, RootModel, ValidationError, model_validator
 
 from ..contracts import ActiveArtifactRef, ExecutionStatus, ToolName
+#: Re-exported so existing imports of `agent.contracts.balance_json_brackets`
+#: keep working; the implementation lives under `llm/` because
+#: `web/ocr.py`'s field-extraction reply needs the exact same repair and
+#: must not import `agent/`.
+from ..llm.json_repair import balance_json_brackets
 
 ToolActionName = ToolName
 
@@ -36,6 +41,16 @@ AgentActionName = Literal[
 #: Actions that dispatch to a real tool call. `answer` and `stop` are
 #: control actions the loop itself resolves.
 TOOL_ACTION_NAMES: frozenset[str] = frozenset(get_args(ToolActionName))
+
+#: What an `AgentObservation`/`AgentProgressEvent` may report as `action`.
+#: A superset of `AgentActionName` (the model-facing action vocabulary,
+#: unchanged) by exactly one value: `"parse_error"`, the turn's own label
+#: when the model's reply never became a valid `AgentAction` at all. Before
+#: this existed, a parse failure was mislabelled `action="stop"` in the
+#: transcript -- a genuine `stop` and "the model's output was unreadable"
+#: were indistinguishable to both the UI and the next planning turn, which
+#: could read its own parse failure back as if it had chosen to give up.
+ObservationActionName = AgentActionName | Literal["parse_error"]
 
 #: Measured against MIA live: a valid `lakehouse` call's own `thought_tr`
 #: reaches 182 characters describing which two series and why. The old caps
@@ -62,9 +77,11 @@ _PLAN_THOUGHT_MAX = 800
 #: predicate AST, expected values, output_column name) from the model-facing
 #: contract entirely: a deliverable is evaluated from the real artifact the
 #: step(s) bound to it actually produced (`deliverables.py`), never from a
-#: name the model promised in advance. `chart`/`report` are reserved for a
-#: later phase; no tool produces them yet, so `plan_validation.py` never sees
-#: a step claim to satisfy one.
+#: name the model promised in advance. `chart`/`report` are `visualize`'s own
+#: kinds (`tools/registry.py`'s `produces` for that tool); every other tool's
+#: allowed kinds are listed in `agent/catalogue.py`'s menu, derived from the
+#: same `produces` sets, so this Literal is the only place the full kind
+#: vocabulary needs to be named by hand.
 DeliverableKind = Literal["table", "summary", "analysis", "evidence", "chart", "report"]
 
 
@@ -227,76 +244,6 @@ def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
     return result
 
 
-_CLOSER_FOR = {"{": "}", "[": "]"}
-_OPENER_FOR = {"}": "{", "]": "["}
-
-
-def balance_json_brackets(raw: str) -> str | None:
-    """Drop unmatched closing brackets and close what is still open.
-
-    Measured against MIA on 2026-09-20: asked for a five-step `action="plan"`
-    object, the model finished its reply cleanly (`finish_reason="stop"`) but
-    wrote one closing bracket too many -- `...}]}]}}` where the structure calls
-    for `...}]}}`. Nothing else about the reply was wrong; the whole plan was
-    there. Handing that to the one-shot LLM repair costs another ~90 s round
-    trip against a model that just made the mistake, so the purely syntactic
-    case is fixed here instead, deterministically.
-
-    This is normalisation, not interpretation. Only brackets outside string
-    literals are touched: a closer that does not match the open stack is
-    dropped, and a stack still open at the end is closed. No key, value or
-    ordering is invented, and the result goes straight back through
-    `_reject_duplicate_keys` and the same pydantic models (`extra="forbid"`,
-    discriminated union) as an untouched reply -- a repair that produces a
-    structurally different action still fails validation.
-
-    Returns `None` when nothing was changed, or when the reply ends inside an
-    unterminated string: a value cut mid-token is missing content, not
-    punctuation, and guessing the rest would be exactly the invention this
-    layer refuses.
-    """
-
-    out: list[str] = []
-    stack: list[str] = []
-    in_string = False
-    escaped = False
-    changed = False
-
-    for char in raw:
-        if in_string:
-            out.append(char)
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-            continue
-        if char == '"':
-            in_string = True
-            out.append(char)
-            continue
-        if char in _CLOSER_FOR:
-            stack.append(char)
-            out.append(char)
-            continue
-        if char in _OPENER_FOR:
-            if stack and stack[-1] == _OPENER_FOR[char]:
-                stack.pop()
-                out.append(char)
-            else:
-                changed = True
-            continue
-        out.append(char)
-
-    if in_string:
-        return None
-    while stack:
-        out.append(_CLOSER_FOR[stack.pop()])
-        changed = True
-    return "".join(out) if changed else None
-
-
 #: How many field errors travel back into the transcript. A rejected action's
 #: message becomes an observation's `warnings_tr`, which the next planning turn
 #: reads -- so this is the only channel through which the model learns *which*
@@ -401,26 +348,109 @@ def _normalise_plan_envelope(action: dict[str, object]) -> dict[str, object]:
     return normalised
 
 
+#: The four control actions, mapped to the model whose own field names
+#: `_normalise_control_envelope` is allowed to move `arguments` keys onto.
+_CONTROL_ACTION_MODELS: dict[str, type[BaseModel]] = {
+    "plan": PlanAgentAction,
+    "revise_plan": RevisePlanAgentAction,
+    "answer": AnswerAgentAction,
+    "stop": StopAgentAction,
+}
+
+
+def _normalise_control_envelope(action: dict[str, object]) -> dict[str, object]:
+    """Flatten a tool-style ``arguments`` wrapper around a control action's
+    own fields, deterministically -- never inventing a value, only moving
+    one the model already wrote to where the schema expects it.
+
+    Control actions (`plan`/`revise_plan`/`answer`/`stop`) have no
+    `arguments` field at all: their own fields sit at the action object's
+    top level (`_BaseAction`, `extra="forbid"`). The tool-action menu
+    describes `arguments` as "where a tool's own fields go"
+    (`agent/catalogue.py`'s `zarf_alanlari`), and a model that generalises
+    that pattern to every action produces
+    `{"action":"stop","arguments":{"reason_code":...}}` -- refused outright,
+    since `StopAgentAction` carries no `arguments` field and `reason_code`
+    is missing from where it is actually required.
+
+    Deliberately narrow, the same discipline as `_normalise_plan_envelope`
+    above: `arguments` is only touched when it is a dict, and only when
+    every one of its keys is a real field of the target action's own model.
+    A single unrecognised key means nothing is moved here -- this is
+    renaming, not interpretation, and the call is left for the ordinary
+    schema error to explain. A key that also sits at the top level already
+    is never overwritten: the whole move is skipped so the conflict
+    surfaces as an honest validation error instead of silently choosing
+    between two values the model gave for the same field.
+    """
+
+    action_name = action.get("action")
+    model = _CONTROL_ACTION_MODELS.get(action_name) if isinstance(action_name, str) else None
+    if model is None:
+        return action
+
+    normalised = dict(action)
+    arguments = normalised.get("arguments")
+    if not isinstance(arguments, dict):
+        return normalised
+
+    if not arguments:
+        del normalised["arguments"]
+        return normalised
+
+    allowed = set(model.model_fields) - {"action"}
+    if not set(arguments) <= allowed or set(arguments) & set(normalised):
+        return normalised
+
+    normalised.update(arguments)
+    del normalised["arguments"]
+    return normalised
+
+
 def _bind_missing_tool_plan_fields(
     action: dict[str, object],
     *,
     current_plan: AnalysisPlan | None,
     completed_step_ids: tuple[str, ...],
+    closed_step_ids: tuple[str, ...],
 ) -> dict[str, object]:
-    """Fill redundant tool-envelope fields from one unambiguous plan step.
+    """Fill redundant tool-envelope fields from the plan, when unambiguous.
 
-    ``planned_step_id`` and ``satisfies`` are execution metadata already owned
-    by the validated server-side plan.  A small model may omit them while still
-    choosing the right tool and arguments.  Rejecting that call throws away a
-    verified table before the tool boundary is reached, as happened in the Q1
-    live run recorded in ``docs/logs/log.md``.
+    ``planned_step_id`` and ``outputs_for`` are execution metadata already
+    owned by the validated server-side plan.  A small model may omit or
+    misstate them while still choosing the right tool and arguments.
+    Rejecting that call throws away a verified table before the tool
+    boundary is reached, as happened in the Q1 live run recorded in
+    ``docs/logs/log.md``.
 
-    Binding is deliberately narrow: the action must name a registered tool and
-    there must be exactly one not-yet-completed step for that tool. An
-    explicit model value is never overwritten, and an ambiguous plan (more
-    than one pending step for the same tool) remains invalid instead of
-    choosing a step by order. The resulting action still passes through
-    ``ToolAgentAction`` and later through ``validate_plan_step`` unchanged.
+    ``completed_step_ids`` (ran OK/verified at least once) is always a
+    superset of ``closed_step_ids`` (ran and produced its bound deliverable,
+    so it can never run again -- ``agent/loop.py``'s own invariant). Binding
+    a missing ``planned_step_id`` picks among this tool's steps that are not
+    yet closed, in two tiers, and only when exactly one candidate exists at
+    the tier that applies:
+
+    1. never run at all (not even in ``completed_step_ids``) -- the plan's
+       next fresh step for this tool;
+    2. still open (ran, not closed) -- an exploratory step (a paged read, an
+       inspect before an extract) being continued.
+
+    If more than one step is eligible across both tiers, nothing is bound
+    and this raises `AgentActionError` naming every open step id, instead of
+    guessing by plan order or falling through to a bare pydantic "Field
+    required" that gives the model no candidates to pick from -- measured
+    live, that silence made the model repeat the exact same omission three
+    times in a row (G14:1).
+
+    An explicit, valid ``planned_step_id`` is never overwritten. Once a step
+    id is known (bound here or given directly), ``outputs_for`` is always
+    replaced with that step's own value: it is server-owned plan metadata
+    with zero information content beyond the step id, so a missing, empty or
+    wrong value the model sent is corrected rather than rejected (measured
+    live: an empty `()` and a wrong deliverable id, both simply the plan's
+    own `outputs_for` mistyped or omitted). The resulting action still
+    passes through ``ToolAgentAction`` and later through
+    ``validate_plan_step`` unchanged.
     """
 
     action_name = action.get("action")
@@ -428,21 +458,43 @@ def _bind_missing_tool_plan_fields(
         return action
 
     bound = dict(action)
-    completed = set(completed_step_ids)
+    ran = set(completed_step_ids)
+    closed = set(closed_step_ids)
     step_by_id = {step.id: step for step in current_plan.steps}
     planned_step_id = bound.get("planned_step_id")
 
-    if "planned_step_id" not in bound:
-        eligible = [
+    if not isinstance(planned_step_id, str):
+        never_run = [
             step
             for step in current_plan.steps
-            if step.tool == action_name and step.id not in completed
+            if step.tool == action_name and step.id not in ran
         ]
-        if len(eligible) == 1:
-            planned_step_id = eligible[0].id
+        still_open = [
+            step
+            for step in current_plan.steps
+            if step.tool == action_name and step.id in ran and step.id not in closed
+        ]
+        if len(never_run) == 1:
+            planned_step_id = never_run[0].id
             bound["planned_step_id"] = planned_step_id
+        elif not never_run and len(still_open) == 1:
+            planned_step_id = still_open[0].id
+            bound["planned_step_id"] = planned_step_id
+        elif len(never_run) + len(still_open) > 1:
+            open_ids = ", ".join(
+                sorted(step.id for step in (*never_run, *still_open))
+            )
+            raise AgentActionError(
+                "action_invalid",
+                f"planned_step_id eksik ve {action_name!r} için birden fazla açık "
+                f"adım var ({open_ids}); hangi adımı çalıştırdığını planned_step_id "
+                "ile açıkça belirt.",
+            )
+        # else: no eligible step at all -- leave unbound, the normal
+        # pydantic "Field required" refusal applies; there is no plausible
+        # candidate to name.
 
-    if "outputs_for" not in bound and isinstance(planned_step_id, str):
+    if isinstance(planned_step_id, str):
         planned_step = step_by_id.get(planned_step_id)
         if planned_step is not None:
             bound["outputs_for"] = list(planned_step.outputs_for)
@@ -455,6 +507,7 @@ def parse_agent_action(
     *,
     current_plan: AnalysisPlan | None = None,
     completed_step_ids: tuple[str, ...] = (),
+    closed_step_ids: tuple[str, ...] = (),
 ) -> AgentAction:
     """Parse one planner turn's raw text into a validated `AgentAction`.
 
@@ -500,10 +553,12 @@ def parse_agent_action(
         action = wrapped if isinstance(wrapped, dict) else payload
         if isinstance(action, dict):
             action = _normalise_plan_envelope(action)
+            action = _normalise_control_envelope(action)
             action = _bind_missing_tool_plan_fields(
                 action,
                 current_plan=current_plan,
                 completed_step_ids=completed_step_ids,
+                closed_step_ids=closed_step_ids,
             )
             action = _truncate_prose_fields(action)
         return AgentActionEnvelope.model_validate(action).root
@@ -550,7 +605,7 @@ class AgentObservation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     step_index: int = Field(ge=1)
-    action: AgentActionName
+    action: ObservationActionName
     thought_tr: str
     goal_tr: str
     status: ExecutionStatus
@@ -596,7 +651,7 @@ class AgentProgressEvent(BaseModel):
 
     step_index: int = Field(ge=1)
     stage: Literal["planning", "acting", "done"]
-    action: AgentActionName | None = None
+    action: ObservationActionName | None = None
     thought_tr: str | None = None
     goal_tr: str | None = None
     status: ExecutionStatus | None = None

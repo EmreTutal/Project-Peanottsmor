@@ -11,6 +11,7 @@ fails here instead of surfacing as a live run stuck in a loop.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import get_args
 
@@ -249,3 +250,90 @@ def test_invalid_arguments_summary_echoes_the_value_that_failed() -> None:
 
     op_error = next(field for field in fields if field["field"].endswith(".op"))
     assert op_error["received"] == '"<"'
+
+
+def test_every_tool_states_the_deliverable_kinds_it_can_produce() -> None:
+    from peanottsmor.tools.registry import TOOL_REGISTRY
+
+    for action_name, spec in TOOL_REGISTRY.items():
+        assert ACTIONS_TR[action_name]["uretebilecegi_teslim_turleri"] == sorted(spec.produces)
+
+
+def test_plan_menu_names_every_producer_of_each_deliverable_kind() -> None:
+    from typing import get_args
+
+    from peanottsmor.agent.contracts import DeliverableKind
+    from peanottsmor.tools.registry import TOOL_REGISTRY
+
+    producers = ACTIONS_TR["plan"]["teslim_turu_ureticileri"]
+    assert set(producers) == set(get_args(DeliverableKind))
+    for kind, tools in producers.items():
+        expected = sorted(name for name, spec in TOOL_REGISTRY.items() if kind in spec.produces)
+        assert tools == expected
+
+
+def test_deliverable_kinds_come_from_the_typed_contract() -> None:
+    from typing import get_args
+
+    from peanottsmor.agent.contracts import DeliverableKind
+
+    kinds = "|".join(get_args(DeliverableKind))
+    assert ACTIONS_TR["plan"]["alanlar"]["deliverables"].count(f"kind={kinds}") == 1
+
+    from peanottsmor.agent.planner import _SYSTEM_PROMPT
+
+    assert f"kind={kinds}" in _SYSTEM_PROMPT
+
+
+def test_control_action_menus_match_their_pydantic_models_field_for_field() -> None:
+    """`revise_plan`/`answer`/`stop` have no field of their own that is not
+    listed here. `plan` is excepted: its `ust_duzey_alanlar` covers its own
+    envelope, but the plan's *content* shape (what the nested `plan` field
+    holds) is documented by `alanlar`/`tipler`, not by naively regenerating
+    `PlanAgentAction`'s one-field envelope over it (that would drop the
+    prose limits -- "en çok 6 teslim" -- the hand-written `alanlar` gives)."""
+
+    from peanottsmor.agent.catalogue import _CONTROL_ACTION_MODELS
+
+    for action_name in ("revise_plan", "answer", "stop"):
+        model = _CONTROL_ACTION_MODELS[action_name]
+        assert set(ACTIONS_TR[action_name]["ust_duzey_alanlar"]) == set(model.model_fields)
+
+
+def test_control_actions_do_not_use_the_arguments_key_name() -> None:
+    for action_name in ("plan", "revise_plan", "answer", "stop"):
+        assert "arguments" not in ACTIONS_TR[action_name].get("ust_duzey_alanlar", {})
+        assert "alanlar" not in ACTIONS_TR[action_name] or "arguments" not in ACTIONS_TR[
+            action_name
+        ].get("alanlar", {})
+        assert "zarf_yok" in ACTIONS_TR[action_name]
+
+
+def test_plan_menu_still_documents_the_analysis_plan_shape_via_nested_types() -> None:
+    assert "AnalysisPlan" in ACTIONS_TR["plan"]["tipler"]
+    assert "DeliverableSpec" in ACTIONS_TR["plan"]["tipler"]
+    assert "PlannedStep" in ACTIONS_TR["plan"]["tipler"]
+    # The prose limits a naive field-for-field render would drop.
+    assert "en çok 6 teslim" in ACTIONS_TR["plan"]["alanlar"]["deliverables"]
+    assert "en çok 8 planlanan adım" in ACTIONS_TR["plan"]["alanlar"]["steps"]
+
+
+def test_reason_codes_come_from_the_action_models() -> None:
+    from typing import get_args
+
+    from peanottsmor.agent.contracts import RevisePlanAgentAction, StopAgentAction
+
+    revise_reason = get_args(RevisePlanAgentAction.model_fields["reason_code"].annotation)
+    stop_reason = get_args(StopAgentAction.model_fields["reason_code"].annotation)
+    assert " | ".join(revise_reason) in ACTIONS_TR["revise_plan"]["ust_duzey_alanlar"]["reason_code"]
+    assert " | ".join(stop_reason) in ACTIONS_TR["stop"]["ust_duzey_alanlar"]["reason_code"]
+
+
+def test_action_menu_json_size_stays_bounded() -> None:
+    """No hard requirement pins this; it exists so a menu addition that
+    meaningfully grows the planner's context is a deliberate choice, not a
+    silent one -- measured live, the menu alone was already ~40% of an
+    average planner call's context."""
+
+    size = len(json.dumps(ACTIONS_TR, ensure_ascii=False))
+    assert size < 30_000, f"ACTIONS_TR grew to {size} bytes; check the growth is intended"
