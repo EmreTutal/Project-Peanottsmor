@@ -54,6 +54,16 @@ def _quarterly_rows(values: list[float]) -> tuple[dict[str, str], ...]:
     return tuple(rows)
 
 
+def _weekly_rows(values: list[float]) -> tuple[dict[str, str], ...]:
+    from datetime import date, timedelta
+
+    first = date(2024, 7, 5)
+    return tuple(
+        {"period": (first + timedelta(days=7 * index)).isoformat(), "level": str(value)}
+        for index, value in enumerate(values)
+    )
+
+
 class TableFrequencyReadsEvidenceNeverPeriodSpellingTests(unittest.TestCase):
     def test_absent_evidence_defaults_to_monthly(self) -> None:
         context = _context(_quarterly_rows([1.0] * 4), evidence=None)
@@ -108,23 +118,39 @@ class QuarterlyAnomalyWorksWithTheScaledFloorTests(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.error_code, "missing_observation")
 
-    def test_a_frequency_this_tool_does_not_step_through_is_refused_at_the_window(
-        self,
-    ) -> None:
-        """Weekly never reaches the deseasonalize check at all: G16 already
-        turns daily/weekly into monthly before an analytics tool sees it, so
-        `resolve_window` refuses the gap between distinct weekly-spelled
-        months as a missing observation -- the same refusal an unrelated
-        monthly gap would produce, not a special case."""
-
-        values = [100.0, 101.0, 99.0, 102.0, 98.0, 150.0, 101.0, 99.0]
-        rows = _quarterly_rows(values)  # any table with >1 distinct period will do
+    def test_native_weekly_dates_are_scored_without_collapsing_to_months(self) -> None:
+        values = [100.0 + index for index in range(30)]
+        values[20] = 250.0
+        rows = _weekly_rows(values)
         context = _context(rows, evidence={"runtime_frequency": "weekly"})
-        with self.assertRaises(AnalysisError) as ctx:
-            detect_anomalies(
-                AnomalyParams(column="level", transform="none", deseasonalize="no"), context
-            )
-        self.assertEqual(ctx.exception.error_code, "data_precondition_failed")
+        payload = detect_anomalies(
+            AnomalyParams(
+                column="level",
+                transform="none",
+                deseasonalize="no",
+                start_month="2024-07",
+                end_month="2025-01",
+            ),
+            context,
+        )
+        self.assertEqual(payload.result.summary["frequency"], "weekly")
+        self.assertEqual(payload.result.summary["n_observations"], 30)
+        self.assertEqual(payload.result.summary["start_month"], "2024-07-05")
+        self.assertEqual(payload.result.summary["end_month"], "2025-01-24")
+        self.assertEqual(payload.result.summary["anomalies"][0]["month"], "2024-11-22")
+
+    def test_weekly_publication_day_shift_does_not_create_a_missing_week(self) -> None:
+        values = [100.0 + index for index in range(30)]
+        rows = list(_weekly_rows(values))
+        rows[8]["period"] = "2024-08-29"  # Thursday in the expected ISO week.
+        context = _context(tuple(rows), evidence={"runtime_frequency": "weekly"})
+
+        payload = detect_anomalies(
+            AnomalyParams(column="level", transform="none", deseasonalize="no"),
+            context,
+        )
+
+        self.assertEqual(payload.result.summary["n_observations"], 30)
 
 
 if __name__ == "__main__":

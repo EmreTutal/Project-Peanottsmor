@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOANS = "bddk.housing_loans.total"
 RATE = "evds.housing_loan_rate"
 HPI = "evds.housing_price_index"
+STANDALONE_MONTHLY = "bddk.total_credit.month_end"
 
 
 def _store(tmp_path: Path) -> ArtifactStore:
@@ -81,16 +82,13 @@ def test_the_acilis_table_is_built_by_extending_the_active_one(tmp_path: Path) -
 
 
 def test_a_series_from_its_own_dataset_joins_a_two_dataset_table(tmp_path: Path) -> None:
-    """A URL-ingested series is admitted as its own dataset -- the same shape
-    as a backfilled monthly series, used here as its stand-in."""
+    """A separately registered monthly series has the same one-dataset shape
+    as a URL-ingested series, without depending on generated acquired state."""
 
-    acquired = next(
-        item.series_id for item in load_catalog(ROOT) if item.series_id.startswith("bddk.monthly.")
-    )
     store = _store(tmp_path)
     base = _run(store, [LOANS, RATE])
 
-    extended = _run(store, [acquired], parent=_ref(base), extend=True)
+    extended = _run(store, [STANDALONE_MONTHLY], parent=_ref(base), extend=True)
 
     assert extended.result.status is ExecutionStatus.OK, extended.result.warnings_tr
     assert extended.result.summary["series_count"] == 3

@@ -40,6 +40,61 @@ def _sample_plan() -> AnalysisPlan:
     )
 
 
+def test_verified_inconclusive_analysis_is_a_completed_null_finding() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="Aykırı değer var mı?",
+        deliverables=(
+            DeliverableSpec(
+                id="analysis",
+                description_tr="Aykırı değer taraması",
+                required=True,
+                kind="analysis",
+            ),
+        ),
+        steps=(
+            PlannedStep(
+                id="s1",
+                tool="anomaly",
+                purpose_tr="Aykırı değer tara",
+                outputs_for=("analysis",),
+            ),
+        ),
+    )
+    observation = AgentObservation(
+        step_index=1,
+        action="anomaly",
+        thought_tr="Tarama yapıldı",
+        goal_tr="Aykırı değerleri bul",
+        status=ExecutionStatus.INCONCLUSIVE,
+        artifact_ids=("artifact_analysis",),
+        verified_answer_tr="103 gözlem incelendi; eşikte aykırı dönem bulunamadı.",
+        planned_step_id="s1",
+        outputs_for=("analysis",),
+    )
+    claim = VerifiedClaimRef(
+        claim_id="claim_analysis",
+        deliverable_id="analysis",
+        observation_step=1,
+        artifact_id="artifact_analysis",
+        artifact_version=1,
+        evidence_ids=("evidence_analysis",),
+        answer_tr=observation.verified_answer_tr,
+    )
+
+    outcome = CompletionGate().evaluate(
+        run_id="run_null_finding",
+        plan=plan,
+        action="answer",
+        observations=[observation],
+        claims=[claim],
+        budget=AgentBudget(),
+    )
+
+    assert outcome.status is ExecutionStatus.OK
+    assert outcome.deliverable_statuses == {"analysis": "verified"}
+    assert "aykırı dönem bulunamadı" in outcome.answer_tr
+
+
 def test_completion_gate_ok_when_all_required_verified() -> None:
     gate = CompletionGate()
     plan = _sample_plan()
@@ -150,6 +205,51 @@ def test_completion_gate_inconclusive_when_deliverable_missing() -> None:
     assert "Çalışma tamamlanamadı" in outcome.answer_tr
     assert outcome.deliverable_statuses["d1"] == "verified"
     assert outcome.deliverable_statuses["d2"] == "pending"
+
+
+def test_completion_gate_does_not_return_ok_with_empty_evidence_only_answer() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="Belgedeki sayı nedir?",
+        deliverables=(
+            DeliverableSpec(
+                id="source",
+                description_tr="Kaynak belge",
+                required=True,
+                kind="evidence",
+            ),
+        ),
+        steps=(
+            PlannedStep(
+                id="s1",
+                tool="web_url",
+                purpose_tr="Belgeyi aç",
+                outputs_for=("source",),
+            ),
+        ),
+    )
+    observation = AgentObservation(
+        step_index=1,
+        action="web_url",
+        thought_tr="Belge bulundu",
+        goal_tr="Kaynağı doğrula",
+        status=ExecutionStatus.OK,
+        artifact_ids=("source_artifact",),
+        planned_step_id="s1",
+        outputs_for=("source",),
+    )
+
+    outcome = CompletionGate().evaluate(
+        run_id="run_empty_evidence_answer",
+        plan=plan,
+        action="answer",
+        observations=[observation],
+        claims=[],
+        budget=AgentBudget(),
+    )
+
+    assert outcome.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.error_code == "deliverable_not_verified"
+    assert outcome.answer_tr
 
 
 def test_completion_gate_error_on_verification_failure() -> None:

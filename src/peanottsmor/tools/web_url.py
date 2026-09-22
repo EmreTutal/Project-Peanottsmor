@@ -9,7 +9,13 @@ from ..evidence.artifacts import ArtifactStore
 from ..web.artifacts import PublishedWebDocument, publish_web_document
 from ..web.fetch import FetchedResource, SafeFetcher, redact_url_for_storage
 from ..web.isolation import MAX_OCR_PDF_PAGES, parse_isolated, render_pdf_pages_isolated
-from ..web.parsers import OcrEngine, ParsedDocument
+from ..web.ocr import ocr_text_blocks
+from ..web.parsers import (
+    OcrEngine,
+    ParsedDocument,
+    bound_text_blocks,
+    tables_from_ocr_markup,
+)
 from ..web.search import SearchBackend
 from .boundary import ToolOutcome, call_tool
 
@@ -67,10 +73,26 @@ def run_web_url(
         )
         if parsed.kind == "image" and ocr_engine is not None:
             ocr_text = ocr_engine.extract(fetched.content, media_type=fetched.media_type)
+            # Published as `text_blocks` too, not only as the one opaque
+            # `text` blob: `tools/document.py`'s `_text_parts` reads
+            # `text_blocks` first and only falls back to splitting `text`
+            # into lines when it is empty, so without this an image's OCR
+            # content had real per-region locators only by accident of that
+            # fallback, and lost them entirely the moment a document also
+            # carried a (possibly unrelated) non-empty `text_blocks` list.
+            image_blocks = [
+                {"locator": f"ocr[{index}]", "text": piece}
+                for index, piece in enumerate(ocr_text_blocks(ocr_text), start=1)
+            ]
             parsed = ParsedDocument(
                 kind="image",
                 text=ocr_text,
-                metadata={**parsed.metadata, "ocr_engine": ocr_engine.name},
+                tables=tables_from_ocr_markup(ocr_text, source_url=fetched.final_url),
+                metadata={
+                    **parsed.metadata,
+                    "ocr_engine": ocr_engine.name,
+                    "text_blocks": bound_text_blocks(image_blocks),
+                },
             )
         if parsed.kind == "pdf" and ocr_engine is not None:
             required_pages = tuple(
@@ -80,20 +102,50 @@ def run_web_url(
                 rendered = render_pdf_pages_isolated(
                     fetched.content, page_numbers=required_pages
                 )
-                ocr_parts = [
-                    f"[page:{page}][ocr]\n{ocr_engine.extract(image, media_type='image/png')}"
+                ocr_pages = [
+                    (page, ocr_engine.extract(image, media_type="image/png"))
                     for page, image in rendered
                 ]
+                ocr_parts = [f"[page:{page}][ocr]\n{text}" for page, text in ocr_pages]
+                # Page-prefixed names keep `document.extract(pages=...)`
+                # selecting OCR tables the same way as text-layer tables.
+                ocr_tables = tuple(
+                    table
+                    for page, text in ocr_pages
+                    for table in tables_from_ocr_markup(
+                        text, source_url=fetched.final_url, name_prefix=f"page_{page}_"
+                    )
+                )
+                # `ocr_required_pages` (now cleared below) only contains
+                # pages whose text layer was empty, so these pages and the
+                # ones already in `parsed.metadata["text_blocks"]` never
+                # overlap -- merging is a page-order sort, never a
+                # replacement. Without this, a mixed PDF (some pages with a
+                # text layer, some scanned) published a non-empty
+                # `text_blocks` from its text pages, and `_text_parts`
+                # (`tools/document.py`) -- which falls back to splitting
+                # `text` into lines only when `text_blocks` is empty -- then
+                # never saw the OCR'd pages' content at all, silently.
+                ocr_blocks = [
+                    {"locator": f"page[{page}]/ocr[{index}]", "text": piece, "page": page}
+                    for page, text in ocr_pages
+                    for index, piece in enumerate(ocr_text_blocks(text), start=1)
+                ]
+                merged_blocks = sorted(
+                    (*parsed.metadata.get("text_blocks", []), *ocr_blocks),
+                    key=lambda block: block.get("page") or 0,
+                )
                 parsed = ParsedDocument(
                     kind="pdf",
                     text="\n".join((parsed.text, *ocr_parts)),
                     links=parsed.links,
-                    tables=parsed.tables,
+                    tables=(*parsed.tables, *ocr_tables),
                     metadata={
                         **parsed.metadata,
                         "ocr_engine": ocr_engine.name,
                         "ocr_pages": list(required_pages),
                         "ocr_required_pages": [],
+                        "text_blocks": bound_text_blocks(merged_blocks),
                     },
                     warnings=parsed.warnings,
                 )

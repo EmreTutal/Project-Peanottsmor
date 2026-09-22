@@ -26,11 +26,15 @@ from peanottsmor.agent.contracts import (
     StopAgentAction,
     ToolAgentAction,
 )
+from peanottsmor.agent.executor import execute_action
 from peanottsmor.agent.loop import run_agent
 from peanottsmor.catalog import load_catalog
-from peanottsmor.contracts import ActiveArtifactRef
+from peanottsmor.contracts import ActiveArtifactRef, DocumentToolRequest, WebUrlArgs
 from peanottsmor.tools.catalog import CatalogToolRequest, run_catalog
+from peanottsmor.tools.document import run_document
 from peanottsmor.tools.sql import SqlToolRequest, run_sql
+from peanottsmor.tools.web_url import run_web_url
+from peanottsmor.web.fetch import SafeFetcher, TransportResponse
 
 from support.agent import NPL, NPL_COL, ROOT, TOTAL_CREDIT, TOTAL_CREDIT_COL, make_runtime
 
@@ -432,3 +436,201 @@ def test_sql_step_referencing_an_unpublished_ref_is_refused_and_the_run_continue
     assert refused.status is ExecutionStatus.INVALID
     assert refused.error_code == "unknown_table_ref"
     assert result.answer.status is ExecutionStatus.INCONCLUSIVE
+
+
+def _document_table(runtime, cells: list[tuple[str, str]]) -> ActiveArtifactRef:
+    """Publish a two-column document table the way the document tool does."""
+
+    url = "https://fixture.test/doc"
+    rows = "".join(f"<tr><td>{period}</td><td>{value}</td></tr>" for period, value in cells)
+    body = f"<html><body><table><tr><th>period</th><th>value</th></tr>{rows}</table></body></html>"
+
+    class _Transport:
+        def get(self, url: str, **kwargs: object) -> TransportResponse:
+            return TransportResponse(status=200, headers={"content-type": "text/html"}, body=body.encode())
+
+    fetched = run_web_url(
+        WebUrlArgs(url=url),
+        fetcher=SafeFetcher(transport=_Transport(), test_allowed_urls=frozenset({url})),
+        store=runtime.artifact_store,
+        run_id="sql-doc-test",
+    )
+    extracted = run_document(
+        DocumentToolRequest(operation="extract", input_ref="doc1", target="değer", table_id="table1"),
+        document_ref=fetched.artifact.ref,
+        store=runtime.artifact_store,
+        run_id="sql-doc-test",
+    )
+    assert extracted.table is not None
+    return ActiveArtifactRef(artifact_id=extracted.table.artifact_id, version=extracted.table.version)
+
+
+def _sql_action(query: str) -> ToolAgentAction:
+    return ToolAgentAction(
+        action="sql",
+        thought_tr="Belge değerini topluyorum",
+        goal_tr="Toplam",
+        planned_step_id="s1",
+        outputs_for=("toplam",),
+        arguments={"inputs": ["t1"], "query": query},
+    )
+
+
+def test_sql_over_ambiguous_document_cells_is_not_a_verified_answer(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    ref = _document_table(runtime, [("2024-01", "1.234"), ("2024-02", "2.345.678")])
+
+    outcome = execute_action(
+        _sql_action("SELECT SUM(value) AS total FROM t1"),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": ref},
+    )
+
+    assert outcome.observation.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.observation.error_code == "uncertain_source_cells"
+    assert outcome.observation.verified_answer_tr is None
+
+
+def test_sql_not_reading_the_ambiguous_column_stays_verified(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    ref = _document_table(runtime, [("2024-01", "1.234"), ("2024-02", "2.345.678")])
+
+    outcome = execute_action(
+        _sql_action("SELECT COUNT(period) AS months FROM t1"),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": ref},
+    )
+
+    assert outcome.observation.status is ExecutionStatus.OK
+    assert outcome.observation.verified_answer_tr is not None
+
+
+def test_single_row_answer_null_from_a_blank_document_cell_is_not_verified(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    ref = _document_table(runtime, [("2024-01", "100"), ("2024-02", "")])
+
+    outcome = execute_action(
+        _sql_action(
+            "SELECT MAX(CASE WHEN period = '2024-02' THEN value END) - "
+            "MAX(CASE WHEN period = '2024-01' THEN value END) AS change FROM t1"
+        ),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": ref},
+    )
+
+    assert outcome.observation.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.observation.verified_answer_tr is None
+
+
+def test_join_that_matches_no_rows_is_not_a_verified_answer(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    left = _document_table(runtime, [("2025 Aralık", "100")])
+    right = _document_table(runtime, [("2025-12", "100")])
+
+    outcome = execute_action(
+        ToolAgentAction(
+            action="sql",
+            thought_tr="Karşılaştırıyorum",
+            goal_tr="Karşılaştırma",
+            planned_step_id="s1",
+            outputs_for=("toplam",),
+            arguments={
+                "inputs": ["t1", "t2"],
+                "query": "SELECT a.value - b.value AS fark FROM t1 a JOIN t2 b ON a.period = b.period",
+            },
+        ),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": left, "t2": right},
+    )
+
+    assert outcome.observation.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.observation.error_code == "sql_join_no_matches"
+    assert outcome.observation.verified_answer_tr is None
+
+
+def test_single_row_answer_with_a_null_value_is_not_verified(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    ref = _document_table(runtime, [("2024-01", "100"), ("2024-02", "110")])
+
+    outcome = execute_action(
+        _sql_action(
+            "SELECT MAX(CASE WHEN period = '2024-13' THEN value END) AS missing_month, "
+            "MAX(value) AS top FROM t1"
+        ),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": ref},
+    )
+
+    assert outcome.observation.status is ExecutionStatus.INCONCLUSIVE
+    assert outcome.observation.error_code == "sql_result_null"
+    assert outcome.observation.verified_answer_tr is None
+
+
+def test_multi_row_sql_summary_shows_every_row_in_the_answer(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    ref = _document_table(runtime, [("2024-01", "100"), ("2024-02", "110"), ("2024-03", "125")])
+
+    outcome = execute_action(
+        _sql_action(
+            "SELECT period, value - LAG(value) OVER (ORDER BY period) AS artis FROM t1 ORDER BY period"
+        ),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": ref},
+    )
+
+    answer = outcome.observation.verified_answer_tr
+    assert answer is not None
+    assert "period=2024-02, artis=10.0" in answer
+    assert "period=2024-03, artis=15.0" in answer
+
+
+def test_lag_ordered_by_a_non_unique_key_is_refused(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    ref = _document_table(runtime, [("Sektör", "100"), ("Sektör", "110")])
+
+    outcome = execute_action(
+        _sql_action("SELECT value - LAG(value) OVER (ORDER BY period) AS artis FROM t1"),
+        step_index=1,
+        active=None,
+        runtime=runtime,
+        budget=AgentBudget(),
+        run_id="sql-doc-test",
+        table_refs={"t1": ref},
+    )
+
+    assert outcome.observation.error_code == "sql_offset_window_order_not_unique"
+
+
+def test_wide_sql_result_keeps_a_summary_with_a_shorter_stated_preview() -> None:
+    wide = pa.table({f"very_long_descriptive_column_name_{index:02d}": [1.0, 2.0, 3.0] for index in range(12)})
+
+    call = run_sql(SqlToolRequest(inputs=("t1",), query="SELECT * FROM t1"), tables={"t1": wide})
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary["row_count"] == 3
+    assert call.result.summary["preview_rows_shown"] < 3
+    assert len(call.result.summary["preview"]) == call.result.summary["preview_rows_shown"]

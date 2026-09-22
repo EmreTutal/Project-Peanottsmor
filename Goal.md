@@ -5,6 +5,8 @@ Kullanıcının doğal dilde sorduğu finansal, ekonomik ve genel analitik sorul
 
 Sistem, tahmin veya varsayımla değil; veriyi sorgulayarak, uygun analitik yöntemleri işleterek ve gerektiğinde dış kaynaklarla zenginleştirerek güvenilir sonuçlar üretir.
 
+Analitik veya veri gerektiren sorularda ajan önce gereken veri, araç ve işlem sırasını planlar; araçları çalıştırır, çıktıları gözlemler, gerektiğinde planı düzeltir ve yalnızca doğrulanmış sonuçlardan cevap üretir. Selamlaşma, teşekkür, kimlik ve yetenek soruları gibi veri ya da analiz gerektirmeyen basit mesajlar plansız ve kısa cevaplanabilir. Bir mesajın bu istisnaya girip girmediği belirsizse planlı akış kullanılır; plansız yol hesaplama veya sayısal iddia üretemez.
+
 ---
 
 ## 2. Nihai Yetenekler ve Beklenen Çıktılar
@@ -25,11 +27,11 @@ Sistem, tahmin veya varsayımla değil; veriyi sorgulayarak, uygun analitik yön
 ---
 
 ## 3. Veri Kapsamı ve Yaşam Döngüsü
-- **Çekirdek Veri (Kalıcı):** 
+- **Çekirdek Veri (Kalıcı):**
   - BDDK (Haftalık Bülten, Aylık Bülten, FinTürk) ve TCMB EVDS serilerini kapsar (2021-01 – 2026-06 dönemi).
   - Veriler frekans (günlük, haftalık, aylık), tarih ve birim açısından hizalanmış ve analize hazır hâle getirilmiştir.
   - **Kritik Kural:** BDDK'nın kümülatif gelen serileri dönemsel net akımlara ayrıştırılmış olmalıdır.
-- **Dinamik / Oturum Verisi (Geçici):** 
+- **Dinamik / Oturum Verisi (Geçici):**
   - Dış kaynaklardan (web, URL, dosya vb.) elde edilen veriler çekirdek veri deposuna yazılmaz; ayrı bir geçici alanda tutulur.
   - Bu veriler oturum (session) boyunca devam sorularında kullanılmak üzere saklanır ve oturum sona erdiğinde temizlenir.
 - **Alan Bağımsızlığı:** Sistem altyapısı finans verileri dışındaki farklı alanlara (örn. sağlık) da veri seti değiştiğinde uyarlanabilecek genellikte olmalıdır.

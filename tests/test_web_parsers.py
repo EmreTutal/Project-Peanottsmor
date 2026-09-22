@@ -370,6 +370,38 @@ def test_image_bomb_is_refused_before_and_after_decode(monkeypatch: pytest.Monke
     assert caught.value.error_code == "content_too_large"
 
 
+def test_image_ocr_explicit_html_table_keeps_cell_boundaries() -> None:
+    from PIL import Image
+
+    image = io.BytesIO()
+    Image.new("RGB", (8, 8), (255, 255, 255)).save(image, format="PNG")
+
+    class Ocr:
+        name = "fixture-ocr"
+
+        def extract(self, image_bytes: bytes, *, media_type: str) -> str:
+            assert image_bytes
+            assert media_type == "image/png"
+            return (
+                "<|det|>table [1,2,3,4]<|/det|>"
+                "<table><tr><td>Dönem</td><td>Toplam</td></tr>"
+                "<tr><td>2025 Aralık</td><td>23.122.195</td></tr></table>"
+            )
+
+    parsed = ParserRegistry().parse(
+        image.getvalue(),
+        media_type="image/png",
+        source_url="https://fixture.test/report.png",
+        ocr_engine=Ocr(),
+    )
+
+    assert parsed.kind == "image"
+    assert len(parsed.tables) == 1
+    assert parsed.tables[0].name == "ocr_table_1"
+    assert parsed.tables[0].rows[1][1].value == "23.122.195"
+    assert parsed.tables[0].rows[1][1].locator == "ocr/table[1]/r2c2"
+
+
 def _png_with_claimed_size(width: int, height: int) -> bytes:
     from PIL import Image
 

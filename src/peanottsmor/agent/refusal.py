@@ -241,6 +241,20 @@ EXPLANATIONS: dict[str, str] = {
         "gereken biçimde doğrulanamadı. Doğrulanmamış bir teslimi tamamlanmış "
         "gibi göstermedim; aynı soruyu yeniden sorarsanız yeniden deneyebilirim."
     ),
+    "requested_source_not_used": (
+        "Soruda verdiğiniz kaynak açılıp kullanılamadı. Başka bir veriyle "
+        "cevap üretmek farklı bir soruyu cevaplamak olacağı için sonucu "
+        "tamamlanmış saymadım."
+    ),
+    "sql_result_null": (
+        "İstenen değer sorgu sonucunda boş (NULL) çıktı; yani hesaplanamadı. "
+        "Boş bir değeri bulgu olarak sunmadım."
+    ),
+    "sql_join_no_matches": (
+        "Karşılaştırma sorgusu iki tabloyu eşleştirirken hiç ortak satır "
+        "bulamadı; bu çoğunlukla anahtar biçimlerinin (ör. dönem yazımı) "
+        "uyuşmamasından olur. Boş sonucu bulgu olarak sunmadım."
+    ),
     "deliverable_pending": (
         "Planın en az bir zorunlu teslimini üretecek adım hiç çalıştırılmadı. "
         "Çalıştırılmamış bir adımın sonucunu var saymadım; aynı soruyu "
@@ -305,6 +319,31 @@ EXPLANATIONS: dict[str, str] = {
         "Sorgu, desteklenen fonksiyon listesinin dışında bir fonksiyon "
         "kullanmaya çalıştı, bu yüzden çalıştırmadım. Bu bizim tarafımızdaki "
         "bir sorgu kurma sınırı."
+    ),
+    "sql_constant_numeric_output_unsupported": (
+        "SQL sorgusu, hiçbir girdi tablosundan türemeyen sayısal bir sabiti "
+        "sonuç değeri olarak döndürmeye çalıştı. Başka bir yerden okunduğu "
+        "ileri sürülen bir değeri modelin sorguya yazmasına izin vermedim; "
+        "değer önce doğrulanabilir bir tablo olarak yayımlanmalıdır."
+    ),
+    "sql_offset_window_order_invalid": (
+        "SQL sorgusu bir önceki/sonraki dönemi, zaman sırası belirtilmeden ya da "
+        "ters sırada okudu; bu, değişimlerin yönünü sessizce tersine çevirebilir. "
+        "Sorguyu çalıştırmadım."
+    ),
+    "sql_offset_window_order_not_unique": (
+        "SQL sorgusu önceki dönemi, birden çok satırın aynı değeri taşıdığı bir "
+        "sütuna göre belirlemeye çalıştı. Hangi satırın önce geldiği belirsiz "
+        "olacağı için hesaplanan değişimler keyfi olurdu; sorguyu çalıştırmadım."
+    ),
+    "sql_input_unused": (
+        "SQL adımına verilen girdi tablolarından biri sorguda hiç kullanılmadı. "
+        "Karşılaştırılması istenen kaynak sonuca girmediği için sonucu kabul etmedim."
+    ),
+    "uncertain_source_cells": (
+        "Sonucu etkileyen kaynak hücrelerden bazıları belirsiz veya boş okundu. "
+        "Bu hücrelere dayanan kesin bir sayı vermedim; hücreler doğru okunana "
+        "kadar sonuç kısmi kalır."
     ),
     "sql_table_function_unsupported": (
         "Sorgu, disk veya ağdan dosya okuyan bir tablo fonksiyonu kullanmaya "
@@ -522,6 +561,10 @@ EXPLANATIONS: dict[str, str] = {
         "Kümülatif yayımlanan serinin bu dönemdeki akışı güvenle hesaplanamıyor: "
         "önceki yayın eksik, toplam açıklanmadan düşmüş ya da seri yılın ilk döneminden "
         "başlamıyor. Bilinmeyen bir dönem akışı tahminle doldurulmaz."
+    ),
+    "missing_observation": (
+        "İncelenen zaman dizisinde beklenen bir döneme ait gözlem bulunmuyor. "
+        "Eksik dönemi tahminle doldurup analiz sonucu yayımlamadım."
     ),
     "period_without_observation": (
         "İstenen aralıktaki bazı hedef dönemlerin hiç gözlemi yok. "

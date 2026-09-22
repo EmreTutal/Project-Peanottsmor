@@ -110,3 +110,36 @@ def check_table_preserved(
                     f"Sonuç, {key}={key_value!r} satırında önceden yayımlanmış "
                     f"{column!r} değerini değiştirdi.",
                 )
+
+
+#: Evidence key a published SQL table carries when one of its inputs had
+#: uncertain source cells, so the uncertainty survives further derivation.
+UNCERTAIN_INPUTS_KEY = "uncertain_source_inputs"
+
+
+def uncertain_source_columns(loaded: LoadedArtifact) -> tuple[frozenset[str], frozenset[str]]:
+    """`(ambiguous, missing)` column names of a document-derived table.
+
+    Read from the per-cell provenance `tools/document.py` publishes. A table
+    derived from an uncertain input (see `UNCERTAIN_INPUTS_KEY`) is treated as
+    ambiguous in every column: which of its values came from which source
+    cell is no longer known.
+    """
+
+    evidence = loaded.evidence or {}
+    if evidence.get(UNCERTAIN_INPUTS_KEY):
+        return frozenset(loaded.columns), frozenset()
+    extraction = evidence.get("document_extraction")
+    cells = extraction.get("cells") if isinstance(extraction, dict) else None
+    ambiguous: set[str] = set()
+    missing: set[str] = set()
+    for row in cells if isinstance(cells, list) else ():
+        if not isinstance(row, dict):
+            continue
+        for column, source in row.items():
+            status = source.get("status") if isinstance(source, dict) else None
+            if status == "ambiguous":
+                ambiguous.add(column)
+            elif status == "missing":
+                missing.add(column)
+    return frozenset(ambiguous), frozenset(missing)

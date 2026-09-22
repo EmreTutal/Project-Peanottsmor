@@ -141,6 +141,63 @@ def test_unrecognised_function_refused() -> None:
 @pytest.mark.parametrize(
     "query",
     [
+        "SELECT CASE WHEN period = '2025-12' THEN 12345678 ELSE 13456789 END AS v FROM t1",
+        "SELECT 23122195 AS claimed_value FROM t1",
+        "SELECT COALESCE(credit, 23122195) AS v FROM t1",
+        "SELECT CAST(4500 AS DOUBLE) AS v FROM t1",
+    ],
+)
+def test_numeric_output_not_backed_by_an_input_column_is_refused(query: str) -> None:
+    with pytest.raises(SqlPolicyError) as exc:
+        validate_sql_policy(query, input_refs=("t1",))
+
+    assert exc.value.error_code == "sql_constant_numeric_output_unsupported"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT CASE WHEN rate < 8 THEN 'low' ELSE 'high' END FROM t1",
+        "SELECT COUNT(CASE WHEN rate < 8 THEN 1 END) AS n FROM t1",
+        "SELECT SUM(CASE WHEN rate < 8 THEN 1 ELSE 0 END) AS n FROM t1",
+        "SELECT CASE WHEN rate > 8 THEN 1 WHEN rate < 8 THEN -1 ELSE 0 END AS dir FROM t1",
+        "SELECT ROUND(credit * 100.0 / rate, 2) AS pct FROM t1",
+        "SELECT COALESCE(credit, 0) AS credit FROM t1",
+        "SELECT * FROM t1 WHERE credit > 1000 LIMIT 50",
+    ],
+)
+def test_indicators_and_column_arithmetic_remain_supported(query: str) -> None:
+    validate_sql_policy(query, input_refs=("t1",))
+
+
+def test_plan_reference_count_query_is_accepted() -> None:
+    validate_sql_policy(
+        "WITH changes AS (SELECT period, rate - LAG(rate) OVER (ORDER BY period) AS dr, "
+        "credit - LAG(credit) OVER (ORDER BY period) AS dc FROM t1) "
+        "SELECT COUNT(CASE WHEN dr < 0 THEN 1 END) AS rate_down, "
+        "COUNT(CASE WHEN dr < 0 AND dc <= 0 THEN 1 END) AS credit_not_up, "
+        "COUNT(CASE WHEN dr IS NULL OR dc IS NULL THEN 1 END) AS unknown FROM changes",
+        input_refs=("t1",),
+    )
+
+
+def test_declared_input_not_read_by_query_is_refused() -> None:
+    with pytest.raises(SqlPolicyError) as exc:
+        validate_sql_policy("SELECT credit FROM t1", input_refs=("t1", "t2"))
+
+    assert exc.value.error_code == "sql_input_unused"
+
+
+def test_join_over_both_declared_inputs_is_accepted() -> None:
+    validate_sql_policy(
+        "SELECT a.period, a.credit - b.credit AS diff FROM t1 a JOIN t2 b ON a.period = b.period",
+        input_refs=("t1", "t2"),
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
         "SELECT a.period FROM t1 a CROSS JOIN t1 b",
         "SELECT a.period FROM t1 a FULL JOIN t1 b ON a.period = b.period",
         "SELECT a.period FROM t1 a RIGHT JOIN t1 b ON a.period = b.period",
@@ -229,3 +286,33 @@ def test_a_runaway_query_is_interrupted_at_the_timeout() -> None:
             max_runtime_seconds=0.05,
         )
     assert exc.value.error_code == "timeout"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT period, credit - LAG(credit) OVER (ORDER BY period DESC) AS d FROM t1",
+        "SELECT period, credit - LAG(credit) OVER () AS d FROM t1",
+        "SELECT period, LEAD(credit) OVER (PARTITION BY entity) AS n FROM t1",
+    ],
+)
+def test_offset_window_without_ascending_order_is_refused(query: str) -> None:
+    with pytest.raises(SqlPolicyError) as exc:
+        validate_sql_policy(query, input_refs=("t1",))
+
+    assert exc.value.error_code == "sql_offset_window_order_invalid"
+
+
+def test_ascending_lag_with_descending_output_order_is_accepted() -> None:
+    validate_sql_policy(
+        "SELECT period, credit - LAG(credit) OVER (PARTITION BY entity ORDER BY period) AS d "
+        "FROM t1 ORDER BY period DESC",
+        input_refs=("t1",),
+    )
+
+
+def test_string_agg_listing_matching_keys_is_accepted() -> None:
+    validate_sql_policy(
+        "SELECT COUNT(*) AS n, STRING_AGG(period, ', ' ORDER BY period) AS months FROM t1 WHERE rate < 8",
+        input_refs=("t1",),
+    )

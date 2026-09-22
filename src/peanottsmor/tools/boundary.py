@@ -44,6 +44,8 @@ DOCUMENT_INSPECT_SUMMARY_BYTE_LIMIT = 12 * 1024
 #: get dropped whole by `_checked_summary`, throwing away the one piece of
 #: feedback this function exists to preserve.
 _INVALID_FIELDS_LIMIT = 5
+#: Characters of the offending value echoed back per invalid field.
+_RECEIVED_VALUE_LIMIT = 120
 
 
 def invalid_arguments_summary(exc: ValidationError) -> dict[str, object]:
@@ -63,10 +65,21 @@ def invalid_arguments_summary(exc: ValidationError) -> dict[str, object]:
     person asking.
     """
 
-    fields = [
-        {"field": ".".join(str(part) for part in error["loc"]) or "(kök)", "problem": error["msg"]}
-        for error in exc.errors()[:_INVALID_FIELDS_LIMIT]
-    ]
+    fields = []
+    for error in exc.errors()[:_INVALID_FIELDS_LIMIT]:
+        entry = {
+            "field": ".".join(str(part) for part in error["loc"]) or "(kök)",
+            "problem": error["msg"],
+        }
+        # The value the model actually sent, so a repair can change that
+        # value instead of guessing which part of a nested argument failed.
+        # A missing field has no value of its own (pydantic reports the parent).
+        if error["type"] != "missing":
+            received = json.dumps(error.get("input"), ensure_ascii=False, default=str)
+            if len(received) > _RECEIVED_VALUE_LIMIT:
+                received = received[:_RECEIVED_VALUE_LIMIT] + "…"
+            entry["received"] = received
+        fields.append(entry)
     return {"invalid_fields": fields}
 
 CRASH_ERROR_CODE = "tool_crashed"
@@ -177,6 +190,10 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "sql_recursive_cte_unsupported": ExecutionStatus.INVALID,
     "sql_node_unsupported": ExecutionStatus.INVALID,
     "sql_function_unsupported": ExecutionStatus.INVALID,
+    "sql_constant_numeric_output_unsupported": ExecutionStatus.INVALID,
+    "sql_input_unused": ExecutionStatus.INVALID,
+    "sql_offset_window_order_invalid": ExecutionStatus.INVALID,
+    "sql_offset_window_order_not_unique": ExecutionStatus.INVALID,
     "sql_table_function_unsupported": ExecutionStatus.INVALID,
     "sql_table_reference_invalid": ExecutionStatus.INVALID,
    "unknown_table_ref": ExecutionStatus.INVALID,
@@ -221,6 +238,10 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "data_limitation_stock_flow": ExecutionStatus.INCONCLUSIVE,
     "measure_type_mismatch": ExecutionStatus.INCONCLUSIVE,
     "period_unit_mismatch": ExecutionStatus.INCONCLUSIVE,
+    "missing_observation": ExecutionStatus.INCONCLUSIVE,
+    "uncertain_source_cells": ExecutionStatus.INCONCLUSIVE,
+    "sql_join_no_matches": ExecutionStatus.INCONCLUSIVE,
+    "sql_result_null": ExecutionStatus.INCONCLUSIVE,
     "extraction_schema_mismatch": ExecutionStatus.INCONCLUSIVE,
     "ambiguous_series_table": ExecutionStatus.INCONCLUSIVE,
     "insufficient_observations": ExecutionStatus.INCONCLUSIVE,

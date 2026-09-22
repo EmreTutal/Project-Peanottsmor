@@ -4,8 +4,9 @@ and the ready slice of the series catalog.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from ..analytics.operators import base as operator_base
 from ..analytics.operators import measures as operator_measures
@@ -17,6 +18,13 @@ from ..analytics.operators import rebase_index as rebase_index_operator
 from ..analytics.compute import OPERATION_OPTIONAL_FIELDS, OPERATION_REQUIRED_FIELDS
 from ..catalog import load_catalog
 from ..contracts import CatalogStatus, MeasureType, SeriesMeta
+from .contracts import (
+    AnswerAgentAction,
+    DeliverableKind,
+    PlanAgentAction,
+    RevisePlanAgentAction,
+    StopAgentAction,
+)
 from ..tools.registry import TOOL_REGISTRY
 
 _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
@@ -203,6 +211,119 @@ def _format_property_description(
     return prefix
 
 
+def _references_nested_type(schema: dict[str, Any]) -> bool:
+    return '"$ref"' in json.dumps(schema)
+
+
+def _schema_type_tr(schema: dict[str, Any]) -> str:
+    """A compact type expression for one JSON-schema node."""
+
+    if "$ref" in schema:
+        return schema["$ref"].rsplit("/", 1)[-1]
+    if "const" in schema:
+        return json.dumps(schema["const"], ensure_ascii=False)
+    if "enum" in schema:
+        return "|".join(str(value) for value in schema["enum"])
+    branches = schema.get("oneOf") or schema.get("anyOf")
+    if branches:
+        return " | ".join(
+            _schema_type_tr(branch) for branch in branches if branch.get("type") != "null"
+        )
+    if schema.get("type") == "array":
+        return f"[{_schema_type_tr(schema.get('items', {}))}, ...]"
+    return str(schema.get("type", "any"))
+
+
+def _nested_types_tr(schema: dict[str, Any]) -> dict[str, str]:
+    """Every nested type a tool's arguments reference, rendered from `$defs`.
+
+    A field typed as a nested model (a predicate tree, an operand) is
+    otherwise shown to the planner only by its prose description, which left
+    it guessing the shape: measured live, `conditional_flag` predicates came
+    back without their `kind` discriminator and with `<` instead of `lt`.
+    A `const` field (a discriminator) is always shown as required, since the
+    union cannot be resolved without it; other optional fields end in `?`.
+    """
+
+    rendered: dict[str, str] = {}
+    for name, definition in schema.get("$defs", {}).items():
+        if "enum" in definition:
+            rendered[name] = _schema_type_tr(definition)
+            continue
+        required = set(definition.get("required", ()))
+        parts = []
+        for field, field_schema in definition.get("properties", {}).items():
+            optional = field not in required and "const" not in field_schema
+            parts.append(f"{field}{'?' if optional else ''}: {_schema_type_tr(field_schema)}")
+        rendered[name] = "{" + ", ".join(parts) + "}"
+    return rendered
+
+
+#: The four control actions, mapped to the model whose own field set
+#: `_control_action_fields_tr` renders -- the same models
+#: `agent/contracts.py`'s `_normalise_control_envelope` and
+#: `_CONTROL_ACTION_MODELS` (there) target, kept as one dict here rather
+#: than re-imported so this module does not need a second name for the
+#: same mapping; a test pins the two never drifting apart.
+_CONTROL_ACTION_MODELS: dict[str, type[Any]] = {
+    "plan": PlanAgentAction,
+    "revise_plan": RevisePlanAgentAction,
+    "answer": AnswerAgentAction,
+    "stop": StopAgentAction,
+}
+
+#: Prose for the one or two fields a control action's own model carries
+#: beyond `action`/`thought_tr`/`goal_tr` (every control action shares
+#: those three from `_BaseAction`). `plan`'s own `plan: AnalysisPlan` field
+#: is intentionally not described further here -- its shape is what
+#: `menu["plan"]["alanlar"]`/`["tipler"]` already document in full.
+_CONTROL_FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
+    "plan": {
+        "plan": "teslimler ve adımlardan oluşan tipli analiz planı",
+    },
+    "revise_plan": {
+        "reason_code": "bu revizyonun nedeni",
+        "plan": "güncellenmiş, tipli analiz planı",
+    },
+    "stop": {
+        "reason_code": "sorunun cevaplanamama nedeni",
+    },
+}
+
+
+def _control_action_fields_tr(
+    action_name: str, model: type[Any]
+) -> dict[str, str]:
+    """A control action's own top-level fields, rendered the same way a
+    tool's `zarf_alanlari` is -- required/default/enum included, read off
+    the real pydantic model instead of hand-typed and left to drift from it
+    (measured live: the menu's hand-typed `plan` kind list once lacked
+    `chart`/`report`, and its `revise_plan` shape could not be recovered
+    when a model nested `reason_code`/`plan` under `arguments`, because
+    nothing here described `reason_code` as a top-level field at all)."""
+
+    schema = model.model_json_schema()
+    properties: dict[str, Any] = schema.get("properties", {})
+    required_fields = set(schema.get("required", ()))
+    base_descriptions = {
+        "action": f"her zaman \"{action_name}\"",
+        "thought_tr": "bu aksiyonu neden seçtiğin",
+        "goal_tr": "bu aksiyondan ne beklediğin",
+        **_CONTROL_FIELD_DESCRIPTIONS_TR.get(action_name, {}),
+    }
+    fields: dict[str, str] = {}
+    for prop_name, prop_schema in properties.items():
+        enums, default, _type_name = _extract_property_metadata(prop_schema)
+        base_desc = base_descriptions.get(prop_name, "")
+        is_req = prop_name in required_fields
+        fields[prop_name] = _format_property_description(
+            prop_name, base_desc, enums, default, is_req
+        )
+        if not enums and _references_nested_type(prop_schema):
+            fields[prop_name] += f"; tip: {_schema_type_tr(prop_schema)}"
+    return fields
+
+
 def _build_action_menu() -> dict[str, dict[str, object]]:
     menu: dict[str, dict[str, object]] = {}
     for action_name, capability in TOOL_REGISTRY.items():
@@ -219,6 +340,8 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             fields[prop_name] = _format_property_description(
                 prop_name, base_desc, enums, default, is_req
             )
+            if not enums and _references_nested_type(prop_schema):
+                fields[prop_name] += f"; tip: {_schema_type_tr(prop_schema)}"
 
         menu[action_name] = {
             "aciklama": capability.description_tr,
@@ -244,7 +367,30 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
                 "goal_tr": "bu adımdan ne bekliyorsun (zorunlu)",
             },
             "alanlar": fields,
+            # What this tool's call can be bound to. Read off the registry,
+            # not restated by hand: `plan_validation.py` already refuses a
+            # step whose `outputs_for` names a deliverable of a kind this
+            # tool cannot produce (e.g. `compute` -> `summary`, `web_search`
+            # -> anything but `evidence`) -- measured live, the model kept
+            # discovering that rule by refusal (`plan_invalid`) instead of
+            # being told it up front, in 4 of 7 `plan_invalid` cases in one
+            # T03 batch, all on the plan's very first turn.
+            "uretebilecegi_teslim_turleri": sorted(capability.produces),
         }
+        nested_types = _nested_types_tr(schema)
+        if nested_types:
+            menu[action_name]["tipler"] = nested_types
+
+    #: The reverse of each tool's `uretebilecegi_teslim_turleri`: which tools
+    #: can satisfy a deliverable of a given kind. Same registry data, shown
+    #: from the other direction only under `plan`, where a first-time author
+    #: is choosing a tool *for* a kind rather than checking one tool's reach.
+    kind_producers: dict[str, list[str]] = {kind: [] for kind in get_args(DeliverableKind)}
+    for action_name, capability in TOOL_REGISTRY.items():
+        for kind in capability.produces:
+            kind_producers.setdefault(kind, []).append(action_name)
+    for producers in kind_producers.values():
+        producers.sort()
 
     # Control actions
     menu["plan"] = {
@@ -253,20 +399,24 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             "question_summary_tr": "sorunun Türkçe özeti (zorunlu)",
             "deliverables": (
                 "en çok 6 teslim; her biri id, description_tr, required, "
-                "kind=table|summary|analysis|evidence (zorunlu)"
+                f"kind={'|'.join(get_args(DeliverableKind))} (zorunlu)"
             ),
             "steps": (
                 "en çok 8 planlanan adım; her biri id, tool, purpose_tr, "
                 "outputs_for (boş olabilir) (zorunlu)"
             ),
         },
+        "teslim_turu_ureticileri": kind_producers,
     }
     menu["revise_plan"] = {
-        "aciklama": "Veri veya araç kısıtı durumunda mevcut planı günceller.",
-        "alanlar": {
-            "reason_code": "tool_refused | data_shape_discovered | data_limitation | source_required | verification_failed (zorunlu)",
-            "plan": "güncellenmiş analiz planı (zorunlu)",
-        },
+        "aciklama": (
+            "Veri veya araç kısıtı durumunda mevcut planı günceller. "
+            "Yürürlükteki planla birebir aynı bir plan gönderemezsin -- bir şey "
+            "gerçekten değişmeyecekse revise_plan değil, planın açık bir adımını "
+            "çalıştır. Henüz doğrulanmamış zorunlu bir teslimi silemez, "
+            "required=False yapamaz ya da tamamlanmış bir adıma sonradan "
+            "bağlayamazsın; kind'ını da değiştiremezsin."
+        ),
     }
     menu["answer"] = {
         "aciklama": (
@@ -274,24 +424,43 @@ def _build_action_menu() -> dict[str, dict[str, object]]:
             "Kendi metnini yazmazsın; cevap, tamamlanan adımların doğrulanmış "
             "cümlelerinden kurulur."
         ),
-        "alanlar": {},
     }
     menu["stop"] = {
         "aciklama": "Soru kayıtlı veri veya araçlarla cevaplanamıyorsa nedeniyle birlikte dur.",
-        "alanlar": {
-            "reason_code": "no_matching_data | missing_context | unsupported_question (zorunlu)",
-        },
     }
     menu["reply"] = {
         "aciklama": (
             "Mesaj veri/analiz sorusu değilse (kimlik, yetenekler, hal hatır, "
             "alan dışı genel soru) yalnız ilk turda seç; plan kurulmaz."
         ),
-        "alanlar": {
+        "ust_duzey_alanlar": {
             "intent": "identity | capabilities | smalltalk | off_topic (zorunlu)",
             "reply_tr": "en çok 3 cümlelik Türkçe cevap; rakam, sayı veya tarih içermez (zorunlu)",
         },
+        "zarf_yok": (
+            "bu aksiyonda arguments alanı yoktur; ust_duzey_alanlar'daki her "
+            "alan doğrudan aksiyon nesnesinin kökünde yer alır"
+        ),
     }
+
+    # These carry no `arguments` field at all -- their own fields sit at the
+    # action object's top level (`_BaseAction`, `extra="forbid"`). Stated
+    # under `ust_duzey_alanlar`, never `alanlar` (the tool-action key the
+    # menu itself defines as "goes inside `arguments`", `zarf_alanlari`
+    # above), so nothing here invites the mistake `_normalise_control_envelope`
+    # (`agent/contracts.py`) exists to repair:
+    # `{"action":"stop","arguments":{"reason_code":...}}`.
+    for action_name, action_model in _CONTROL_ACTION_MODELS.items():
+        menu[action_name]["ust_duzey_alanlar"] = _control_action_fields_tr(
+            action_name, action_model
+        )
+        menu[action_name]["zarf_yok"] = (
+            "bu aksiyonda arguments alanı yoktur; ust_duzey_alanlar'daki her "
+            "alan doğrudan aksiyon nesnesinin kökünde yer alır"
+        )
+        nested_types = _nested_types_tr(action_model.model_json_schema())
+        if nested_types:
+            menu[action_name].setdefault("tipler", nested_types)
     return menu
 
 

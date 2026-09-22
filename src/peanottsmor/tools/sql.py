@@ -20,7 +20,7 @@ import pyarrow as pa
 from ..contracts import ExecutionStatus, ToolResult
 from ..lakehouse.sql import MAX_INPUT_REFS
 from ..verification.sql import VerifiedSqlResult, verify_sql_execution
-from .boundary import ToolOutcome, call_tool
+from .boundary import SUMMARY_BYTE_LIMIT, ToolOutcome, call_tool, summary_bytes
 
 TOOL_NAME = "sql"
 
@@ -77,12 +77,23 @@ def run_sql(
         # are already the model's own request, not new information, and
         # every byte here competes with `columns`/`preview` for the same 1 KB
         # summary budget (`tools/boundary.py`).
-        summary: dict[str, object] = {
-            "row_count": verified.execution.row_count,
-            "columns": list(verified.execution.columns),
-            "preview": [dict(row) for row in verified.execution.rows[:PREVIEW_ROWS]],
-            "elapsed_ms": round(verified.execution.elapsed_ms, 1),
-        }
+        # The preview is the only part whose size the query controls, so it
+        # shrinks (never the counts or columns) until the digest fits; how
+        # many rows it shows is stated, so a short preview is not read as
+        # the whole result. A wide result used to lose its entire summary.
+        for shown in range(min(PREVIEW_ROWS, verified.execution.row_count), -1, -1):
+            summary: dict[str, object] = {
+                "row_count": verified.execution.row_count,
+                "columns": list(verified.execution.columns),
+                "preview": [dict(row) for row in verified.execution.rows[:shown]],
+                "preview_rows_shown": shown,
+                "elapsed_ms": round(verified.execution.elapsed_ms, 1),
+            }
+            try:
+                if summary_bytes(summary) <= SUMMARY_BYTE_LIMIT:
+                    break
+            except (TypeError, ValueError):
+                break
         return ToolOutcome(summary=summary, status=ExecutionStatus.OK)
 
     result = call_tool(TOOL_NAME, handler)

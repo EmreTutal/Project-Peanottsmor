@@ -34,7 +34,7 @@ from ._series import (
     column_values,
     evidence_binding,
     inherited_runtime_evidence,
-    month_keys,
+    period_keys,
     require_no_gaps,
     require_series_column,
     resolve_semantics,
@@ -166,7 +166,7 @@ def detect_anomalies(params: BaseModel, context: ExecutionContext) -> AnalysisPa
     seasonal_period = policy.seasonal_period(frequency)
     min_observations = 2 * seasonal_period if seasonal_period else _DEFAULT_MIN_OBSERVATIONS
 
-    months = month_keys(rows)
+    months = period_keys(rows, frequency)
     start, end, window = resolve_window(
         months, params.start_month, params.end_month, frequency=frequency
     )

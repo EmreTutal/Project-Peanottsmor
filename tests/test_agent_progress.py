@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import get_args
 
 from peanottsmor.agent.contracts import (
-    AgentActionName,
     AgentBudget,
     AgentProgressEvent,
     ExecutionStatus,
+    ObservationActionName,
     ToolAgentAction,
 )
 from peanottsmor.agent.loop import run_agent
@@ -31,7 +31,14 @@ from support.agent import NPL, TOTAL_CREDIT, ScriptedPlanner, make_runtime
 
 
 def test_every_action_name_has_a_label() -> None:
-    assert set(ACTION_LABELS_TR) == set(get_args(AgentActionName))
+    # `ObservationActionName` is `AgentActionName | Literal["parse_error"]`;
+    # `get_args` on that union returns the two `Literal` objects themselves,
+    # not flattened strings, so the second side is unpacked by hand.
+    expected = set(get_args(get_args(ObservationActionName)[0])) | set(
+        get_args(get_args(ObservationActionName)[1])
+    )
+    assert set(ACTION_LABELS_TR) == expected
+    assert "parse_error" in ACTION_LABELS_TR
 
 
 def test_planning_stage_labels_as_thinking() -> None:

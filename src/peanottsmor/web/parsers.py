@@ -127,9 +127,16 @@ def decode_registered_text(content: bytes) -> tuple[str, str]:
         ) from exc
 
 
-def _bounded_text_blocks(
+def bound_text_blocks(
     blocks: list[dict[str, object]], *, limit: int = MAX_EXTRACTED_TEXT
 ) -> list[dict[str, object]]:
+    """Cap a `text_blocks` list at `MAX_TEXT_BLOCKS` items and `limit` total
+    characters, truncating (never dropping) the block that crosses the
+    limit. Public so a caller that builds `text_blocks` outside this
+    module's own parse functions -- `tools/web_url.py`, merging OCR-derived
+    blocks into a PDF's text-layer blocks after the fact -- can apply the
+    exact same bound a parse-time call already would have."""
+
     out: list[dict[str, object]] = []
     used = 0
     for block in blocks[:MAX_TEXT_BLOCKS]:
@@ -142,6 +149,9 @@ def _bounded_text_blocks(
         out.append(item)
         used += len(text)
     return out
+
+
+MAX_LINK_LABEL_CHARS = 120
 
 
 class _VisibleHTMLParser(HTMLParser):
@@ -159,6 +169,11 @@ class _VisibleHTMLParser(HTMLParser):
         self._open_blocks: list[tuple[str, int]] = []
         self._loose_text = 0
         self.text_blocks: list[dict[str, object]] = []
+        # Visible anchor text per link: a landing page usually names a
+        # report only in the link text ("Altın İşlemleri"), while the URL is
+        # an opaque file name, so the URL alone cannot be chosen by meaning.
+        self.link_labels: dict[str, str] = {}
+        self._anchor: tuple[str, list[str]] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lowered = tag.lower()
@@ -167,6 +182,8 @@ class _VisibleHTMLParser(HTMLParser):
         attr_map = dict(attrs)
         if lowered in {"a", "link"} and attr_map.get("href"):
             self.links.append(urljoin(self.base_url, attr_map["href"] or ""))
+            if lowered == "a":
+                self._anchor = (self.links[-1], [])
         if lowered in {"iframe", "img", "source"} and attr_map.get("src"):
             self.links.append(urljoin(self.base_url, attr_map["src"] or ""))
         if lowered in _HTML_BLOCK_TAGS and self.hidden_depth == 0:
@@ -181,6 +198,12 @@ class _VisibleHTMLParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         lowered = tag.lower()
+        if lowered == "a" and self._anchor is not None:
+            url, parts = self._anchor
+            label = " ".join(parts)[:MAX_LINK_LABEL_CHARS]
+            if label and url not in self.link_labels:
+                self.link_labels[url] = label
+            self._anchor = None
         if lowered in {"script", "style", "noscript", "template"}:
             self.hidden_depth = max(0, self.hidden_depth - 1)
         if (
@@ -214,6 +237,8 @@ class _VisibleHTMLParser(HTMLParser):
         stripped = " ".join(data.split())
         if stripped:
             self.text_parts.append(stripped)
+            if self._anchor is not None:
+                self._anchor[1].append(stripped)
             if self._cell is not None:
                 self._cell.append(stripped)
             else:
@@ -259,8 +284,11 @@ def parse_html(content: bytes, *, source_url: str) -> ParsedDocument:
         links=unique_links,
         tables=tables,
         metadata={
+            "link_labels": {
+                link: parser.link_labels[link] for link in unique_links if link in parser.link_labels
+            },
             "javascript_executed": False,
-            "text_blocks": _bounded_text_blocks(parser.text_blocks),
+            "text_blocks": bound_text_blocks(parser.text_blocks),
         },
     )
 
@@ -697,7 +725,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                     if not text.split("\n", 1)[-1].strip()
                 ],
                 "table_extraction": "pymupdf",
-                "text_blocks": _bounded_text_blocks(text_blocks),
+                "text_blocks": bound_text_blocks(text_blocks),
                 "words": words[:MAX_PDF_WORDS],
                 "positional_fallback": False,
             },
@@ -741,6 +769,41 @@ def inspect_image(content: bytes, media_type: str) -> ParsedDocument:
     )
 
 
+def tables_from_ocr_markup(
+    text: str, *, source_url: str, name_prefix: str = ""
+) -> tuple[ExtractedTable, ...]:
+    """Recover explicit HTML tables emitted by the registered OCR engine.
+
+    Unlimited-OCR can return layout tokens plus a literal ``<table>`` block.
+    Treating that whole response as plain text discards cell boundaries and
+    forces a second model to recreate values. Reuse the deterministic HTML
+    parser for only those explicit tables, then relabel every locator as OCR
+    provenance. Free-form OCR prose is never inferred into a table here.
+    """
+
+    if "<table" not in text.casefold():
+        return ()
+    parsed = parse_html(text.encode("utf-8"), source_url=source_url)
+    tables: list[ExtractedTable] = []
+    for table_no, table in enumerate(parsed.tables[:20], start=1):
+        rows: list[tuple[ExtractedCell, ...]] = []
+        for row_no, row in enumerate(table.rows[:MAX_CSV_ROWS], start=1):
+            rows.append(
+                tuple(
+                    ExtractedCell(
+                        value=cell.value,
+                        locator=f"{name_prefix}ocr/table[{table_no}]/r{row_no}c{column_no}",
+                    )
+                    for column_no, cell in enumerate(row[:MAX_CSV_COLUMNS], start=1)
+                )
+            )
+        if rows:
+            tables.append(
+                ExtractedTable(name=f"{name_prefix}ocr_table_{table_no}", rows=tuple(rows))
+            )
+    return tuple(tables)
+
+
 class ParserRegistry:
     """One registry for the four supported document families."""
 
@@ -780,6 +843,9 @@ class ParserRegistry:
             return ParsedDocument(
                 kind="image",
                 text=text[:MAX_EXTRACTED_TEXT],
+                tables=tables_from_ocr_markup(
+                    text[:MAX_EXTRACTED_TEXT], source_url=source_url
+                ),
                 metadata={**inspected.metadata, "ocr_engine": ocr_engine.name},
             )
         raise WebError("unsupported_media_type", "Dosya türü desteklenmiyor")

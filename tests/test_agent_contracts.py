@@ -128,6 +128,63 @@ def test_plan_and_revise_plan_parse() -> None:
     assert action_rev.reason_code == "data_limitation"
 
 
+def test_complete_plan_with_omitted_discriminator_is_canonicalised() -> None:
+    raw = json.dumps(
+        {
+            "thought_tr": "Plan kuruyorum",
+            "goal_tr": "Plan",
+            "plan": {
+                "question_summary_tr": "Test sorusu",
+                "deliverables": [
+                    {"id": "d1", "description_tr": "Tablo", "kind": "table"}
+                ],
+                "steps": [
+                    {
+                        "id": "s1",
+                        "tool": "lakehouse",
+                        "purpose_tr": "Tabloyu getir",
+                        "outputs_for": ["d1"],
+                    }
+                ],
+            },
+        }
+    )
+
+    action = parse_agent_action(raw)
+
+    assert isinstance(action, PlanAgentAction)
+    assert action.plan.steps[0].id == "s1"
+
+
+def test_tool_style_arguments_key_around_a_complete_plan_is_canonicalised() -> None:
+    raw = json.dumps(
+        {
+            "action": "plan",
+            "thought_tr": "Plan kuruyorum",
+            "goal_tr": "Plan",
+            "arguments": {
+                "question_summary_tr": "Test sorusu",
+                "deliverables": [
+                    {"id": "d1", "description_tr": "Tablo", "kind": "table"}
+                ],
+                "steps": [
+                    {
+                        "id": "s1",
+                        "tool": "lakehouse",
+                        "purpose_tr": "Tabloyu getir",
+                        "outputs_for": ["d1"],
+                    }
+                ],
+            },
+        }
+    )
+
+    action = parse_agent_action(raw)
+
+    assert isinstance(action, PlanAgentAction)
+    assert action.plan.deliverables[0].id == "d1"
+
+
 def test_analysis_plan_rejects_duplicate_ids() -> None:
     # Duplicate deliverable ID
     with pytest.raises(Exception):
@@ -398,3 +455,100 @@ def test_a_planning_turn_may_explain_itself_at_more_than_tool_call_length() -> N
     )
     assert isinstance(tool_action, ToolAgentAction)
     assert len(tool_action.thought_tr) == _THOUGHT_MAX
+
+
+def test_answer_with_an_empty_arguments_object_is_accepted() -> None:
+    action = parse_agent_action(
+        json.dumps(
+            {"action": "answer", "thought_tr": "Yeterli veri var", "goal_tr": "Cevap ver", "arguments": {}}
+        )
+    )
+    assert isinstance(action, AnswerAgentAction)
+
+
+def test_stop_with_reason_code_inside_arguments_is_flattened() -> None:
+    action = parse_agent_action(
+        json.dumps(
+            {
+                "action": "stop",
+                "thought_tr": "Veri yok",
+                "goal_tr": "Dur",
+                "arguments": {"reason_code": "no_matching_data"},
+            }
+        )
+    )
+    assert isinstance(action, StopAgentAction)
+    assert action.reason_code == "no_matching_data"
+
+
+def test_revise_plan_with_both_fields_inside_arguments_is_flattened() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="ozet",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="getir", outputs_for=("d1",)),),
+    )
+    action = parse_agent_action(
+        json.dumps(
+            {
+                "action": "revise_plan",
+                "thought_tr": "Plan değişti",
+                "goal_tr": "Revize et",
+                "arguments": {
+                    "reason_code": "data_shape_discovered",
+                    "plan": plan.model_dump(mode="json"),
+                },
+            }
+        )
+    )
+    assert isinstance(action, RevisePlanAgentAction)
+    assert action.reason_code == "data_shape_discovered"
+    assert action.plan.deliverables[0].id == "d1"
+
+
+def test_control_envelope_with_an_unknown_argument_key_is_still_refused() -> None:
+    with pytest.raises(AgentActionError):
+        parse_agent_action(
+            json.dumps(
+                {
+                    "action": "stop",
+                    "thought_tr": "Veri yok",
+                    "goal_tr": "Dur",
+                    "arguments": {"sebep": "no_matching_data"},
+                }
+            )
+        )
+
+
+def test_control_envelope_does_not_overwrite_an_existing_top_level_field() -> None:
+    with pytest.raises(AgentActionError):
+        parse_agent_action(
+            json.dumps(
+                {
+                    "action": "stop",
+                    "thought_tr": "Veri yok",
+                    "goal_tr": "Dur",
+                    "reason_code": "no_matching_data",
+                    "arguments": {"reason_code": "missing_context"},
+                }
+            )
+        )
+
+
+def test_plan_action_with_only_plan_itself_flattened_from_arguments() -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="ozet",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Tablo", kind="table"),),
+        steps=(PlannedStep(id="s1", tool="lakehouse", purpose_tr="getir", outputs_for=("d1",)),),
+    )
+    action = parse_agent_action(
+        json.dumps(
+            {
+                "action": "plan",
+                "thought_tr": "Plan kuruyorum",
+                "goal_tr": "Plan",
+                "arguments": {"plan": plan.model_dump(mode="json")},
+            }
+        )
+    )
+    assert isinstance(action, PlanAgentAction)
+    assert action.plan.deliverables[0].id == "d1"

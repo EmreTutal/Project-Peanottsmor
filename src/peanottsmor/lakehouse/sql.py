@@ -156,6 +156,9 @@ _ALLOWED_FUNC_TYPES: frozenset[type[exp.Func]] = frozenset(
         exp.Lag,
         exp.Lead,
         exp.RowNumber,
+        # STRING_AGG/GROUP_CONCAT: lists the matching keys (e.g. which months)
+        # beside a count, rather than making the model restate them.
+        exp.GroupConcat,
         # DATE_TRUNC: SQLGlot picks `DateTrunc` or `TimestampTrunc` depending
         # on the inferred type of its argument.
         exp.DateTrunc,
@@ -265,6 +268,171 @@ def _check_function(node: exp.Func) -> None:
         )
 
 
+#: Numeric constants a projection may emit without deriving them from an
+#: input column: indicator/sign values (`CASE WHEN ... THEN 1 ELSE 0 END`,
+#: `COUNT(CASE WHEN ... THEN 1 END)`, a -1/0/1 direction flag).
+_INDICATOR_CONSTANTS = frozenset({-1.0, 0.0, 1.0})
+
+#: Wrappers through which a constant still reaches the output unchanged or
+#: as one of several alternatives.
+_VALUE_PASSTHROUGH = (exp.Alias, exp.Paren, exp.Neg, exp.Cast, exp.TryCast)
+
+
+def _value_leaves(node: exp.Expression):
+    """Yield the sub-expressions whose value can become a projection's value.
+
+    Conditions (`WHEN ...`) only choose between values and are not leaves;
+    CASE branches and COALESCE alternatives are.
+    """
+
+    if isinstance(node, _VALUE_PASSTHROUGH):
+        yield from _value_leaves(node.this)
+    elif isinstance(node, exp.Case):
+        for item in node.args.get("ifs", ()):
+            yield from _value_leaves(item.args["true"])
+        if node.args.get("default") is not None:
+            yield from _value_leaves(node.args["default"])
+    elif isinstance(node, exp.Coalesce):
+        yield from _value_leaves(node.this)
+        for item in node.expressions:
+            yield from _value_leaves(item)
+    else:
+        yield node
+
+
+def _manufactured_number(leaf: exp.Expression) -> str | None:
+    """Return the SQL of a numeric constant no input row contributes to."""
+
+    if leaf.find(exp.Column, exp.Star, exp.AggFunc, exp.Window) is not None:
+        return None
+    for literal in leaf.find_all(exp.Literal):
+        if literal.is_string:
+            continue
+        try:
+            value = float(literal.this)
+        except ValueError:
+            continue
+        if value not in _INDICATOR_CONSTANTS:
+            return leaf.sql(dialect="duckdb")
+    return None
+
+
+def _check_output_provenance(select: exp.Select) -> None:
+    """Refuse numeric output values that do not come from an input table.
+
+    A number selected as a constant (bare, in a CASE branch, or as a COALESCE
+    fallback) is indistinguishable from a value the model claims to have read
+    somewhere that never became an input table. Constants in predicates,
+    limits, rounding precision and arithmetic on input columns remain
+    supported, as do text labels and -1/0/1 indicators.
+    """
+
+    for projection in select.expressions:
+        for leaf in _value_leaves(projection):
+            manufactured = _manufactured_number(leaf)
+            if manufactured is not None:
+                _reject(
+                    "sql_constant_numeric_output_unsupported",
+                    f"Çıktı değeri {manufactured!r} hiçbir girdi sütunundan türemiyor. "
+                    "Sayısal değerler girdi tablolarından gelmeli; belgedeki bir değer "
+                    "önce tablo olarak yayımlanıp inputs içinde verilmelidir.",
+                )
+
+
+def _check_offset_window(window: exp.Window) -> None:
+    """LAG/LEAD must run over an explicit ascending order.
+
+    Without ORDER BY the neighbouring row is arbitrary; with a descending
+    order `x - LAG(x)` silently becomes "this period minus the next one",
+    flipping the sign of every change (measured live: monthly increases
+    reported as negative). Output order is set by the outer ORDER BY instead.
+    """
+
+    if not isinstance(window.this, (exp.Lag, exp.Lead)):
+        return
+    order = window.args.get("order")
+    keys = order.expressions if order is not None else []
+    if not keys or any(key.args.get("desc") for key in keys):
+        _reject(
+            "sql_offset_window_order_invalid",
+            "LAG/LEAD penceresi OVER (... ORDER BY <zaman sütunu> ASC) ile artan sırada "
+            "tanımlanmalı; sonucu ters göstermek için dış sorguda ORDER BY ... DESC kullanın.",
+        )
+
+
+def _check_offset_window_keys(
+    con: duckdb.DuckDBPyConnection, tree: exp.Expression, tables: dict[str, pa.Table]
+) -> None:
+    """LAG/LEAD needs an order that tells every row of a partition apart.
+
+    If two rows share the ORDER BY key, which of them is "previous" is up to
+    the engine and the computed change is arbitrary (measured live: a
+    constant label column used as the month order). Checked on the actual
+    input rows where the window reads one input table directly by plain
+    columns; windows over CTEs or expressions are left to the policy above.
+    """
+
+    for window in tree.find_all(exp.Window):
+        if not isinstance(window.this, (exp.Lag, exp.Lead)):
+            continue
+        select = window.find_ancestor(exp.Select)
+        source = select.args.get("from") if select is not None else None
+        table = source.this if source is not None else None
+        if (
+            select is None
+            or select.args.get("joins")
+            or not isinstance(table, exp.Table)
+            or table.name not in tables
+        ):
+            continue
+        order = window.args.get("order")
+        keys = [
+            *window.args.get("partition_by", ()),
+            *(ordered.this for ordered in (order.expressions if order is not None else ())),
+        ]
+        if not keys or not all(isinstance(key, exp.Column) for key in keys):
+            continue
+        probe = (
+            exp.select("1")
+            .from_(exp.to_table(table.name))
+            .group_by(*(exp.column(key.name) for key in keys))
+            .having("COUNT(*) > 1")
+            .limit(1)
+        )
+        if select.args.get("where") is not None:
+            probe = probe.where(select.args["where"].this.copy().transform(_unqualify))
+        if con.execute(probe.sql(dialect="duckdb")).fetchone() is not None:
+            _reject(
+                "sql_offset_window_order_not_unique",
+                "LAG/LEAD sıra anahtarı her satırı ayırt etmiyor: "
+                f"{', '.join(key.sql(dialect='duckdb') for key in keys)} aynı değeri birden çok "
+                "satırda taşıyor. Dönemi tek başına belirleyen sütun(lar)la sıralayın.",
+            )
+
+
+def _unqualify(node: exp.Expression) -> exp.Expression:
+    if isinstance(node, exp.Column) and node.table:
+        return exp.column(node.name)
+    return node
+
+
+def _check_inputs_used(tree: exp.Select, *, input_refs: tuple[str, ...], cte_names: frozenset[str]) -> None:
+    """Every declared input must be read by the query.
+
+    An unused input means the result silently ignores a table the step said
+    it compares or combines, so the step's claim would not be backed by it.
+    """
+
+    referenced = {table.name for table in tree.find_all(exp.Table)} - cte_names
+    unused = [ref for ref in input_refs if ref not in referenced]
+    if unused:
+        _reject(
+            "sql_input_unused",
+            f"inputs içinde verilen tablo(lar) sorguda kullanılmıyor: {', '.join(unused)}. "
+            "Gereksiz girdiyi çıkarın veya karşılaştırmaya gerçekten dahil edin.",
+        )
+
+
 def validate_sql_policy(query: str, *, input_refs: tuple[str, ...]) -> exp.Select:
     """Parse `query` in the DuckDB dialect and refuse anything outside the
     explicit node/function/table-reference allow-list.
@@ -326,6 +494,11 @@ def validate_sql_policy(query: str, *, input_refs: tuple[str, ...]) -> exp.Selec
                 f"Desteklenmeyen SQL öğesi: {type(node).__name__!r}.",
             )
 
+    for window in tree.find_all(exp.Window):
+        _check_offset_window(window)
+    for select in tree.find_all(exp.Select):
+        _check_output_provenance(select)
+    _check_inputs_used(tree, input_refs=input_refs, cte_names=cte_names)
     return tree
 
 
@@ -401,6 +574,7 @@ def execute_sql(
     try:
         for name, table in tables.items():
             con.register(name, table)
+        _check_offset_window_keys(con, sqlglot.parse_one(query, read="duckdb"), tables)
 
         t_start = time.perf_counter()
         timer = threading.Timer(max_runtime_seconds, con.interrupt)
