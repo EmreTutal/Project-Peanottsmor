@@ -76,9 +76,16 @@ _SHORT_REASONS_TR = {
 
 
 def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
-    """The same keys `catalog_lookup._projection` uses, so both operations read alike."""
+    """The same keys `catalog_lookup._projection` uses, so both operations read alike.
 
-    return {
+    A BDDK item row also says which bank groups and columns the item has and
+    which default was applied (T04.2); its `id` is the variant shown, so a
+    different group or column is a different id the model can ask for. The
+    name already carries table and item, and the digest must fit one KiB, so
+    an item present for every group says `hepsi` instead of listing them.
+    """
+
+    row: dict[str, object] = {
         "id": item.series_id,
         "ad": item.name_tr,
         "birim": item.unit,
@@ -88,6 +95,12 @@ def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
         "kapsam": f"{item.coverage_start or '?'}..{item.coverage_end or '?'}",
         "skor": item.score,
     }
+    if item.item_tr is not None:
+        row["gruplar"] = "hepsi" if item.all_groups else list(item.groups)
+        row["kolonlar"] = list(item.columns)
+    if item.default_tr is not None:
+        row["varsayilan"] = item.default_tr
+    return row
 
 
 def _search_summary(

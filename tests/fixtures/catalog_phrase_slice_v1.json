@@ -739,6 +739,144 @@
   "finturk.sectoral.tourism",
   "tcmb.policy_rate.one_week_repo"
  ],
+ "bddk_items": {
+  "02305a6b0ef671d5": [
+   "Tüketici Kredileri",
+   "Taksitli Ticari Krediler - Taşıt (Dövize Endeksli)"
+  ],
+  "0497d422908a0b65": [
+   "Tüketici Kredileri",
+   "Tüketici Kredileri - İhtiyaç (Dövize Endeksli)"
+  ],
+  "0513f12e6bf80d77": [
+   "Rasyolar",
+   "Takipteki Alacaklar Karşılığı / Brüt Takipteki Alacaklar (%)"
+  ],
+  "08849260705afd30": [
+   "Krediler",
+   "İhtisas Kredileri"
+  ],
+  "097a9ce4df441ea8": [
+   "Sektörel Kredi Dağılımı",
+   "Emlak Komisyonculuğu, Kiralama ve İşletmecilik Faal."
+  ],
+  "0ad09c727e789a92": [
+   "Tüketici Kredileri",
+   "Takipteki Taksitli Ticari Krd."
+  ],
+  "0aee04b6766ee8d5": [
+   "Tüketici Kredileri",
+   "Toplam - Taksitli Tic. Krd.(Dövize End. Dahil) ve Kurumsal Kredi Kartları"
+  ],
+  "0ca977a3a3b82d1e": [
+   "KOBİ Kredileri",
+   "KOBİ Kredileri -Toplam KOBİ Niteliğindeki Müşteri Sayısı (Adet)"
+  ],
+  "152823ddc0eca531": [
+   "Sektörel Kredi Dağılımı",
+   "TOPLAM"
+  ],
+  "1616b6cd2a251bf5": [
+   "Tüketici Kredileri",
+   "Bireysel Kredi Kartları - Taksitsiz"
+  ],
+  "1d7fd04d3035a6b0": [
+   "Tüketici Kredileri",
+   "Bireysel Kredi Kartları - Taksitli"
+  ],
+  "292dd6652b76b5c8": [
+   "Bilanço",
+   "Takipteki Alacaklar"
+  ],
+  "304d2ef677cda583": [
+   "Tüketici Kredileri",
+   "Tüketici Kredileri - Konut (Dövize Endeksli)"
+  ],
+  "3b1c70a212117e5c": [
+   "Rasyolar",
+   "Yasal Özkaynak / Risk Ağırlıklı Kalemler Toplamı (%)"
+  ],
+  "4746453e3290e6cd": [
+   "Krediler",
+   "Toplam Krediler"
+  ],
+  "55619e3a7d3dee03": [
+   "Yabancı Para Pozisyonu",
+   "Yabancı Para Net Genel Pozisyon / Yasal Özkaynak Standart Oranı (Yüzde)"
+  ],
+  "58f3930b1a6a94a0": [
+   "Likidite Durumu",
+   "Kredi Kartı Ödemelerinden Borçlar"
+  ],
+  "5f937c08a437a6e3": [
+   "Mevduat Vade İtibarıyla",
+   "6 Döviz Tevdiat Hesabı / Katılım Fonları - Yurt Dışı Yerleşik"
+  ],
+  "63e49226af6267f8": [
+   "Tüketici Kredileri",
+   "Tüketici Kredileri"
+  ],
+  "6493fefdb6f78469": [
+   "Bilanço Dışı İşlemler",
+   "g) Nakdi Kredilerin Teminatı İçin Verilen Teminat Mektupları"
+  ],
+  "6b9b25b5efe386b9": [
+   "Yabancı Para Pozisyonu",
+   "Döviz Varlıkları Toplamı"
+  ],
+  "7ed59166ce4c01a0": [
+   "Tüketici Kredileri",
+   "Bireysel Kredi Kartları"
+  ],
+  "8268472ff4563b44": [
+   "Likidite Durumu",
+   "Likidite Yeterlilik Oranı"
+  ],
+  "8269d0bd11dc1d20": [
+   "Krediler",
+   "İşletme Kredileri"
+  ],
+  "9559309c022483e6": [
+   "Tüketici Kredileri",
+   "Tüketici Kredileri - Konut"
+  ],
+  "a01f84446c17ddca": [
+   "KOBİ Kredileri",
+   "KOBİ Kredileri -Orta Büyüklükteki İşletme Niteliğindeki Müşteri Sayısı (Adet)"
+  ],
+  "a4c6136f70325ebd": [
+   "Bilanço",
+   "Toplam Özkaynaklar"
+  ],
+  "b171ed7814da51a2": [
+   "Yurt Dışı Şube Rasyoları",
+   "Yurt Dışı Şubeler Aktifleri / Toplam Aktifler"
+  ],
+  "c2023d170ccf90e4": [
+   "Rasyolar",
+   "Takipteki Alacaklar (Brüt) / Toplam Nakdi Krediler (%)"
+  ],
+  "c774e3e80196eb46": [
+   "Bilanço",
+   "Toplam Aktifler"
+  ],
+  "d4596ef301ceb451": [
+   "Rasyolar",
+   "Toplam Nakdi Krediler / Toplam Mevduat (%)"
+  ],
+  "e0eb0e05d457e497": [
+   "Tüketici Kredileri",
+   "Takipteki Taksitli Tic. Krd. ve Kurumsal Kredi Kartları Toplamı"
+  ],
+  "e27f7040f0604461": [
+   "Tüketici Kredileri",
+   "Takipteki Konut Kredileri"
+  ],
+  "f5023e9193384733": [
+   "KOBİ Kredileri",
+   "KOBİ Kredileri -Küçük İşletme Niteliğindeki Müşteri Sayısı (Adet)"
+  ]
+ },
  "series": [
 {"aggregation_rule": "last_observation", "aliases": ["evds konut kredisi"], "coverage_end": "2026-06", "coverage_start": "2024-06", "frequency": "monthly", "measure_type": "stock", "name_tr": "Konut kredileri (TL+YP)", "native_frequency": "weekly", "notes": ["BDDK ana serisiyle 2024-06 sonrası çapraz kontrol için; tam dönem kapsamı yok"], "series_id": "evds.housing_loans.total", "source": "evds", "source_series_code": "TP.HPBITABLO6.3", "status": "comparison_only", "unit": "TRY_thousand"},
 {"aggregation_rule": "last_observation", "aliases": ["tuketici kredileri ve kredi kartlari", "bireysel kredi karti", "kredi karti bakiyesi"], "coverage_end": "2026-06", "coverage_start": "2024-06", "frequency": "monthly", "measure_type": "stock", "name_tr": "Tüketici kredileri ve bireysel kredi kartları toplamı", "native_frequency": "weekly", "notes": ["BDDK tüketici kredileri tanımından farklı olarak bireysel kredi kartlarını içeriyor; model girdisi olmayacak"], "series_id": "evds.consumer_loans_and_cards.total", "source": "evds", "source_series_code": "TP.HPBITABLO6.2", "status": "definition_mismatch", "unit": "TRY_thousand"},

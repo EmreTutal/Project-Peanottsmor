@@ -29,6 +29,7 @@ from .resolve import rank_series, resolve_series
 
 if TYPE_CHECKING:
     from .bank_groups import BankGroupVocabulary
+    from .bddk_structure import BddkStructure
 
 PhraseCategory = Literal["series", "acceptable_series", "multi_series", "derived", "none"]
 #: Categories that name one series to find; top-k and a correct `exact` apply.
@@ -140,10 +141,16 @@ def evaluate_case(
     catalog: tuple[SeriesMeta, ...],
     bank_groups: "BankGroupVocabulary | None",
     executable: Callable[[str], bool],
+    structure: "BddkStructure | None" = None,
 ) -> PhraseOutcome:
-    """Resolve and rank one phrase and judge the result against its labels."""
+    """Resolve and rank one phrase and judge the result against its labels.
 
-    resolution = resolve_series(case.phrase, catalog=catalog, bank_groups=bank_groups)
+    `structure` reaches the verdict only; the ranking stays at series level.
+    """
+
+    resolution = resolve_series(
+        case.phrase, catalog=catalog, bank_groups=bank_groups, structure=structure
+    )
     exact_id = (
         resolution.candidates[0].series_id
         if resolution.verdict == "exact" and resolution.candidates
@@ -210,11 +217,18 @@ def evaluate_suite(
     catalog: tuple[SeriesMeta, ...],
     bank_groups: "BankGroupVocabulary | None",
     executable: Callable[[str], bool],
+    structure: "BddkStructure | None" = None,
 ) -> tuple[tuple[PhraseOutcome, ...], PhraseMetrics]:
     """Every case's outcome, and the metrics over them."""
 
     outcomes = tuple(
-        evaluate_case(case, catalog=catalog, bank_groups=bank_groups, executable=executable)
+        evaluate_case(
+            case,
+            catalog=catalog,
+            bank_groups=bank_groups,
+            executable=executable,
+            structure=structure,
+        )
         for case in suite.cases
     )
     return outcomes, summarize(outcomes)

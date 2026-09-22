@@ -8,7 +8,8 @@ import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from ..catalog import load_catalog, resolve_series
+from ..catalog import load_catalog
+from ..catalog.repo_resolve import resolve_for_repo
 from ..lakehouse import build_series_table, load_datasets
 from .base import VerificationInput, failed, not_testable, passed
 
@@ -35,7 +36,12 @@ def verify_registered_table(data: VerificationInput):
         )
     catalog = load_catalog((data.repo_root or _REPO_ROOT))
     resolutions = [
-        resolve_series(str(query), catalog=catalog, period=(start, end))
+        resolve_for_repo(
+            str(query),
+            catalog=catalog,
+            period=(start, end),
+            repo_root=data.repo_root or _REPO_ROOT,
+        )
         for query in raw_queries
     ]
     if any(item.verdict != "exact" for item in resolutions):
@@ -141,8 +147,11 @@ def verify_external_table(data: VerificationInput):
     if raw_queries:
         catalog = load_catalog((data.repo_root or _REPO_ROOT))
         resolutions = [
-            resolve_series(
-                str(query), catalog=catalog, period=(expected[0][0], expected[-1][0])
+            resolve_for_repo(
+                str(query),
+                catalog=catalog,
+                period=(expected[0][0], expected[-1][0]),
+                repo_root=data.repo_root or _REPO_ROOT,
             )
             for query in raw_queries
         ]

@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..catalog.bank_groups import load_bank_groups
+from ..catalog.bddk_structure import BddkStructure, load_bddk_structure
 from ..catalog.loader import load_catalog
 from ..catalog.resolve import fold, resolve_series
 from ..contracts import (
@@ -20,6 +21,7 @@ from ..contracts import (
     CatalogStatus,
     Frequency,
     MeasureType,
+    SeriesMeta,
     TrustLevel,
 )
 from .binding import load_bindings
@@ -48,6 +50,14 @@ class DiscoveryCandidate(BaseModel):
     catalog_revision: str
     match_basis: str
     score: float
+    #: T04.2, BDDK items only: `Table - Item`, the bank groups and columns the
+    #: item has in the searched catalog, and the default the resolver applied.
+    item_tr: str | None = None
+    groups: tuple[str, ...] = ()
+    #: The item exists for every bank group of the searched catalog.
+    all_groups: bool = False
+    columns: tuple[str, ...] = ()
+    default_tr: str | None = None
 
 
 class DiscoveryResult(BaseModel):
@@ -112,22 +122,43 @@ def discover_series(
         )
 
     # 2. Resolve query against filtered catalog
+    bank_groups = load_bank_groups(repo_root)
+    structure = load_bddk_structure(repo_root)
     resolution = resolve_series(
         query,
         catalog=tuple(filtered_catalog),
         period=period,
-        bank_groups=load_bank_groups(repo_root),
+        bank_groups=bank_groups,
+        structure=structure,
     )
 
-    # Map catalog candidates to rich DiscoveryCandidate models
+    # Map catalog candidates to rich DiscoveryCandidate models. Variants of one
+    # BDDK item collapse to their first (the resolver puts the default variant
+    # first) before `top_k` cuts, so the few rows shown are different items. A
+    # phrase naming several bank groups keeps one row per item and group.
     meta_by_id = {item.series_id: item for item in filtered_catalog}
+    named_groups = bank_groups.detect(query).groups if bank_groups is not None else ()
+    variants = _item_variants(filtered_catalog, structure)
+    every_group = {party for parties, _ in variants.values() for party in parties}
     rich_candidates: list[DiscoveryCandidate] = []
-    for c in resolution.candidates[:top_k]:
+    seen: set[tuple[str, str | None]] = set()
+    for c in resolution.candidates:
+        if len(rich_candidates) >= top_k:
+            break
         meta = meta_by_id.get(c.series_id)
         if meta is None:
             continue
+        variant = structure.variant(c.series_id)
+        key = (
+            structure.item_key(c.series_id),
+            variant.party if variant is not None and len(named_groups) > 1 else None,
+        )
+        if key in seen:
+            continue
+        seen.add(key)
         binding = bindings.get(c.series_id)
         dataset_id = binding.dataset_id if binding else None
+        groups, columns = variants.get(variant.item_key, ((), ())) if variant else ((), ())
         rich_candidates.append(
             DiscoveryCandidate(
                 series_id=meta.series_id,
@@ -147,6 +178,11 @@ def discover_series(
                 catalog_revision=meta.catalog_revision,
                 match_basis=c.why_matched,
                 score=c.score,
+                item_tr=f"{variant.table_name} - {variant.item_name}" if variant else None,
+                groups=groups,
+                all_groups=bool(groups) and set(groups) == every_group,
+                columns=columns,
+                default_tr=_default_note(c.why_matched),
             )
         )
 
@@ -170,6 +206,34 @@ def discover_series(
         requires_confirmation=requires_conf,
         reason_tr=reason,
     )
+
+
+_DEFAULT_MARK = "varsayilan boyut: "
+
+
+def _default_note(why: str) -> str | None:
+    """The default the resolver applied, as it wrote it in the reason."""
+
+    index = why.find(_DEFAULT_MARK)
+    return why[index:] if index >= 0 else None
+
+
+def _item_variants(
+    catalog: list[SeriesMeta], structure: BddkStructure
+) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """item_hash -> (bank groups, columns) present in the searched catalog."""
+
+    parties: dict[str, set[str]] = {}
+    columns: dict[str, set[str]] = {}
+    for item in catalog:
+        variant = structure.variant(item.series_id)
+        if variant is None:
+            continue
+        parties.setdefault(variant.item_key, set()).add(variant.party)
+        columns.setdefault(variant.item_key, set()).add(variant.column)
+    return {
+        key: (tuple(sorted(parties[key])), tuple(sorted(columns[key]))) for key in parties
+    }
 
 
 def resolve_catalog_series(

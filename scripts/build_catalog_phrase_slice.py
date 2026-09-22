@@ -13,7 +13,11 @@ What is kept, per phrase, from the full catalog:
 * every labelled target and component, with every bank-group/currency/maturity
   variant of a raw BDDK target's item, so later structure work (T04.2) has the
   siblings it must choose between;
-and every series that is not a raw BDDK variant (the hand-maintained ones).
+and every series that is neither a raw BDDK variant nor a raw EVDS series
+(`evds.TP.*`) -- the hand-maintained ones. Raw EVDS series are kept only by
+the ranking rules above; the bundle carries tens of thousands of them.
+The header also carries `bddk_items` -- table and item name per BDDK item
+hash, from the source inventory -- so the T04.2 structure is available offline.
 
 The script then re-resolves each phrase on the slice and stops if any verdict
 differs from the full catalog: a slice that changes an answer is not a fixture
@@ -33,6 +37,7 @@ from pathlib import Path
 from peanottsmor.catalog import load_catalog, rank_series, resolve_series
 from peanottsmor.catalog.acquired import ACQUIRED_POINTER_RELATIVE
 from peanottsmor.catalog.bank_groups import load_bank_groups
+from peanottsmor.catalog.bddk_structure import load_bddk_structure
 from peanottsmor.catalog.evaluation import PhraseSuite
 from peanottsmor.lakehouse.binding import load_bindings
 
@@ -42,12 +47,25 @@ OUTPUT = ROOT / "tests" / "fixtures" / "catalog_phrase_slice_v1.json"
 TOP_N = 20
 TIE_CAP = 40
 _RAW_BDDK = re.compile(r"^bddk\.(monthly|weekly)\.")
+_RAW_EVDS = re.compile(r"^evds\.TP\.")
 
 
 def _item(series_id: str) -> str:
     """`bddk.monthly.<item hash>` -- the part every variant of one item shares."""
 
     return ".".join(series_id.split(".")[:3])
+
+
+def _bddk_items(sliced: tuple) -> dict[str, list[str]]:
+    """`item_hash -> [table_name, item_name]` for every BDDK item in the slice."""
+
+    structure = load_bddk_structure(ROOT)
+    items: dict[str, list[str]] = {}
+    for series in sliced:
+        variant = structure.variant(series.series_id)
+        if variant is not None:
+            items[variant.item_key] = [variant.table_name, variant.item_name]
+    return dict(sorted(items.items()))
 
 
 def main() -> int:
@@ -63,7 +81,12 @@ def main() -> int:
     bindings = load_bindings(ROOT)
     known = {series.series_id for series in catalog}
 
-    keep = {series.series_id for series in catalog if not _RAW_BDDK.match(series.series_id)}
+    structure = load_bddk_structure(ROOT)
+    keep = {
+        series.series_id
+        for series in catalog
+        if not _RAW_BDDK.match(series.series_id) and not _RAW_EVDS.match(series.series_id)
+    }
     targets: set[str] = set()
     for case in suite.cases:
         missing = set(case.targets) - known
@@ -81,8 +104,10 @@ def main() -> int:
     sliced = tuple(series for series in catalog if series.series_id in keep)
 
     for case in suite.cases:
-        full = resolve_series(case.phrase, catalog=catalog, bank_groups=bank_groups)
-        cut = resolve_series(case.phrase, catalog=sliced, bank_groups=bank_groups)
+        full = resolve_series(
+            case.phrase, catalog=catalog, bank_groups=bank_groups, structure=structure
+        )
+        cut = resolve_series(case.phrase, catalog=sliced, bank_groups=bank_groups, structure=structure)
         full_exact = full.candidates[0].series_id if full.verdict == "exact" else None
         cut_exact = cut.candidates[0].series_id if cut.verdict == "exact" else None
         if (full.verdict, full_exact) != (cut.verdict, cut_exact):
@@ -110,6 +135,7 @@ def main() -> int:
         "top_n": TOP_N,
         "tie_cap": TIE_CAP,
         "bound_series_ids": sorted(s.series_id for s in sliced if s.series_id in bindings),
+        "bddk_items": _bddk_items(sliced),
     }
     # One series per line keeps a regenerated slice reviewable as a diff.
     head = json.dumps(header, ensure_ascii=False, indent=1)

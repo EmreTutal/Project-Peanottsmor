@@ -1,0 +1,203 @@
+{
+  "schema_version": "1.0",
+  "_comment": "BDDK aylik kalem yapisi (Goal_Uygulama_Plani.md T04.2). Seri kimligi bddk.monthly.<item_hash>.<party>.<column>. default_party: soruda banka grubu gecmiyorsa ayni kalemin varyantlari arasinda secilen grup. axes: kolon eksenleri; her eksenin varsayilan degeri ve T04.1 boyut kimliklerinin (series_matching.v1.json) o eksendeki karsiliklari. tables: tablo adi -> kolon slug'i -> eksen degerleri. Bir tablonun varsayilan kolonu, tum eksenleri varsayilan olan kolondur ve yalniz 'verified' alani varsa ve max_rel_diff relative_tolerance altindaysa kullanilir; max_rel_diff, yayimlanan degerlerin yuvarlamasindan (rounding_unit, terim basina yarim birim) arta kalan farktir; 'verified' scripts/verify_bddk_column_defaults.py ile yazilir. Listede olmayan tablo ve slug varsayilansizdir. no_default_tables: incelenmis ve bilincli olarak varsayilansiz birakilmis tablolar (nedeni ile).",
+  "default_party": "sektor",
+  "relative_tolerance": 0.001,
+  "rounding_unit": 1,
+  "axes": {
+    "currency": {
+      "default": "toplam",
+      "dimensions": {
+        "currency_try": [
+          "tp"
+        ],
+        "currency_fx": [
+          "yp"
+        ]
+      }
+    },
+    "maturity": {
+      "default": "toplam",
+      "dimensions": {
+        "maturity_short": [
+          "kisa"
+        ],
+        "maturity_medium": [
+          "orta_uzun"
+        ],
+        "maturity_long": [
+          "orta_uzun"
+        ]
+      }
+    }
+  },
+  "tables": {
+    "Bilanço": {
+      "columns": {
+        "toplam": {
+          "currency": "toplam"
+        },
+        "tp": {
+          "currency": "tp"
+        },
+        "yp": {
+          "currency": "yp"
+        }
+      },
+      "verified": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.0,
+        "points": 40920
+      }
+    },
+    "Bilanço Dışı İşlemler": {
+      "columns": {
+        "toplam": {
+          "currency": "toplam"
+        },
+        "tp": {
+          "currency": "tp"
+        },
+        "yp": {
+          "currency": "yp"
+        }
+      },
+      "verified": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.0,
+        "points": 34320
+      }
+    },
+    "Kar Zarar": {
+      "columns": {
+        "toplam": {
+          "currency": "toplam"
+        },
+        "tp": {
+          "currency": "tp"
+        },
+        "yp": {
+          "currency": "yp"
+        }
+      },
+      "verification_failed": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.166666667,
+        "points": 31680
+      }
+    },
+    "Menkul Kıymetler": {
+      "columns": {
+        "toplam": {
+          "currency": "toplam"
+        },
+        "tp": {
+          "currency": "tp"
+        },
+        "yp": {
+          "currency": "yp"
+        }
+      },
+      "verified": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.0,
+        "points": 17820
+      }
+    },
+    "Sendikasyon Seküritizasyon Kredileri": {
+      "columns": {
+        "toplam": {
+          "currency": "toplam"
+        },
+        "tp": {
+          "currency": "tp"
+        },
+        "yp": {
+          "currency": "yp"
+        }
+      },
+      "verified": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.0,
+        "points": 1980
+      }
+    },
+    "Tüketici Kredileri": {
+      "columns": {
+        "toplam": {
+          "currency": "toplam"
+        },
+        "tp": {
+          "currency": "tp"
+        },
+        "yp": {
+          "currency": "yp"
+        }
+      },
+      "verified": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.0,
+        "points": 27060
+      }
+    },
+    "Krediler": {
+      "columns": {
+        "toplam": {
+          "maturity": "toplam",
+          "currency": "toplam"
+        },
+        "toplam_tp": {
+          "maturity": "toplam",
+          "currency": "tp"
+        },
+        "toplam_yp": {
+          "maturity": "toplam",
+          "currency": "yp"
+        },
+        "kisa_toplam": {
+          "maturity": "kisa",
+          "currency": "toplam"
+        },
+        "kisa_tp": {
+          "maturity": "kisa",
+          "currency": "tp"
+        },
+        "kisa_yp": {
+          "maturity": "kisa",
+          "currency": "yp"
+        },
+        "orta_uzun_toplam": {
+          "maturity": "orta_uzun",
+          "currency": "toplam"
+        },
+        "orta_uzun_tp": {
+          "maturity": "orta_uzun",
+          "currency": "tp"
+        },
+        "orta_uzun_yp": {
+          "maturity": "orta_uzun",
+          "currency": "yp"
+        }
+      },
+      "verified": {
+        "bundle": "8c064038774972fcff5c2cb0f902ce2de9dd2569fc894529ffd42811220cb156",
+        "date": "2026-09-22",
+        "max_rel_diff": 0.0,
+        "points": 67320
+      }
+    }
+  },
+  "no_default_tables": {
+    "Sektörel Kredi Dağılımı": "kolonlar farkli olculer (nakdi, gayri nakdi, takipteki); toplanmaz",
+    "KOBİ Kredileri": "kolonlar farkli olculer ve musteri sayisi; toplanmaz",
+    "Likidite Durumu": "ufuk kolonlarinin toplamla iliskisi incelenmedi",
+    "Mevduat Türler İtibarıyla": "tutar dilimleri incelenmedi",
+    "Mevduat Vade İtibarıyla": "vade dilimleri incelenmedi"
+  }
+}

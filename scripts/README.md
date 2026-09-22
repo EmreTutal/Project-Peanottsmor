@@ -11,6 +11,7 @@ edilebilir komutları içerir. Ürün iş mantığı `src/peanottsmor/` altında
 - `validate_day1_handoff.py`: ilk veri paketinin checksum ve manifest bütünlüğünü doğrular.
 - `generate_q19_fixture.py`: güvenli web/OCR geliştirmesi için yerel fixture üretir.
 - `evaluate_catalog_phrases.py`: T04.0 ifade setini tam `acquired` katalogda çözer; top-1/5/10, yanlış/yürütülemez `exact`, beklenmeyen `none` ve ifade başına sonuçları `runtime/evaluations/catalog_phrases/` altına bundle revizyonuyla yazar. Ölçüm sırasında bundle yeniden yayımlanırsa sonuç yazmaz.
+- `verify_bddk_column_defaults.py`: `config/catalog/bddk_columns.v1.json` içindeki tabloların varsayılan kolonunun (`toplam`) parçaların toplamına eşit olduğunu aktif bundle'da yayın yuvarlaması payıyla doğrular; `--write` sonucu `verified`/`verification_failed` olarak config'e bundle revizyonuyla yazar. T04.2 varsayılan kolonu yalnız doğrulanmış tabloda kullanılır.
 - `evaluate_agent.py`: G01'i gerçek offline plan→araç→gözlem→cevap hattından geçirip makine-okunur kabul kaydı üretir; canlı model sonucu değildir.
 
 Anahtarlar yalnız ortamdan okunur; script çıktıları `runtime/` veya Git dışında

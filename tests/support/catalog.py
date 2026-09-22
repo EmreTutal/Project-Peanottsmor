@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from peanottsmor.catalog.bddk_structure import BddkItem, BddkStructure, structure_from_items
 from peanottsmor.catalog.evaluation import PhraseSuite
 from peanottsmor.contracts import SeriesMeta
 
@@ -21,6 +22,9 @@ class PhraseSlice:
     bundle_revision: str
     catalog: tuple[SeriesMeta, ...]
     bound_series_ids: frozenset[str]
+    #: The T04.2 item structure, from the slice's own `bddk_items`, never
+    #: from the generated inventory a clone may not have.
+    structure: BddkStructure
 
     def executable(self, series_id: str) -> bool:
         """`ready` and bound to data: what a correct `exact` must be."""
@@ -47,4 +51,10 @@ def load_phrase_slice() -> PhraseSlice:
             for row in payload["series"]
         ),
         bound_series_ids=frozenset(payload["bound_series_ids"]),
+        structure=structure_from_items(
+            {
+                item_hash: BddkItem(table_name=table, item_name=item)
+                for item_hash, (table, item) in payload.get("bddk_items", {}).items()
+            }
+        ),
     )

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "_comment": "Seri cozucunun Turkce bicimbilim ayarlari (Goal_Uygulama_Plani.md T04.1). Tum ifadeler fold() edilmis haldedir. Iki kok esitse ya da biri digerinin oneki olup ortak kisim en az min_common_prefix harf ve fark en fazla max_suffix_difference harfse eslesir. literal_only: Snowball'un ilgisiz kelimelerle ayni koke indirdigi bicimler (kurum->kur, kar/karti->kar); bunlar yalniz birebir eslesir. derived_qualifiers: dogrudan seri adina eklenen hesaplama istekleri; sorgu kelimesinin yuzey bicimi onekle taninir (kok degil: orani->ora). Niteleyiciyi karsilamayan seri exact olamaz. dimensions: para birimi ve vade; sorguda geciyorsa yalniz ad ya da alias'inda (parantez disi) tasiyan seri exact olabilir.",
+  "_comment": "Seri cozucunun Turkce bicimbilim ayarlari (Goal_Uygulama_Plani.md T04.1). Tum ifadeler fold() edilmis haldedir. Iki kok esitse ya da biri digerinin oneki olup ortak kisim en az min_common_prefix harf ve fark en fazla max_suffix_difference harfse eslesir. literal_only: Snowball'un ilgisiz kelimelerle ayni koke indirdigi bicimler (kurum->kur, kar/karti->kar; tuketim->tuket onek kuraliyla tuketici->tuketic'e baglaniyordu); bunlar yalniz birebir eslesir. derived_qualifiers: dogrudan seri adina eklenen hesaplama istekleri; sorgu kelimesinin yuzey bicimi onekle taninir (kok degil: orani->ora). Niteleyiciyi karsilamayan seri exact olamaz. dimensions: para birimi ve vade; sorguda geciyorsa yalniz ad ya da alias'inda (parantez disi) tasiyan seri exact olabilir.",
   "stem": {
     "min_common_prefix": 4,
     "max_suffix_difference": 2,
@@ -14,7 +14,13 @@
       "kurumlar",
       "kurumlari",
       "kurumlarin",
-      "kurumlarinin"
+      "kurumlarinin",
+      "tuketim",
+      "tuketimi",
+      "tuketimin",
+      "tuketimde",
+      "tuketimler",
+      "tuketimleri"
     ]
   },
   "derived_qualifiers": [

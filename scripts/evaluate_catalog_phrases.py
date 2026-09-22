@@ -26,6 +26,7 @@ from pathlib import Path
 from peanottsmor.catalog import load_catalog
 from peanottsmor.catalog.acquired import ACQUIRED_POINTER_RELATIVE
 from peanottsmor.catalog.bank_groups import load_bank_groups
+from peanottsmor.catalog.bddk_structure import load_bddk_structure
 from peanottsmor.catalog.evaluation import PhraseSuite, evaluate_suite
 from peanottsmor.lakehouse.binding import load_bindings
 
@@ -64,6 +65,7 @@ def main() -> int:
     catalog = load_catalog(ROOT)
     bank_groups = load_bank_groups(ROOT)
     bindings = load_bindings(ROOT)
+    structure = load_bddk_structure(ROOT)
     usable = {series.series_id for series in catalog if series.status.usable}
 
     def executable(series_id: str) -> bool:
@@ -76,8 +78,14 @@ def main() -> int:
         if set(case.targets) - known
     }
     outcomes, metrics = evaluate_suite(
-        suite, catalog=catalog, bank_groups=bank_groups, executable=executable
+        suite,
+        catalog=catalog,
+        bank_groups=bank_groups,
+        executable=executable,
+        structure=structure,
     )
+    # BDDK series the inventory does not know resolve unstructured (T04.2).
+    unjoined = structure.unjoined(catalog)
 
     after = _pointer()
     if after != before:
@@ -105,6 +113,8 @@ def main() -> int:
         "same_revision_as_slice": slice_revision == before["revision"],
         # Labelled targets absent from this catalog: those cases cannot hit.
         "targets_missing_from_catalog": missing,
+        "bddk_unstructured_count": len(unjoined),
+        "bddk_unstructured_sample": list(unjoined[:10]),
         "metrics": metrics.model_dump(mode="json"),
         "outcomes": [outcome.model_dump(mode="json") for outcome in outcomes],
     }
@@ -127,6 +137,8 @@ def main() -> int:
     )
     if missing:
         print(f"katalogda olmayan hedefler: {missing}")
+    if unjoined:
+        print(f"envanterle eslesmeyen BDDK serisi: {len(unjoined)} (yapisiz cozuldu)")
     print(f"-> {output}")
     return 0
 

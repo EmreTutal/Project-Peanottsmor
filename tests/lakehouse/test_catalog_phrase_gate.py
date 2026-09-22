@@ -40,6 +40,7 @@ def outcomes(
         catalog=phrase_slice.catalog,
         bank_groups=vocab,
         executable=phrase_slice.executable,
+        structure=phrase_slice.structure,
     )
     return {outcome.case_id: outcome for outcome in results}
 

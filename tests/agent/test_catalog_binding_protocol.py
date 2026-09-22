@@ -9,8 +9,8 @@ turns it was given; turns-to-binding is measured live
 Search reads the pinned T04.0 catalog slice instead of the local bundle, so the
 results are the same on a fresh clone.
 
-The two `xfail(strict=True)` tests are known gaps T04.2 is to close. When they
-start passing the marker must come off, so the fix stays pinned.
+The last two tests pin what T04.2 closed: rows shown are different items, and
+a multi-group search shows each group's plain item.
 """
 
 from __future__ import annotations
@@ -43,6 +43,9 @@ def phrase_slice() -> PhraseSlice:
 @pytest.fixture
 def search_on_slice(monkeypatch: pytest.MonkeyPatch, phrase_slice: PhraseSlice) -> None:
     monkeypatch.setattr(discovery_module, "load_catalog", lambda _root: phrase_slice.catalog)
+    monkeypatch.setattr(
+        discovery_module, "load_bddk_structure", lambda _root: phrase_slice.structure
+    )
 
 
 def _search(query: str) -> ToolAgentAction:
@@ -145,18 +148,29 @@ def test_a_multi_group_search_shows_every_named_group(
     assert {"kamu", "yerli_ozel"} <= groups
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T04.2: adaylar kaleme gore gruplanmiyor")
+@pytest.mark.parametrize(
+    "query", ["tüketici kredisinin toplamı", "takipteki konut kredileri", "konut kredileri tp"]
+)
 @pytest.mark.usefixtures("search_on_slice")
 def test_ambiguous_candidates_shown_to_the_planner_are_different_items(
-    tmp_path: Path, phrase_slice: PhraseSlice
+    tmp_path: Path, phrase_slice: PhraseSlice, query: str
 ) -> None:
-    search, _ = _run(tmp_path, phrase_slice, "tüketici kredisinin toplamı")
+    search, _ = _run(tmp_path, phrase_slice, query)
 
-    items = [_item(row["ad"]) for row in search.summary["results"]]
+    assert search.summary["verdict"] == "ambiguous"
+    rows = search.summary["results"]
+    assert len(rows) >= 2
+    # A BDDK id is item.group.column; any other row is its own item.
+    items = [
+        row["id"].rsplit(".", 2)[0] if row["id"].startswith("bddk.monthly.") else row["id"]
+        for row in rows
+    ]
     assert len(set(items)) == len(items)
+    for row in rows:
+        if row["id"].startswith("bddk.monthly."):
+            assert row["gruplar"] and row["kolonlar"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T04.2: varsayilan boyut (doviz endeksli degil, duz kalem) yok")
 @pytest.mark.usefixtures("search_on_slice")
 def test_a_multi_group_search_shows_the_plain_item_for_each_group(
     tmp_path: Path, phrase_slice: PhraseSlice

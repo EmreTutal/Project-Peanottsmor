@@ -147,6 +147,15 @@ def test_literal_only_words_do_not_stem_match() -> None:
     assert not matching.matches(card, profit)
 
 
+def test_consumer_is_not_consumption() -> None:
+    # tüketici -> tüketiç and tüketim -> tüket meet under the prefix rule;
+    # "tüketim" forms are literal-only so a consumer-price phrase never binds
+    # to an electricity consumption series.
+    consumption = _meta("electricity", "Tüketim", aliases=("tuketim",))
+    assert resolve_series("tüketici", catalog=(consumption,)).verdict == "none"
+    assert _exact("tüketim", (consumption,)) == "electricity"
+
+
 def test_one_phrase_word_counts_for_one_name_word() -> None:
     # "kredisi" meets both "kredi" and "krediler"; that is one shared word,
     # below the two-word floor for a name match.
