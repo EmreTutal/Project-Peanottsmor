@@ -44,7 +44,9 @@ def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
         description="BDDK ve EVDS yanıtlarını değiştirmeden raw katmanına arşivle"
     )
-    result.add_argument("--repo-root", type=_repo_root, default=Path.cwd())
+    result.add_argument(
+        "--repo-root", type=_repo_root, default=Path(__file__).resolve().parents[3]
+    )
     commands = result.add_subparsers(dest="command", required=True)
 
     bddk = commands.add_parser("bddk-monthly", help="BDDK aylık rapor JSON'unu çek")

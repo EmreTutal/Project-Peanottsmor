@@ -43,7 +43,7 @@ from ..normalization.materialize import (
 from ..normalization.parsers.bddk import parse_monthly_report
 from ..normalization.silver_io import SILVER_OBSERVATIONS
 from .bddk import DEFAULT_REPORT_URL, fetch_monthly_raw
-from .common import StoredResponse, call_with_retries
+from .common import StoredResponse, call_with_retries, default_repo_root, repo_root_type
 from .http import HttpResponse, send
 
 
@@ -676,7 +676,9 @@ def run_monthly_backfill(
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run reviewed BDDK monthly Bronze/Silver/catalog backfill")
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--classification", type=Path, default=CLASSIFICATION_PATH)
     parser.add_argument("--fetch-start", default="2020-12")
     parser.add_argument("--output-start", default="2021-01")

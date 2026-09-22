@@ -44,7 +44,14 @@ from ..normalization.materialize import (
 )
 from ..normalization.parsers.common import ParseError
 from .bddk_monthly_backfill import CLASSIFICATION_PATH, BackfillError, _parties, _slug
-from .common import RateLimiter, StoredResponse, call_with_retries, write_raw_and_manifest
+from .common import (
+    RateLimiter,
+    StoredResponse,
+    call_with_retries,
+    default_repo_root,
+    repo_root_type,
+    write_raw_and_manifest,
+)
 
 LANDING_URL = "https://www.bddk.org.tr/BultenHaftalik/tr/Gelismis"
 REPORT_URL = f"{LANDING_URL}/GelismisRaporGetir"
@@ -614,7 +621,9 @@ def run_weekly_backfill(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="BDDK Haftalık Bülten: tüm taraflar, Bronze + Parquet Silver")
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--calls-per-minute", type=int, default=12)
     parser.add_argument("--batch-size", type=int, default=10)

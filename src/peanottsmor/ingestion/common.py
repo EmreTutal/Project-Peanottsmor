@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -18,6 +19,33 @@ from typing import Any, Callable, TypeVar
 SAFE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 
 T = TypeVar("T")
+
+
+def repo_root_type(value: str) -> Path:
+    """argparse `type=` for `--repo-root`.
+
+    argparse only applies `type=` to a value actually given on the command
+    line, never to a non-string `default` -- so this alone does not protect
+    a bare `default=Path.cwd()`. Pair it with `default_repo_root()` so an
+    unqualified run of an ingestion CLI never writes the medallion tree into
+    whatever directory the caller happened to be standing in.
+    """
+
+    root = Path(value).resolve()
+    if not (root / "config").is_dir() or not (root / "data").is_dir():
+        raise argparse.ArgumentTypeError("Repo kökü config ve data içermelidir")
+    return root
+
+
+def default_repo_root(module_file: str) -> Path:
+    """The repo root anchored to one module's own path, not the caller's cwd.
+
+    Every `ingestion/*.py` CLI lives at `src/peanottsmor/ingestion/<file>.py`,
+    three directories under the repo root -- the same depth
+    `config/settings.py`'s `Settings` default already uses.
+    """
+
+    return Path(module_file).resolve().parents[3]
 
 
 class RateLimiter:
