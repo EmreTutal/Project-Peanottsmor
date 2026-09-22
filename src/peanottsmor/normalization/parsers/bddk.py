@@ -23,7 +23,7 @@ from .common import ParseError, month_bounds, parse_number, quarter_bounds, week
 
 #: Meaning of each position in a row's `cell` array, in order. The final entry
 #: stands for the value columns that follow. Recorded from the shape in
-#: tests/test_ingestion.py; re-verify against a real response during D01.
+#: tests/ingestion/test_ingestion.py; re-verify against a real response during D01.
 CELL_LAYOUT: tuple[str, ...] = ("party_label", "year", "month", "values")
 
 #: Default currency dimension for the value columns that follow the period.

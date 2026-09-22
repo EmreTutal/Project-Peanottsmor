@@ -2,7 +2,7 @@
 
 `curation/monthly.py::curate_calendar_month_mean` is untouched by this module
 and stays the byte-frozen producer of the registered `gold.evds_housing_loan_rate`
-artifact (pinned by `tests/test_curation_monthly_pin.py`). This module is a
+artifact (pinned by `tests/ingestion/test_curation_monthly_pin.py`). This module is a
 separate, general engine for every other conversion the frequency policy
 (`policy/frequency.py`) allows.
 

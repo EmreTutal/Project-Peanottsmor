@@ -82,7 +82,7 @@ class LiveScenario:
 
 
 def _health_fixture_root() -> Path:
-    """The same finance-free synthetic catalog `tests/test_domain_independence.py`
+    """The same finance-free synthetic catalog `tests/agent/test_domain_independence.py`
     builds, materialised on disk for a live run instead of a temp dir a test
     tears down immediately. Reusing that test's exact shape -- one health
     series, no `config/domains/finance/`, no bddk/evds/tcmb source -- keeps

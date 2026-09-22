@@ -22,7 +22,7 @@ dependencies = [
     # pinned together because they were tested together: duckdb 1.5.5's
     # `lock_configuration`/`enable_external_access` connect-time config and
     # sqlglot 26.33.0's `read="duckdb"` AST shapes (`lakehouse/sql.py`'s
-    # node/function allow-list) are both exercised by tests/test_sql_policy.py.
+    # node/function allow-list) are both exercised by tests/lakehouse/test_sql_policy.py.
     "duckdb==1.5.5",
     "sqlglot==26.33.0",
 ]

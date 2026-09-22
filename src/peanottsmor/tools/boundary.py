@@ -452,7 +452,7 @@ def refusal_result(tool_name: ToolName, exc: BaseException) -> ToolResult:
     if status is None:
         # A refusal this table has never seen. Defaulting it to `invalid` would
         # hand the planner a repair attempt for a condition nobody classified;
-        # the test in tests/test_tool_boundary.py keeps this branch unreachable
+        # the test in tests/core/test_tool_boundary.py keeps this branch unreachable
         # for the codes the libraries actually raise.
         return tool_result(
             tool_name,

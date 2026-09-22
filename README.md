@@ -42,8 +42,7 @@ python scripts/data_bundle.py fetch
 ```
 
 `fetch`, repo'nun `data-*` release'lerinden en yenisini indirir, her dosyanın
-SHA-256'sını doğrular ve `data/` altına açar. Paket hazırlama ve yayımlama
-adımları `scripts/README.md` içindedir.
+SHA-256'sını doğrular ve `data/` altına açar.
 
 ## Çalışma akışı
 
@@ -52,9 +51,11 @@ adımları `scripts/README.md` içindedir.
 3. Ajan yalnız kayıtlı public tool adlarını çağırır.
 4. Tool çıktıları bağımsız doğrulamalardan geçer ve immutable artifact olarak yazılır.
 5. Eksik veya başarısız bir adımda ajan planı düzeltebilir; tamamlanmamış çalışma
-   başarılı cevap olarak gösterilmez.
+  başarılı cevap olarak gösterilmez.
 6. Arayüz son doğrulanmış tabloyu oturum bağlamında tutar; takip sorusu bu tabloyu
-   genişletebilir. “Yeni analiz” bağlamı temizler.
+  genişletebilir. “Yeni analiz” bağlamı temizler.
+
+
 
 ## Araçlar
 
@@ -75,8 +76,10 @@ sunumunu kapsar. Ajan menüsü bu kayıttan üretilir.
 - `src/peanottsmor/evidence/`: doğrulanmış tablo ve kanıt artifact'ları.
 - `src/peanottsmor/ui/app.py`: tek ürün yüzeyi.
 - `data/catalog/` ve `data/handoff/agent_questions_full_v1/`: lakehouse'un kullandığı
-  gözden geçirilmiş katalog ve veri dosyaları. Dizin adı tarihsel olsa da içerik
-  kanonik soru listesi değildir; seri deposudur.
+gözden geçirilmiş katalog ve veri dosyaları. Dizin adı tarihsel olsa da içerik
+kanonik soru listesi değildir; seri deposudur.
+
+
 
 ## Test
 
@@ -98,3 +101,4 @@ kayıtlardır; Markdown dosyaları runtime girdisi değildir.
 - Public tool sözleşmeleri ve çalıştırıcıları: `src/peanottsmor/tools/registry.py`
 - Tool yürütme ve doğrulama: `src/peanottsmor/agent/executor.py` ve `src/peanottsmor/verification/`
 - Regresyon soru fixture'ı: `tests/fixtures/agent_questions_v1.json`
+

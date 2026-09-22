@@ -134,7 +134,7 @@ SQL'in başarıyla çalışması üçüncü maddeyi matematiksel olarak kanıtla
 
 ### P00 — Başlangıcı ve test altyapısını koru
 
-**Dosyalar:** `tests/support/agent.py`, `tests/fixtures/agentic/`, yeni `tests/test_goal_scenarios.py`.
+**Dosyalar:** `tests/support/agent.py`, `tests/fixtures/agentic/`, yeni `tests/agent/test_goal_scenarios.py`.
 
 1. Çalışma ağacını kontrol et; kullanıcının değişikliklerini koru. Tam offline suite'i çalıştır.
 2. Mevcut scripted planner yardımcılarını kullan; yalnız eksikse bir yardımcı ekle. Scripted aksiyonlar gerçek executor, tablo okuma, hesap ve artifact deposundan geçsin. Hazır cevap/verifier başarısı döndürülmesin.
@@ -162,7 +162,7 @@ SQL'in başarıyla çalışması üçüncü maddeyi matematiksel olarak kanıtla
 
 ### P02 — SQL, veri keşfi ve devam tablosu
 
-**Dosyalar:** yeni `tools/{catalog,sql}.py`, `lakehouse/sql.py`, `verification/sql.py`; mevcut `tools/lakehouse.py`, `lakehouse/{discovery,join,tables}.py`, `agent/{executor,contracts,loop}.py`, `ui/app.py`, `pyproject.toml`; yeni `tests/test_sql_tool.py`, `tests/test_sql_policy.py`; mevcut join/conversation testleri.
+**Dosyalar:** yeni `tools/{catalog,sql}.py`, `lakehouse/sql.py`, `verification/sql.py`; mevcut `tools/lakehouse.py`, `lakehouse/{discovery,join,tables}.py`, `agent/{executor,contracts,loop}.py`, `ui/app.py`, `pyproject.toml`; yeni `tests/lakehouse/test_sql_tool.py`, `tests/lakehouse/test_sql_policy.py`; mevcut join/conversation testleri.
 
 1. `catalog.search(query, limit)` ve `catalog.describe(ids)` mevcut discovery/resolve işlevlerini sarar. Sonuçta seri id, birim, kaynak, frekans, gerçek dönem ve hazır olma durumu verilir. Keşfedilmemiş bütün katalog her tur prompt'a konmaz.
 2. `lakehouse.fetch` mevcut okuma/binding yolunu kullanır. Birden fazla kaynak gerekiyorsa ayrı fetch'ler geçerlidir; sırf N-way join için bütün lakehouse API'sini yeniden kurma. SQL'e verilecek Arrow tablolarını artifact ref'leri üzerinden uygulama yükler.
@@ -218,7 +218,7 @@ Teknik dayanak: DuckDB ayarları dosya erişimini sınırlayabilir, fakat güven
 
 ### P05 — Ürün dilimini kabul et ve yalnız gerekli temizliği yap
 
-**Dosyalar:** `tests/test_goal_scenarios.py`, ilgili regresyonlar, yeni `scripts/evaluate_agent.py`; eski tüketicilerin kaldırıldığı config/test dosyaları.
+**Dosyalar:** `tests/agent/test_goal_scenarios.py`, ilgili regresyonlar, yeni `scripts/evaluate_agent.py`; eski tüketicilerin kaldırıldığı config/test dosyaları.
 
 1. Bölüm 7'de çekirdek işaretli senaryoları gerçek offline araçlarla çalıştır. Ek mock-provider testleri gerçek `MiaAgentPlanner` şema/parse/context yolunu kapsasın. Scripted planner başarısı Qwen başarısı değildir.
 2. Değerlendirme JSON'u commit, test modu, durum, eksik teslim, gerçek araç çağrıları, plan revizyonları, JSON hatası, süre ve varsa model id içerir. `live_status=not_run` API yokken korunur. Yeni Markdown raporu oluşturma.
@@ -331,10 +331,10 @@ Test çalışma biçimi:
 
 ```bash
 # Her aşamada önce değişen sınırın mevcut/yeni testleri; dosya eklenmeden çağırma.
-.venv/bin/python -m pytest tests/test_agent_planner.py -q -p no:cacheprovider
+.venv/bin/python -m pytest tests/agent/test_agent_planner.py -q -p no:cacheprovider
 
 # P02'de eklendikten sonra:
-.venv/bin/python -m pytest tests/test_sql_tool.py tests/test_sql_policy.py -q -p no:cacheprovider
+.venv/bin/python -m pytest tests/lakehouse/test_sql_tool.py tests/lakehouse/test_sql_policy.py -q -p no:cacheprovider
 
 # Aşama tesliminden önce tam offline suite:
 .venv/bin/python -m pytest -q -p no:cacheprovider
@@ -356,7 +356,7 @@ Başlangıç test sayısı dondurulmaz. Değişen ürün davranışının testi 
 | `data/catalog/*` → `config/catalog/*` | Toplu katalog göçü ertelendi. Mevcut loader kullanılır; yeni davranış config/kodda tutulur. Sonradan göç gerekiyorsa dry-run, conflict kontrolü ve atomik geçiş yapılır; veri bytes'ları/manifestler rewrite edilmez. |
 | `data/handoff/**`, reviewed raw/normalized/curated | Veri kanıtı/fixture olarak koru; klasör adına bakarak recipe diye silme. |
 | Domain türetilmiş kolon regex'leri | Yeni çıktının metadata'sı açık kaydedilir; eski artifact desteği gerekliyse reader'da kalır. |
-| `test_w4_*` vb. tarihsel isimler | Davranış yararlıysa kalır; sırf isim temizliği yapılmaz. |
+| Tarihsel sprint kodlu test adları | Davranış korunur; dosya ve sınıf adları güncel modül sorumluluğunu anlatır. |
 
 Bu tabloda isteğe bağlı olanlar tam hedefi tamamlandı saymanın zorunlu koşulu değildir. Kullanılmayan bağımlılık ancak `rg` ile tüketicisi kalmadığı doğrulanınca kaldırılır. `.env`, sırlar, runtime logları ve yeni üretilen veri yanlışlıkla commit edilmez. Başka Markdown yönergeleri okunmaz veya yeni handoff raporu yazılmaz.
 

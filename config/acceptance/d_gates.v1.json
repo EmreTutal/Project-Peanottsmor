@@ -74,7 +74,7 @@
         "review_policy_present": true
       },
       "evidence_refs": [
-        "tests/test_tool_boundary.py"
+        "tests/core/test_tool_boundary.py"
       ],
       "remaining_actions": []
     }

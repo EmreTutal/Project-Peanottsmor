@@ -48,7 +48,7 @@ Denetimde bulunan uygulanabilirlik hatası (düzeltildi): *bind*missing_tool_pla
 
 - (denetimde eklendi, C-4, ucuz ek): contracts.py:445 if "outputs_for" not in bound yalnız alan hiç yokken dolduruyor; model açıkça outputs_for: [] gönderdiğinde doldurmuyor. outputs_for sunucuya ait plan metadatasıdır (plan_validation.py:151 zaten planla birebir eşitlik istiyor); adım id'si geçerliyse modelin verdiği boş/yanlış değerin üzerine planındaki gerçek değeri yaz — icat değil, kopyalama. Canlı izde 2 vaka (G14:2, G12:2) bunu doğruluyor.
 
-Kırılacak/güncellenecek testler: tests/test_agent_planner.py:177,495,501,512; tests/test_plan_validation.py:200-288.
+Kırılacak/güncellenecek testler: tests/agent/test_agent_planner.py:177,495,501,512; tests/agent/test_plan_validation.py:200-288.
 
 Yeni testler: test_the_prompt_marks_only_closed_steps_as_off_limits; test_envelope_binding_prefers_the_never_run_step_over_the_still_open_one; test_envelope_binding_falls_back_to_the_single_open_step; test_envelope_binding_with_multiple_open_steps_lists_them_in_the_refusal (yeni 3. kademe); test_outputs_for_empty_list_is_still_backfilled_from_the_plan.
 
@@ -84,7 +84,7 @@ Denetimde düzeltilen gerekçe: Bu maddenin "ölçülen action_invalid'in ana ka
 
 Yeni testler: test_control_action_menus_match_their_pydantic_models_field_for_field (yalnız revise_plan/answer/stop için — plan istisna, C-3 nedeniyle); test_control_actions_do_not_use_the_arguments_key_name; test_plan_menu_still_documents_the_analysis_plan_shape_via_nested_types; test_reason_codes_come_from_the_action_models.
 
-(denetimde eklendi, C-5): ACTIONS_TR'nin JSON boyutu için bir üst sınır testi ekle (len(json.dumps(ACTIONS_TR, ensure_ascii=False))). Ölçüm: menü bugün ~17.4 KB, ortalama planlayıcı context'i ~42.7 KB (36 koşudan ölçüldü, en yüksek G14 ~47.7 KB) — yani menü context'in ~%41'i. tests/test_agent_planner.py:399,415 bu büyümeyi yakalamıyor (biri max_tokens'ı, biri timeout'u ölçüyor) — plan bunları referans göstermesin, yeni bir boyut testi eklensin.
+(denetimde eklendi, C-5): ACTIONS_TR'nin JSON boyutu için bir üst sınır testi ekle (len(json.dumps(ACTIONS_TR, ensure_ascii=False))). Ölçüm: menü bugün ~17.4 KB, ortalama planlayıcı context'i ~42.7 KB (36 koşudan ölçüldü, en yüksek G14 ~47.7 KB) — yani menü context'in ~%41'i. tests/agent/test_agent_planner.py:399,415 bu büyümeyi yakalamıyor (biri max_tokens'ı, biri timeout'u ölçüyor) — plan bunları referans göstermesin, yeni bir boyut testi eklensin.
 
 Faz 1 doğrulama: .venv/bin/python -m pytest -q -p no:cacheprovider — test_agent_[planner.py](http://planner.py), test_agent_[catalogue.py](http://catalogue.py), test_plan_[validation.py](http://validation.py), test_agent_[contracts.py](http://contracts.py), test_agent_[progress.py](http://progress.py) birlikte kontrol edilmeli.
 
@@ -134,11 +134,11 @@ G14:1'in 24 turunun 10'u aynı landing page'de inspect(section="links") sayfalam
 
 - [document.py](http://document.py)::_inspect: section=="links" ve request.query is None iken, total_matching bir eşiği (örn. 40) aşıyorsa gözleme/uyarıya "çok sayıda bağlantı var, query ile daraltın" ipucu ekle. Şema-türevi: yalnız request.query alanının varlığına bakıyor, hiçbir senaryo/site tanımıyor.
 
-Yeni testler (tests/test_document_[tool.py](http://tool.py)): G14:1'in gerçek batma noktalarını yeniden üreten (fields dict değil → kısmi kabul; JSON parse hatası → balance_json_brackets kurtarması); Türkçe büyük I eşleşmesi; ZWSP/SHY'li değer eşleşmesi; tek satırlık tablonun model fallback'ine düşmesi; açık table_id'nin fallback'e düşmemesi; sorgusuz büyük link listesinin daraltma ipucu ürettiği.
+Yeni testler (tests/web/test_document_[tool.py](http://tool.py)): G14:1'in gerçek batma noktalarını yeniden üreten (fields dict değil → kısmi kabul; JSON parse hatası → balance_json_brackets kurtarması); Türkçe büyük I eşleşmesi; ZWSP/SHY'li değer eşleşmesi; tek satırlık tablonun model fallback'ine düşmesi; açık table_id'nin fallback'e düşmemesi; sorgusuz büyük link listesinin daraltma ipucu ürettiği.
 
-Yeni dosya tests/test_web_ocr_[extractor.py](http://extractor.py): MiaDocumentExtractor'ın kendi parse'ı için (fence, önsözlü, kesik JSON, dict kök, sarmal).
+Yeni dosya tests/web/test_web_ocr_[extractor.py](http://extractor.py): MiaDocumentExtractor'ın kendi parse'ı için (fence, önsözlü, kesik JSON, dict kök, sarmal).
 
-tests/test_web_[tools.py](http://tools.py): karışık (kısmen taranmış) bir PDF'te OCR sayfalarının text_blocks'a doğru sırada girdiğini doğrulayan test.
+tests/web/test_web_[tools.py](http://tools.py): karışık (kısmen taranmış) bir PDF'te OCR sayfalarının text_blocks'a doğru sırada girdiğini doğrulayan test.
 
 2.7 (opsiyonel, en son) Pasaj sıralama
 
@@ -180,9 +180,9 @@ Diğer SQL kurallarıyla etkileşim temiz (denetimde doğrulandı): *check*outpu
 
 Yeni testler:
 
-- tests/test_sql_[policy.py](http://policy.py) (parametrize): passthrough tespiti (SELECT  *FROM t1 çok satırlı, SELECT*  FROM t1 LIMIT 10, SELECT a,b FROM t1) → True; tek satırlık düz okuma (SELECT a FROM t1 LIMIT 1 tek satır döndüğünde) → False (yeni istisna); gerçek hesaplama (WHERE/JOIN/COUNT/SUM/GROUP BY/DISTINCT/LAG/ORDER BY x DESC LIMIT 1/CASE/agregasyonlu CTE) → False.
+- tests/lakehouse/test_sql_[policy.py](http://policy.py) (parametrize): passthrough tespiti (SELECT  *FROM t1 çok satırlı, SELECT*  FROM t1 LIMIT 10, SELECT a,b FROM t1) → True; tek satırlık düz okuma (SELECT a FROM t1 LIMIT 1 tek satır döndüğünde) → False (yeni istisna); gerçek hesaplama (WHERE/JOIN/COUNT/SUM/GROUP BY/DISTINCT/LAG/ORDER BY x DESC LIMIT 1/CASE/agregasyonlu CTE) → False.
 
-- tests/test_sql_[tool.py](http://tool.py): çok satırlık bir tablo dökümünün summary teslimini doğrulamadığı; G14 tipi tek satırlık hedefli okumanın hâlâ doğruladığı (bu, eski planın atlayıp bu denetimin eklediği regresyon koruması); filtreli/agregasyonlu sorgunun hâlâ doğruladığı; başarısız JOIN'in ardından çok satırlık tablo dökümünün adımı kapatmadığı (G13:3'ün yapısını sabitleyen test).
+- tests/lakehouse/test_sql_[tool.py](http://tool.py): çok satırlık bir tablo dökümünün summary teslimini doğrulamadığı; G14 tipi tek satırlık hedefli okumanın hâlâ doğruladığı (bu, eski planın atlayıp bu denetimin eklediği regresyon koruması); filtreli/agregasyonlu sorgunun hâlâ doğruladığı; başarısız JOIN'in ardından çok satırlık tablo dökümünün adımı kapatmadığı (G13:3'ün yapısını sabitleyen test).
 
 Faz 3 doğrulama: tam pytest. Faz 2 tamamlanıp birleştirilmeden Faz 3'ü canlı ortamda ölçme — sırasıyla birleştirilmemiş hâlde ölçmek, Faz 2'nin G14 kazanımını Faz 3'ün maskeleyip maskelemediğini ayırt edilemez kılar.
 
@@ -244,11 +244,11 @@ Denetimde bulunan tasarım hatası (B-12): sync_full_inventory (evds.py:241) zat
 
 4.3 coverage.v1.json durum testi — muhtemelen gereksiz, denetimde çelişki bulundu
 
-(denetimde bulundu, B-10): Eski planın 4.3'ü (tests/test_t01_ingestion_pipeline.py:341-347'nin gevşetilmesi) 4.2 ile çelişiyor: script config/ altına hiç yazmıyorsa, coverage.v1.json:inventory_ref.status zaten "not_run" kalır ve testin gevşetilmesine gerek yoktur. Ayrıca önerilen korumanın bağladığı alan (real_published_window, coverage["sources"] altında, kaynak başına yayın penceresi) inventory_ref (EVDS seri envanteri durumu) ile aynı şey değil — envanter senkronu bir kaynağın yayın penceresini ölçmez.
+(denetimde bulundu, B-10): Eski planın 4.3'ü (tests/ingestion/test_ingestion_pipeline.py:341-347'nin gevşetilmesi) 4.2 ile çelişiyor: script config/ altına hiç yazmıyorsa, coverage.v1.json:inventory_ref.status zaten "not_run" kalır ve testin gevşetilmesine gerek yoktur. Ayrıca önerilen korumanın bağladığı alan (real_published_window, coverage["sources"] altında, kaynak başına yayın penceresi) inventory_ref (EVDS seri envanteri durumu) ile aynı şey değil — envanter senkronu bir kaynağın yayın penceresini ölçmez.
 
 - Bu maddeyi plandan çıkar. coverage.v1.json, script tarafından yazılmıyor; script kendi inventory_status'unu kendi çıktısında taşıyor (4.2). Elle güncelleme gerekirse (gerçek key gelip gerçek bir senkron yapıldığında) o ayrı, insan kararlı bir adım — bu planın kapsamında değil.
 
-Yeni testler: test_manifest_rebuilt_inventory_matches_the_live_sync_result (sahte http_send ile, test_t01_ingestion_pipeline.py:141,175 kalıbı); test_missing_inventory_manifest_reports_unavailable_not_empty (B-11'i sabitleyen test — en kritik); test_catalog_codes_absent_from_the_inventory_are_reported; test_priority_demo_series_resolution_names_every_id; test_comparison_never_writes_under_config; test_live_mode_is_refused_without_the_opt_in_variable.
+Yeni testler: test_manifest_rebuilt_inventory_matches_the_live_sync_result (sahte http_send ile, tests/ingestion/test_ingestion_pipeline.py:141,175 kalıbı); test_missing_inventory_manifest_reports_unavailable_not_empty (B-11'i sabitleyen test — en kritik); test_catalog_codes_absent_from_the_inventory_are_reported; test_priority_demo_series_resolution_names_every_id; test_comparison_never_writes_under_config; test_live_mode_is_refused_without_the_opt_in_variable.
 
 Faz 4 doğrulama: tam pytest; python scripts/compare_coverage_[inventory.py](http://inventory.py) --from-manifests çalıştırıldığında bugünkü durumda inventory_status="unavailable" dönmesi beklenir (bu doğru davranıştır, hata değil); key geldiğinde PEANOTTSMOR_LIVE_EVDS=1 EVDS_API_KEY=... python scripts/compare_coverage_[inventory.py](http://inventory.py).
 
@@ -287,4 +287,3 @@ Kritik dosyalar
 - src/peanottsmor/lakehouse/[sql.py](http://sql.py), agent/[executor.py](http://executor.py), agent/[deliverables.py](http://deliverables.py) (Faz 3)
 
 - src/peanottsmor/ingestion/[evds.py](http://evds.py), ingestion/[sync.py](http://sync.py), catalog/[loader.py](http://loader.py), yeni ingestion/coverage_[report.py](http://report.py), yeni scripts/compare_coverage_[inventory.py](http://inventory.py), config/data/coverage.v1.json (Faz 4)
-

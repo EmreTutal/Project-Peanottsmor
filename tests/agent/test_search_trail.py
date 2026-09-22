@@ -1,0 +1,235 @@
+"""Bir ret cevabı yalnız gerçekten çalışmış aramaları anlatır."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import peanottsmor.agent.loop as loop_module
+from peanottsmor.agent.completion import CompletionGate
+from peanottsmor.agent.contracts import AgentBudget, AgentObservation, StopAgentAction
+from peanottsmor.agent.loop import run_agent
+from peanottsmor.agent.refusal import explain_refusal
+from peanottsmor.agent.search_trail import search_trail_tr
+from peanottsmor.contracts import ExecutionStatus
+from tests.support.agent import ScriptedPlanner
+from tests.support.agent import make_catalogue_free_runtime as make_runtime
+
+
+def _obs(
+    action: str,
+    *,
+    status: ExecutionStatus = ExecutionStatus.INCONCLUSIVE,
+    summary: dict[str, object] | None = None,
+    error_code: str | None = None,
+    step_index: int = 1,
+) -> AgentObservation:
+    return AgentObservation(
+        step_index=step_index,
+        action=action,
+        thought_tr="t",
+        goal_tr="g",
+        status=status,
+        summary=summary or {},
+        error_code=error_code,
+    )
+
+
+def _candidate(series_id: str, name: str, source: str = "bddk") -> dict[str, object]:
+    return {"id": series_id, "ad": name, "kaynak": source, "frekans": "monthly"}
+
+
+def test_no_search_means_no_trail() -> None:
+    assert search_trail_tr([]) is None
+    assert search_trail_tr([_obs("stop", error_code="no_matching_data")]) is None
+
+
+def test_an_invalid_catalog_call_is_not_a_search() -> None:
+    invalid = _obs("catalog", status=ExecutionStatus.INVALID, error_code="arguments_invalid")
+
+    assert search_trail_tr([invalid]) is None
+
+
+def test_empty_catalog_search_says_it_searched_and_found_nothing() -> None:
+    trail = search_trail_tr(
+        [_obs("catalog", summary={"operation": "search", "verdict": "none", "results": []})]
+    )
+
+    assert trail == "Veri kataloğunda aradım, ancak sorunuzla eşleşen kayıtlı bir seri çıkmadı."
+
+
+def test_near_candidates_are_named_with_source_and_frequency() -> None:
+    trail = search_trail_tr(
+        [
+            _obs(
+                "catalog",
+                summary={
+                    "operation": "search",
+                    "verdict": "blocked",
+                    "results": [
+                        _candidate("a", "Konut kredileri"),
+                        _candidate("b", "Tüketici kredileri", source="evds"),
+                    ],
+                },
+            )
+        ]
+    )
+
+    assert trail is not None
+    assert "Konut kredileri (BDDK, aylık)" in trail
+    assert "Tüketici kredileri (TCMB EVDS, aylık)" in trail
+
+
+def test_candidates_are_deduplicated_and_capped_across_searches() -> None:
+    first = _obs(
+        "catalog",
+        summary={"operation": "search", "verdict": "none", "results": [_candidate("a", "A"), _candidate("b", "B")]},
+    )
+    second = _obs(
+        "catalog",
+        step_index=2,
+        summary={"operation": "search", "verdict": "none", "results": [_candidate("a", "A"), _candidate("c", "C"), _candidate("d", "D")]},
+    )
+
+    trail = search_trail_tr([first, second])
+
+    assert trail is not None
+    assert trail.count("A (BDDK, aylık)") == 1
+    assert "D (BDDK" not in trail
+
+
+def test_ambiguous_search_asks_which_one_was_meant() -> None:
+    trail = search_trail_tr(
+        [
+            _obs(
+                "catalog",
+                summary={"operation": "search", "verdict": "ambiguous", "results": [_candidate("a", "A"), _candidate("b", "B")]},
+            )
+        ]
+    )
+
+    assert trail is not None
+    assert "birden fazla aday" in trail
+
+
+def test_web_search_outcomes_are_told_apart() -> None:
+    unavailable = _obs("web_search", status=ExecutionStatus.ERROR, error_code="search_backend_unavailable")
+    empty = _obs("web_search", error_code="search_no_results")
+    found = _obs("web_search", status=ExecutionStatus.OK, summary={"candidate_count": 2})
+
+    assert "kullanılamadığı" in (search_trail_tr([unavailable]) or "")
+    assert "eşleşen bir kaynak çıkmadı" in (search_trail_tr([empty]) or "")
+    assert "aday kaynaklar çıktı" in (search_trail_tr([found]) or "")
+
+
+def test_failed_url_read_is_reported_but_a_successful_one_is_not() -> None:
+    failed = _obs("web_url", status=ExecutionStatus.INVALID, error_code="unsupported_media_type")
+    ok = _obs("web_url", status=ExecutionStatus.OK, step_index=2)
+
+    assert "bağlantıdaki" in (search_trail_tr([failed]) or "")
+    assert search_trail_tr([failed, ok]) is None
+
+
+def _evaluate_stop(observations: list[AgentObservation]):
+    return CompletionGate().evaluate(
+        run_id="run_1",
+        plan=None,
+        action="stop",
+        observations=observations,
+        claims=[],
+        budget=AgentBudget(),
+        reason_code="no_matching_data",
+    )
+
+
+def test_stop_after_a_search_appends_the_trail_to_the_refusal() -> None:
+    outcome = _evaluate_stop(
+        [
+            _obs("catalog", summary={"operation": "search", "verdict": "none", "results": []}),
+            _obs("stop", step_index=2, error_code="no_matching_data"),
+        ]
+    )
+
+    assert outcome.answer_tr.startswith(explain_refusal("no_matching_data"))
+    assert "Veri kataloğunda aradım" in outcome.answer_tr
+
+
+def test_stop_without_a_search_keeps_the_plain_refusal() -> None:
+    outcome = _evaluate_stop([_obs("stop", error_code="no_matching_data")])
+
+    assert outcome.answer_tr == explain_refusal("no_matching_data")
+
+
+# --- Döngü: aramadan dönen "veri yok" kararı --------------------------------
+
+def _stop(reason: str = "no_matching_data") -> StopAgentAction:
+    return StopAgentAction(thought_tr="Katalogda yok", goal_tr="Durmak", reason_code=reason)
+
+
+def _fake_search(status: ExecutionStatus, summary: dict[str, object], calls: list[str]):
+    def fake(request, *, catalog, repo_root):
+        calls.append(request.query)
+        return SimpleNamespace(
+            result=SimpleNamespace(
+                status=status,
+                summary=summary,
+                error_code=None if status is not ExecutionStatus.ERROR else "tool_crashed",
+                warnings_tr=[],
+            )
+        )
+
+    return fake
+
+
+def test_a_no_data_stop_without_a_search_searches_once_and_names_neighbours(
+    tmp_path, monkeypatch
+) -> None:
+    calls: list[str] = []
+    summary = {"operation": "search", "verdict": "none", "results": [_candidate("a", "Konut kredileri")]}
+    monkeypatch.setattr(
+        loop_module, "run_catalog", _fake_search(ExecutionStatus.INCONCLUSIVE, summary, calls)
+    )
+
+    result = run_agent(
+        "kripto para işlem hacmi",
+        planner=ScriptedPlanner([_stop()]),
+        runtime=make_runtime(tmp_path),
+        budget=AgentBudget(),
+    )
+
+    assert calls == ["kripto para işlem hacmi"]
+    assert [obs.action for obs in result.transcript] == ["catalog", "stop"]
+    assert "Konut kredileri (BDDK, aylık)" in result.answer.answer_tr
+
+
+def test_a_crashed_search_adds_no_claim_of_having_looked(tmp_path, monkeypatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(
+        loop_module, "run_catalog", _fake_search(ExecutionStatus.ERROR, {}, calls)
+    )
+
+    result = run_agent(
+        "kripto para işlem hacmi",
+        planner=ScriptedPlanner([_stop()]),
+        runtime=make_runtime(tmp_path),
+        budget=AgentBudget(),
+    )
+
+    assert calls
+    assert [obs.action for obs in result.transcript] == ["stop"]
+    assert result.answer.answer_tr == explain_refusal("no_matching_data")
+
+
+def test_other_stop_reasons_do_not_search(tmp_path, monkeypatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(
+        loop_module, "run_catalog", _fake_search(ExecutionStatus.OK, {}, calls)
+    )
+
+    run_agent(
+        "önceki tabloya sütun ekle",
+        planner=ScriptedPlanner([_stop("missing_context")]),
+        runtime=make_runtime(tmp_path),
+        budget=AgentBudget(),
+    )
+
+    assert calls == []

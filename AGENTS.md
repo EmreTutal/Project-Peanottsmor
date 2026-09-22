@@ -19,7 +19,7 @@ python -m pip install -e ".[dev,web,ui]"
 cp .env.example .env
 streamlit run src/peanottsmor/ui/app.py
 python -m pytest -q -p no:cacheprovider
-python -m pytest tests/test_agent_planner.py -q -p no:cacheprovider
+python -m pytest tests/agent/test_agent_planner.py -q -p no:cacheprovider
 ```
 
 The editable install includes test, web/OCR, and UI dependencies. Run the full pytest command before submitting changes; use the final form for focused iteration. Validation scripts are documented in `scripts/README.md`.
