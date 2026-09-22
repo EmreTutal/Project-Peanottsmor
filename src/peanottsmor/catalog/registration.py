@@ -6,10 +6,12 @@ import csv
 import hashlib
 import json
 import os
+import re
+import shutil
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, Sequence
+from typing import Iterator, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
@@ -70,6 +72,8 @@ BINDINGS_HEADER = (
     "series_id",
     "dataset_id",
     "column",
+    "row_filter_column",
+    "row_filter_value",
     "recompute_dataset_id",
     "recompute_column",
     "notes",
@@ -122,7 +126,23 @@ class AcquiredSeriesRegistration(BaseModel):
     aliases: tuple[str, ...] = ()
     trust: TrustLevel = TrustLevel.INFERRED
     aggregation_rule: str = "as_is_monthly"
+    status: CatalogStatus = CatalogStatus.READY
     notes: str = "User-approved external source"
+
+    #: When `dataset_id` names a file that holds more than this one series
+    #: (an EVDS datagroup parquet, a BDDK weekly/FinTürk file), this pair
+    #: selects this series' own rows. Empty for a one-series-per-file
+    #: dataset. Both must be set together; see `SeriesBinding.has_row_filter`.
+    row_filter_column: str = ""
+    row_filter_value: str = ""
+
+    #: Physical dataset shape. `series` (default) is one period column per
+    #: row; `panel` additionally carries `entity_column` values (e.g. BDDK
+    #: FinTürk's city dimension) that must be aggregated explicitly rather
+    #: than summed blindly -- see `aggregate_entities`.
+    dataset_kind: str = "series"
+    entity_column: str = ""
+    aggregate_entities: str = ""
 
 
 def _read_rows(path: Path | None) -> list[dict[str, str]]:
@@ -163,18 +183,27 @@ def _require_columns(path: Path, required: tuple[str, ...]) -> None:
         )
 
 
-def _require_silver_quality(repo_root: Path, observations_path: Path) -> None:
+def _require_immutable_snapshot_quality(repo_root: Path, observations_path: Path) -> None:
+    """Refuse admission unless the snapshot's own quality gate already passed.
+
+    Works identically for a Silver directory (`write_immutable(..., stage="silver")`)
+    and a Gold directory (`write_immutable(..., stage="gold")`, see
+    `curation/native.py`): both write a `quality.json` with `status` and a
+    `CHECKSUMS.sha256` covering their own observations and quality files.
+    Admission never re-derives quality; it only checks that someone already did.
+    """
+
     directory = observations_path.parent
     quality_path = directory / "quality.json"
     checksums_path = directory / "CHECKSUMS.sha256"
     if not quality_path.is_file() or not checksums_path.is_file():
-        raise CatalogError("Silver kalite raporu veya checksum manifesti yok")
+        raise CatalogError("Kalite raporu veya checksum manifesti yok")
     try:
         quality = json.loads(quality_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise CatalogError("Silver kalite raporu okunamadı") from exc
+        raise CatalogError("Kalite raporu okunamadı") from exc
     if quality.get("status") not in {"pass", "ok"}:
-        raise CatalogError("Silver kalite kapısını geçmedi; kataloga alınamaz")
+        raise CatalogError("Kalite kapısını geçmedi; kataloga alınamaz")
 
     covered: dict[Path, str] = {}
     for line in checksums_path.read_text(encoding="utf-8").splitlines():
@@ -184,7 +213,7 @@ def _require_silver_quality(repo_root: Path, observations_path: Path) -> None:
     for path in (observations_path.resolve(), quality_path.resolve()):
         expected = covered.get(path)
         if expected is None or file_sha256(path) != expected:
-            raise CatalogError("Silver checksum doğrulaması geçmedi")
+            raise CatalogError("Checksum doğrulaması geçmedi")
 
 
 @contextmanager
@@ -233,7 +262,7 @@ def _publish_bundle(repo_root: Path, files: dict[str, bytes]) -> str:
     ).hexdigest()
     target = root / digest
     manifest = {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "revision": digest,
         "files": {name: hashlib.sha256(content).hexdigest() for name, content in files.items()},
     }
@@ -285,7 +314,7 @@ def admit_acquired_series(
     except ValueError as exc:
         raise CatalogError("Acquired gözlem yolu repository dışında") from exc
     _require_columns(observations_path, ("period_end", "value"))
-    _require_silver_quality(repo_root, observations_path)
+    _require_immutable_snapshot_quality(repo_root, observations_path)
     if file_sha256(observations_path) != registration.observations_sha256:
         raise CatalogError("Silver snapshot hash'i admission isteğiyle uyuşmuyor")
 
@@ -315,7 +344,7 @@ def admit_acquired_series(
             "reset_frequency": registration.reset_frequency.value,
             "requires_prior_period": str(registration.requires_prior_period).lower(),
             "aggregation_rule": registration.aggregation_rule,
-            "status": CatalogStatus.READY.value,
+            "status": registration.status.value,
             "start_date": registration.coverage_start,
             "end_date": registration.coverage_end,
             "trust": registration.trust.value,
@@ -338,12 +367,12 @@ def admit_acquired_series(
         dataset_row = {
             "dataset_id": registration.dataset_id,
             "relative_path": registration.observations_relative_path,
-            "kind": "series",
+            "kind": registration.dataset_kind,
             "period_encoding": "iso_date",
             "period_columns": "period_end",
             "period_grain": registration.frequency.value,
-            "entity_column": "",
-            "aggregate_entities": "",
+            "entity_column": registration.entity_column,
+            "aggregate_entities": registration.aggregate_entities,
         }
         current_dataset = next(
             (row for row in dataset_rows if row.get("dataset_id") == registration.dataset_id),
@@ -362,6 +391,8 @@ def admit_acquired_series(
             "series_id": registration.series_id,
             "dataset_id": registration.dataset_id,
             "column": "value",
+            "row_filter_column": registration.row_filter_column,
+            "row_filter_value": registration.row_filter_value,
             "recompute_dataset_id": "",
             "recompute_column": "",
             "notes": "Acquired immutable Silver snapshot",
@@ -409,13 +440,20 @@ def admit_acquired_series(
         previous_pointer = pointer_path.read_bytes() if pointer_path.is_file() else None
         try:
             _publish_bundle(repo_root, files)
+            from ..lakehouse.binding import load_bindings
             from ..lakehouse.datasets import load_datasets
 
+            # `load_catalog`/`load_bindings`/`load_datasets` are all
+            # process-lifetime lru_caches (Phase 1.3: 64k-series `load_catalog`
+            # costs ~1s uncached, worth memoising). Every one of them must be
+            # cleared before the very next call re-reads it, in-process, or a
+            # freshly published series stays invisible until a new process
+            # starts.
             load_datasets.cache_clear()
+            load_catalog.cache_clear()
+            load_bindings.cache_clear()
             refreshed = load_catalog(repo_root)
             datasets = load_datasets(repo_root)
-            from ..lakehouse.binding import load_bindings
-
             bindings = load_bindings(repo_root)
             if registration.dataset_id not in datasets or registration.series_id not in bindings:
                 raise CatalogError("Acquired dataset veya binding yayından sonra görünmüyor")
@@ -433,9 +471,12 @@ def admit_acquired_series(
             else:
                 rollback.write_bytes(previous_pointer)
                 os.replace(rollback, pointer_path)
+            from ..lakehouse.binding import load_bindings
             from ..lakehouse.datasets import load_datasets
 
             load_datasets.cache_clear()
+            load_catalog.cache_clear()
+            load_bindings.cache_clear()
             raise
 
 
@@ -461,7 +502,7 @@ def admit_acquired_series_batch(
         except ValueError as exc:
             raise CatalogError("Acquired observation path is outside repository") from exc
         _require_columns(observations_path, ("period_end", "value"))
-        _require_silver_quality(repo_root, observations_path)
+        _require_immutable_snapshot_quality(repo_root, observations_path)
         if file_sha256(observations_path) != registration.observations_sha256:
             raise CatalogError(
                 f"{registration.series_id}: Silver snapshot hash does not match admission"
@@ -505,7 +546,7 @@ def admit_acquired_series_batch(
                 "reset_frequency": registration.reset_frequency.value,
                 "requires_prior_period": str(registration.requires_prior_period).lower(),
                 "aggregation_rule": registration.aggregation_rule,
-                "status": CatalogStatus.READY.value,
+                "status": registration.status.value,
                 "start_date": registration.coverage_start,
                 "end_date": registration.coverage_end,
                 "trust": registration.trust.value,
@@ -514,20 +555,34 @@ def admit_acquired_series_batch(
             }
             current = registry_by_id.get(registration.series_id)
             if current is not None and current != registry_row:
-                raise CatalogError(
-                    f"Acquired series already exists with different content: {registration.series_id}"
+                # A Gold-tree publisher can enrich a previously admitted
+                # series' display name/official code once the authoritative
+                # Silver manifest exposes a party label.  This is a metadata
+                # repair, never a snapshot repoint: all semantic, status and
+                # provenance fields must still be byte-for-byte equivalent.
+                # Dataset and binding checks below separately pin the same
+                # physical file and hash before any row is replaced.
+                semantic_columns = (
+                    "source", "target_frequency", "unit", "stock_or_flow",
+                    "cumulation", "reset_frequency", "requires_prior_period",
+                    "aggregation_rule", "status", "start_date", "end_date",
+                    "trust", "source_url", "notes",
                 )
+                if any(current.get(name, "") != registry_row.get(name, "") for name in semantic_columns):
+                    raise CatalogError(
+                        f"Acquired series already exists with different content: {registration.series_id}"
+                    )
             registry_by_id[registration.series_id] = registry_row
 
             dataset_row = {
                 "dataset_id": registration.dataset_id,
                 "relative_path": registration.observations_relative_path,
-                "kind": "series",
+                "kind": registration.dataset_kind,
                 "period_encoding": "iso_date",
                 "period_columns": "period_end",
                 "period_grain": registration.frequency.value,
-                "entity_column": "",
-                "aggregate_entities": "",
+                "entity_column": registration.entity_column,
+                "aggregate_entities": registration.aggregate_entities,
             }
             current_dataset = dataset_by_id.get(registration.dataset_id)
             if current_dataset is not None and current_dataset != dataset_row:
@@ -540,16 +595,26 @@ def admit_acquired_series_batch(
                 "series_id": registration.series_id,
                 "dataset_id": registration.dataset_id,
                 "column": "value",
+                "row_filter_column": registration.row_filter_column,
+                "row_filter_value": registration.row_filter_value,
                 "recompute_dataset_id": "",
                 "recompute_column": "",
                 "notes": "Immutable BDDK Silver snapshot",
             }
             current_binding = binding_by_id.get(registration.series_id)
             if current_binding is not None and current_binding != binding_row:
-                raise CatalogError(
-                    f"Acquired binding already points elsewhere: {registration.series_id}"
-                )
-            binding_by_id[registration.series_id] = binding_row
+                # A binding note is prose, not the physical contract.  Early
+                # monthly Gold admissions used a different note literal than
+                # the batch publisher; preserve that immutable audit text
+                # when every executable field still agrees.
+                functional_columns = tuple(name for name in BINDINGS_HEADER if name != "notes")
+                if any(current_binding.get(name, "") != binding_row.get(name, "") for name in functional_columns):
+                    raise CatalogError(
+                        f"Acquired binding already points elsewhere: {registration.series_id}"
+                    )
+                binding_by_id[registration.series_id] = current_binding
+            else:
+                binding_by_id[registration.series_id] = binding_row
 
             aliases = {
                 fold(registration.series_name),
@@ -589,6 +654,8 @@ def admit_acquired_series_batch(
             from ..lakehouse.binding import load_bindings
 
             load_datasets.cache_clear()
+            load_catalog.cache_clear()
+            load_bindings.cache_clear()
             refreshed = {item.series_id: item for item in load_catalog(repo_root)}
             datasets = load_datasets(repo_root)
             bindings = load_bindings(repo_root)
@@ -614,9 +681,12 @@ def admit_acquired_series_batch(
             else:
                 rollback.write_bytes(previous_pointer)
                 os.replace(rollback, pointer_path)
+            from ..lakehouse.binding import load_bindings
             from ..lakehouse.datasets import load_datasets
 
             load_datasets.cache_clear()
+            load_catalog.cache_clear()
+            load_bindings.cache_clear()
             raise
 
 
@@ -711,6 +781,7 @@ def revise_acquired_aggregation_rules(
         previous_pointer = pointer_path.read_bytes()
         try:
             _publish_bundle(repo_root, files)
+            load_catalog.cache_clear()
             refreshed = {item.series_id: item for item in load_catalog(repo_root)}
             for series_id, rule in rules.items():
                 if refreshed[series_id].aggregation_rule != rule.strip():
@@ -720,4 +791,166 @@ def revise_acquired_aggregation_rules(
             rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
             rollback.write_bytes(previous_pointer)
             os.replace(rollback, pointer_path)
+            load_catalog.cache_clear()
             raise
+
+
+def rebind_acquired_series_to_gold(
+    repo_root: Path, gold_observations: Mapping[str, str]
+) -> tuple[SeriesMeta, ...]:
+    """Atomically point acquired series at verified immutable Gold snapshots.
+
+    This changes only physical dataset paths and binding notes.  Semantic
+    registrations, aliases and aggregation rules stay byte-identical, and an
+    incomplete or mismatched Gold snapshot cannot become visible.
+    """
+
+    repo_root = repo_root.resolve()
+    if not gold_observations:
+        return ()
+    with _catalog_lock(repo_root):
+        paths = active_acquired_paths(repo_root)
+        if not all(name in paths for name in (SERIES_REGISTRY_NAME, DATASETS_NAME, BINDINGS_NAME, ALIASES_NAME)):
+            raise CatalogError("Acquired katalog eksik; Gold'a bağlanamaz")
+        registry_rows = _read_rows(paths[SERIES_REGISTRY_NAME])
+        dataset_rows = _read_rows(paths[DATASETS_NAME])
+        binding_rows = _read_rows(paths[BINDINGS_NAME])
+        registry_by_id = {row.get("series_id", ""): row for row in registry_rows}
+        dataset_by_id = {row.get("dataset_id", ""): row for row in dataset_rows}
+        binding_by_id = {row.get("series_id", ""): row for row in binding_rows}
+        unknown = sorted(set(gold_observations) - set(registry_by_id))
+        if unknown:
+            raise CatalogError("Acquired katalogda olmayan seri: " + ", ".join(unknown[:5]))
+
+        for series_id, relative_path in gold_observations.items():
+            target = (repo_root / relative_path).resolve()
+            try:
+                target.relative_to(repo_root)
+            except ValueError as exc:
+                raise CatalogError(f"{series_id}: Gold yolu repository dışında") from exc
+            manifest_path = target.parent / "gold_manifest.json"
+            quality_path = target.parent / "quality.json"
+            if not manifest_path.is_file() or not quality_path.is_file():
+                raise CatalogError(f"{series_id}: Gold manifesti veya kalite kaydı yok")
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                quality = json.loads(quality_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                raise CatalogError(f"{series_id}: Gold kayıtları okunamıyor") from exc
+            if manifest.get("layer") != "gold" or manifest.get("series_id") != series_id:
+                raise CatalogError(f"{series_id}: Gold manifesti seriyle uyuşmuyor")
+            if quality.get("status") not in {"pass", "ok"}:
+                raise CatalogError(f"{series_id}: Gold kalite kapısını geçmedi")
+            gold = manifest.get("gold") or {}
+            if (
+                not target.is_file()
+                or file_sha256(target) != gold.get("observations_sha256")
+                or file_sha256(quality_path) != gold.get("quality_sha256")
+            ):
+                raise CatalogError(f"{series_id}: Gold checksum doğrulaması geçmedi")
+            _require_columns(target, ("period_end", "value"))
+            binding = binding_by_id.get(series_id)
+            if binding is None or binding.get("dataset_id", "") not in dataset_by_id:
+                raise CatalogError(f"{series_id}: mevcut dataset veya binding yok")
+
+        for series_id, relative_path in gold_observations.items():
+            binding = binding_by_id[series_id]
+            dataset_id = binding["dataset_id"]
+            dataset_by_id[dataset_id] = {
+                **dataset_by_id[dataset_id],
+                "relative_path": relative_path,
+            }
+            binding_by_id[series_id] = {
+                **binding,
+                "notes": "Immutable quality-gated Gold snapshot",
+            }
+
+        files = {
+            SERIES_REGISTRY_NAME: _csv_bytes(SERIES_HEADER, sorted(registry_rows, key=lambda row: row["series_id"])),
+            DATASETS_NAME: _csv_bytes(DATASETS_HEADER, sorted(dataset_by_id.values(), key=lambda row: row["dataset_id"])),
+            BINDINGS_NAME: _csv_bytes(BINDINGS_HEADER, sorted(binding_by_id.values(), key=lambda row: row["series_id"])),
+            ALIASES_NAME: paths[ALIASES_NAME].read_bytes(),
+        }
+        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        previous_pointer = pointer_path.read_bytes()
+        try:
+            _publish_bundle(repo_root, files)
+            from ..lakehouse.datasets import load_datasets
+            from ..lakehouse.binding import load_bindings
+
+            load_datasets.cache_clear()
+            load_catalog.cache_clear()
+            load_bindings.cache_clear()
+            refreshed = {item.series_id: item for item in load_catalog(repo_root)}
+            datasets = load_datasets(repo_root)
+            bindings = load_bindings(repo_root)
+            for series_id, relative_path in gold_observations.items():
+                dataset_id = bindings[series_id].dataset_id
+                if series_id not in refreshed or datasets[dataset_id].relative_path != relative_path:
+                    raise CatalogError(f"{series_id}: Gold binding yayından sonra görünmüyor")
+            return tuple(refreshed[series_id] for series_id in sorted(gold_observations))
+        except Exception:
+            rollback = pointer_path.with_name(f".rollback-{os.getpid()}.tmp")
+            rollback.write_bytes(previous_pointer)
+            os.replace(rollback, pointer_path)
+            from ..lakehouse.binding import load_bindings
+            from ..lakehouse.datasets import load_datasets
+
+            load_datasets.cache_clear()
+            load_catalog.cache_clear()
+            load_bindings.cache_clear()
+            raise
+
+
+def prune_acquired_revisions(repo_root: Path, *, keep: int = 2) -> tuple[str, ...]:
+    """Delete superseded acquired bundle revisions, keeping the current one.
+
+    Every admission publish writes a full immutable bundle directory under
+    `data/catalog/acquired/<revision>/` and only swaps the `current.json`
+    pointer -- old revisions are never deleted by the writers themselves, by
+    design (`_publish_bundle`'s docstring: a snapshot can never be silently
+    repointed). At admission scale that is a real disk cost: chunked
+    admission of tens of thousands of series across many batches leaves one
+    superseded revision per batch. This is the explicit, separate cleanup
+    step -- never run implicitly by a publish.
+
+    Keeps the revision `current.json` points at (whatever it is, even if not
+    among the `keep` most recently modified) plus the `keep` most recently
+    modified other revision directories; deletes the rest. Returns the
+    deleted revision ids, sorted.
+    """
+
+    repo_root = repo_root.resolve()
+    if keep < 0:
+        raise CatalogError("keep negatif olamaz")
+    root = repo_root / ACQUIRED_ROOT_RELATIVE
+    if not root.is_dir():
+        return ()
+
+    with _catalog_lock(repo_root):
+        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        current_revision = None
+        if pointer_path.is_file():
+            try:
+                current_revision = str(
+                    json.loads(pointer_path.read_text(encoding="utf-8"))["revision"]
+                )
+            except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+                raise CatalogError("Acquired katalog işaretçisi okunamadı") from exc
+
+        revisions = [
+            entry for entry in root.iterdir()
+            if entry.is_dir() and re.fullmatch(r"[0-9a-f]{64}", entry.name)
+        ]
+        others = sorted(
+            (entry for entry in revisions if entry.name != current_revision),
+            key=lambda entry: entry.stat().st_mtime,
+            reverse=True,
+        )
+        to_delete = others[keep:]
+
+        deleted: list[str] = []
+        for entry in to_delete:
+            shutil.rmtree(entry)
+            deleted.append(entry.name)
+        return tuple(sorted(deleted))

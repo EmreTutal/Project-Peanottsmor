@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from ..contracts import CatalogStatus, SeriesMeta
@@ -239,6 +240,7 @@ def _series_meta(
     )
 
 
+@lru_cache(maxsize=4)
 def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     """Return every reviewed series, blocked ones included.
 
