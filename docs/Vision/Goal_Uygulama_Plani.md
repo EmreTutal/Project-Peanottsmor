@@ -4,7 +4,7 @@
 
 Hedef davranış: kullanıcı sorar; Qwen gerekli veriyi, araçları ve sırayı planlar; araçlar gerçekten çalışır; Qwen sonuçları gözler, gerektiğinde planını değiştirir ve araçların ürettiği sonuçlardan cevap verir. Hesaplama modelin hafızasına veya kendi aritmetiğine bırakılmaz. Planlama ve sonuçların soruya yeterliliğini değerlendirme ise modelin sorumluluğudur.
 
-Davranış kaynağı `docs/Vision/Goal.md`, kapsam kaynağı `docs/Vision/Acilis_Konusmasi.md`, çalışma kuralları `AGENTS.md` dosyasıdır. Başka Markdown dosyası yönerge olarak kullanılmaz. Mevcut uygulamanın kaynağı kod, yapılandırma ve offline testlerdir. Önceki inceleme tabanı `bafc331`; başlangıç sonucu **952 passed, 3 skipped, 225 subtests passed**. Bu sayı ürünün hedefi karşıladığı anlamına gelmez. API'ler çalışmadığı için canlı Qwen/OCR/veri sağlayıcısı başarısı varsayılmaz.
+Davranış kaynağı `Goal.md`, kapsam kaynağı `docs/Vision/Acilis_Konusmasi.md`, çalışma kuralları `AGENTS.md` dosyasıdır. Başka Markdown dosyası yönerge olarak kullanılmaz. Mevcut uygulamanın kaynağı kod, yapılandırma ve offline testlerdir. Önceki inceleme tabanı `bafc331`; başlangıç sonucu **952 passed, 3 skipped, 225 subtests passed**. Bu sayı ürünün hedefi karşıladığı anlamına gelmez. API'ler çalışmadığı için canlı Qwen/OCR/veri sağlayıcısı başarısı varsayılmaz.
 
 Bu sürüm önceki planın yerine geçer. Önceki P00–P12 sırası, geniş model sözleşmeleri ve özel tablo DSL'i artık uygulanmayacak. Aşağıdaki değerlendirme sonucu bazı kararlar değiştirildi:
 

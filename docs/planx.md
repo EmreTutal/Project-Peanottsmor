@@ -2,13 +2,15 @@ T03 açık maddelerini kapatma planı
 
 Bağlam
 
-T03 canlı kabul testleri (36 senaryo, gerçek Qwen/Mia modeli, scripts/evaluate_agent_[live.py](http://live.py)) bu oturumda 7 kez koşuldu. Çekirdek grup (G01–G04, G07, G08, G15, G19) stabilize oldu ama genel terminal-OK oranı %90 hedefinin altında kaldı (23–29/36, yüksek varyans). Bu plan dört açık maddeyi kapatıyor: (1) G14 (PDF alan çıkarımı) 0/3, (2) keşif amaçlı SQL'in teslim adımını yanlış kapatması, (3) plan/revize döngü hataları, (4) EVDS/BDDK kapsamının T01 envanteriyle karşılaştırılması.
+T03 canlı kabul testleri (36 senaryo, gerçek Qwen/Mia modeli, `scripts/evaluate_agent_live.py`) ilk plan hazırlanırken 7 kez koşuldu. Çekirdek grup (G01–G04, G07, G08, G15, G19) stabilize oldu ama genel terminal-OK oranı %90 hedefinin altında kaldı (23–29/36, yüksek varyans). Plan başlangıçta dört açık maddeyi hedefliyordu: (1) G14 (PDF alan çıkarımı) 0/3, (2) keşif amaçlı SQL'in teslim adımını yanlış kapatması, (3) plan/revize döngü hataları, (4) EVDS/BDDK kapsamının T01 envanteriyle karşılaştırılması.
+
+Güncel durum (2026-09-22): Faz 1 ve Faz 2 `2b0d559` ile uygulanmış, ardından `d9015e9`, `5ca9824`, `234f712` ve diğer merge/pull değişiklikleri ilgili ajan, SQL, katalog ve ingestion sınırlarını değiştirmiştir. Aşağıdaki Faz 1–2 metni tarihsel uygulama kaydı olarak korunur; kalan uygulanabilir iş, güncel koda karşı yeniden denetlenmiş Faz 3 ve revize Faz 4'tür.
 
 Dürüst kapsam beyanı (denetimden sonra eklendi): Son koşudaki 13 başarısızın kök nedenleri şöyle dağılıyor: plan_invalid×2 + plan_step_mismatch×3 → Faz 1; budget_exhausted(G14) → Faz 2; geri kalan 7'si (deliverable_not_verified, execution_failed, requested_source_not_used, summary_too_large, arguments_invalid, sql_statement_not_select, unknown_table_ref) bu planın kapsamı dışında ve %90 hedefine tek başına yetmeyecek. Bu plan gerçekçi olarak terminal-OK'i artırır ama Faz 3 kasıtlı olarak bazı sahte-OK'ları INCONCLUSIVE'e çevirdiği için net etki karışık ölçülecektir — bu beklenen ve istenen bir sonuç. Ayrıca T03'ün kendi iki açık gereği (çekimserlik/abstain oranının ayrı ölçülmesi; en az bir XLSX/HTML/PDF/görsel/düzensiz tablonun elle kaynakla karşılaştırılması) bu planda ele alınmıyor — ayrı bir iş kalemi.
 
 Kullanıcı kuralı: tüm düzeltmeler genel olmalı, hiçbiri belirli bir senaryoyu tanımamalı. Denetim bu açıdan planın tamamını tek tek sorguladı ve ihlal bulmadı — tüm kurallar ya bir şemadan (pydantic model_fields, TOOL_REGISTRY.produces, DeliverableKind, get_args) türetiliyor ya da AST/metin üzerinde yapısal bir özelliğe bakıyor. [AGENTS.md](http://AGENTS.md) kuralına uyularak yeni Markdown rapor yok.
 
-Metodoloji notu: Bu plan üç Explore + bir Plan ajanının bulgularından derlendi, sonra bir Opus denetim ajanı tarafından runtime/evaluations/live/ altındaki 36 gerçek koşu izine karşı doğrulandı. Denetim ~30 somut file:line iddiasının neredeyse tamamını doğruladı ama iki kök-neden iddiasını (aşağıda işaretli) canlı izlerle çürüttü ve bir fazlar-arası çelişki buldu. Aşağıdaki sıralama ve içerik düzeltilmiş hâldir.
+Metodoloji notu: İlk plan üç Explore + bir Plan ajanının bulgularından derlendi, sonra bir Opus denetim ajanı tarafından `runtime/evaluations/live/` altındaki 36 gerçek koşu izine karşı doğrulandı. 2026-09-22 yeniden denetiminde güncel git geçmişi, SQL yürütme/teslim zinciri, iki kanonik kaynak envanteri, katalog yükleyicisi, coverage config'i ve mevcut offline testler tekrar karşılaştırıldı. Faz 3'ün açığı hâlâ üretilebilir bulundu; eski Faz 4'ün varsayımları ise güncel veri artifact'leri nedeniyle değiştirildi.
 
 ---
 
@@ -150,133 +152,189 @@ Faz 2 doğrulama: tam pytest, sonra PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python sc
 
 ---
 
-FAZ 3 — Keşif amaçlı SQL'in teslimi yanlış kapatması (Faz 2'den SONRA yapılmalı — bağımsız değil)
+FAZ 3 — Keşif amaçlı SQL'in teslimi yanlış kapatması
 
-Denetimde bulunan fazlar-arası çelişki (B-9, kritik): Eski kural (is_raw_passthrough_select, WHERE/JOIN/agregasyon/DISTINCT yoksa passthrough) G14'ün kendi amaçlanan çıktısını susturur: G14 tam olarak "tek satırlık belge tablosundan SELECT toplam_islem_hacmi FROM t1 ile düz okuma" yapmalı (planner.py:104-108 sistem promptu modele bunu emrediyor). Bu sorgu WHERE/JOIN/agregasyon içermez → eski kuralla passthrough sayılır → summary teslimi hiç doğrulanamaz.
+2026-09-22 yeniden denetim kararı: **Hâlâ geçerli ve uygulanmamış.** Faz 1–2 sonrasındaki merge'ler SQL güvenliğini ve belirsiz hücre/JOIN kontrollerini genişletti, fakat bu açık davranışı kapatmadı. Güncel `agent/executor.py::_sql_outcome`, `preserve_current_table=false` olan her başarılı ve kesin SQL sonucuna `_render_sql_summary_tr(execution)` veriyor. Bu nedenle `SELECT * FROM t1 LIMIT 10` veya `SELECT period, value FROM t1` gibi çok satırlı, filtresiz bir keşif dökümü `verified_answer_tr` üretiyor; `agent/deliverables.py::produced_real_output` bunu `summary`/`analysis` teslimi için gerçek çıktı sayıyor ve adım kapanabiliyor.
 
-3.1 Düzeltilmiş yapısal kural
+Bu faz artık Faz 2'ye kod bağımlılığı taşımıyor; Faz 2 uygulanmış olduğundan G14 regresyonu yalnız testle korunacak. Kural soru metnine, senaryo adına veya sütun adına bakmayacak.
 
-lakehouse/[sql.py](http://sql.py)'ye (_check_output_provenance/_check_offset_window_keys ile aynı yere) reddetmeyen bir yüklem: is_raw_passthrough_select(tree, execution). Sonuç şekli koşulu eklendi: passthrough yalnızca execution.row_count > 1 ve aşağıdaki hiçbiri yoksa True:
+3.1 Yapısal sınıflandırıcı
 
-- herhangi bir JOIN/WHERE/HAVING/GROUP BY/QUALIFY;
+`src/peanottsmor/verification/sql.py` içine reddetmeyen, saf bir yardımcı ekle: `is_raw_passthrough_select(tree, execution)`. Bu bir SQL güvenlik politikası değildir; sorgu başarıyla çalıştıktan sonra sonucun bir `summary`/`analysis` teslimini kanıtlayıp kanıtlamadığını sınıflandırır.
 
-- herhangi bir agregasyon/window fonksiyonu;
+Yalnız aşağıdaki koşulların tamamında `True` dönsün:
 
-- DISTINCT;
+- `execution.row_count > 1`; tek satırlık belge alanı okuması veya tek satırlık hedefli seçim korunur.
 
-- projeksiyonlardan biri düz kolon/yıldız değilse (aritmetik/CASE/fonksiyon/CAST);
+- AST'nin hiçbir `SELECT` katmanında `WHERE`, `JOIN`, `GROUP BY`, `HAVING`, `QUALIFY` veya `DISTINCT` yoktur.
 
-- ORDER BY ve LIMIT birlikte (top-N seçimi meşru — "en yüksek ayı bul");
+- Agregasyon, pencere, `CASE`, `CAST`, fonksiyon veya aritmetik ifade yoktur.
 
-- herhangi bir CTE gövdesi yukarıdakilerden birini içeriyorsa.
+- Her projeksiyon yalnız `*`, düz kolon veya düz kolonun alias'ıdır. Alias, hesaplama sayılmaz; `SELECT value AS amount` hâlâ ham projeksiyondur.
 
-row_count > 1 koşulu tamamen yapısaldır (sonuç şekline bakar, soru/senaryo adı geçmez): tek satırlık hedefli okuma "seçim", çok satırlık filtresiz döküm "tablo dökümü". G12/G13'te gözlenen gerçek vaka (SELECT * FROM t1 LIMIT 10/15/5) zaten çok satırlıydı — denetim planner_responses içinde doğruladı.
+- Aynı `SELECT` üzerinde `ORDER BY` + `LIMIT` çifti yoktur. Bu çift top-N/ekstrem seçimidir; tek başına `ORDER BY` veya tek başına `LIMIT` çok satırlı ham dökümü kanıta dönüştürmez.
 
-3.2 Tüketim
+- CTE ve alt sorgular da aynı kurala tabidir. Örneğin `WITH x AS (SELECT * FROM t1 WHERE ...) SELECT * FROM x` ham passthrough değildir; `WITH x AS (SELECT * FROM t1) SELECT * FROM x` ise sonuç çok satırlıysa ham passthrough'tur.
 
-agent/[executor.py](http://executor.py)::_sql_outcome: preserve_current_table=false ve is_raw_passthrough_select(tree, execution) ise verified_answer_tr=None (status OK kalır, tablo kullanılabilir, adım üretken sayılır). produced_real_output (deliverables.py:27-43) summary/analysis için yalnız bool(verified_answer_tr) kontrol ettiğinden adım closed_step_ids'e girmez, teslim pending kalır. warnings_tr'ye jenerik açıklama ekle. Üç ayrı yerde yapılan sqlglot.parse_one çağrısını (executor.py:823,934, sql.py:454) tek parse'a indirmek aynı değişiklikte yapılabilir (validate_sql_policy zaten tree döndürüyor).
+`QUALIFY` bugün SQL allow-list'inde desteklenmiyor; burada anılması gelecekte allow-list genişlerse sınıflandırıcının sessizce gevşememesi içindir. Mevcut `_check_output_provenance`, `_check_offset_window_keys`, input kullanımı ve many-to-many kontrolleri aynen kalır. Yeni yardımcı hiçbir sorguyu reddetmez.
 
-Diğer SQL kurallarıyla etkileşim temiz (denetimde doğrulandı): *check*output_provenance, *check*offset_window_keys, sql_input_unused hepsi reddedici; yeni yüklem reddetmiyor, yalnız verified_answer_tr'yi düşürüyor.
+3.2 Yürütme ve teslim kapısı
 
-Yeni testler:
+`src/peanottsmor/agent/executor.py::_sql_outcome` içinde, `preserve_current_table=false` ve `is_raw_passthrough_select(...)` doğruysa:
 
-- tests/lakehouse/test_sql_[policy.py](http://policy.py) (parametrize): passthrough tespiti (SELECT  *FROM t1 çok satırlı, SELECT*  FROM t1 LIMIT 10, SELECT a,b FROM t1) → True; tek satırlık düz okuma (SELECT a FROM t1 LIMIT 1 tek satır döndüğünde) → False (yeni istisna); gerçek hesaplama (WHERE/JOIN/COUNT/SUM/GROUP BY/DISTINCT/LAG/ORDER BY x DESC LIMIT 1/CASE/agregasyonlu CTE) → False.
+- gözlem `status=OK` kalır; sorgu çalışmıştır ve önizleme keşif için kullanılabilir;
 
-- tests/lakehouse/test_sql_[tool.py](http://tool.py): çok satırlık bir tablo dökümünün summary teslimini doğrulamadığı; G14 tipi tek satırlık hedefli okumanın hâlâ doğruladığı (bu, eski planın atlayıp bu denetimin eklediği regresyon koruması); filtreli/agregasyonlu sorgunun hâlâ doğruladığı; başarısız JOIN'in ardından çok satırlık tablo dökümünün adımı kapatmadığı (G13:3'ün yapısını sabitleyen test).
+- `verified_answer_tr=None` olur ve hiçbir `VerifiedClaimRef` üretilmez;
 
-Faz 3 doğrulama: tam pytest. Faz 2 tamamlanıp birleştirilmeden Faz 3'ü canlı ortamda ölçme — sırasıyla birleştirilmemiş hâlde ölçmek, Faz 2'nin G14 kazanımını Faz 3'ün maskeleyip maskelemediğini ayırt edilemez kılar.
+- `warnings_tr` içine "çok satırlı filtresiz SQL önizlemesi teslim kanıtı sayılmadı; filtre, hesaplama, agregasyon veya hedefli seçim yapın" anlamında genel bir düzeltme ipucu eklenir;
 
----
+- adım `completed_step_ids` içinde görünür ama gerçek teslim üretmediği için `closed_step_ids` içine girmez; aynı plan adımı düzeltilmiş SQL ile yeniden çalıştırılabilir.
 
-FAZ 4 — EVDS/BDDK canlı kapsamı ↔ T01 envanteri
+Güncel `compute_deliverable_statuses` semantiğinde bu gözlem teslimi `pending` değil, **`failed`** yapar (`OK` çalıştı ama gereken çıktı türünü üretmedi). Eski planın "teslim pending kalır" iddiası merge sonrası kodla yanlıştı. Bu durum terminal başarı sağlamaz; aynı açık adımın sonraki başarılı, kanıt taşıyan gözlemi teslimi `verified` yapabilir.
 
-Tamamen bağımsız, canlı model maliyeti yok.
+`preserve_current_table=true` yolu değişmez: onun teslimi özet cümlesiyle değil, parent-preservation kontrolünden geçen yayımlanmış tablo artifact'iyle doğrulanır. Kullanıcı gerçekten ham satırları tablo olarak istiyorsa doğru sözleşme `table` teslimi/artifact yoludur; filtresiz önizlemeyi `summary` diye kapatmak değildir.
 
-4.1 Önce: bedava tutarsızlık düzeltmesi (doğrulandı)
+3.3 Parse-tree taşıma — kapsamı daraltılmış performans/uyum düzeltmesi
 
-config/data/coverage.v1.json'daki priority_demo_series (6 id) ile katalogdaki gerçek id'ler:
+Merge sonrası aynı sorgu güncel akışta birden fazla kez parse ediliyor: `verify_sql_execution` politika ağacını alıyor, `execute_sql` yeniden doğruluyor, executor JOIN ve belirsiz hücre kontrolleri için tekrar parse ediyor. Doğruluk düzeltmesi sırasında yeni bir parse daha ekleme.
 
-┌────────────────────────────────┬────────────────────────────────────────────────────────────────┐
+- `VerifiedSqlResult` model-yüzlü olmayan `tree: exp.Select` alanını taşısın; `verify_sql_execution` zaten ürettiği doğrulanmış ağacı buraya koysun.
 
-│        coverage.v1.json        │                      gerçek katalog id'si                      │
+- `_sql_outcome`, boş JOIN kontrolü, `_uncertain_cells_used` ve yeni passthrough sınıflandırıcısı için `call.verified.tree` kullansın.
 
-├────────────────────────────────┼────────────────────────────────────────────────────────────────┤
+- `execute_sql` içindeki ikinci politika doğrulamasını ve `_check_offset_window_keys` parse'ını bu fazda kaldırmak zorunlu değildir. Bunları kaldırmak public yürütme sınırının "her doğrudan çağrıda doğrula" garantisini etkiler; ayrı refactor ve ayrı test ister. Eski planın "üç parse'ı aynı değişiklikte tek parse'a indir" önerisi bu nedenle çıkarıldı.
 
-│ bddk.housing_credit.monthly    │ bddk.housing_loans.month_end                                   │
+3.4 Regresyon testleri
 
-├────────────────────────────────┼────────────────────────────────────────────────────────────────┤
+`tests/lakehouse/test_sql_policy.py` veya yeni, dar bir `tests/verification/test_sql_evidence.py` içinde tablo güdümlü sınıflandırıcı testleri:
 
-│ [bddk.total](http://bddk.total)_credit.weekly       │ ✅ zaten doğru                                                 │
+- çok satırlı `SELECT * FROM t1`, `SELECT * FROM t1 LIMIT 10`, `SELECT a, b FROM t1`, `SELECT a AS x FROM t1`, yalnız `ORDER BY` → `True`;
 
-├────────────────────────────────┼────────────────────────────────────────────────────────────────┤
+- aynı düz sorgunun tek satırlık sonucu → `False`;
 
-│ bddk.finturk.credits.quarterly │ [finturk.credits.total](http://finturk.credits.total)_cash (ayrı isim uzayı — bddk. öneki yok) │
+- `WHERE`, `JOIN`, `COUNT/SUM`, `GROUP BY`, `DISTINCT`, `LAG`, aritmetik, `CASE`, `CAST`, `ORDER BY ... LIMIT`, hesaplamalı CTE/alt sorgu → `False`;
 
-├────────────────────────────────┼────────────────────────────────────────────────────────────────┤
+- yalnız passthrough yapan CTE/alt sorgu ve çok satırlı sonuç → `True`.
 
-│ evds.housing_loan_rate.weekly  │ evds.housing_loan_rate                                         │
+`tests/lakehouse/test_sql_tool.py` ve ajan sınırında:
 
-├────────────────────────────────┼────────────────────────────────────────────────────────────────┤
+- çok satırlı ham döküm `OK` olur fakat `verified_answer_tr` üretmez, uyarı verir ve summary teslimini doğrulamaz;
 
-│ [evds.house](http://evds.house)_price_index.monthly │ evds.housing_price_index                                       │
+- aynı açık SQL adımının ardından agregasyonlu/filtreli tekrar teslimi doğrular ve adımı kapatır;
 
-├────────────────────────────────┼────────────────────────────────────────────────────────────────┤
+- G14 biçimindeki tek satırlık belge alanı okuması doğrulanmaya devam eder;
 
-│ evds.usd_try.daily             │ evds.usd_try.buying                                            │
+- mevcut çok satırlı hesaplanmış sonuç testi (`period, artis`) doğrulanmaya devam eder;
 
-└────────────────────────────────┴────────────────────────────────────────────────────────────────┘
+- `preserve_current_table=true` tablo üretimi etkilenmez.
 
-coverage.v1.json'u düzelt. Kalıcı koruma: test_priority_demo_series_all_exist_in_the_loaded_catalog — load_catalog(ROOT) id kümesiyle priority_demo_series'in kesişimi tam olmalı.
-
-4.2 Karşılaştırma modülü — mevcut resume mantığını sarmala, yeniden yazma
-
-Denetimde bulunan tasarım hatası (B-12): sync_full_inventory (evds.py:241) zaten manifest'ten yeniden kurma yolunu içeriyor (evds.py:259-263,280-283,292-295 *completed*chunk_content) ve http_send enjekte edilebilir (evds.py:250). Sıfırdan bir inventory_series_from_manifests yazmak sayfalama/dedup mantığını (evds.py:288-321) çiftler ve drift riski doğurur.
-
-- Yeni src/peanottsmor/ingestion/coverage_[report.py](http://report.py):
-
-  - inventory_series_from_manifests(repo_root, *, dataset_id) = sync_full_inventory(resume=True, http_send=_refuse_network) ince sarmalayıcısı (ağa hiç çıkmayan bir http_send enjekte ederek yalnız diskteki tamamlanmış chunk'ları okur). Sıfır yeni mantık, drift imkânsız.
-
-  - compare_catalog_to_inventory(catalog, inventory) — SeriesMeta.source_series_code == InventorySeries.code join. CoverageComparison: catalog_codes_missing_from_inventory, inventory_only_count, by_source_counts, priority_demo_series_resolution, coverage_window_gaps.
-
-  - (denetimde eklendi, B-11, kritik): CoverageComparison'a zorunlu bir inventory_status: Literal["unavailable","partial","complete"] alanı. Bugün data/manifests/ingestion/ altında envanter manifesti yok (tek manifest var, o da family=None, dataset_id='d02_housing_loan_rate' — envanter değil). Bu durumda inventory_series_from_manifests boş küme döner ve karşılaştırma "53 katalog kodunun tamamı envanterde yok" gibi anlamsız bir sonuç üretir. Envanter manifesti yoksa karşılaştırma üretilmesin; inventory_status="unavailable" ile erken dönülsün. Bu, deponun her yerinde uygulanan "ölçmediğini ölçtüm sanma" disiplininin ([deliverables.py](http://deliverables.py), coverage.v1.json:target_window.note) aynısı — key gelmeden açık madde 4 "kapandı" sayılmamalı.
-
-- Yeni scripts/compare_coverage_[inventory.py](http://inventory.py) (ince kabuk, ~80 satır): PEANOTTSMOR_LIVE_EVDS=1 + EVDS_API_KEY opt-in → canlı sync_full_inventory; --from-manifests (varsayılan) → yukarıdaki sarmalayıcı, inventory_status doğru raporlanır. Çıktı runtime/coverage/inventory_comparison.json (config/ altına asla yazma). Anahtar çıktıya asla yazılmaz. scripts/[README.md](http://README.md)'ye bir satır ekle.
-
-4.3 coverage.v1.json durum testi — muhtemelen gereksiz, denetimde çelişki bulundu
-
-(denetimde bulundu, B-10): Eski planın 4.3'ü (tests/ingestion/test_ingestion_pipeline.py:341-347'nin gevşetilmesi) 4.2 ile çelişiyor: script config/ altına hiç yazmıyorsa, coverage.v1.json:inventory_ref.status zaten "not_run" kalır ve testin gevşetilmesine gerek yoktur. Ayrıca önerilen korumanın bağladığı alan (real_published_window, coverage["sources"] altında, kaynak başına yayın penceresi) inventory_ref (EVDS seri envanteri durumu) ile aynı şey değil — envanter senkronu bir kaynağın yayın penceresini ölçmez.
-
-- Bu maddeyi plandan çıkar. coverage.v1.json, script tarafından yazılmıyor; script kendi inventory_status'unu kendi çıktısında taşıyor (4.2). Elle güncelleme gerekirse (gerçek key gelip gerçek bir senkron yapıldığında) o ayrı, insan kararlı bir adım — bu planın kapsamında değil.
-
-Yeni testler: test_manifest_rebuilt_inventory_matches_the_live_sync_result (sahte http_send ile, tests/ingestion/test_ingestion_pipeline.py:141,175 kalıbı); test_missing_inventory_manifest_reports_unavailable_not_empty (B-11'i sabitleyen test — en kritik); test_catalog_codes_absent_from_the_inventory_are_reported; test_priority_demo_series_resolution_names_every_id; test_comparison_never_writes_under_config; test_live_mode_is_refused_without_the_opt_in_variable.
-
-Faz 4 doğrulama: tam pytest; python scripts/compare_coverage_[inventory.py](http://inventory.py) --from-manifests çalıştırıldığında bugünkü durumda inventory_status="unavailable" dönmesi beklenir (bu doğru davranıştır, hata değil); key geldiğinde PEANOTTSMOR_LIVE_EVDS=1 EVDS_API_KEY=... python scripts/compare_coverage_[inventory.py](http://inventory.py).
+Faz 3 doğrulama: önce SQL/verification/agent odaklı testler, sonra `.venv/bin/python -m pytest -q -p no:cacheprovider`. Canlı model ölçümü ancak kullanıcı açıkça canlı çalıştırmayı istediğinde, Faz 1–3 birlikte mevcutken yapılır; beklenen etki bazı eski sahte-OK sonuçların dürüst `INCONCLUSIVE` sonucuna dönmesidir.
 
 ---
 
-Sıralama ve genel doğrulama (denetimde düzeltildi)
+FAZ 4 — EVDS/BDDK kapsam–envanter tutarlılık raporu
 
-Faz 1.1 (kind/produces map)         ← en yüksek ölçülmüş kaldıraç, tek başına landing edilebilir
+2026-09-22 yeniden denetim kararı: **Eski Faz 4 büyük ölçüde geçersiz; hedefin önemli kısmı merge'lerle zaten uygulanmış.** Kalan iş canlı envanteri yeniden çekmek değil, mevcut T01 artifact'leri ile katalog/kapsam beyanı arasındaki drift'i çevrimdışı ve dürüst biçimde raporlamaktır. Bu faz Faz 3'ten tamamen bağımsızdır ve canlı model maliyeti yoktur.
 
-Faz 1.2 (closed/completed plumbing + outputs_for backfill)
+Güncel durumun doğrulanmış kanıtları:
 
-Faz 1.3 → 1.4 → 1.5 (zarf, parse_error, menü field-for-field — aynı dosyalara dokunduğu için bu sırayla)
+- `234f712` ile `config/data/coverage.v1.json` gerçek canlı ölçümlerle güncellenmiş; `inventory_ref.status="complete"`, EVDS seri sayısı 53.985 ve kaynak bazlı gerçek yayın pencereleri kaydedilmiş.
 
-   ↓ tam pytest
+- `priority_demo_series` güncel katalog kimliklerine çevrilmiş ve `tests/ingestion/test_ingestion_pipeline.py::test_priority_demo_series_are_registered` kalıcı korumayı zaten sağlıyor. Eski 4.1'i yeniden uygulama.
 
-Faz 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → (opsiyonel 2.7)   [bağımsız, Faz 1'den sonra da önce de yapılabilir]
+- Yeni kanonik snapshot hatları `src/peanottsmor/ingestion/evds_inventory.py` ve `bddk_inventory.py`. Yerel tam veri paketinde `data/catalog/evds_source_inventory.csv` + manifest (53.985 satır) ve `bddk_source_inventory.csv` + manifest (916 satır) mevcut. Bu dosyalar `.gitignore` altında veri paketi artifact'idir; temiz klonda bulunmamaları olağandır.
 
-   ↓ tam pytest + --only G14:1
+- Eski planın `ingestion/evds.py::sync_full_inventory` manifestlerini yeniden oynatarak rapor üretme önerisi artık yanlış katmana bağlıdır. O yol eski raw sayfalı sync hattıdır; bugünkü karşılaştırma kanonik, checksum'lı CSV snapshot'larını okumalıdır.
 
-Faz 3   [Faz 2 TAMAMLANDIKTAN SONRA — bağımsız değil, B-9 çelişkisi nedeniyle]
+- Güncel katalogda denetim anında 15 EVDS kaydının 15'i de `source_series_code` ile EVDS envanterinde bulundu. BDDK tarafında yeni edinilmiş seriler `inventory_id` kökenini taşırken eski day1/full_v1 satırlarının bir kısmı boş veya `BultenAylik/...`/`FinTurk/...` gibi sembolik kod taşır. Bunları "envanterde eksik" diye saymak yanlış negatif üretir; **eşleştirilemeyen** ile **açık kimliği envanterde bulunmayan** ayrı durumlar olmalıdır.
 
-   ↓ tam pytest
+4.1 Salt-okunur snapshot doğrulayıcı
 
-Faz 4   [tamamen bağımsız, herhangi bir sırada yapılabilir]
+Yeni `src/peanottsmor/ingestion/coverage_report.py` içinde typed sınırlar ekle:
 
-Her fazın sonunda .venv/bin/python -m pytest -q -p no:cacheprovider tam paket geçmeden sonrakine geçilmez.
+- `InventoryAudit`: `source_id`, `status: Literal["unavailable", "invalid", "complete"]`, `snapshot_id`, `row_count`, `manifest_path`, `inventory_path`, `warnings`.
 
-Canlı doğrulama (pahalı, en sona, Faz 1+2+3 birleştikten sonra): varyans yüksek (önceki 6 koşu: 23–29/36), tek koşu yetmez — en az iki tam koşu alınıp t03_summary.json'daki final_status_ok_rate/json_error_count_total/argument_error_count_total önceki koşularla karşılaştırılmalı. Faz 1'in etkisi plan_invalid/plan_step_mismatch/json_error_count_total düşüşünde, Faz 2'ninki G14'ün 0/3'ten çıkmasında, Faz 3'ünki sahte-OK'ların gerçek INCONCLUSIVE'e dönmesinde görülür (bu faz kısa vadede toplam OK sayısını düşürebilir — beklenen). %90 hedefine bu plan tek başına ulaşmaz (yukarıdaki "dürüst kapsam beyanı"na bakın); kalan 7 hata kategorisi ayrı bir iş kalemi olarak açık bırakılmalı. Faz 4 canlı doğrulaması modelden bağımsız, ayrı koşulur.
+- `CoverageComparison`: iki kaynak denetimi, katalog eşleşme sayıları, `catalog_missing_from_inventory`, `catalog_unlinked_to_inventory`, `inventory_only_count`, `priority_demo_series_resolution` ve `coverage_claims`.
+
+Her kaynak için kendi modülündeki `INVENTORY_PATH`/`MANIFEST_PATH` sabitlerini kullan. Okuyucu:
+
+- dosya veya manifest yoksa `unavailable` döndürsün; boş envanter gibi davranmasın;
+
+- manifestteki inventory path, SHA-256 ve `row_count` değerlerini gerçek CSV ile doğrulasın;
+
+- CSV'deki her `metadata_snapshot_id` değerinin manifest `snapshot_id` ile aynı olduğunu doğrulasın;
+
+- checksum/satır/snapshot uyuşmazlığında `invalid` döndürsün ve bu veriyi katalog karşılaştırmasına sokmasın;
+
+- hiçbir durumda ağ çağrısı yapmasın veya `config/` altında dosya değiştirmesin.
+
+`coverage.v1.json` içindeki `inventory_ref.status="complete"` ölçülmüş veri paketine ait kalıcı bir beyan, yerel dosyanın bu klonda bulunduğu iddiası değildir. Rapor `configured_status` ile `local_artifact_status` değerlerini ayrı göstermeli; temiz klondaki `unavailable`, config'i otomatik olarak geriye yazmamalıdır.
+
+4.2 Kaynağa özgü, muhafazakâr katalog eşleştirmesi
+
+`load_catalog(repo_root)` çıktısını yalnız açık ve yeniden üretilebilir bağlarla eşleştir:
+
+- EVDS: dolu `SeriesMeta.source_series_code` ↔ envanter `series_code` birebir eşleşmesi.
+
+- BDDK acquired serileri: katalog `series_id`, envanterde gerçekten bulunan bir `inventory_id` ile aynıysa veya `inventory_id + "."` önekiyle başlıyorsa eşleşme. Bu, mevcut backfill/publish sözleşmesinin ürettiği kimliktir; `notes` metninden regex ile kimlik çıkarma.
+
+- Diğer BDDK kayıtları: `source_series_code` açık sayısal kalem kodları taşıyorsa bunları envanter `item_code` alanındaki virgülle ayrılmış kodlarla karşılaştır. Boş veya sembolik (`BultenAylik/...`, `BultenHaftalik/...`, `FinTurk/...`) kodları tahmin ederek bağlama; `catalog_unlinked_to_inventory` altında raporla.
+
+- Yalnız açık bir EVDS kodu, BDDK inventory-id'si veya ayrıştırılabilir BDDK kalem kodu bulunup snapshot'ta yoksa `catalog_missing_from_inventory` say. Eşleştirilemeyen legacy kayıtlar eksik sayılmaz.
+
+Rapor sayıları kaynak ve BDDK ailesi (`monthly`, `weekly`, `finturk`) bazında ayırsın. `priority_demo_series` ve `priority_demo_gaps[].available` kimliklerinin yüklü katalogda çözülmesini de raporlasın; mevcut testin yaptığını değiştirmesin, makine-okunur çıktıda görünür kılsın.
+
+4.3 Coverage beyanı ile karşılaştırma ve CLI
+
+`coverage.v1.json` yeniden hesaplanıp otomatik yazılmayacak. Rapor:
+
+- EVDS `inventory_ref.series_count` değerini geçerli yerel EVDS manifest satır sayısıyla karşılaştırsın;
+
+- her `sources[]` kaydı için `discovered/downloaded/normalized/analysis_ready`, gerçek yayın penceresi ve `measured` sayaçlarını aynen `coverage_claims` altında taşısın;
+
+- envanter keşfi, Silver'a indirme/normalizasyon ve kataloğa kabul sayılarını aynı şey gibi toplamasın; bunları ayrı funnel aşamaları olarak sunsun;
+
+- config beyanı ile doğrulanmış yerel artifact farklıysa drift uyarısı üretsin, config'i kendisi düzeltmesin.
+
+Yeni `scripts/compare_coverage_inventory.py` yalnız ince CLI kabuğu olsun. Varsayılan davranış ağsız denetimi JSON olarak stdout'a yazmak; opsiyonel `--output runtime/coverage/inventory_comparison.json` yalnız `runtime/` altına yazmak. Canlı fetch modu ekleme: snapshot yenileme zaten `python -m peanottsmor.ingestion.evds_inventory` ve `python -m peanottsmor.ingestion.bddk_inventory` yollarının sorumluluğudur ve ancak açık kullanıcı talebiyle çalıştırılır. `scripts/README.md` mevcut dosyada bu ayrımı kısaca belgelendir.
+
+4.4 Testler ve kabul
+
+Testler yalnız `tmp_path` altındaki küçük CSV/manifest fixture'larını kullansın; git dışı tam veri paketine veya ağa bağımlı olmasın:
+
+- geçerli manifest + CSV → `complete`; eksik çift → `unavailable`; checksum, satır sayısı veya snapshot id uyuşmazlığı → `invalid`;
+
+- EVDS exact kod eşleşmesi ve gerçekten eksik kod ayrımı;
+
+- BDDK acquired inventory-id eşleşmesi, sayısal kalem kodu eşleşmesi ve legacy sembolik kodun `unlinked` kalması;
+
+- `unlinked` kayıtların `missing` sayılmaması;
+
+- priority demo kimliklerinin raporda tek tek görünmesi;
+
+- config/local count drift uyarısı ve hiçbir testte `config/` altına yazılmaması;
+
+- CLI varsayılanının yalnız stdout üretmesi, `--output` hedefinin `runtime/` dışına çıkmayı reddetmesi.
+
+Faz 4 doğrulama: odaklı ingestion/script testleri, ardından `.venv/bin/python -m pytest -q -p no:cacheprovider`. Tam veri paketi mevcutsa ayrıca ağsız `python scripts/compare_coverage_inventory.py` çalıştırılır; kabul, iki snapshot'ın manifestleriyle tutarlı raporlanması ve gerçek drift varsa bunun açıkça listelenmesidir. Sabit 53.985/916 sayılarını teste gömme; snapshot yenilendiğinde manifest gerçeği belirler.
+
+---
+
+Sıralama ve genel doğrulama (2026-09-22 yeniden denetimi)
+
+Faz 1 ve Faz 2 uygulanmış durumdadır (`2b0d559` ve sonraki merge düzeltmeleri). Bu plan onları yeniden açmaz; yalnız Faz 3 testlerinde tek satırlık G14 davranışı regresyon korumasıdır.
+
+Faz 3.1 → 3.2 → 3.3 → 3.4
+
+   ↓ odaklı testler + tam pytest
+
+Faz 4.1 → 4.2 → 4.3 → 4.4   [Faz 3'ten bağımsız; ayrı commit olarak geliştirilebilir]
+
+   ↓ odaklı testler + tam pytest + mevcut veri paketiyle ağsız rapor
+
+Her fazın sonunda `.venv/bin/python -m pytest -q -p no:cacheprovider` tam paket geçmeden faz tamamlanmış sayılmaz. Çalışma ağacındaki çözülmemiş merge ve kullanıcı değişiklikleri korunur; Faz 3/4 commitleri bunlarla karıştırılmaz.
+
+Canlı doğrulama pahalı ve opt-in'dir. Kullanıcı açıkça istediğinde, Faz 1–3 birlikte mevcutken en az iki tam T03 koşusu alınır ve `t03_summary.json` içindeki `final_status_ok_rate`, `json_error_count_total` ve `argument_error_count_total` önceki koşularla karşılaştırılır. Faz 3 kısa vadede toplam OK oranını düşürebilir; amaç filtresiz keşif dökümünü doğrulanmış cevap sayan sahte-OK'ları kaldırmaktır. Faz 4 canlı modelden bağımsızdır; varsayılan doğrulaması tamamen çevrimdışıdır.
 
 Kritik dosyalar
 
@@ -284,6 +342,6 @@ Kritik dosyalar
 
 - src/peanottsmor/web/[ocr.py](http://ocr.py), tools/[document.py](http://document.py), tools/web_[url.py](http://url.py), web/[parsers.py](http://parsers.py) (Faz 2)
 
-- src/peanottsmor/lakehouse/[sql.py](http://sql.py), agent/[executor.py](http://executor.py), agent/[deliverables.py](http://deliverables.py) (Faz 3)
+- `src/peanottsmor/verification/sql.py`, `agent/executor.py`, `agent/deliverables.py`, `agent/loop.py`, `tests/lakehouse/test_sql_policy.py`, `tests/lakehouse/test_sql_tool.py` (Faz 3)
 
-- src/peanottsmor/ingestion/[evds.py](http://evds.py), ingestion/[sync.py](http://sync.py), catalog/[loader.py](http://loader.py), yeni ingestion/coverage_[report.py](http://report.py), yeni scripts/compare_coverage_[inventory.py](http://inventory.py), config/data/coverage.v1.json (Faz 4)
+- `src/peanottsmor/ingestion/evds_inventory.py`, `ingestion/bddk_inventory.py`, yeni `ingestion/coverage_report.py`, `catalog/loader.py`, yeni `scripts/compare_coverage_inventory.py`, `scripts/README.md`, `config/data/coverage.v1.json`, ingestion testleri (Faz 4; config salt okunur girdi)
