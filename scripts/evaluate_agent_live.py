@@ -56,7 +56,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from peanottsmor.agent.catalogue import ready_series_catalogue
 from peanottsmor.agent.contracts import AgentAction, AgentBudget, AnswerAgentAction, TOOL_ACTION_NAMES
 from peanottsmor.agent.loop import AgentRunResult, run_agent
 from peanottsmor.agent.planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
@@ -645,9 +644,7 @@ def run_one(
         if dry_run:
             planner: AgentPlanner = _ImmediateStopPlanner()
         else:
-            planner = _MetricsPlanner(
-                run_settings, series_catalogue=ready_series_catalogue(repo_root)
-            )
+            planner = _MetricsPlanner(run_settings)
 
         started = time.perf_counter()
         try:
