@@ -25,6 +25,9 @@ dependencies = [
     # node/function allow-list) are both exercised by tests/lakehouse/test_sql_policy.py.
     "duckdb==1.5.5",
     "sqlglot==26.33.0",
+    # `catalog/matching.py` (Goal_Uygulama_Plani.md T04.1): Turkish stems for
+    # series resolution. There is no literal fallback, so it is core.
+    "snowballstemmer>=2.2",
 ]
 
 [project.optional-dependencies]

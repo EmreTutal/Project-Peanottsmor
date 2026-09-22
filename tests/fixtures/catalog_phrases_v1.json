@@ -55,6 +55,6 @@
   {"id": "N04", "group": "none", "phrase": "asgari ücret", "category": "none"},
   {"id": "N05", "group": "none", "phrase": "otomobil satışları", "category": "none"}
  ],
- "known_false_exact": ["S09", "S12", "M02", "V03", "V04", "V06", "D02", "D04"],
- "known_unexpected_none": ["S02", "S03", "S04", "S06", "S07", "S08", "S10", "S11", "Y01", "Y02", "Y04", "R01", "V08"]
+ "known_false_exact": ["M02", "V06"],
+ "known_unexpected_none": ["Y01", "Y02", "Y04", "V08"]
 }

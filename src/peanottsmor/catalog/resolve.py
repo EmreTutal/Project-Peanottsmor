@@ -21,84 +21,173 @@ cheap, and picking one silently is how a plausible wrong series gets published.
 from __future__ import annotations
 
 import hashlib
-import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from ..contracts import CatalogStatus, SeriesCandidate, SeriesMeta, SeriesResolution
+from .matching import PARENTHETICAL, Intent, SeriesMatching, Token, fold, load_series_matching
 
 if TYPE_CHECKING:
     from .bank_groups import BankGroupVocabulary
 
-#: Turkish letters that must fold before any other comparison. `I`/`İ` are the
-#: pair that breaks naive `.lower()`, so they are handled before it runs.
-_PRE_LOWER = str.maketrans({"İ": "i", "I": "ı"})
-_FOLD = str.maketrans(
-    {
-        "ı": "i",
-        "ş": "s",
-        "ğ": "g",
-        "ü": "u",
-        "ö": "o",
-        "ç": "c",
-        "â": "a",
-        "î": "i",
-        "û": "u",
-    }
-)
-_NON_WORD = re.compile(r"[^0-9a-z]+")
-#: Parenthetical text in a reviewed series name is a qualifier or an exclusion,
-#: never the thing the series is. Counting it as evidence inverts its meaning:
-#: "Tuketici kredileri toplam (kredi kartlari haric)" would otherwise match a
-#: question about credit cards on the strength of the words excluding them.
-_PARENTHETICAL = re.compile(r"\([^)]*\)")
+__all__ = ["fold", "rank_series", "resolve_series", "usable_series"]
 
 #: An alias match is worth more than a name overlap of the same size: the alias
 #: file was written for matching, the series name was written for a human.
+#: A stem match weighs the same as a literal one; the difference is recorded in
+#: `why_matched`, never in the score, so it cannot break a tie that keeps a
+#: phrase `ambiguous` (Goal_Uygulama_Plani.md T04.1).
 _ALIAS_WEIGHT = 1.0
 _NAME_WEIGHT = 0.5
 #: One shared generic word ("konut", "toplam") is not grounding.
 _MIN_NAME_OVERLAP = 2
+#: How many scored series a qualifier or dimension refusal shows.
+_NEAR_UNSATISFIED = 5
 
 
-def fold(text: str) -> str:
-    """Normalise Turkish text to the form aliases are stored in."""
+def _distinct(tokens: tuple[Token, ...]) -> tuple[Token, ...]:
+    seen: dict[str, Token] = {}
+    for token in tokens:
+        seen.setdefault(token.literal, token)
+    return tuple(seen.values())
 
-    lowered = text.translate(_PRE_LOWER).lower().translate(_FOLD)
-    return _NON_WORD.sub(" ", lowered).strip()
+
+def _find(token: Token, phrase: tuple[Token, ...], matching: SeriesMatching) -> Token | None:
+    """The phrase word `token` matches, preferring the literal one."""
+
+    for candidate in phrase:
+        if candidate.literal == token.literal:
+            return candidate
+    for candidate in phrase:
+        if matching.matches(candidate, token):
+            return candidate
+    return None
 
 
-def _tokens(text: str) -> frozenset[str]:
-    return frozenset(fold(text).split())
+def _pairs(pairs: list[str]) -> str:
+    return f" ({', '.join(pairs)})" if pairs else ""
 
 
 def _score(
     series: SeriesMeta,
-    phrase_tokens: frozenset[str],
+    phrase: tuple[Token, ...],
+    matching: SeriesMatching,
     text: Callable[[str], str] | None = None,
 ) -> tuple[float, str]:
     """Best evidence that `series` is what the phrase named, and why.
 
-    `text`, when given, rewrites each alias and the name before comparison
-    (the bank-group path takes the series' own group label out of them).
+    `phrase` holds distinct phrase words. `text`, when given, rewrites each
+    alias and the name before comparison (the bank-group path takes the
+    series' own group label out of them).
     """
 
     view = text or (lambda value: value)
-    best = (0.0, "")
+    # (score, all literal, reason): at an equal score a literal reason is shown.
+    best: tuple[float, bool, str] = (0.0, False, "")
     for alias in series.aliases:
-        alias_tokens = _tokens(view(alias))
+        alias_tokens = _distinct(matching.text_tokens(view(alias), series.name_tr))
+        if not alias_tokens:
+            continue
         # Every word of the alias must appear. A partial alias hit is not a hit:
         # "ipotekli konut satisi" must not match on "konut satisi" alone, or the
         # narrower series would never win against the broader one.
-        if alias_tokens and alias_tokens <= phrase_tokens:
-            best = max(best, (_ALIAS_WEIGHT * len(alias_tokens), f"esanlamli: {alias}"))
-    overlap = _tokens(view(_PARENTHETICAL.sub(" ", series.name_tr))) & phrase_tokens
-    if len(overlap) >= _MIN_NAME_OVERLAP:
-        best = max(
-            best,
-            (_NAME_WEIGHT * len(overlap), f"ad ortusmesi: {' '.join(sorted(overlap))}"),
+        pairs: list[str] = []
+        for token in alias_tokens:
+            hit = _find(token, phrase, matching)
+            if hit is None:
+                break
+            if hit.literal != token.literal:
+                pairs.append(f"{hit.literal}->{token.literal}")
+        else:
+            why = f"kok esanlamli: {alias}{_pairs(pairs)}" if pairs else f"esanlamli: {alias}"
+            best = max(best, (_ALIAS_WEIGHT * len(alias_tokens), not pairs, why))
+
+    name_tokens = _distinct(
+        matching.text_tokens(view(PARENTHETICAL.sub(" ", series.name_tr)), series.name_tr)
+    )
+    # One phrase word counts for one name word only ("kredisi" against a name
+    # holding both "kredi" and "krediler"). Literal pairs are taken first, so a
+    # stem pair never claims a phrase word a literal pair needed.
+    shared: list[str] = []
+    pairs = []
+    free = list(phrase)
+    for literal_pass in (True, False):
+        for token in name_tokens:
+            if token.literal in shared:
+                continue
+            hit = next(
+                (
+                    candidate
+                    for candidate in free
+                    if (candidate.literal == token.literal)
+                    or (not literal_pass and matching.matches(candidate, token))
+                ),
+                None,
+            )
+            if hit is None:
+                continue
+            free.remove(hit)
+            shared.append(token.literal)
+            if hit.literal != token.literal:
+                pairs.append(f"{hit.literal}->{token.literal}")
+    overlap = len(shared)
+    if overlap >= _MIN_NAME_OVERLAP:
+        words = " ".join(sorted(shared))
+        why = (
+            f"kok ad ortusmesi: {words}{_pairs(pairs)}" if pairs else f"ad ortusmesi: {words}"
         )
-    return best
+        best = max(best, (_NAME_WEIGHT * overlap, not pairs, why))
+    return best[0], best[2]
+
+
+def _gate(
+    scored: list[tuple[SeriesMeta, float, str]],
+    intents: tuple[Intent, ...],
+    matching: SeriesMatching,
+) -> tuple[list[tuple[SeriesMeta, float, str]], str | None]:
+    """Only series that satisfy every qualifier and dimension may win.
+
+    Stemming makes subset matches stronger, and a subset match that leaves a
+    calculation ("oranı", "reel") or a dimension ("TL", "kısa vadeli") of the
+    phrase unanswered is a plausible wrong series. When no scored series
+    satisfies them, the verdict is `none` with the reason, never the stock or
+    the undivided total the phrase was built on.
+    """
+
+    if not intents or not scored:
+        return scored, None
+    eligible = [
+        item for item in scored if all(matching.satisfies(item[0], intent) for intent in intents)
+    ]
+    if eligible:
+        return eligible, None
+    unmet = [
+        intent
+        for intent in intents
+        if not any(matching.satisfies(item[0], intent) for item in scored)
+    ] or list(intents)
+    qualifiers = [intent.label_tr for intent in unmet if intent.kind == "qualifier"]
+    if qualifiers:
+        return [], (
+            f"Ifade dogrudan bir seri degil, turetme gerektiriyor ({', '.join(qualifiers)}); "
+            "gosterilen seriler yalniz bilesen olabilir"
+        )
+    labels = ", ".join(intent.label_tr for intent in unmet)
+    return [], f"Sorgudaki boyutu ({labels}) tasiyan kayitli seri yok"
+
+
+def _refuse_unsatisfied(
+    scored: list[tuple[SeriesMeta, float, str]], reason: str, digest: str
+) -> SeriesResolution:
+    near = sorted(scored, key=lambda item: (-item[1], not item[0].status.usable, item[0].series_id))
+    return SeriesResolution(
+        verdict="none",
+        phrase_sha256=digest,
+        candidates=tuple(
+            _candidate(series, score, why) for series, score, why in near[:_NEAR_UNSATISFIED]
+        ),
+        reason_tr=reason,
+    )
 
 
 def _covers(series: SeriesMeta, period: tuple[str, str]) -> bool:
@@ -141,24 +230,31 @@ def resolve_series(
     catalog: tuple[SeriesMeta, ...],
     period: tuple[str, str] | None = None,
     bank_groups: "BankGroupVocabulary | None" = None,
+    matching: SeriesMatching | None = None,
 ) -> SeriesResolution:
     """Resolve `phrase` against the catalog.
 
     `exact` means one usable series won outright. `ambiguous` means several did
     and the user has to say which. `blocked` means the best match is registered
     but a reviewer ruled it out, or it does not cover the requested months.
-    `none` means nothing matched at all.
+    `none` means nothing matched at all, or nothing matched that carries the
+    calculation or dimension the phrase asked for.
+
+    `matching` defaults to the reviewed `config/catalog/series_matching.v1.json`.
 
     A blocked sibling stays in `candidates` even when the verdict is `exact`, so
     the trace shows what was considered and set aside, not only what won.
     """
 
     digest = hashlib.sha256(fold(phrase).encode("utf-8")).hexdigest()
-    phrase_tokens = _tokens(phrase)
+    matching = matching or load_series_matching()
+    all_tokens = matching.phrase_tokens(phrase)
+    phrase_tokens = _distinct(all_tokens)
+    intents = matching.intents(all_tokens)
     scored = [
         (series, score, why)
         for series in catalog
-        for score, why in (_score(series, phrase_tokens),)
+        for score, why in (_score(series, phrase_tokens, matching),)
         if score > 0
     ]
     if bank_groups is not None:
@@ -166,14 +262,29 @@ def resolve_series(
         if mention.groups:
             return _resolve_for_groups(
                 mention.groups,
-                mention.content_tokens,
+                _content(phrase_tokens, mention.content_tokens),
                 scored,
                 catalog=catalog,
                 period=period,
                 digest=digest,
                 bank_groups=bank_groups,
+                matching=matching,
+                intents=intents,
             )
-    return _conclude(scored, period=period, digest=digest)
+    eligible, unmet = _gate(scored, intents, matching)
+    if unmet is not None:
+        return _refuse_unsatisfied(scored, unmet, digest)
+    return _conclude(eligible, period=period, digest=digest)
+
+
+def _content(phrase: tuple[Token, ...], content_literals: frozenset[str]) -> tuple[Token, ...]:
+    """The phrase words left once the bank-group words are taken out.
+
+    The detector works on folded words; the tokens keep the phrase's own
+    Turkish spelling, so the words left are stemmed as the user wrote them.
+    """
+
+    return tuple(token for token in phrase if token.literal in content_literals)
 
 
 def _conclude(
@@ -252,13 +363,15 @@ _NEAR_WITHOUT_GROUP = 3
 
 def _resolve_for_groups(
     groups: tuple[str, ...],
-    content_tokens: frozenset[str],
+    content_tokens: tuple[Token, ...],
     unfiltered: list[tuple[SeriesMeta, float, str]],
     *,
     catalog: tuple[SeriesMeta, ...],
     period: tuple[str, str] | None,
     digest: str,
     bank_groups: "BankGroupVocabulary",
+    matching: SeriesMatching,
+    intents: tuple[Intent, ...],
 ) -> SeriesResolution:
     """Resolve within the bank groups the phrase named, never outside them.
 
@@ -272,11 +385,18 @@ def _resolve_for_groups(
     the answer can say what does exist.
     """
 
+    in_groups = _scored_in_groups(
+        groups, content_tokens, catalog=catalog, bank_groups=bank_groups, matching=matching
+    )
+    flat = [(series, score, why) for _, series, score, why in in_groups]
+    eligible, unmet = _gate(flat, intents, matching)
+    if unmet is not None:
+        return _refuse_unsatisfied(flat, unmet, digest)
+    kept = {item[0].series_id for item in eligible}
     by_group: dict[str, list[tuple[SeriesMeta, float, str]]] = {group: [] for group in groups}
-    for group_id, series, score, why in _scored_in_groups(
-        groups, content_tokens, catalog=catalog, bank_groups=bank_groups
-    ):
-        by_group.setdefault(group_id, []).append((series, score, why))
+    for group_id, series, score, why in in_groups:
+        if series.series_id in kept:
+            by_group.setdefault(group_id, []).append((series, score, why))
 
     labels = ", ".join(groups)
     missing = [group for group in groups if not by_group.get(group)]
@@ -335,10 +455,11 @@ def _resolve_for_groups(
 
 def _scored_in_groups(
     groups: tuple[str, ...],
-    content_tokens: frozenset[str],
+    content_tokens: tuple[Token, ...],
     *,
     catalog: tuple[SeriesMeta, ...],
     bank_groups: "BankGroupVocabulary",
+    matching: SeriesMatching,
 ) -> list[tuple[str, SeriesMeta, float, str]]:
     """Every series of the named groups that scores, with the group it counts for."""
 
@@ -350,7 +471,7 @@ def _scored_in_groups(
         def view(value: str, series: SeriesMeta = series) -> str:
             return bank_groups.without_label(value, series)
 
-        score, why = _score(series, content_tokens, view)
+        score, why = _score(series, content_tokens, matching, view)
         if score <= 0:
             continue
         group_id = bank_groups.group_of(series) or bank_groups.document.system_wide_group
@@ -363,6 +484,7 @@ def rank_series(
     *,
     catalog: tuple[SeriesMeta, ...],
     bank_groups: "BankGroupVocabulary | None" = None,
+    matching: SeriesMatching | None = None,
 ) -> tuple[SeriesCandidate, ...]:
     """Every series that scored for `phrase`, best first. Read-only.
 
@@ -374,8 +496,12 @@ def rank_series(
 
     Order is fixed: higher score first, then usable before not usable, then
     `series_id`. Coverage is not considered; a period narrows a verdict, not
-    a ranking.
+    a ranking. Qualifiers and dimensions are not applied either: a ranking
+    keeps showing the components a derived phrase would combine.
     """
+
+    matching = matching or load_series_matching()
+    phrase_tokens = _distinct(matching.phrase_tokens(phrase))
 
     scored: list[tuple[SeriesMeta, float, str]]
     mention = bank_groups.detect(phrase) if bank_groups is not None else None
@@ -383,15 +509,18 @@ def rank_series(
         scored = [
             (series, score, why)
             for _, series, score, why in _scored_in_groups(
-                mention.groups, mention.content_tokens, catalog=catalog, bank_groups=bank_groups
+                mention.groups,
+                _content(phrase_tokens, mention.content_tokens),
+                catalog=catalog,
+                bank_groups=bank_groups,
+                matching=matching,
             )
         ]
     else:
-        phrase_tokens = _tokens(phrase)
         scored = [
             (series, score, why)
             for series in catalog
-            for score, why in (_score(series, phrase_tokens),)
+            for score, why in (_score(series, phrase_tokens, matching),)
             if score > 0
         ]
     ordered = sorted(

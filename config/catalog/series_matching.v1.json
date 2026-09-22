@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Seri cozucunun Turkce bicimbilim ayarlari (Goal_Uygulama_Plani.md T04.1). Tum ifadeler fold() edilmis haldedir. Iki kok esitse ya da biri digerinin oneki olup ortak kisim en az min_common_prefix harf ve fark en fazla max_suffix_difference harfse eslesir. literal_only: Snowball'un ilgisiz kelimelerle ayni koke indirdigi bicimler (kurum->kur, kar/karti->kar); bunlar yalniz birebir eslesir. derived_qualifiers: dogrudan seri adina eklenen hesaplama istekleri; sorgu kelimesinin yuzey bicimi onekle taninir (kok degil: orani->ora). Niteleyiciyi karsilamayan seri exact olamaz. dimensions: para birimi ve vade; sorguda geciyorsa yalniz ad ya da alias'inda (parantez disi) tasiyan seri exact olabilir.",
+  "stem": {
+    "min_common_prefix": 4,
+    "max_suffix_difference": 2,
+    "literal_only": [
+      "kar",
+      "kari",
+      "karin",
+      "kurum",
+      "kurumu",
+      "kurumun",
+      "kurumlar",
+      "kurumlari",
+      "kurumlarin",
+      "kurumlarinin"
+    ]
+  },
+  "derived_qualifiers": [
+    {
+      "qualifier_id": "ratio",
+      "label_tr": "oran",
+      "prefixes": ["oran"],
+      "measure_types": ["ratio"],
+      "units": ["percent"]
+    },
+    {
+      "qualifier_id": "share",
+      "label_tr": "pay",
+      "prefixes": ["pay"],
+      "measure_types": ["ratio"],
+      "units": ["percent"]
+    },
+    {
+      "qualifier_id": "change",
+      "label_tr": "degisim",
+      "prefixes": ["degisim", "degisme"]
+    },
+    {
+      "qualifier_id": "growth",
+      "label_tr": "buyume",
+      "prefixes": ["buyume"]
+    },
+    {
+      "qualifier_id": "difference",
+      "label_tr": "fark",
+      "prefixes": ["fark"]
+    },
+    {
+      "qualifier_id": "real",
+      "label_tr": "reel",
+      "prefixes": ["reel"],
+      "price_bases": ["real"]
+    },
+    {
+      "qualifier_id": "currency_basis",
+      "label_tr": "bazinda",
+      "prefixes": ["bazinda", "bazli"],
+      "with_preceding_word": true
+    }
+  ],
+  "dimensions": [
+    {
+      "dimension_id": "currency_try",
+      "label_tr": "TL",
+      "surfaces": ["tl", "tp", "turk lirasi"]
+    },
+    {
+      "dimension_id": "currency_fx",
+      "label_tr": "YP",
+      "surfaces": ["yp", "yabanci para"]
+    },
+    {
+      "dimension_id": "maturity_short",
+      "label_tr": "kisa vadeli",
+      "surfaces": ["kisa vadeli"]
+    },
+    {
+      "dimension_id": "maturity_medium",
+      "label_tr": "orta vadeli",
+      "surfaces": ["orta vadeli"]
+    },
+    {
+      "dimension_id": "maturity_long",
+      "label_tr": "uzun vadeli",
+      "surfaces": ["uzun vadeli"]
+    }
+  ]
+}
