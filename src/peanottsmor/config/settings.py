@@ -34,8 +34,13 @@ DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS = 300.0
 
 # TICKET-PERF-002. Turns after the first emit one tool action, `answer`,
 # `stop` or a `revise_plan`; none of them is a whole first plan, so they can
-# stop earlier than the plan cap. `None` keeps the plan cap on every turn;
-# the measured ceiling is set once the live distribution is recorded.
+# stop earlier than the plan cap. Measured live on 2026-09-23 (G01-G03,
+# 20 planner replies): tool/answer replies peak at 220 tokens, plan-shaped
+# replies at 567. Twice the longest plan-shaped reply is 1,134, so the
+# derived ceiling is 1200: a runaway is cut at 1200 instead of 2048 tokens
+# (about 75 s saved at ~11 tokens/s) with two-fold headroom for a
+# `revise_plan`. It stays `None` (off) until the before/after live
+# validation in TICKET-PERF-002 has run; enable with the env below.
 # Env: MIA_AGENT_PLANNER_STEP_MAX_TOKENS (0 = same as the plan cap).
 DEFAULT_AGENT_PLANNER_STEP_MAX_TOKENS: int | None = None
 # "sorted": the planner's user message is one json.dumps(sort_keys=True)

@@ -71,6 +71,35 @@ proving each change with the live model on the same scenario set before and afte
   goes; decoding at ~11 tokens/s is. Decision D2 stands at `sorted` (no change shipped); the
   `stable` order stays available behind `MIA_PLANNER_PROMPT_ORDER` for a larger sample.
 
+### R2. Baseline, old behaviour pinned (2026-09-23 evening, `--out-subdir baseline_r1 --label baseline`,
+`MIA_PLANNER_TRUNCATION_GUARD=0 MIA_PLANNER_PROMPT_ORDER=sorted MIA_AGENT_PLANNER_STEP_MAX_TOKENS=0`)
+
+| Scenario | Status | Total | Planner calls | Planner time | Narration | Tools | Longest reply |
+|---|---|---|---|---|---|---|---|
+| G01 v1 | ok | 441.6 s | 6 | 436.9 s | 4.5 s | 0.1 s | 465 tokens |
+| G02 v1 | ok | 237.7 s | 8 | 226.0 s | 5.8 s | 5.9 s | 567 tokens |
+| G03 v1 | ok | 483.0 s | 7 | 463.2 s | 16.6 s | 3.2 s | 453 tokens |
+
+- No truncated reply, no JSON error, no repair in 21 planner calls. Planner calls are 95-99 % of
+  the total; tools are under 6 s per run. The endpoint averaged over 60 s per call tonight,
+  far below the ~11 tokens/s it was sized for on 2026-09-20 (a 200-token reply took 40-70 s).
+- Completion tokens by reply kind: answer 84-106, catalog 126-186, compute 156-178,
+  lakehouse 175-220, sql 165, plan 453-567. No `revise_plan` occurred in these runs.
+- Narration: 4.5 / 5.8 / 16.6 s per answer (one call each, 320-token cap). It is 1-3 % of the
+  run today only because the planner is so slow; at the sized decode rate it would be 5-15 %.
+- Derived step cap (D3): 2 x 567 = 1,134 -> 1,200 tokens for every turn after the first. Not
+  enabled by default: the after-change validation (G01-G04 x2, medians) has not been run.
+  Round two and G04 were stopped to finish on time.
+
+### Open
+- After-change validation with `MIA_AGENT_PLANNER_STEP_MAX_TOKENS=1200` and the guard on;
+  then flip `DEFAULT_AGENT_PLANNER_STEP_MAX_TOKENS` to 1200 if status, json_valid_rate,
+  repairs and answers hold.
+- Narration options (skip when the verified text is one sentence; shorter timeout) change the
+  answer text and need the user's approval; not started.
+- Context diet (item 5) not started; needs the user's approval first.
+- Rebase onto `can-agent-latency` when it is pushed.
+
 ## Risks
 - LLM variance between runs; medians over ≥2 runs per scenario.
 - A step cap set too low would truncate legitimate `revise_plan` replies; the guard turns
