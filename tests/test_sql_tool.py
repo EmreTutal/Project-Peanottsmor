@@ -598,8 +598,9 @@ def test_multi_row_sql_summary_shows_every_row_in_the_answer(tmp_path: Path) -> 
 
     answer = outcome.observation.verified_answer_tr
     assert answer is not None
-    assert "period=2024-02, artis=10.0" in answer
-    assert "period=2024-03, artis=15.0" in answer
+    # Rendered for a reader: the period bare, the alias as a label, Turkish numbers.
+    assert "2024-02, artis 10" in answer
+    assert "2024-03, artis 15" in answer
 
 
 def test_lag_ordered_by_a_non_unique_key_is_refused(tmp_path: Path) -> None:

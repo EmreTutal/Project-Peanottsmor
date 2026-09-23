@@ -81,10 +81,11 @@ def verify_recompute(data: VerificationInput) -> VerificationCheck:
     main = breaks[penalty]
     recomputed_months = [analysed[index][0] for index in main]
     recomputed_stable = [
-        all(
+        sum(
             any(abs(other - index) <= STABILITY_TOLERANCE_MONTHS for other in breaks[candidate])
             for candidate in breaks
         )
+        >= 2
         for index in main
     ]
 

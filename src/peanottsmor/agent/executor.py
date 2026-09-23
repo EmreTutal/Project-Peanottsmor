@@ -51,6 +51,7 @@ from ..tools._analytics import ToolInvocation
 from ..tools.registry import TOOL_REGISTRY
 from .contracts import AgentBudget, AgentObservation, ToolAgentAction
 from .runtime import ToolRuntime
+from .sql_answer import render_sql_answer_tr
 from .sql_bridge import (
     UNCERTAIN_INPUTS_KEY,
     TablePreservationError,
@@ -807,6 +808,22 @@ def _render_sql_summary_tr(execution) -> str:
     return "\n".join(lines)
 
 
+def _unordered_limit(query: str) -> int | None:
+    """The LIMIT of the outermost SELECT when it has no ORDER BY, else None."""
+
+    try:
+        tree = sqlglot.parse_one(query, read="duckdb")
+    except Exception:  # noqa: BLE001
+        return None
+    limit = tree.args.get("limit")
+    if limit is None or tree.args.get("order") is not None:
+        return None
+    literal = limit.expression if hasattr(limit, "expression") else None
+    if isinstance(literal, exp.Literal) and str(literal.this).isdigit():
+        return int(literal.this)
+    return None
+
+
 def _uncertain_cells_used(
     query: str, loaded_tables: dict[str, LoadedArtifact], execution
 ) -> dict[str, list[str]]:
@@ -956,8 +973,41 @@ def _sql_outcome(
                     else (
                         "Sorgu hiç satır döndürmedi; bu bir cevap değil, eşleşmeyen bir filtredir. "
                         "Tablonun sütun adlarını ve değer biçimlerini (ör. yıl ve ay ayrı sütunlar, "
-                        "'12' vs '2024-12') önce SELECT ... LIMIT 5 ile görüp filtreyi düzeltin."
+                        "'12' vs '2024-12') önce outputs_for=[] ile keşif amaçlı bir SELECT ... LIMIT 5 "
+                        "çalıştırıp görün, sonra teslime bağlı sorguda filtreyi düzeltin."
                     ),
+                ),
+                planned_ms=planned_ms,
+                executed_ms=executed_ms,
+                total_ms=total_ms,
+            ),
+            active=active,
+        )
+    preview_limit = _unordered_limit(request.query)
+    if (
+        preview_limit is not None
+        and preview_limit > 1
+        and execution.row_count == preview_limit
+        and not request.preserve_current_table
+        and action.outputs_for
+    ):
+        # `SELECT ... LIMIT 5` with no ORDER BY that returns exactly 5 rows
+        # is a look at the table, not an answer to "how much did it grow".
+        # Measured live (2026-09-23): such a listing was bound to the summary
+        # deliverable and became the final answer with no number in it.
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+        return ActionOutcome(
+            observation=_observation(
+                action,
+                step_index=step_index,
+                status=ExecutionStatus.INCONCLUSIVE,
+                error_code="sql_preview_not_answer",
+                summary=result.summary,
+                warnings_tr=(
+                    f"Sorgu ORDER BY olmadan LIMIT {preview_limit} ile kesildi ve tam {preview_limit} "
+                    "satır döndürdü: bu bir önizlemedir, cevap değil. Keşif sorgusunu outputs_for=[] ile "
+                    "çalıştır; teslime bağlı sorgu sorunun istediği sayıyı (fark, oran, en yüksek/düşük "
+                    "ay) doğrudan hesaplamalı, ham satır listelememeli.",
                 ),
                 planned_ms=planned_ms,
                 executed_ms=executed_ms,
@@ -1073,7 +1123,7 @@ def _sql_outcome(
     verified_answer_tr = (
         None
         if request.preserve_current_table or uncertain_cells
-        else _render_sql_summary_tr(execution)
+        else render_sql_answer_tr(execution, query=request.query, catalog=runtime.catalog)
     )
     published_ms = (time.perf_counter() - t_pub_start) * 1000.0
     total_ms = (time.perf_counter() - t_start) * 1000.0
