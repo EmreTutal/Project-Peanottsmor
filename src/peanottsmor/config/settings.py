@@ -32,6 +32,20 @@ _ALLOWED_WEB_SEARCH_BACKENDS = frozenset({"searxng", "unavailable"})
 DEFAULT_AGENT_PLANNER_MAX_TOKENS = 2048
 DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS = 300.0
 
+# TICKET-PERF-002. Turns after the first emit one tool action, `answer`,
+# `stop` or a `revise_plan`; none of them is a whole first plan, so they can
+# stop earlier than the plan cap. `None` keeps the plan cap on every turn;
+# the measured ceiling is set once the live distribution is recorded.
+# Env: MIA_AGENT_PLANNER_STEP_MAX_TOKENS (0 = same as the plan cap).
+DEFAULT_AGENT_PLANNER_STEP_MAX_TOKENS: int | None = None
+# "sorted": the planner's user message is one json.dumps(sort_keys=True)
+# blob. "stable": the blocks that never change between turns (persona,
+# action menu, catalogue policy, output schema) are written first so a
+# server-side prefix cache can reuse them; the parsed JSON is identical.
+# Env: MIA_PLANNER_PROMPT_ORDER.
+DEFAULT_AGENT_PLANNER_PROMPT_ORDER = "sorted"
+_ALLOWED_PROMPT_ORDERS = frozenset({"sorted", "stable"})
+
 # The narration turn rewrites a handful of already-verified sentences, so it is
 # sized for a paragraph rather than a plan: at the same ~11 tokens/second, 320
 # tokens decode in ~30 s. Its failure is never fatal (`narration.py` falls back
@@ -84,6 +98,11 @@ class Settings:
     web_ca_bundle: str | None = None
     agent_planner_max_tokens: int = DEFAULT_AGENT_PLANNER_MAX_TOKENS
     agent_planner_timeout_seconds: float = DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
+    agent_planner_step_max_tokens: int | None = DEFAULT_AGENT_PLANNER_STEP_MAX_TOKENS
+    agent_planner_prompt_order: str = DEFAULT_AGENT_PLANNER_PROMPT_ORDER
+    #: A reply cut at `max_tokens` is refused instead of bracket-balanced into
+    #: a shorter plan. Env: MIA_PLANNER_TRUNCATION_GUARD=0 restores the old path.
+    agent_planner_truncation_guard: bool = True
     answer_narration_enabled: bool = True
     agent_narrator_max_tokens: int = DEFAULT_AGENT_NARRATOR_MAX_TOKENS
     agent_narrator_timeout_seconds: float = DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
@@ -138,6 +157,13 @@ class Settings:
             agent_planner_timeout_seconds=_positive_float_from_env(
                 "MIA_AGENT_PLANNER_TIMEOUT_SECONDS", caps.planner_timeout_seconds
             ),
+            agent_planner_step_max_tokens=_optional_positive_int_from_env(
+                "MIA_AGENT_PLANNER_STEP_MAX_TOKENS", DEFAULT_AGENT_PLANNER_STEP_MAX_TOKENS
+            ),
+            agent_planner_prompt_order=_prompt_order_from_env(),
+            agent_planner_truncation_guard=(
+                os.getenv("MIA_PLANNER_TRUNCATION_GUARD", "1").strip() != "0"
+            ),
             answer_narration_enabled=os.getenv("MIA_ANSWER_NARRATION", "1") != "0",
             agent_narrator_max_tokens=_positive_int_from_env(
                 "MIA_AGENT_NARRATOR_MAX_TOKENS", caps.narrator_max_tokens
@@ -186,6 +212,34 @@ def _positive_int_from_env(name: str, default: int) -> int:
     if value <= 0:
         raise SettingsError(f"{name} must be a positive integer, got {raw!r}")
     return value
+
+
+def _optional_positive_int_from_env(name: str, default: int | None) -> int | None:
+    """`0` (or an unset default) means "no separate cap"; anything else must be > 0."""
+
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    if raw == "0":
+        return None
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise SettingsError(f"{name} must be a positive integer or 0, got {raw!r}") from exc
+    if value <= 0:
+        raise SettingsError(f"{name} must be a positive integer or 0, got {raw!r}")
+    return value
+
+
+def _prompt_order_from_env() -> str:
+    raw = os.getenv("MIA_PLANNER_PROMPT_ORDER", "").strip().casefold()
+    if not raw:
+        return DEFAULT_AGENT_PLANNER_PROMPT_ORDER
+    if raw not in _ALLOWED_PROMPT_ORDERS:
+        raise SettingsError(
+            f"MIA_PLANNER_PROMPT_ORDER must be one of {sorted(_ALLOWED_PROMPT_ORDERS)}, got {raw!r}"
+        )
+    return raw
 
 
 def _positive_float_from_env(name: str, default: float) -> float:

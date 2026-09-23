@@ -64,6 +64,7 @@ from typing import Any
 
 from peanottsmor.agent.contracts import AgentAction, AgentBudget, AnswerAgentAction, TOOL_ACTION_NAMES
 from peanottsmor.agent.loop import AgentRunResult, run_agent
+from peanottsmor.agent.narration import AnswerNarrator, MiaAnswerNarrator
 from peanottsmor.agent.planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
 from peanottsmor.agent.runtime import ToolRuntime, build_tool_runtime, load_agent_budget
 from peanottsmor.catalog.session import clear_session, session_scope
@@ -513,14 +514,27 @@ class _MetricsPlanner(MiaAgentPlanner):
         self.repairs_attempted = 0
         self.repairs_succeeded = 0
         self.responses: list[str] = []
+        #: One entry per model call (TICKET-PERF-002): tokens, wall clock,
+        #: finish reason and which action kind the reply turned out to be.
+        self.call_stats: list[dict[str, Any]] = []
 
-    def _call(self, messages: list[dict[str, str]]) -> str:
+    def _call(self, messages: list[dict[str, str]], **kwargs: Any) -> str:
         self.calls += 1
-        self.total_context_bytes += sum(len(m["content"].encode("utf-8")) for m in messages)
+        context_bytes = sum(len(m["content"].encode("utf-8")) for m in messages)
+        self.total_context_bytes += context_bytes
         started = time.perf_counter()
         try:
-            response = super()._call(messages)
+            response = super()._call(messages, **kwargs)
             self.responses.append(response)
+            stats: dict[str, Any] = dict(self.last_call.as_dict()) if self.last_call else {}
+            stats.update(
+                {
+                    "call_index": self.calls,
+                    "context_bytes": context_bytes,
+                    "response_kind": _response_kind(response),
+                }
+            )
+            self.call_stats.append(stats)
             return response
         finally:
             self.total_call_ms += (time.perf_counter() - started) * 1000.0
@@ -530,6 +544,43 @@ class _MetricsPlanner(MiaAgentPlanner):
         result = super()._repair_format(raw, schema)
         self.repairs_succeeded += 1
         return result
+
+
+def _response_kind(raw: str) -> str:
+    """Which action a planner reply carried, for grouping call statistics by
+    turn type; "unparsed" when the reply was not a JSON object."""
+
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return "unparsed"
+    if not isinstance(payload, dict):
+        return "unparsed"
+    inner = payload.get("action")
+    if isinstance(inner, dict):
+        inner = inner.get("action")
+    return str(inner) if isinstance(inner, str) else "unparsed"
+
+
+class _MetricsNarrator(MiaAnswerNarrator):
+    """`MiaAnswerNarrator`, timed. Sends and returns exactly what the parent
+    does; only records how long the narration call took and what it cost."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.calls = 0
+        self.total_ms = 0.0
+        self.call_stats: list[dict[str, Any]] = []
+
+    def narrate(self, *, question_tr: str, verified_text: str) -> str:
+        self.calls += 1
+        started = time.perf_counter()
+        try:
+            return super().narrate(question_tr=question_tr, verified_text=verified_text)
+        finally:
+            self.total_ms += (time.perf_counter() - started) * 1000.0
+            if self.last_call is not None:
+                self.call_stats.append(dict(self.last_call.as_dict()))
 
 
 class _ImmediateStopPlanner:
@@ -653,6 +704,7 @@ def run_one(
     settings: Settings,
     dry_run: bool,
     commit: str | None,
+    label: str | None = None,
 ) -> dict[str, Any]:
     repo_root = scenario.repo_root_factory() if scenario.repo_root_factory else settings.repo_root
     run_settings = settings if repo_root == settings.repo_root else replace(settings, repo_root=repo_root)
@@ -667,10 +719,15 @@ def run_one(
         session_id = f"s_{run_id.lower()}"
         budget: AgentBudget = load_agent_budget(repo_root)
 
+        narrator: AnswerNarrator | None = None
         if dry_run:
             planner: AgentPlanner = _ImmediateStopPlanner()
         else:
             planner = _MetricsPlanner(run_settings)
+            # The UI narrates every answer (`ui/app.py`), so a live record
+            # that skipped narration hid the seconds it costs.
+            if run_settings.answer_narration_enabled and run_settings.mia_api_key:
+                narrator = _MetricsNarrator(run_settings)
 
         started = time.perf_counter()
         try:
@@ -679,7 +736,12 @@ def run_one(
                     run_settings, run_id=run_id, artifact_store=store
                 )
                 result: AgentRunResult = run_agent(
-                    question, planner=planner, runtime=runtime, budget=budget, run_id=run_id
+                    question,
+                    planner=planner,
+                    runtime=runtime,
+                    budget=budget,
+                    run_id=run_id,
+                    narrator=narrator,
                 )
             crashed: str | None = None
         except PlannerUnavailableError as exc:
@@ -707,6 +769,7 @@ def run_one(
         "model_id": None if dry_run else settings.mia_model,
         "duration_ms": round(duration_ms, 3),
         "crashed": crashed,
+        "variant": label,
     }
     if crashed:
         return record
@@ -756,14 +819,55 @@ def run_one(
                 "repairs_attempted": planner.repairs_attempted,
                 "repairs_succeeded": planner.repairs_succeeded,
                 "planner_responses": planner.responses,
+                # TICKET-PERF-002: where the seconds went.
+                "planner_call_stats": planner.call_stats,
+                "planner_prompt_tokens_total": _sum_field(planner.call_stats, "prompt_tokens"),
+                "planner_completion_tokens_total": _sum_field(
+                    planner.call_stats, "completion_tokens"
+                ),
+                "planner_cached_tokens_total": _sum_field(planner.call_stats, "cached_tokens"),
+                "planner_max_completion_tokens": max(
+                    (s.get("completion_tokens") or 0 for s in planner.call_stats), default=0
+                ),
+                "planner_truncated_calls": sum(
+                    1 for s in planner.call_stats if s.get("finish_reason") == "length"
+                ),
+                "narration_calls": narrator.calls if isinstance(narrator, _MetricsNarrator) else 0,
+                "narration_ms": (
+                    round(narrator.total_ms, 3) if isinstance(narrator, _MetricsNarrator) else 0.0
+                ),
+                "narration_call_stats": (
+                    narrator.call_stats if isinstance(narrator, _MetricsNarrator) else []
+                ),
+                "tool_ms_total": round(
+                    sum(
+                        float(obs.get("executed_ms") or 0.0)
+                        + float(obs.get("verified_ms") or 0.0)
+                        + float(obs.get("published_ms") or 0.0)
+                        for obs in record["transcript"]
+                    ),
+                    3,
+                ),
             }
         )
     return record
 
 
+def _sum_field(stats: list[dict[str, Any]], field: str) -> int | None:
+    """Sum of a token field over calls, or `None` when no call reported it."""
+
+    values = [s.get(field) for s in stats if s.get(field) is not None]
+    return int(sum(values)) if values else None
+
+
 # ---------------------------------------------------------------------------
 # Aggregate summary
 # ---------------------------------------------------------------------------
+
+
+def _median(records: list[dict[str, Any]], field: str) -> float | None:
+    values = [float(r[field]) for r in records if r.get(field) is not None]
+    return round(statistics.median(values), 3) if values else None
 
 
 def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
@@ -806,6 +910,16 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "g01_g04_completed_ids": sorted(core_completed),
         "json_error_count_total": total_json_errors,
         "planner_call_count_total": total_planner_calls,
+        # TICKET-PERF-002 latency view: medians over the runs that ran.
+        "duration_ms_median": _median(ran, "duration_ms"),
+        "planner_total_call_ms_median": _median(ran, "planner_total_call_ms"),
+        "narration_ms_median": _median(ran, "narration_ms"),
+        "tool_ms_total_median": _median(ran, "tool_ms_total"),
+        "planner_prompt_tokens_total": sum(r.get("planner_prompt_tokens_total") or 0 for r in ran),
+        "planner_completion_tokens_total": sum(
+            r.get("planner_completion_tokens_total") or 0 for r in ran
+        ),
+        "planner_truncated_calls_total": sum(r.get("planner_truncated_calls") or 0 for r in ran),
         "json_valid_rate": (
             round(max(total_planner_calls - total_json_errors, 0) / total_planner_calls, 4)
             if total_planner_calls
@@ -861,6 +975,17 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Rebuild the aggregate from saved live records without making calls.",
     )
+    parser.add_argument(
+        "--out-subdir",
+        default=None,
+        help="Write records under runtime/evaluations/live/<subdir> instead of the root, "
+        "so repeated runs of one scenario set (TICKET-PERF-002 before/after) keep their records.",
+    )
+    parser.add_argument(
+        "--label",
+        default=None,
+        help="Free-text variant label stored in every record (e.g. baseline, stable_order).",
+    )
     return parser.parse_args()
 
 
@@ -910,6 +1035,8 @@ def main() -> None:
         return
 
     output_dir = OUTPUT_DIR / "dry_run" if args.dry_run else OUTPUT_DIR
+    if args.out_subdir:
+        output_dir = output_dir / args.out_subdir
     output_dir.mkdir(parents=True, exist_ok=True)
     if args.summarize_only:
         records = _saved_records(output_dir, commit=_git_commit())
@@ -928,7 +1055,7 @@ def main() -> None:
             print(f"[t03] running {scenario.scenario_id}:{variation_index} ...", flush=True)
             record = run_one(
                 scenario, variation_index, question,
-                settings=settings, dry_run=args.dry_run, commit=commit,
+                settings=settings, dry_run=args.dry_run, commit=commit, label=args.label,
             )
             out_path = output_dir / f"t03_{scenario.scenario_id}_v{variation_index}.json"
             out_path.write_text(
@@ -971,7 +1098,7 @@ def _run_catalog_binding(args: argparse.Namespace, settings: Settings) -> None:
             print(f"[t04] running {scenario.scenario_id} ...", flush=True)
             record = run_one(
                 scenario, 1, scenario.questions[0],
-                settings=settings, dry_run=args.dry_run, commit=commit,
+                settings=settings, dry_run=args.dry_run, commit=commit, label=args.label,
             )
             if record["live_status"] == "ran":
                 record["binding"] = binding_outcome(record, cases[scenario.scenario_id])

@@ -15,11 +15,13 @@ against this endpoint's ~11 tokens/second.
 from __future__ import annotations
 
 import json
+import time
 from typing import Protocol, get_args
 
 from openai import APITimeoutError, OpenAI
 
 from ..config import Settings
+from ..llm.call_stats import LlmCallStats, stats_from_response
 from ..llm.circuit_breaker import CircuitBreaker, CircuitOpenError
 from .catalogue import ACTIONS_TR
 from .conversation import load_persona
@@ -292,6 +294,10 @@ class MiaAgentPlanner:
             max_retries=0,
         )
         self.circuit_breaker = circuit_breaker or CircuitBreaker()
+        #: What the most recent model call cost (TICKET-PERF-002); every call
+        #: is also appended to `call_log`. Read by the live evaluation harness.
+        self.last_call: LlmCallStats | None = None
+        self.call_log: list[LlmCallStats] = []
 
     def plan(
         self,
@@ -326,7 +332,7 @@ class MiaAgentPlanner:
         except CircuitOpenError as exc:
             raise PlannerUnavailableError("planner_unavailable", str(exc)) from exc
         try:
-            raw = self._call(messages)
+            raw = self._call(messages, max_tokens=self._max_tokens_for_turn(current_plan))
         except APITimeoutError as exc:
             # A timeout is not the same fault as an unreachable provider, and
             # telling the reader "modele ulaşamıyorum" when the model was in
@@ -342,6 +348,24 @@ class MiaAgentPlanner:
                 "planner_unavailable", "MIA agent planner request failed"
             ) from exc
         self.circuit_breaker.record_success()
+        if (
+            self.settings.agent_planner_truncation_guard
+            and self.last_call is not None
+            and self.last_call.finish_reason == "length"
+        ):
+            # A reply cut at the token cap is missing content, not punctuation:
+            # `balance_json_brackets` would close the open object and a
+            # shorter plan the model never wrote could validate. Refused as
+            # its own error, so the loop records the turn and the next one is
+            # asked for a shorter reply (measured live: one such runaway cost
+            # 81 s and a parse error, TICKET-PERF-002).
+            raise AgentActionError(
+                "action_truncated",
+                f"Yanıt {self.last_call.max_tokens} token sınırında kesildi; bu turda hiçbir "
+                "aksiyon kabul edilmedi. Daha kısa yanıt üret: planı gereken en az teslim ve "
+                "adımla kur, her purpose_tr/description_tr tek kısa cümle olsun; araç "
+                "turunda yalnız zorunlu alanları gönder.",
+            )
         try:
             return parse_agent_action(
                 raw,
@@ -359,6 +383,40 @@ class MiaAgentPlanner:
             completed_step_ids=completed_step_ids,
             closed_step_ids=closed_step_ids,
         )
+
+    #: The blocks of the user message that are identical on every turn of
+    #: every question. Written first under the "stable" prompt order so a
+    #: server-side prefix cache (vLLM automatic prefix caching, SGLang radix)
+    #: can reuse them; under "sorted" they land between the turn-specific
+    #: keys and the cache misses from `active_table` onwards.
+    _STABLE_PREFIX_KEYS = ("asistan", "actions", "catalogue_policy", "output_schema")
+
+    def _max_tokens_for_turn(self, current_plan: AnalysisPlan | None) -> int:
+        """The plan cap on the first turn; the (smaller) step cap afterwards."""
+
+        plan_cap = self.settings.agent_planner_max_tokens
+        step_cap = self.settings.agent_planner_step_max_tokens
+        if current_plan is None or not step_cap:
+            return plan_cap
+        return min(step_cap, plan_cap)
+
+    def _render_context(self, context: dict[str, object]) -> str:
+        """The user message text. Both orders parse to the same JSON; only the
+        position of the constant blocks differs."""
+
+        if self.settings.agent_planner_prompt_order != "stable":
+            return json.dumps(context, ensure_ascii=False, sort_keys=True)
+        ordered = [key for key in self._STABLE_PREFIX_KEYS if key in context]
+        ordered += [key for key in sorted(context) if key not in ordered]
+        # Every value is serialised exactly as `sort_keys=True` did, so each
+        # block is byte-identical to its old rendering; only the top-level
+        # sequence changes.
+        parts = [
+            f"{json.dumps(key, ensure_ascii=False)}: "
+            f"{json.dumps(context[key], ensure_ascii=False, sort_keys=True)}"
+            for key in ordered
+        ]
+        return "{" + ", ".join(parts) + "}"
 
     #: How many raw observations travel in full on every turn
     #: (Goal_Uygulama_Plani.md P01 item 8: "son 3 gözlem"). Older ones are
@@ -461,21 +519,35 @@ class MiaAgentPlanner:
         }
         return [
             {"role": "system", "content": _SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": json.dumps(context, ensure_ascii=False, sort_keys=True),
-            },
+            {"role": "user", "content": self._render_context(context)},
         ]
 
-    def _call(self, messages: list[dict[str, str]]) -> str:
+    def _call(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        max_tokens: int | None = None,
+        kind: str = "planner",
+    ) -> str:
+        cap = max_tokens or self.settings.agent_planner_max_tokens
+        started = time.perf_counter()
         response = self.client.chat.completions.create(
             model=self.settings.mia_model,
             messages=messages,
             temperature=0.0,
-            max_tokens=self.settings.agent_planner_max_tokens,
+            max_tokens=cap,
             extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
-        return response.choices[0].message.content or ""
+        content = response.choices[0].message.content or ""
+        self.last_call = stats_from_response(
+            response,
+            kind=kind,
+            duration_ms=(time.perf_counter() - started) * 1000.0,
+            max_tokens=cap,
+            content=content,
+        )
+        self.call_log.append(self.last_call)
+        return content
 
     def _repair_format(self, raw: str, schema: dict[str, object]) -> str:
         messages = [
@@ -490,7 +562,7 @@ class MiaAgentPlanner:
             },
         ]
         try:
-            return self._call(messages)
+            return self._call(messages, kind="planner_repair")
         except Exception as exc:
             raise AgentActionError(
                 "action_invalid", "Action format repair failed"
