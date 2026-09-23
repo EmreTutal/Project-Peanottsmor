@@ -25,9 +25,11 @@ from __future__ import annotations
 import csv
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from ..contracts import DatasetSnapshot, SeriesBinding, SeriesMeta
+from ..normalization.silver_io import TableReadError, table_holds_multiple_series
 from .datasets import LakehouseError, load_datasets
 
 BINDINGS_RELATIVE = Path("data") / "catalog" / "series_bindings.csv"
@@ -48,6 +50,9 @@ class BoundSeries:
     meta: SeriesMeta
     snapshot: DatasetSnapshot
     source_column: str
+    #: Non-empty when `snapshot`'s file holds more than this one series and
+    #: the rows must be selected before anything reads them; see
+    #: `SeriesBinding.row_filter_column` and `lakehouse.datasets.filter_rows`.
     row_filter_column: str = ""
     row_filter_value: str = ""
 
@@ -60,7 +65,8 @@ class BoundSeries:
         return column_name(self.meta.series_id)
 
 
-def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
+@lru_cache(maxsize=4)
+def _load_core_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
     """Read `series_id -> (dataset, column)`.
 
     A duplicate id stops the load. Two bindings for one series would make the
@@ -98,19 +104,68 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             raise LakehouseError(
                 "data_precondition_failed", f"{series_id}: birden fazla baglama var"
             )
-        bindings[series_id] = SeriesBinding(
-            series_id=series_id,
-            dataset_id=(row.get("dataset_id") or "").strip(),
-            column=(row.get("column") or "").strip(),
-            row_filter_column=(row.get("row_filter_column") or "").strip(),
-            row_filter_value=(row.get("row_filter_value") or "").strip(),
-            recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
-            recompute_column=(row.get("recompute_column") or "").strip(),
-            notes=(row.get("notes") or "").strip(),
-        )
+        bindings[series_id] = _binding(series_id, row)
     if not bindings:
         raise LakehouseError("data_precondition_failed", "Seri baglama dosyasi bos")
     return bindings
+
+
+def _binding(series_id: str, row: dict[str, str]) -> SeriesBinding:
+    return SeriesBinding(
+        series_id=series_id,
+        dataset_id=(row.get("dataset_id") or "").strip(),
+        column=(row.get("column") or "").strip(),
+        row_filter_column=(row.get("row_filter_column") or "").strip(),
+        row_filter_value=(row.get("row_filter_value") or "").strip(),
+        recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
+        recompute_column=(row.get("recompute_column") or "").strip(),
+        notes=(row.get("notes") or "").strip(),
+    )
+
+
+@lru_cache(maxsize=16)
+def _load_session_bindings(
+    repo_root: Path, session_key: tuple[str, str]
+) -> dict[str, SeriesBinding]:
+    """Core bindings plus the active session's (`catalog/session.py`)."""
+
+    from ..catalog.acquired import BINDINGS_NAME, session_acquired_paths
+
+    core = _load_core_bindings(repo_root)
+    path = session_acquired_paths(repo_root).get(BINDINGS_NAME)
+    if path is None:
+        return core
+    merged = dict(core)
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            series_id = (row.get("series_id") or "").strip()
+            if not series_id:
+                continue
+            if series_id in merged:
+                raise LakehouseError(
+                    "data_precondition_failed", f"{series_id}: birden fazla baglama var"
+                )
+            merged[series_id] = _binding(series_id, row)
+    return merged
+
+
+def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
+    """Every binding, plus the active session's temporary ones."""
+
+    from ..catalog.acquired import session_layer_key
+
+    key = session_layer_key(repo_root)
+    if key is None or not key[1]:
+        return _load_core_bindings(repo_root)
+    return _load_session_bindings(repo_root, key)
+
+
+def _clear_binding_caches() -> None:
+    _load_core_bindings.cache_clear()
+    _load_session_bindings.cache_clear()
+
+
+load_bindings.cache_clear = _clear_binding_caches  # type: ignore[attr-defined]
 
 
 def _covers(meta: SeriesMeta, period: tuple[str, str]) -> bool:
@@ -183,6 +238,8 @@ def bind_series(
                 f"{series_id} kapsami {meta.coverage_start}..{meta.coverage_end}; "
                 f"istenen donem {period[0]}..{period[1]} disinda kaliyor",
             )
+        if not binding.has_row_filter:
+            _require_no_row_ambiguity(repo_root, series_id, snapshot)
         bound.append(
             BoundSeries(
                 meta=meta,
@@ -193,3 +250,33 @@ def bind_series(
             )
         )
     return tuple(bound)
+
+
+def _require_no_row_ambiguity(
+    repo_root: Path, series_id: str, snapshot: DatasetSnapshot
+) -> None:
+    """Refuse a selector-less binding onto a file that holds several series.
+
+    A file packing many series together (an EVDS datagroup parquet, a BDDK
+    weekly/FinTürk file) still carries a `series_id` column even for a
+    single-series file -- see `lakehouse.promotion._observations` -- so the
+    real signal is more than one *distinct* value in it. Reading such a file
+    without a row selector does not fail loudly -- it silently returns
+    whichever series' row happens to win the last-value merge for each
+    period. This check turns that into a refusal at bind time, before any
+    number is produced.
+    """
+
+    path = repo_root / snapshot.relative_path
+    try:
+        ambiguous = table_holds_multiple_series(path)
+    except TableReadError as exc:
+        raise LakehouseError(
+            "data_precondition_failed", f"{series_id}: dosya şeması okunamadı: {exc}"
+        ) from exc
+    if ambiguous:
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"{series_id}: çok serili dosyada satır seçicisi yok "
+            f"({snapshot.dataset_id})",
+        )

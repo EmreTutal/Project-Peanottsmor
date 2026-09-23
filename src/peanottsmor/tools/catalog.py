@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -20,6 +20,9 @@ from ..contracts import CatalogStatus, ExecutionStatus, Frequency, SeriesMeta, T
 from ..lakehouse.discovery import DiscoveryCandidate, DiscoveryResult, discover_series
 from .boundary import SUMMARY_BYTE_LIMIT, ToolOutcome, call_tool, summary_bytes
 from .catalog_lookup import describe_catalog
+
+if TYPE_CHECKING:
+    from ..catalog.embedding import SemanticSearch
 
 TOOL_NAME = "catalog"
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -78,6 +81,7 @@ class CatalogToolRequest(BaseModel):
         return self
 
 
+
 @dataclass(frozen=True)
 class CatalogCall:
     result: ToolResult
@@ -95,6 +99,13 @@ _SHORT_REASONS_TR = {
 }
 
 
+_MAX_CANDIDATE_NAME = 64
+
+
+def _short_name(name: str) -> str:
+    return name if len(name) <= _MAX_CANDIDATE_NAME else name[: _MAX_CANDIDATE_NAME - 1] + "…"
+
+
 def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> dict[str, object]:
     """The same keys `catalog_lookup._projection` uses, so both operations read alike.
 
@@ -109,7 +120,9 @@ def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> 
 
     row: dict[str, object] = {
         "id": item.series_id,
-        "ad": item.name_tr,
+        # Long EVDS hierarchy paths let only two candidates fit the digest;
+        # the id is exact and `describe` returns the full name.
+        "ad": _short_name(item.name_tr),
         "birim": item.unit,
         "kaynak": item.source,
         "frekans": item.frequency.value,
@@ -135,7 +148,8 @@ def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> 
 
 
 def _search_summary(
-    discovery: DiscoveryResult, rows: tuple[dict[str, object], ...]
+    discovery: DiscoveryResult,
+    rows: tuple[dict[str, object], ...],
 ) -> dict[str, object]:
     """The model-facing digest, built to fit `SUMMARY_BYTE_LIMIT`.
 
@@ -200,8 +214,13 @@ def run_catalog(
     *,
     catalog: tuple[SeriesMeta, ...],
     repo_root: Path,
+    semantic: "SemanticSearch | None" = None,
 ) -> CatalogCall:
-    """Search or describe the current catalogue; no table or external request is produced."""
+    """Search or describe the current catalogue; no table or external request is produced.
+
+    `semantic` (T04.3) adds embedding-ranked candidates to a search the words
+    alone could not settle; it never turns a verdict `exact`.
+    """
 
     held: dict[str, object] = {}
 
@@ -216,6 +235,7 @@ def run_catalog(
                     "results": list(rows),
                 },
                 status=ExecutionStatus.OK,
+                sources=tuple(catalog_source(str(row["id"])) for row in rows if row.get("id")),
             )
 
         period = (
@@ -234,6 +254,7 @@ def run_catalog(
             top_k=request.limit,
             catalog=catalog,
             alternatives=request.alternatives,
+            semantic=semantic,
         )
         several_forms = len(discovery.forms) > 1
         rows = tuple(
@@ -244,7 +265,13 @@ def run_catalog(
         status = (
             ExecutionStatus.OK if discovery.verdict == "exact" else ExecutionStatus.INCONCLUSIVE
         )
-        return ToolOutcome(summary=_search_summary(discovery, rows), status=status)
+        summary = _search_summary(discovery, rows)
+        # The catalog entry a resolved search bound to is this step's evidence
+        # (traceability: which registered series the answer rests on).
+        sources = (
+            (catalog_source(str(rows[0]["id"])),) if discovery.verdict == "exact" and rows else ()
+        )
+        return ToolOutcome(summary=summary, status=status, sources=sources)
 
     result = call_tool(TOOL_NAME, handler)
     discovery = held.get("discovery")
@@ -253,3 +280,12 @@ def run_catalog(
         rows=held.get("rows", ()) if result.status is not ExecutionStatus.ERROR else (),
         discovery=discovery if isinstance(discovery, DiscoveryResult) else None,
     )
+
+
+#: How a catalog entry is cited as a source: not a URL, a registered series.
+CATALOG_SOURCE_PREFIX = "katalog:"
+
+
+def catalog_source(series_id: str) -> str:
+    return f"{CATALOG_SOURCE_PREFIX}{series_id}"
+

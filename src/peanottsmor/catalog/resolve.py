@@ -69,6 +69,9 @@ class _Context:
     structure: "BddkStructure | None"
     named_dimensions: frozenset[str]
     party_named: bool
+    #: The whole phrase folded, or None where only part of the phrase is
+    #: evidence (the bank-group path takes the group words out).
+    folded_phrase: str | None = None
 
 
 def _distinct(tokens: tuple[Token, ...]) -> tuple[Token, ...]:
@@ -360,6 +363,30 @@ def _default(usable: list[_Scored], context: _Context) -> tuple[_Scored, str] | 
     return winner, note
 
 
+def _whole_phrase_alias(usable: list[_Scored], context: _Context) -> tuple[_Scored, str] | None:
+    """The one tied series with an alias that *is* the whole phrase.
+
+    A literal alias equal to the entire phrase outranks stem and name evidence
+    of the same score (Goal_Uygulama_Plani.md T04: "birebir alias eşleşmesi
+    her zaman kökten ... önce gelir"). Generated aliases of raw catalog items
+    ("toplam krediler toplam") reach the same score through stems; the alias a
+    reviewer wrote for exactly this wording must not be tied by them. Two
+    series both carrying the phrase as an alias stay `ambiguous`.
+    """
+
+    target = context.folded_phrase
+    if not target:
+        return None
+    hits = [
+        item
+        for item in usable
+        if any(" ".join(fold(alias).split()) == target for alias in item.series.aliases)
+    ]
+    if len(hits) != 1:
+        return None
+    return hits[0], f"birebir esanlamli: '{target}' ifadenin tamami"
+
+
 def _supersets(winner: _Scored, rivals: Sequence[_Scored], context: _Context) -> list[_Scored]:
     """Other items answering every phrase word the winner does, and more.
 
@@ -428,7 +455,14 @@ def resolve_series(
     eligible, unmet = _gate(scored, intents, matching, structure)
     if unmet is not None:
         return _refuse_unsatisfied(scored, unmet, digest)
-    context = _Context(phrase_tokens, matching, structure, named_dimensions, party_named=False)
+    context = _Context(
+        phrase_tokens,
+        matching,
+        structure,
+        named_dimensions,
+        party_named=False,
+        folded_phrase=" ".join(fold(phrase).split()),
+    )
     return _conclude(eligible, period=period, digest=digest, context=context)
 
 
@@ -488,7 +522,7 @@ def _conclude(
 
     note = ""
     if len(usable) > 1:
-        chosen = _default(usable, context)
+        chosen = _whole_phrase_alias(usable, context) or _default(usable, context)
         if chosen is None:
             names = ", ".join(sorted(item.series.name_tr for item in usable))
             return SeriesResolution(

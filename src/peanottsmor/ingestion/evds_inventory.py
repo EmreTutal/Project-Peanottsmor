@@ -36,6 +36,7 @@ from typing import Callable, Iterable, Mapping, Sequence
 from urllib.parse import quote
 from urllib.request import Request
 
+from .common import default_repo_root, repo_root_type
 from .evds import DEFAULT_BASE_URL
 from .http import HttpResponse, send
 
@@ -838,7 +839,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="EVDS3 seri metadata snapshot'ı ve backfill dry-run planı üret"
     )
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--calls-per-minute", type=int, default=60)

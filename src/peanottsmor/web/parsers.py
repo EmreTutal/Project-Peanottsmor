@@ -624,6 +624,117 @@ def parse_xls(content: bytes) -> ParsedDocument:
         raise WebError("malformed_document", "XLS ayrıştırılamadı") from exc
 
 
+_NUMERIC_CELL = re.compile(r"^[-+(]?[0-9][0-9.,\s]*%?\)?$")
+#: A layout-only table must look like one: enough columns, and several rows
+#: carrying more than one number -- not a column of "Label: value" lines.
+_MIN_ALIGNED_COLUMNS = 3
+_MIN_ALIGNED_DATA_ROWS = 2
+
+
+def _is_numeric_cell(value: object) -> bool:
+    return bool(value) and bool(_NUMERIC_CELL.match(str(value).strip()))
+
+
+def _text_aligned_tables(page, page_number: int, finder) -> list[ExtractedTable]:
+    """Tables PyMuPDF finds by text alignment, with a header rebuilt from words.
+
+    Alignment detection splits a multi-line header across columns ("H" |
+    "acim/Volume (TL)"). Data cells are reliable, so the columns' horizontal
+    extents are measured from the data words and each header word is placed
+    in the column whose extent its centre falls between. Every data cell
+    keeps its source locator; the header row is labelled as rebuilt.
+    """
+
+    try:
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            found = finder(strategy="text").tables
+    except Exception:  # noqa: BLE001 - an optional second pass never fails the parse
+        return []
+    try:
+        page_words = page.get_text("words") or []
+    except Exception:  # noqa: BLE001
+        page_words = []
+    output: list[ExtractedTable] = []
+    for table_number, table in enumerate(found, start=1):
+        raw_rows = table.extract()
+        if not raw_rows or table.col_count < _MIN_ALIGNED_COLUMNS:
+            continue
+
+        def data_row(row: list[object]) -> bool:
+            return sum(_is_numeric_cell(cell) for cell in row) >= 2
+
+        data_indexes = [index for index, row in enumerate(raw_rows) if data_row(row)]
+        if len(data_indexes) < _MIN_ALIGNED_DATA_ROWS:
+            continue
+        first_data = data_indexes[0]
+        header = _aligned_header(table, first_data, page_words)
+        if header is None:
+            header = [
+                " ".join(
+                    str(row[column]).replace("\n", " ").strip()
+                    for row in raw_rows[:first_data]
+                    if column < len(row) and row[column] and str(row[column]).strip()
+                )
+                for column in range(table.col_count)
+            ]
+        prefix = f"page[{page_number}]/aligned_table[{table_number}]"
+        rows: list[tuple[ExtractedCell, ...]] = [
+            tuple(
+                ExtractedCell(value=name or None, locator=f"{prefix}/header/c{column}")
+                for column, name in enumerate(header, start=1)
+            )
+        ]
+        for row_number, row in enumerate(raw_rows, start=1):
+            if row_number - 1 < first_data or not any(
+                cell is not None and str(cell).strip() for cell in row
+            ):
+                continue
+            rows.append(
+                tuple(
+                    ExtractedCell(
+                        value=(str(value).strip() or None) if value is not None else None,
+                        locator=f"{prefix}/r{row_number}c{column}",
+                    )
+                    for column, value in enumerate(row, start=1)
+                )
+            )
+        output.append(
+            ExtractedTable(name=f"page_{page_number}_aligned_table_{table_number}", rows=tuple(rows))
+        )
+    return output
+
+
+def _aligned_header(table, first_data: int, page_words) -> list[str] | None:
+    """Header names from the words above the first data row, or None."""
+
+    try:
+        data_top = table.rows[first_data].bbox[1]
+        top = table.bbox[1]
+    except Exception:  # noqa: BLE001
+        return None
+    columns = table.col_count
+    extents: list[list[float]] = [[float("inf"), float("-inf")] for _ in range(columns)]
+    for row in table.rows[first_data:]:
+        for column, cell in enumerate(row.cells[:columns]):
+            if not cell:
+                continue
+            for word in page_words:
+                cx, cy = (word[0] + word[2]) / 2, (word[1] + word[3]) / 2
+                if cell[0] <= cx <= cell[2] and cell[1] <= cy <= cell[3]:
+                    extents[column][0] = min(extents[column][0], word[0])
+                    extents[column][1] = max(extents[column][1], word[2])
+    if any(low == float("inf") for low, _high in extents):
+        return None
+    bounds = [(extents[i][1] + extents[i + 1][0]) / 2 for i in range(columns - 1)]
+    names: list[list[str]] = [[] for _ in range(columns)]
+    header_words = [word for word in page_words if top - 1 <= word[1] < data_top - 1]
+    for word in sorted(header_words, key=lambda item: (round(item[1]), item[0])):
+        centre = (word[0] + word[2]) / 2
+        names[sum(centre > bound for bound in bounds)].append(str(word[4]))
+    header = [" ".join(parts) for parts in names]
+    return header if sum(bool(name) for name in header) >= (columns + 1) // 2 else None
+
+
 def parse_pdf(content: bytes) -> ParsedDocument:
     try:
         import pymupdf  # type: ignore[import-not-found]
@@ -637,6 +748,7 @@ def parse_pdf(content: bytes) -> ParsedDocument:
         tables: list[ExtractedTable] = []
         text_blocks: list[dict[str, object]] = []
         words: list[dict[str, object]] = []
+        text_aligned_tables: list[str] = []
         for page_number, page in enumerate(document, start=1):
             extracted = page.get_text("text") or ""
             page_text.append(f"[page:{page_number}]\n{extracted}")
@@ -692,6 +804,16 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                 # must never share it.
                 with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                     found_tables = finder().tables
+                if not found_tables:
+                    # No ruled table on this page. Many statistical PDFs
+                    # (Borsa İstanbul's gold report) lay a table out by
+                    # alignment alone; read it from word positions rather than
+                    # handing the whole page to model extraction.
+                    aligned = _text_aligned_tables(page, page_number, finder)
+                    tables.extend(aligned)
+                    if aligned:
+                        text_aligned_tables.extend(table.name for table in aligned)
+                    continue
                 for table_number, table in enumerate(found_tables, start=1):
                     table_rows = table.extract()
                     tables.append(
@@ -725,6 +847,9 @@ def parse_pdf(content: bytes) -> ParsedDocument:
                     if not text.split("\n", 1)[-1].strip()
                 ],
                 "table_extraction": "pymupdf",
+                # Tables found by text alignment, not ruling lines: their
+                # header is rebuilt from word positions (`_text_aligned_tables`).
+                "text_aligned_tables": text_aligned_tables,
                 "text_blocks": bound_text_blocks(text_blocks),
                 "words": words[:MAX_PDF_WORDS],
                 "positional_fallback": False,

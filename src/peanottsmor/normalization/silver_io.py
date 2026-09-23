@@ -250,3 +250,47 @@ def read_table_distinct_values(path: Path, column: str) -> set[str]:
             raise TableReadError(f"CSV filtre sütunu yok: {column}")
         return {(row.get(column) or "").strip() for row in reader if row.get(column)}
     raise TableReadError(f"Desteklenmeyen tablo biçimi: {path.name}")
+
+
+def table_holds_multiple_series(path: Path, *, series_column: str = "series_id") -> bool:
+    """Whether `path` names more than one distinct value in `series_column`.
+
+    A Silver/Gold observation file conventionally carries a `series_id`
+    column even when it holds exactly one series -- so the column's mere
+    presence is not a multi-series signal, more than one distinct value in
+    it is. Reads only that column, not the whole file: a Parquet read is
+    columnar and a CSV scan stops as soon as a second value is seen. A file
+    with no such column returns `False` -- it cannot be ambiguous on an axis
+    it does not have.
+    """
+
+    suffix = path.suffix.lower()
+    if suffix == ".parquet":
+        try:
+            schema = pq.read_schema(path)
+            if series_column not in schema.names:
+                return False
+            column = pq.read_table(path, columns=[series_column]).column(series_column)
+        except (OSError, pa.ArrowException) as exc:
+            raise TableReadError(f"Parquet şeması okunamadı: {exc}") from exc
+        import pyarrow.compute as pc
+
+        return bool(pc.count_distinct(column, mode="only_valid").as_py() > 1)
+    if suffix == ".csv":
+        lines = _csv_lines(path)
+        reader = csv.reader(lines)
+        try:
+            header = next(reader)
+        except StopIteration:
+            return False
+        if series_column not in header:
+            return False
+        index = header.index(series_column)
+        seen: set[str] = set()
+        for row in reader:
+            if index < len(row):
+                seen.add(row[index])
+            if len(seen) > 1:
+                return True
+        return False
+    raise TableReadError(f"Desteklenmeyen tablo biçimi: {path.name}")

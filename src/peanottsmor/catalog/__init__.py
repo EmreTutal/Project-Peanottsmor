@@ -10,6 +10,8 @@ from .registration import (
     admit_acquired_series,
     admit_acquired_series_batch,
     backfill_aggregation_rule,
+    prune_acquired_revisions,
+    rebind_acquired_series_to_gold,
     revise_acquired_aggregation_rules,
     promote_acquired_series_semantics,
 )
@@ -22,6 +24,8 @@ __all__ = [
     "admit_acquired_series",
     "admit_acquired_series_batch",
     "backfill_aggregation_rule",
+    "prune_acquired_revisions",
+    "rebind_acquired_series_to_gold",
     "fold",
     "load_catalog",
     "rank_series",

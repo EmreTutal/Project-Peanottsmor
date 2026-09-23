@@ -162,7 +162,7 @@ def test_a_filter_value_missing_from_the_shared_file_is_refused(tmp_path: Path) 
     load_bindings.cache_clear() if hasattr(load_bindings, "cache_clear") else None
 
     missing = _meta("evds.TP.MISSING")
-    with pytest.raises(LakehouseError, match="satiri yok"):
+    with pytest.raises(LakehouseError, match="hiçbir satır seçmedi"):
         build_series_table(
             (missing.series_id,),
             catalog=(missing,),

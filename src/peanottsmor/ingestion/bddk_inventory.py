@@ -34,6 +34,7 @@ from typing import Callable, Iterable, Sequence
 from urllib.parse import urlencode
 from urllib.request import Request
 
+from .common import default_repo_root, repo_root_type
 from .http import HttpResponse, send
 
 
@@ -752,7 +753,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="BDDK Aylık/Haftalık/FinTürk kaynak metadata snapshot'ı üret"
     )
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--monthly-batch-size", type=int, default=5)

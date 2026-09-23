@@ -12,6 +12,9 @@ edilebilir komutları içerir. Ürün iş mantığı `src/peanottsmor/` altında
 - `generate_q19_fixture.py`: güvenli web/OCR geliştirmesi için yerel fixture üretir.
 - `evaluate_catalog_phrases.py`: T04.0 ifade setini tam `acquired` katalogda çözer; top-1/5/10, yanlış/yürütülemez `exact`, beklenmeyen `none` ve ifade başına sonuçları `runtime/evaluations/catalog_phrases/` altına bundle revizyonuyla yazar. Ölçüm sırasında bundle yeniden yayımlanırsa sonuç yazmaz.
 - `verify_bddk_column_defaults.py`: `config/catalog/bddk_columns.v1.json` içindeki tabloların varsayılan kolonunun (`toplam`) parçaların toplamına eşit olduğunu aktif bundle'da yayın yuvarlaması payıyla doğrular; `--write` sonucu `verified`/`verification_failed` olarak config'e bundle revizyonuyla yazar. T04.2 varsayılan kolonu yalnız doğrulanmış tabloda kullanılır.
+- `clean_session_data.py`: süresi dolmuş oturum alanlarını (`runtime/sessions/<id>/`; dış kaynak verisi, oturum kataloğu ve artifact'lar) siler; `--legacy-artifacts` oturumlar öncesinden `data/artifacts/` altında kalan çalıştırma tablolarını listeler, `--apply` ile siler.
+- `check_web_search.py`: `.env`'deki arama yapılandırmasıyla yerel SearXNG'ye tek sorgu gönderir; sonuç sayısını, sürümü ve sorun varsa düzeltme adımını yazar (`deploy/searxng/compose.yaml`).
+- `build_embedding_index.py`: T04.3 anlamsal seri indeksini etkin çekirdek kataloğa göre üretir (`data/catalog/embeddings/`); MIA embedding çağrısı yapar, `--dry-run` yalnız seri sayısını ve katalog özetini yazar. Katalog değişince eski indeks yüklenmez, betik yeniden çalıştırılır.
 - `evaluate_agent.py`: G01'i gerçek offline plan→araç→gözlem→cevap hattından geçirip makine-okunur kabul kaydı üretir; canlı model sonucu değildir.
 
 Anahtarlar yalnız ortamdan okunur; script çıktıları `runtime/` veya Git dışında

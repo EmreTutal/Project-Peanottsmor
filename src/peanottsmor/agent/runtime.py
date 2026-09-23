@@ -13,6 +13,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..catalog import load_catalog
+from ..catalog.embedding import (
+    EmbeddingIndex,
+    MiaEmbedder,
+    SemanticSearch,
+    indexable_series,
+    load_embedding_settings,
+    load_index,
+)
+from ..catalog.session import active_session
 from ..config import Settings
 from ..contracts import SeriesMeta
 from ..evidence import ArtifactStore
@@ -75,6 +84,12 @@ class ToolRuntime:
     #: still deterministically handles parser tables and honestly reports that
     #: unstructured OCR text cannot be made into cells.
     document_extractor: object | None = None
+    #: The conversation's temporary data area (`catalog/session.py`), if any.
+    #: Tools that run in a spawned worker re-enter it there.
+    session_id: str | None = None
+    #: T04.3 embedding search over the core catalog, when an index built for
+    #: exactly this catalog is present and the embedding model is reachable.
+    semantic_search: SemanticSearch | None = None
 
     def load_catalog(self) -> tuple[SeriesMeta, ...]:
         """Read the current catalog so this run can see its own ingestion."""
@@ -112,7 +127,12 @@ def build_tool_runtime(
     """
 
     repo_root = settings.repo_root
-    store = artifact_store or ArtifactStore(repo_root)
+    # Inside a session every artifact (tables, documents, charts) is written to
+    # the session's own area and is removed with it (Goal.md §3).
+    scope = active_session(repo_root)
+    store = artifact_store or ArtifactStore(
+        repo_root, artifact_root=scope.artifact_root if scope is not None else None
+    )
     candidate_store = candidate_store_at(repo_root / "runtime" / "state")
     search_backend = search_backend_from_settings(
         settings, run_id=run_id, store=candidate_store
@@ -134,4 +154,52 @@ def build_tool_runtime(
             if settings.mia_api_key
             else None
         ),
+        session_id=scope.session_id if scope is not None else None,
+        semantic_search=semantic_search_from_settings(settings),
     )
+
+
+def semantic_search_from_settings(settings: Settings) -> SemanticSearch | None:
+    """Embedding search, or None when disabled, keyless or without a matching index.
+
+    Its absence is reduced recall, not a failure: every search still runs
+    the lexical and stem resolver (Goal_Uygulama_Plani.md T04.5).
+    """
+
+    if not settings.semantic_search_enabled or not settings.mia_api_key:
+        return None
+    try:
+        embedding_settings = load_embedding_settings(settings.repo_root)
+    except (FileNotFoundError, ValueError):
+        return None
+    index = _semantic_index(settings.repo_root, embedding_settings)
+    if index is None:
+        return None
+    model = settings.mia_embedding_model or embedding_settings.model
+    if model != index.model_id:
+        return None
+    embedder = MiaEmbedder(
+        api_key=settings.mia_api_key, base_url=settings.mia_base_url, model=model
+    )
+    return SemanticSearch(index, embedder, embedding_settings)
+
+
+def _semantic_index(repo_root: Path, embedding_settings) -> EmbeddingIndex | None:
+    from ..catalog.bddk_structure import load_bddk_structure
+    from ..catalog.loader import load_core_catalog
+    from ..lakehouse.discovery import semantic_representatives
+
+    core = load_core_catalog(repo_root)
+    key = (str(repo_root.resolve()), core[0].catalog_revision if core else "", embedding_settings)
+    if key in _INDEX_CACHE:
+        return _INDEX_CACHE[key]
+    representatives = semantic_representatives(core, load_bddk_structure(repo_root))
+    series = indexable_series(core, lambda item: item.series_id in representatives)
+    index = load_index(repo_root, series, embedding_settings)
+    _INDEX_CACHE[key] = index
+    return index
+
+
+#: (root, core catalog revision, settings) -> index. Digesting the indexed
+#: text costs a pass over the catalog; a UI question should not pay it.
+_INDEX_CACHE: dict[tuple[object, ...], EmbeddingIndex | None] = {}

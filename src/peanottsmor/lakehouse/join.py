@@ -15,8 +15,27 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..contracts import DatasetSchemaSnapshotRef, SchemaCapabilityRef, SeriesTable
-from .datasets import LakehouseError, load_datasets, read_dataset
+from .binding import load_bindings
+from .datasets import DatasetRows, LakehouseError, filter_rows, load_datasets, read_dataset
 from .schema_snapshot import require_schema_capability, verify_schema_snapshot
+
+
+def _series_rows(repo_root: Path, dataset_rows: DatasetRows, series_id: str) -> DatasetRows:
+    """This series' own rows from `dataset_rows`, whether its file is shared or not.
+
+    A cross-dataset join reads each side's file directly rather than through
+    `tables.py`'s per-series binding path, so it must apply the same row
+    selector itself -- otherwise a join between two series that each live in
+    a multi-series file (an EVDS datagroup parquet, a BDDK weekly file) would
+    compute cardinality and produce output over every series in the file, not
+    just the two requested. An empty selector (single-series file) is a
+    documented no-op in `filter_rows`.
+    """
+
+    binding = load_bindings(repo_root).get(series_id)
+    column = binding.row_filter_column if binding is not None else ""
+    value = binding.row_filter_value if binding is not None else ""
+    return filter_rows(dataset_rows, column, value)
 
 
 class AlignmentPolicy(StrEnum):
@@ -234,8 +253,8 @@ def validate_join(
             refusal_reason="Join edilecek veri kümelerinden biri katalogda bulunamadı",
         )
 
-    left_rows = read_dataset(repo_root, left_ds)
-    right_rows = read_dataset(repo_root, right_ds)
+    left_rows = _series_rows(repo_root, read_dataset(repo_root, left_ds), candidate.left_series_id)
+    right_rows = _series_rows(repo_root, read_dataset(repo_root, right_ds), candidate.right_series_id)
 
     left_c_keys = [
         _row_key(left_rows, row, index, candidate.time_keys, candidate.entity_keys)
@@ -428,8 +447,8 @@ def execute_validated_join(
     if left_ds is None or right_ds is None:
         raise LakehouseError("dataset_not_found", "Join edilecek veri kümesi bulunamadı")
 
-    left_data = read_dataset(repo_root, left_ds)
-    right_data = read_dataset(repo_root, right_ds)
+    left_data = _series_rows(repo_root, read_dataset(repo_root, left_ds), capability.left_series_id)
+    right_data = _series_rows(repo_root, read_dataset(repo_root, right_ds), capability.right_series_id)
 
     left_col = next((b.split(":")[1] for b in left_snapshot.series_bindings if b.startswith(f"{capability.left_series_id}:")), None) or capability.left_series_id
     right_col = next((b.split(":")[1] for b in right_snapshot.series_bindings if b.startswith(f"{capability.right_series_id}:")), None) or capability.right_series_id

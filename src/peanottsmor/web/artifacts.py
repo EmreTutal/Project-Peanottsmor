@@ -78,7 +78,7 @@ def publish_web_document(
         extraction_path.write_text(
             canonical_json(parsed.to_dict()), encoding="utf-8", newline="\n"
         )
-        final_relative = Path("data") / "artifacts" / identity / "v0001"
+        final_relative = store.relative_root / identity / "v0001"
         ref = ArtifactRef(
             artifact_id=identity,
             version=1,

@@ -41,7 +41,7 @@ from ..contracts import (
 )
 from ..policy.frequency import FrequencyPolicy, load_frequency_policy
 from .binding import BoundSeries, bind_series
-from .datasets import DatasetRows, LakehouseError, read_dataset
+from .datasets import DatasetRows, LakehouseError, filter_rows, read_dataset
 from .frequency_rule import frequency_rule_applied
 
 PERIOD_COLUMN = "period"
@@ -117,44 +117,6 @@ def _columns(
     )
 
 
-def _binding_view(dataset: DatasetRows, series: BoundSeries) -> DatasetRows:
-    """Return only the rows selected by a long-format series binding."""
-
-    column = series.row_filter_column
-    value = series.row_filter_value
-    if not column:
-        return dataset
-    if column not in dataset.columns:
-        raise LakehouseError(
-            "series_not_materialised",
-            f"{series.series_id}: {series.snapshot.dataset_id} icinde "
-            f"satir filtre sutunu yok ({column!r})",
-        )
-    selected = [
-        (row, period)
-        for row, period in zip(dataset.rows, dataset.periods, strict=True)
-        if (row.get(column) or "").strip() == value
-    ]
-    if not selected:
-        raise LakehouseError(
-            "series_not_materialised",
-            f"{series.series_id}: {series.snapshot.dataset_id} icinde "
-            f"{column}={value!r} satiri yok",
-        )
-    rows, periods = zip(*selected, strict=True)
-    if series.snapshot.kind is DatasetKind.SERIES and len(set(periods)) != len(periods):
-        raise LakehouseError(
-            "data_precondition_failed",
-            f"{series.series_id}: filtrelenmis seride yinelenen donem var",
-        )
-    return DatasetRows(
-        snapshot=dataset.snapshot,
-        rows=tuple(rows),
-        periods=tuple(periods),
-        columns=dataset.columns,
-    )
-
-
 def _read_once(
     repo_root: Path,
     bound: tuple[BoundSeries, ...],
@@ -166,23 +128,35 @@ def _read_once(
 ) -> dict[str, DatasetRows]:
     """One logical `DatasetRows` per series id.
 
-    Each distinct dataset is read from disk once and reused across every
-    series bound to it. When `target_frequency` is given and a series' own
-    dataset is not already at that grain, `frequency_rule_applied` replaces
-    that series' view with a converted one scoped to just its column; a
-    series already at the target grain is returned unchanged. With
-    `target_frequency` absent (the default), this is exactly the old
-    per-dataset read, only keyed by series id instead of dataset id -- no
-    caller outside this module reads the key, so the rename is invisible.
+    Each distinct *physical file* is read from disk once and reused across
+    every series bound to it -- keyed by `relative_path`, not by
+    `dataset_id`. The two coincide for a one-series-per-file dataset, but a
+    registered dataset may give every series bound to a shared file its own
+    `dataset_id` (matching the invariant every other BDDK/EVDS family uses)
+    while several of those `dataset_id`s still point at the same bytes; a
+    question touching five such series still reads that file once. When
+    `target_frequency` is given and a series' own dataset is not already at
+    that grain, `frequency_rule_applied` replaces that series' view with a
+    converted one scoped to just its column; a series already at the target
+    grain is returned unchanged. With `target_frequency` absent (the
+    default), this is exactly the old per-dataset read, only keyed by series
+    id instead of dataset id -- no caller outside this module reads the key,
+    so the rename is invisible.
     """
 
     raw: dict[str, DatasetRows] = {}
     per_series: dict[str, DatasetRows] = {}
     for series in bound:
         dataset_id = series.snapshot.dataset_id
-        if dataset_id not in raw:
-            raw[dataset_id] = read_dataset(repo_root, series.snapshot)
-        dataset = _binding_view(raw[dataset_id], series)
+        file_key = series.snapshot.relative_path
+        if file_key not in raw:
+            raw[file_key] = read_dataset(repo_root, series.snapshot)
+        # One physical read per *file* is shared above; a series whose file
+        # holds several series (an EVDS datagroup parquet, a BDDK weekly
+        # file) still gets its own row-filtered view here before anything
+        # downstream sees a value -- otherwise the last row for each period,
+        # from whichever series happened to sort last, would silently win.
+        dataset = filter_rows(raw[file_key], series.row_filter_column, series.row_filter_value)
         if series.source_column not in dataset.columns:
             raise LakehouseError(
                 "series_not_materialised",

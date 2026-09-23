@@ -25,6 +25,7 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 from .bddk_inventory import MONTHLY_URL
+from .common import default_repo_root, repo_root_type
 from .http import HttpResponse, send
 
 
@@ -556,7 +557,9 @@ def classify_bddk_inventory(
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Classify BDDK inventory semantics and validate annual resets")
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--reuse-raw-probes", type=Path)

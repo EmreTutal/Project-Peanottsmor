@@ -36,6 +36,12 @@ T04.0 catalog-binding group: one question per reviewed phrase in
 successful `lakehouse` read and whether the series read match the labels:
     PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --group catalog_binding
     PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --group catalog_binding --only S01
+
+Demo chain group: the opening-speech follow-up sequence asked turn by turn in
+ONE session, each turn seeing the previous turns (`AgentConversationState`),
+exactly as the Streamlit surface runs it. Every turn is recorded; OK answers
+still need the hand review T03 asks for:
+    PEANOTTSMOR_LIVE_MODEL=1 .venv/bin/python scripts/evaluate_agent_live.py --group demo_chain
 """
 
 from __future__ import annotations
@@ -56,11 +62,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from peanottsmor.agent.catalogue import ready_series_catalogue
 from peanottsmor.agent.contracts import AgentAction, AgentBudget, AnswerAgentAction, TOOL_ACTION_NAMES
 from peanottsmor.agent.loop import AgentRunResult, run_agent
 from peanottsmor.agent.planner import AgentPlanner, MiaAgentPlanner, PlannerUnavailableError
 from peanottsmor.agent.runtime import ToolRuntime, build_tool_runtime, load_agent_budget
+from peanottsmor.catalog.session import clear_session, session_scope
 from peanottsmor.catalog.evaluation import PhraseCase, PhraseSuite
 from peanottsmor.config import Settings
 from peanottsmor.contracts import ActiveArtifactRef, ArtifactRef
@@ -639,21 +645,25 @@ def run_one(
             repo_root, artifact_root=Path(workspace) / "artifacts", temp_root=Path(workspace) / "tmp"
         )
         run_id = f"t03_{scenario.scenario_id}_v{variation_index}_{uuid.uuid4().hex[:8]}"
-        runtime: ToolRuntime = build_tool_runtime(run_settings, run_id=run_id, artifact_store=store)
+        # External data a scenario ingests lands in a throwaway session area,
+        # never in the core lakehouse (Goal.md §3); it is deleted afterwards.
+        session_id = f"s_{run_id.lower()}"
         budget: AgentBudget = load_agent_budget(repo_root)
 
         if dry_run:
             planner: AgentPlanner = _ImmediateStopPlanner()
         else:
-            planner = _MetricsPlanner(
-                run_settings, series_catalogue=ready_series_catalogue(repo_root)
-            )
+            planner = _MetricsPlanner(run_settings)
 
         started = time.perf_counter()
         try:
-            result: AgentRunResult = run_agent(
-                question, planner=planner, runtime=runtime, budget=budget, run_id=run_id
-            )
+            with session_scope(repo_root, session_id):
+                runtime: ToolRuntime = build_tool_runtime(
+                    run_settings, run_id=run_id, artifact_store=store
+                )
+                result: AgentRunResult = run_agent(
+                    question, planner=planner, runtime=runtime, budget=budget, run_id=run_id
+                )
             crashed: str | None = None
         except PlannerUnavailableError as exc:
             result = None
@@ -666,6 +676,7 @@ def run_one(
         artifact_snapshots = (
             [] if result is None else _artifact_snapshots(store, result.answer.artifacts)
         )
+        clear_session(repo_root, session_id)
 
     record: dict[str, Any] = {
         "format_version": 1,
@@ -819,10 +830,11 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--group",
-        choices=("goal", "catalog_binding"),
+        choices=("goal", "catalog_binding", "demo_chain"),
         default="goal",
         help="goal: the T03 G scenarios. catalog_binding: one question per T04.0 phrase "
-        "case; --only then takes case ids (e.g. S01).",
+        "case; --only then takes case ids (e.g. S01). demo_chain: the opening-speech "
+        "follow-up sequence in one session.",
     )
     parser.add_argument(
         "--summarize-only",
@@ -872,6 +884,9 @@ def main() -> None:
 
     if args.group == "catalog_binding":
         _run_catalog_binding(args, settings)
+        return
+    if args.group == "demo_chain":
+        _run_demo_chain(args, settings)
         return
 
     output_dir = OUTPUT_DIR / "dry_run" if args.dry_run else OUTPUT_DIR
@@ -958,6 +973,114 @@ def _run_catalog_binding(args: argparse.Namespace, settings: Settings) -> None:
             records.append(record)
     summary = _summarize_binding(records)
     (output_dir / "catalog_binding_summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(summary, ensure_ascii=False))
+
+
+
+# ---------------------------------------------------------------------------
+# Demo chain: the opening speech's follow-up sequence in one session
+# ---------------------------------------------------------------------------
+
+#: `docs/Vision/Acilis_Konusmasi.md` "Örnek analiz ve demo akışı", in order.
+#: Each question refers back to the previous ones the way a user would; none
+#: names a series id or a tool.
+DEMO_CHAIN: tuple[str, ...] = (
+    "2021 Ocak ile 2025 Aralık arasındaki 60 ay için Türkiye'deki toplam konut "
+    "kredilerinin aylık dağılımını ve konut kredisi faiz oranlarını birlikte göster.",
+    "Faiz oranlarının düştüğü aylarda kredi miktarı nasıl değişti? Faiz düştüğü hâlde "
+    "kredinin artmadığı dönemler var mı, hangileri?",
+    "Bu dönemlerde dünya piyasalarında hangi gelişmeler yaşandı?",
+    "Tabloyu bozmadan yalnızca konut kredisi tutarlarını enflasyondan arındır.",
+    "Aynı tabloya konut fiyat endeksini yeni bir sütun olarak ekle.",
+    "Faiz düştüğü hâlde kredilerin artmamasının nedeni konut fiyatlarındaki yükseliş "
+    "olabilir mi? Konut kredisi ve konut fiyat endeksini 2021-01=100 olacak şekilde "
+    "endeksleyip faizle birlikte iki eksenli bir grafikte karşılaştır.",
+)
+DEMO_CHAIN_DIR = OUTPUT_DIR / "demo_chain"
+
+
+def _run_demo_chain(args: argparse.Namespace, settings: Settings) -> None:
+    from peanottsmor.agent.contracts import AgentConversationState
+    from peanottsmor.agent.loop import advance_conversation_state
+
+    output_dir = DEMO_CHAIN_DIR / ("dry_run" if args.dry_run else "live")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    commit = _git_commit()
+    session_id = f"s_demo_chain_{uuid.uuid4().hex[:12]}"
+    conversation = AgentConversationState(conversation_id=session_id)
+    records: list[dict[str, Any]] = []
+    try:
+        for turn_index, question in enumerate(DEMO_CHAIN, start=1):
+            run_id = f"demo_chain_t{turn_index}_{uuid.uuid4().hex[:8]}"
+            planner: AgentPlanner = (
+                _ImmediateStopPlanner() if args.dry_run else _MetricsPlanner(settings)
+            )
+            print(f"[demo_chain] turn {turn_index} ...", flush=True)
+            started = time.perf_counter()
+            crashed: str | None = None
+            result: AgentRunResult | None = None
+            try:
+                with session_scope(settings.repo_root, session_id):
+                    runtime = build_tool_runtime(settings, run_id=run_id)
+                    result = run_agent(
+                        question,
+                        planner=planner,
+                        runtime=runtime,
+                        budget=load_agent_budget(settings.repo_root),
+                        run_id=run_id,
+                        conversation=conversation,
+                    )
+            except Exception as exc:  # noqa: BLE001 - recorded, the chain stops
+                crashed = f"{type(exc).__name__}: {exc}"
+            record: dict[str, Any] = {
+                "format_version": 1,
+                "group": "demo_chain",
+                "turn": turn_index,
+                "question_tr": question,
+                "commit": commit,
+                "model_id": None if args.dry_run else settings.mia_model,
+                "duration_ms": round((time.perf_counter() - started) * 1000.0, 3),
+                "crashed": crashed,
+            }
+            if result is not None:
+                conversation = advance_conversation_state(
+                    conversation, result, question_tr=question
+                )
+                record.update(
+                    {
+                        "final_status": result.answer.status.value,
+                        "final_error_code": result.answer.error_code,
+                        "answer_tr": result.answer.answer_tr,
+                        "actions": [item.action for item in result.transcript],
+                        "artifacts": [
+                            {"kind": item.kind, "artifact_id": item.artifact_id}
+                            for item in result.answer.artifacts
+                        ],
+                        "sources": list(result.answer.sources),
+                    }
+                )
+            records.append(record)
+            (output_dir / f"turn_{turn_index}.json").write_text(
+                json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            print(
+                f"[demo_chain] turn {turn_index} -> {record.get('final_status', crashed)}",
+                flush=True,
+            )
+            if crashed:
+                break
+    finally:
+        clear_session(settings.repo_root, session_id)
+    summary = {
+        "format_version": 1,
+        "commit": commit,
+        "turns_attempted": len(records),
+        "turns_ok": sum(1 for record in records if record.get("final_status") == "ok"),
+        "statuses": [record.get("final_status", "crashed") for record in records],
+    }
+    (output_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(summary, ensure_ascii=False))

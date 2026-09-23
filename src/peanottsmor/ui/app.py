@@ -17,7 +17,15 @@ from peanottsmor.agent import (
     load_agent_budget,
     run_agent,
 )
+from peanottsmor.agent.contracts import AgentConversationState
+from peanottsmor.agent.loop import advance_conversation_state
 from peanottsmor.agent.narration import AnswerNarrator, narrator_from_settings
+from peanottsmor.catalog.session import (
+    clear_session,
+    new_session_id,
+    session_scope,
+    sweep_expired_sessions,
+)
 from peanottsmor.config import Settings, SettingsError
 from peanottsmor.contracts import (
     ActiveArtifactRef,
@@ -26,11 +34,21 @@ from peanottsmor.contracts import (
     ExecutionStatus,
     UserDecision,
 )
+from peanottsmor.evidence.dashboard import build_dashboard_html, dashboard_entries
+from peanottsmor.tools.visualize import VEGA_LITE_MEDIA_TYPE
 from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_block
 
 
 QUESTION_WIDGET_KEY = "agent_question_input"
 PENDING_INGESTION_KEY = "agent_pending_ingestion"
+#: One browser session = one temporary data area (`catalog/session.py`).
+SESSION_ID_KEY = "agent_session_id"
+CONVERSATION_KEY = "agent_conversation"
+#: Finished turns shown above the question box, oldest first.
+HISTORY_KEY = "agent_history"
+#: Earlier turns rendered in full; older ones are summarised in one line each.
+_HISTORY_RENDERED = 4
+_SWEPT_ROOTS: set[str] = set()
 _SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
 
 def _bridge_streamlit_secrets_into_env(st) -> None:
@@ -49,11 +67,6 @@ def _bridge_streamlit_secrets_into_env(st) -> None:
             continue
         if isinstance(value, str) and value:
             os.environ[key] = value
-
-
-def _active_ref(session_state) -> ActiveArtifactRef | None:
-    raw = session_state.get("agent_active_artifact")
-    return ActiveArtifactRef.model_validate(raw) if raw else None
 
 
 def _latest_table_ref(answer: AnswerResponse) -> ActiveArtifactRef | None:
@@ -178,9 +191,21 @@ def _render_transcript(st, transcript: list[dict[str, object]]) -> None:
 def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerResponse) -> None:
     """Offer immutable CSV/report downloads and show tool-produced SVG safely."""
 
+    # A chart published as a Vega-Lite spec is drawn interactively; its SVG
+    # twin (same table version) is then only in the downloadable report.
+    interactive = {
+        artifact.parent
+        for artifact in answer.artifacts
+        if artifact.kind == "chart" and artifact.media_type == VEGA_LITE_MEDIA_TYPE
+    }
     for artifact in answer.artifacts:
         path = _contained_artifact_path(settings.repo_root, artifact.relative_path)
         if path is None or not path.is_file():
+            continue
+        if artifact.kind == "chart" and artifact.media_type == VEGA_LITE_MEDIA_TYPE:
+            st.vega_lite_chart(json.loads(path.read_text(encoding="utf-8")), use_container_width=True)
+            continue
+        if artifact.kind == "chart" and artifact.parent in interactive:
             continue
         if artifact.kind == "table":
             st.download_button(
@@ -241,11 +266,47 @@ def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
                 )
 
 
-def _clear_analysis(st) -> None:
-    st.session_state.pop("agent_active_artifact", None)
-    st.session_state.pop("agent_last_result", None)
-    st.session_state.pop(PENDING_INGESTION_KEY, None)
-    st.session_state.pop(QUESTION_WIDGET_KEY, None)
+def _session_id(st) -> str:
+    session_id = st.session_state.get(SESSION_ID_KEY)
+    if not session_id:
+        session_id = new_session_id()
+        st.session_state[SESSION_ID_KEY] = session_id
+    return str(session_id)
+
+
+def _conversation(st) -> AgentConversationState:
+    raw = st.session_state.get(CONVERSATION_KEY)
+    if raw:
+        return AgentConversationState.model_validate(raw)
+    return AgentConversationState(conversation_id=_session_id(st))
+
+
+def _sweep_expired_sessions_once(st, settings: Settings) -> None:
+    """Abandoned tabs never say goodbye; their session data expires instead."""
+
+    root = str(settings.repo_root.resolve())
+    if root in _SWEPT_ROOTS:
+        return
+    _SWEPT_ROOTS.add(root)
+    sweep_expired_sessions(settings.repo_root, keep=frozenset({_session_id(st)}))
+
+
+def _clear_analysis(st, settings: Settings) -> None:
+    """"Yeni analiz": forget the conversation and delete its temporary data."""
+
+    session_id = st.session_state.get(SESSION_ID_KEY)
+    if session_id:
+        clear_session(settings.repo_root, str(session_id))
+    for key in (
+        SESSION_ID_KEY,
+        CONVERSATION_KEY,
+        HISTORY_KEY,
+        "agent_active_artifact",
+        "agent_last_result",
+        PENDING_INGESTION_KEY,
+        QUESTION_WIDGET_KEY,
+    ):
+        st.session_state.pop(key, None)
 
 
 def _run_with_progress(
@@ -259,6 +320,7 @@ def _run_with_progress(
     resume: AgentResumeState | None = None,
     approval_decision: UserDecision | None = None,
     narrator: AnswerNarrator | None = None,
+    conversation: AgentConversationState | None = None,
 ):
     status = st.status(PLANNING_LABEL_TR, expanded=True)
     reached_done = False
@@ -281,6 +343,7 @@ def _run_with_progress(
             resume=resume,
             approval_decision=approval_decision,
             narrator=narrator,
+            conversation=conversation,
         )
     finally:
         if not reached_done:
@@ -291,7 +354,7 @@ def _run_with_progress(
     return result
 
 
-def _store_agent_result(st, result) -> list[dict[str, object]]:
+def _store_agent_result(st, result, question: str) -> list[dict[str, object]]:
     transcript = [item.model_dump(mode="json") for item in result.transcript]
     st.session_state["agent_last_result"] = {
         "answer": result.answer.model_dump(mode="json"),
@@ -302,27 +365,99 @@ def _store_agent_result(st, result) -> list[dict[str, object]]:
             "approval": result.pending_approval.model_dump(mode="json"),
             "resume": result.resume_state.model_dump(mode="json"),
         }
-    else:
-        st.session_state.pop(PENDING_INGESTION_KEY, None)
-    produced = _latest_table_ref(result.answer)
-    if produced is not None:
-        st.session_state["agent_active_artifact"] = produced.model_dump(mode="json")
+        return transcript
+    st.session_state.pop(PENDING_INGESTION_KEY, None)
+    conversation = advance_conversation_state(
+        _conversation(st), result, question_tr=question
+    )
+    st.session_state[CONVERSATION_KEY] = conversation.model_dump(mode="json")
+    history = list(st.session_state.get(HISTORY_KEY) or [])
+    history.append(
+        {
+            "question": question,
+            "answer": result.answer.model_dump(mode="json"),
+            "transcript": transcript,
+        }
+    )
+    st.session_state[HISTORY_KEY] = history
     return transcript
 
 
-def _render_agent(st, settings: Settings) -> None:
-    active = _active_ref(st.session_state)
-    if active is not None:
-        columns = st.columns([5, 1])
-        columns[0].caption(
-            f"Aktif çalışma tablosu: `{active.artifact_id}` · sürüm `{active.version}`"
+def _render_history(st, settings: Settings) -> None:
+    """Earlier turns of this session, so the follow-up reads as a conversation."""
+
+    history = list(st.session_state.get(HISTORY_KEY) or [])
+    older, recent = history[:-_HISTORY_RENDERED], history[-_HISTORY_RENDERED:]
+    if older:
+        with st.expander(f"Önceki {len(older)} soru", expanded=False):
+            for item in older:
+                st.markdown(f"- {item['question']}")
+    for item in recent:
+        with st.chat_message("user"):
+            st.markdown(str(item["question"]))
+        _render_answer(st, settings, AnswerResponse.model_validate(item["answer"]))
+        _render_transcript(st, list(item["transcript"]))
+
+
+def _run_turn(
+    st,
+    settings: Settings,
+    *,
+    question: str,
+    resume: AgentResumeState | None = None,
+    approval_decision: UserDecision | None = None,
+) -> None:
+    """Run one question inside this browser session's temporary data area."""
+
+    conversation = _conversation(st)
+    with session_scope(settings.repo_root, _session_id(st)):
+        run_id = resume.run_id if resume is not None else f"agent_ui_{uuid.uuid4().hex}"
+        runtime = build_tool_runtime(settings, run_id=run_id)
+        with st.chat_message("user"):
+            st.markdown(question)
+        result = _run_with_progress(
+            st,
+            question=question,
+            planner=MiaAgentPlanner(settings),
+            runtime=runtime,
+            run_id=None if resume is not None else run_id,
+            resume=resume,
+            approval_decision=approval_decision,
+            narrator=narrator_from_settings(settings),
+            conversation=conversation,
         )
+    transcript = _store_agent_result(st, result, question)
+    _render_answer(st, settings, result.answer)
+    _render_transcript(st, transcript)
+
+
+def _render_agent(st, settings: Settings) -> None:
+    _sweep_expired_sessions_once(st, settings)
+    conversation = _conversation(st)
+    if st.session_state.get(HISTORY_KEY) or conversation.active_artifact is not None:
+        columns = st.columns([5, 1])
+        if conversation.active_artifact is not None:
+            active = conversation.active_artifact
+            columns[0].caption(
+                f"Aktif çalışma tablosu: `{active.artifact_id}` · sürüm `{active.version}` · "
+                f"bu oturumdaki soru sayısı: {len(st.session_state.get(HISTORY_KEY) or [])}"
+            )
         if columns[1].button("Yeni analiz", use_container_width=True):
-            _clear_analysis(st)
+            _clear_analysis(st, settings)
             st.rerun()
+        history = list(st.session_state.get(HISTORY_KEY) or [])
+        if history:
+            st.download_button(
+                "Oturum panosunu indir (HTML)",
+                data=build_dashboard_html(settings.repo_root, dashboard_entries(history)),
+                file_name="oturum_panosu.html",
+                mime="text/html",
+                key=f"dashboard-{len(history)}",
+            )
 
     pending_raw = st.session_state.get(PENDING_INGESTION_KEY)
     if pending_raw:
+        _render_history(st, settings)
         approval = ApprovalRequest.model_validate(pending_raw["approval"])
         resume = AgentResumeState.model_validate(pending_raw["resume"])
         st.info(f"{approval.title_tr}\n\n{approval.summary_tr}")
@@ -338,57 +473,31 @@ def _render_agent(st, settings: Settings) -> None:
             if stored:
                 _render_transcript(st, list(stored["transcript"]))
             return
-
-        runtime = build_tool_runtime(settings, run_id=resume.run_id)
-        planner = MiaAgentPlanner(settings)
-        result = _run_with_progress(
+        _run_turn(
             st,
+            settings,
             question=resume.question_tr,
-            planner=planner,
-            runtime=runtime,
             resume=resume,
-            approval_decision=(
-                UserDecision.APPROVE if approved else UserDecision.REJECT
-            ),
-            narrator=narrator_from_settings(settings),
+            approval_decision=UserDecision.APPROVE if approved else UserDecision.REJECT,
         )
-        transcript = _store_agent_result(st, result)
-        _render_answer(st, settings, result.answer)
-        _render_transcript(st, transcript)
         return
 
+    _render_history(st, settings)
     with st.form("agent_ask", clear_on_submit=False):
         question = st.text_area(
             "Sorunuz",
-            placeholder="Veriyi, dönemi ve istediğiniz çıktıyı doğal dille yazın…",
+            placeholder=(
+                "Veriyi, dönemi ve istediğiniz çıktıyı doğal dille yazın… "
+                "Devam sorularında önceki sonuçlara 'bu tablo', 'bu dönemler' diye atıf yapabilirsiniz."
+            ),
             key=QUESTION_WIDGET_KEY,
             height=110,
         )
         submitted = st.form_submit_button("Analizi çalıştır", type="primary")
 
     if not submitted or not question.strip():
-        stored = st.session_state.get("agent_last_result")
-        if stored:
-            _render_answer(st, settings, AnswerResponse.model_validate(stored["answer"]))
-            _render_transcript(st, list(stored["transcript"]))
         return
-
-    run_id = f"agent_ui_{uuid.uuid4().hex}"
-    runtime = build_tool_runtime(settings, run_id=run_id)
-    planner = MiaAgentPlanner(settings)
-    result = _run_with_progress(
-        st,
-        question=question,
-        planner=planner,
-        runtime=runtime,
-        run_id=run_id,
-        active=active,
-        narrator=narrator_from_settings(settings),
-    )
-    transcript = _store_agent_result(st, result)
-
-    _render_answer(st, settings, result.answer)
-    _render_transcript(st, transcript)
+    _run_turn(st, settings, question=question)
 
 
 def main() -> None:
@@ -408,7 +517,7 @@ def main() -> None:
     st.title("peanøttsmør")
     st.subheader("Agentic Data Analytics")
     st.caption(
-        "kendimi şanslı hissediyorum."
+        "Kayıtlı BDDK ve TCMB/EVDS verileriyle planlı, doğrulanabilir analiz."
     )
 
     try:

@@ -57,6 +57,7 @@ class AgentPlanner(Protocol):
         closed_step_ids: tuple[str, ...] = (),
         deliverable_statuses: dict[str, str] | None = None,
         plan_revisions_left: int | None = None,
+        conversation_context: dict[str, object] | None = None,
     ) -> AgentAction: ...
 
 
@@ -91,6 +92,14 @@ _SYSTEM_PROMPT = (
     "verme; bunun alanının dışında kaldığını nazikçe söyle ve asistan.kapsam "
     "içinden yapabileceğin somut bir analiz öner. Veri sorusu olup kayıtlı "
     "veriyle cevaplanamıyorsa reply değil stop seç.\n"
+    "OTURUM: oturum_gecmisi alanı varsa bu soru aynı oturumdaki önceki "
+    "soruların devamı olabilir. 'bu dönemler', 'aynı tablo', 'o seri' gibi "
+    "göndermeleri oturum_gecmisi.turlar içindeki soru ve dogrulanmis_ifadeler "
+    "alanlarından çöz (ör. önceki turun bulduğu ayları web_search sorgusuna "
+    "yaz). Oradaki tablo ref'lerini (t1, t2, ...) sql inputs veya visualize "
+    "input_ref olarak, belge ref'lerini (doc1, ...) document input_ref olarak "
+    "yeniden getirmeden kullanabilirsin. Önceki ifadeler yeni cevabın sayısı "
+    "değildir: cevaplanacak her sayı bu çalıştırmadaki bir araçtan gelir.\n"
     "Her turda tur_kurallari alanına bak: current_plan yokken yalnız "
     "izinli_aksiyonlar içindeki bir aksiyon seçilebilir; plan varken "
     "acik_adimlar o turda çalıştırılabilecek adım id'lerini, kapali_adimlar "
@@ -139,7 +148,11 @@ _SYSTEM_PROMPT = (
     "yaz. closed_step_ids içindeki bir adımı tekrar seçme -- o adım teslimini "
     "üretip kapandı. completed_steps_tr'de görünüp closed_step_ids'te olmayan "
     "bir adım hâlâ açıktır (örneğin bir belgeyi sayfa sayfa okuma), aynı "
-    "adımı tekrar çalıştırabilirsin.\n"
+    "adımı tekrar çalıştırabilirsin. Planda ayrıca yazılmamış kısa bir "
+    "keşif -- document operation=inspect (ör. bir sayfanın linklerine bakmak) "
+    "veya catalog search/describe -- o an açık olan herhangi bir adımın "
+    "planned_step_id'siyle yapılabilir; bu çağrı teslim üretmez ve adımı "
+    "kapatmaz, bunun için revise_plan gerekmez.\n"
     "web_url belge yayımladığında gözlemindeki document_ref (doc1, doc2, ...) "
     "ile document aracını kullanabilirsin: inspect en fazla 20 parçalık sayfalı "
     "önizleme verir, excerpt yalnız inspectten seçilen pasaj referanslarını okur, "
@@ -163,8 +176,12 @@ _SYSTEM_PROMPT = (
     "tabloyu input olarak kullan. Korelasyon için correlation aracına input_ref, x, y ve pearson "
     "veya spearman yöntemini ver; araç dönüşüm veya eksik değer doldurmaz ve "
     "nedenselliği göstermez. Grafik veya rapor istendiğinde visualize aracına "
-    "yalnız input_ref, kind, x, y ve varsa group ver; grafik değerlerini, "
-    "başlığını veya HTML kodunu yazma. Genel koşul/sayım/birleştirme sorularında yalnız SELECT (veya "
+    "yalnız input_ref, kind, x, y (tek sütun ya da karşılaştırılacak sütunların "
+    "listesi), gerekirse right_y ve group ver; grafik değerlerini, başlığını veya "
+    "HTML kodunu yazma. Farklı birimli serileri (ör. endeks ve yüzde faiz) tek "
+    "grafikte karşılaştırmak için hepsini y listesine koy: araç yüzdeyi sağ "
+    "eksene alır. İkiden fazla birim varsa önce compute rebase_index ile "
+    "seviyeleri ortak bir endekse (ör. 2021-01=100) getir. Genel koşul/sayım/birleştirme sorularında yalnız SELECT (veya "
     "WITH ... SELECT) çalıştıran sql aracını kullan: en fazla 8 inputs ref'i, "
     "yalnız açık eşitlik koşullu INNER/LEFT JOIN, tek ifade. Sorgu sonucu tek "
     "seferlik bir özet/sayımsa preserve_current_table=false (varsayılan) "
@@ -176,21 +193,23 @@ _SYSTEM_PROMPT = (
     "açıklamasını operation=describe ile al; her tur bütün kataloğu tekrar "
     "okumana gerek yok. Sayı hesaplama, Python veya dosya yolu üretme; sql "
     "aracının dışında SQL de yazma -- yalnız verilen aksiyonlardan birini, "
-    "verilen alanlarla kullan. Tam seri kataloğu promptta verilmez: seri "
-    "seçerken catalog search sonucunu kullan. verdict exact ise ilk satırın "
-    "id'sini al. verdict ambiguous ise gösterilen adaylardan soruya en uygun "
-    "olanı seç ve lakehouse çağrısında selection_reason_tr alanına nedenini "
-    "tek cümleyle yaz (rakam yazma); aynı aramayı tekrarlama. tanim_farki "
-    "true ise adaylar farklı şeyleri ölçer (birim, ölçü tipi, frekans ya da "
-    "kaynak): seçme, stop reason_code=missing_context ile kullanıcıya sor. "
-    "Banka grubunu sorma: soruda grup yoksa varsayılan grup zaten "
-    "uygulanır. verdict none ise search'ü alternatives alanında en çok iki "
-    "farklı ifadeyle (eşanlam ya da katalogdaki resmi terim) bir kez daha "
-    "dene; kullanıcının adlandırdığı niteliği (oran, TL, kısa vadeli gibi) "
-    "alternatiften düşürme. Hangi serinin nasıl seçildiğini cevaba sistem "
-    "ekler, sen yazmazsın. Sonuçta olcu_ipucu varsa (ör. yillik_degisim) "
-    "seri düzey değeridir ve istenen ölçü hesaplanmalıdır: bunu plana "
-    "compute adımı olarak ekle. BDDK satırlarında "
+    "verilen alanlarla kullan. Tam seri kataloğu promptta verilmez: seriyi "
+    "catalog search ile bul. verdict exact ise ilk satırın id'sini al. verdict "
+    "ambiguous ise gösterilen adaylardan soruya en uygun olanı seç ve "
+    "lakehouse çağrısında selection_reason_tr alanına nedenini tek cümleyle "
+    "yaz (rakam yazma); gösterilmemiş bir id uydurma, aynı aramayı aynı "
+    "ifadelerle tekrarlama. Adaylar arasındaki ayrım kullanıcıya ait ve "
+    "sonucu kökten değiştiren bir tercihse ya da tanim_farki true ise "
+    "(birim, ölçü tipi, frekans ya da kaynak farklı) seçme: stop "
+    "reason_code=missing_context ile kullanıcıya sor. Banka grubunu sorma: "
+    "soruda grup yoksa varsayılan grup zaten uygulanır. verdict none ise "
+    "search'ü alternatives alanında en çok iki farklı ifadeyle (eşanlam ya "
+    "da katalogdaki resmi terim: 'enflasyon' için 'tüketici fiyat endeksi') "
+    "bir kez daha dene; kullanıcının adlandırdığı niteliği (oran, TL, kısa "
+    "vadeli gibi) alternatiften düşürme. Hangi serinin nasıl seçildiğini "
+    "cevaba sistem ekler, sen yazmazsın. Sonuçta olcu_ipucu varsa (ör. "
+    "yillik_degisim) seri düzey değeridir ve istenen ölçü hesaplanmalıdır: "
+    "bunu plana compute adımı olarak ekle. BDDK satırlarında "
     "gruplar ve kolonlar alanları o kalemin mevcut banka gruplarını ve "
     "kolonlarını gösterir; id'nin son iki parçası gösterilen banka grubu ve "
     "kolondur, başka bir varyant için bu parçaları değiştir. varsayilan "
@@ -270,6 +289,7 @@ class MiaAgentPlanner:
         closed_step_ids: tuple[str, ...] = (),
         deliverable_statuses: dict[str, str] | None = None,
         plan_revisions_left: int | None = None,
+        conversation_context: dict[str, object] | None = None,
     ) -> AgentAction:
         schema = action_output_schema()
         messages = self._messages(
@@ -283,6 +303,7 @@ class MiaAgentPlanner:
             closed_step_ids,
             deliverable_statuses,
             plan_revisions_left,
+            conversation_context,
         )
         try:
             self.circuit_breaker.before_call()
@@ -342,6 +363,7 @@ class MiaAgentPlanner:
         closed_step_ids: tuple[str, ...] = (),
         deliverable_statuses: dict[str, str] | None = None,
         plan_revisions_left: int | None = None,
+        conversation_context: dict[str, object] | None = None,
     ) -> list[dict[str, str]]:
         # The plan has to travel back on every turn. `loop.py` validates each
         # tool action against it by exact ids -- `planned_step_id` must name a
@@ -385,6 +407,9 @@ class MiaAgentPlanner:
             "asistan": load_persona().prompt_context(),
             "question_tr": question_tr,
             "active_table": active_metadata,
+            # Earlier turns of the same session (`loop._register_prior_turns`);
+            # absent on a first question.
+            "oturum_gecmisi": conversation_context,
             "actions": ACTIONS_TR,
             "catalogue_policy": {
                 "full_catalogue_in_prompt": False,

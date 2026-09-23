@@ -141,9 +141,13 @@ class SeriesBinding(BaseModel):
     dataset_id: str
     column: str
 
-    #: Long-format Silver snapshots store several series in one immutable
-    #: Parquet file.  These two fields select the rows owned by this binding;
-    #: both are empty for the existing one-series-per-file and wide datasets.
+    #: When several series share one physical dataset file (an EVDS datagroup
+    #: parquet holding dozens of series, a long-format Silver snapshot, a BDDK
+    #: weekly file holding hundreds), this pair selects this series' own rows
+    #: before anything else reads the file. Empty for a one-series-per-file or
+    #: wide dataset. A dataset whose rows carry an unfiltered `series_id`
+    #: column requires every binding onto it to set this; see
+    #: `lakehouse.binding.bind_series`.
     row_filter_column: str = ""
     row_filter_value: str = ""
 
@@ -162,6 +166,10 @@ class SeriesBinding(BaseModel):
         if bool(self.row_filter_column) != bool(self.row_filter_value):
             raise ValueError("row_filter_column ve row_filter_value birlikte tanımlanmalı")
         return self
+
+    @property
+    def has_row_filter(self) -> bool:
+        return bool(self.row_filter_column and self.row_filter_value)
 
     @property
     def recomputable(self) -> bool:

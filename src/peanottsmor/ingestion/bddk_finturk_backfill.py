@@ -37,7 +37,14 @@ from ..normalization.materialize import (
 )
 from ..normalization.parsers.common import ParseError, parse_number, quarter_bounds
 from .bddk_monthly_backfill import CLASSIFICATION_PATH, BackfillError, _parties, _slug
-from .common import RateLimiter, StoredResponse, call_with_retries, write_raw_and_manifest
+from .common import (
+    RateLimiter,
+    StoredResponse,
+    call_with_retries,
+    default_repo_root,
+    repo_root_type,
+    write_raw_and_manifest,
+)
 from .http import HttpResponse, send
 
 REPORT_URL = "https://www.bddk.org.tr/BultenFinturk/tr/Home/VeriGetir"
@@ -466,7 +473,9 @@ def run_finturk_backfill(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="BDDK FinTürk: tüm taraflar ve iller, Bronze + Parquet Silver")
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--calls-per-minute", type=int, default=24)
     parser.add_argument("--plan-only", action="store_true")

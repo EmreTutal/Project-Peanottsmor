@@ -28,7 +28,7 @@ from .approval import (
     evaluate_approval,
 )
 from .binding import BoundSeries, bind_series, column_name, load_bindings
-from .datasets import LakehouseError, load_datasets, read_dataset
+from .datasets import LakehouseError, dataset_coverage, filter_rows, load_datasets, read_dataset
 from .discovery import (
     DiscoveryCandidate,
     DiscoveryResult,
@@ -102,9 +102,11 @@ __all__ = [
     "build_series_table",
     "canonical_schema_hash",
     "column_name",
+    "dataset_coverage",
     "discover_series",
     "evaluate_approval",
     "execute_validated_join",
+    "filter_rows",
     "frequency_rule_applied",
     "get_source_adapter",
     "issue_schema_capability",

@@ -756,6 +756,37 @@ class DeliverableSummary(BaseModel):
     artifact_version: int | None = None
 
 
+#: How many earlier turns a conversation keeps (and shows the planner). The
+#: planner context is bounded (`max_planner_context_bytes`); older turns fall
+#: off rather than crowding out the current question's own observations.
+MAX_CONVERSATION_TURNS = 4
+#: Per-turn limits on what travels forward; a verified statement is already a
+#: short rendered sentence, a table is carried by reference, never by rows.
+MAX_TURN_STATEMENTS = 6
+MAX_TURN_STATEMENT_CHARS = 400
+
+
+class ConversationTurn(BaseModel):
+    """One finished analysis turn, as a follow-up question may build on it.
+
+    Only what the run itself verified travels: the statements its own steps
+    rendered (`verified_answer_tr`), and references to the tables and
+    documents it published. A follow-up reads "bu dönemler" out of these
+    statements and can reuse a table or a fetched document by reference
+    instead of recomputing or refetching it. No model-written prose is kept.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    run_id: str
+    question_tr: str = Field(max_length=2000)
+    status: ExecutionStatus
+    verified_statements_tr: tuple[str, ...] = ()
+    tables: tuple[ArtifactRef, ...] = ()
+    documents: tuple[ArtifactRef, ...] = ()
+    sources: tuple[str, ...] = ()
+
+
 class AgentConversationState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -764,6 +795,7 @@ class AgentConversationState(BaseModel):
     active_artifact: ActiveArtifactRef | None = None
     completed_deliverables: tuple[DeliverableSummary, ...] = ()
     last_successful_run_id: str | None = None
+    turns: tuple[ConversationTurn, ...] = ()
 
 
 class AgentBudget(BaseModel):

@@ -85,7 +85,7 @@
         "discovered": "live_complete",
         "downloaded": "live_complete",
         "normalized": "live_complete",
-        "analysis_ready": "not_admitted"
+        "analysis_ready": "live_complete"
       },
       "real_published_window": {
         "start": "2021-01-08",
@@ -96,8 +96,16 @@
         "batches": 21,
         "silver_series": 6030,
         "silver_rows": 1724580,
-        "catalog_ready_series": 0,
-        "non_null_observations": 1577544
+        "catalog_ready_series": 6030,
+        "non_null_observations": 1577544,
+        "admitted_at": "2026-09-22",
+        "admitted_by": "python -m peanottsmor.ingestion.gold_catalog_publish --family bddk_weekly --apply",
+        "catalog_needs_review_series": 0,
+        "catalog_eligible_series": 6030,
+        "real_published_window": {
+          "start": "2021-01-08",
+          "end": "2026-06-26"
+        }
       }
     },
     {
@@ -108,7 +116,7 @@
         "discovered": "live_complete",
         "downloaded": "live_complete",
         "normalized": "live_complete",
-        "analysis_ready": "not_admitted"
+        "analysis_ready": "live_complete"
       },
       "real_published_window": {
         "start": "2021-03-31",
@@ -120,8 +128,16 @@
         "tables": 7,
         "silver_series": 525,
         "silver_rows": 936512,
-        "catalog_ready_series": 0,
-        "non_null_observations": 905620
+        "catalog_ready_series": 525,
+        "non_null_observations": 905620,
+        "admitted_at": "2026-09-22",
+        "admitted_by": "python -m peanottsmor.ingestion.gold_catalog_publish --family bddk_finturk --apply",
+        "catalog_needs_review_series": 0,
+        "catalog_eligible_series": 525,
+        "real_published_window": {
+          "start": "2021-03-31",
+          "end": "2026-06-30"
+        }
       }
     },
     {

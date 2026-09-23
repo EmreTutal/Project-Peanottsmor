@@ -236,11 +236,12 @@ def series_selections(
     searches = _searches(observations)
     records = [record for record, _ in searches]
     reason, withheld = _reason(arguments.get("selection_reason_tr"))
+    # A digest shortens long names ("…"); the answer names the series in full.
     names_tr: dict[str, str] = {
         str(row["id"]): str(row["ad"])
         for _, rows in searches
         for row in rows
-        if isinstance(row.get("ad"), str)
+        if isinstance(row.get("ad"), str) and not str(row["ad"]).endswith("…")
     }
     missing = frozenset(series_id for series_id in wanted if series_id not in names_tr)
     if missing:

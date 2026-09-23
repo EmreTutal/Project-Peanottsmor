@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "classification_revision": "evds-semantics-2026-09-22.1",
+  "authoritative_metadata_url": "https://evds2.tcmb.gov.tr/index.php?/evds/dataGroup",
+
+  "_comment": "TCMB publishes default_aggregation per series -- the authoritative statement of how TCMB itself collapses that series to a coarser period. This file only maps it to a reviewed method in config/policy/frequency.v1.json and picks the measure_type under which that method is legal. It never invents an aggregation TCMB did not publish, and it never guesses a unit or a cumulation the source text does not state. Every EVDS unit string was inventoried before this file was written (35 distinct values after Turkish-aware case-folding, across the full 53,985-row inventory) -- unit_classes below is a complete, reviewed table over that set, not a fuzzy pattern guess; anything not in it is deliberately unmatched.",
+
+  "aggregation_to_method": {
+    "last": "last_observation",
+    "avg": "mean",
+    "sum": "sum",
+    "min": null,
+    "max": null
+  },
+
+  "_unit_classes_comment": "Keys are unit strings after Turkish-aware NFKD casefold (İ->i, I->ı, then casefold+strip) -- see evds_classification.py::_fold_unit. 'measure_type_by_aggregation' picks measure_type from default_aggregation; a missing key there is deliberately unmatched (needs_review) rather than guessed. 'measure_type' (fixed) means the unit alone determines measure_type regardless of aggregation -- a percent or an index is never a stock or a flow no matter how TCMB collapses it, and a price (currency per unit) is never anything but a rate.",
+  "unit_classes": {
+    "bin tl": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+    "milyon tl": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+    "tl": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+    "türk lirası": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+    "bin abd doları": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+    "milyon abd doları": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+    "abd doları": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow", "avg": "rate"}},
+
+    "yüzde": {"measure_type": "rate"},
+    "net yüzde değişim": {"measure_type": "rate"},
+    "gsyih'nin yüzdesi": {"measure_type": "rate"},
+
+    "adet": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow"}},
+    "kez": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow"}},
+    "kişi": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow"}},
+    "bin kişi": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow"}},
+    "işlem": {"measure_type_by_aggregation": {"last": "stock", "sum": "flow"}},
+
+    "endeks": {"measure_type": "index"},
+    "miktar endeks": {"measure_type": "index"},
+
+    "tl/m2": {"measure_type": "rate"},
+    "tl/abd doları": {"measure_type": "rate"},
+    "varil başına abd doları": {"measure_type": "rate"}
+  },
+
+  "_index_pattern_comment": "A unit matching this regex (after the same fold) is a rebased index (e.g. '2021=100', '2003=100') -- always measure_type=index, independent of unit_classes.",
+  "index_pattern": "^\\d{4}=100$",
+
+  "cumulative_name_terms": [
+    "kümülatif",
+    "yılbaşından",
+    "yıl başından itibaren",
+    "birikimli",
+    "toplam (ocak-"
+  ],
+
+  "archive_category_prefix": "ARŞİV",
+
+  "_frequency_map_comment": "native_frequency values this repo's Frequency enum (daily/weekly/monthly/quarterly/yearly) can represent without guessing. business_daily and weekly_wednesday fold onto daily/weekly (a trading-day or a different weekday anchor is still that grain); semimonthly and semiannual have no lossless Frequency member and are deliberately absent -- classify_row refuses them rather than picking the nearer one.",
+  "frequency_map": {
+    "daily": "daily",
+    "business_daily": "daily",
+    "weekly_friday": "weekly",
+    "weekly_wednesday": "weekly",
+    "monthly": "monthly",
+    "quarterly": "quarterly",
+    "yearly": "yearly"
+  }
+}

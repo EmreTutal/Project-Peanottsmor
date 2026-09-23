@@ -364,3 +364,81 @@ def test_a_follow_up_correction_is_classified_from_its_own_search(
     read = next(obs for obs in corrected.transcript if obs.action == "lakehouse")
     (selection,) = read.series_selections
     assert (selection.provenance, selection.sentence_tr) == ("exact", None)
+
+
+# --- T04.4 end to end: a real read, and what the answer says ---------------
+
+
+def _choice_run(tmp_path: Path, phrase_slice: PhraseSlice, chosen: str):
+    planner = ScriptedPlanner(
+        [
+            _PLAN,
+            _search("tüketici kredisinin toplamı"),
+            ToolAgentAction(
+                action="lakehouse",
+                thought_tr="Soru toplam diyor; adaylardan toplam tüketici kredisi kalemini seçiyorum",
+                goal_tr="Seçilen seriyi oku",
+                planned_step_id="read_series",
+                outputs_for=("table",),
+                arguments={
+                    "series_ids": [chosen],
+                    "start_month": "2021-01",
+                    "end_month": "2021-06",
+                },
+            ),
+        ],
+    )
+    return run_agent(
+        "tüketici kredisinin toplamı",
+        planner=planner,
+        runtime=make_runtime(tmp_path, catalog=phrase_slice.catalog),
+        budget=AgentBudget(),
+    )
+
+
+@pytest.mark.usefixtures("search_on_slice")
+def test_a_reasoned_choice_among_candidates_is_stated_in_the_answer(
+    tmp_path: Path, phrase_slice: PhraseSlice
+) -> None:
+    result = _choice_run(tmp_path, phrase_slice, "bddk.consumer_loans.total")
+
+    read = next(obs for obs in result.transcript if obs.action == "lakehouse")
+    assert read.status is ExecutionStatus.OK, read.error_code
+    assert read.summary["model_secimi"] == ["bddk.consumer_loans.total"]
+    assert result.answer.status is ExecutionStatus.OK, result.answer.answer_tr
+    assert "Soru birden fazla seriye uyuyordu" in result.answer.answer_tr
+    assert "kastettiyseniz" in result.answer.answer_tr
+
+
+@pytest.mark.usefixtures("search_on_slice")
+def test_an_exact_winner_is_not_reported_as_a_choice(
+    tmp_path: Path, phrase_slice: PhraseSlice
+) -> None:
+    planner = ScriptedPlanner(
+        [
+            _PLAN,
+            _search("konut kredisi"),
+            ToolAgentAction(
+                action="lakehouse",
+                thought_tr="Tam eşleşen seriyi okuyorum",
+                goal_tr="Seriyi oku",
+                planned_step_id="read_series",
+                outputs_for=("table",),
+                arguments={
+                    "series_ids": ["bddk.housing_loans.total"],
+                    "start_month": "2021-01",
+                    "end_month": "2021-06",
+                },
+            ),
+        ],
+    )
+    result = run_agent(
+        "konut kredisi",
+        planner=planner,
+        runtime=make_runtime(tmp_path, catalog=phrase_slice.catalog),
+        budget=AgentBudget(),
+    )
+
+    read = next(obs for obs in result.transcript if obs.action == "lakehouse")
+    assert "model_secimi" not in read.summary
+    assert "birden fazla seriye uyuyordu" not in result.answer.answer_tr

@@ -164,6 +164,12 @@ EXPLANATIONS: dict[str, str] = {
         "Sorunuzun gerektirdiği seri katalogda var ama henüz yayımlanmış "
         "durumda değil. İncelemesi tamamlanmadan üzerinden sayı üretmiyorum."
     ),
+    "native_only_transformation_forbidden": (
+        "Bu seri yalnız kaynağın yayımladığı ham değerleriyle kullanılabiliyor; "
+        "ölçü tipi ve birikim biçimi henüz incelenmediği için üzerinde değişim, "
+        "oran ya da frekans dönüşümü hesaplamıyorum. Ham değerleri tablo olarak "
+        "gösterebilirim."
+    ),
     "series_not_materialised": (
         "Seri kayıtlı ve yayımlanmış görünüyor, ancak sayıları tutan dosyaya "
         "ulaşamadım. Bu bizim tarafımızdaki bir eksiklik, sorunuzda bir sorun "

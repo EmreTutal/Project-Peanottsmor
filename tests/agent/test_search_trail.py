@@ -166,7 +166,7 @@ def _stop(reason: str = "no_matching_data") -> StopAgentAction:
 
 
 def _fake_search(status: ExecutionStatus, summary: dict[str, object], calls: list[str]):
-    def fake(request, *, catalog, repo_root):
+    def fake(request, *, catalog, repo_root, semantic=None):
         calls.append(request.query)
         return SimpleNamespace(
             result=SimpleNamespace(

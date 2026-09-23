@@ -298,8 +298,17 @@ def test_g15_g20_correlation_and_presentation_use_the_same_published_table(tmp_p
     )
 
     assert result.answer.status is ExecutionStatus.OK
-    artifacts = {artifact.kind: artifact for artifact in result.answer.artifacts}
+    artifacts = {
+        artifact.kind: artifact
+        for artifact in result.answer.artifacts
+        if artifact.media_type != "application/vnd.vegalite.v5+json"
+    }
     assert {"table", "chart", "report"} <= set(artifacts)
+    # The same chart is also published as an interactive Vega-Lite spec.
+    assert any(
+        artifact.media_type == "application/vnd.vegalite.v5+json"
+        for artifact in result.answer.artifacts
+    )
     table_ref = artifacts["table"]
     assert artifacts["chart"].parent == ActiveArtifactRef(
         artifact_id=table_ref.artifact_id, version=table_ref.version

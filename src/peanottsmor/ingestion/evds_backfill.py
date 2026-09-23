@@ -44,7 +44,7 @@ from ..normalization.materialize import (
 )
 from ..normalization.parsers.common import ParseError
 from ..normalization.parsers.evds import SeriesSpec, parse_multi_series_response
-from .common import StoredResponse
+from .common import StoredResponse, default_repo_root, repo_root_type
 from .evds import DEFAULT_BASE_URL, fetch_series_raw
 from .evds_inventory import DRY_RUN_ROOT, INVENTORY_PATH
 from .http import HttpResponse, send
@@ -417,7 +417,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="EVDS dry-run planını Bronze ve Parquet Silver'a yükle (kaldığı yerden devam eder)"
     )
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--calls-per-minute", type=int, default=60)

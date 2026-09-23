@@ -23,6 +23,7 @@ from ..normalization.materialize import file_sha256
 from ..normalization.silver_io import SILVER_OBSERVATIONS
 from .bddk import DEFAULT_REPORT_URL
 from .bddk_monthly_backfill import BACKFILL_ROOT, CLASSIFICATION_PATH, SILVER_ROOT, BackfillError
+from .common import default_repo_root, repo_root_type
 
 
 class CatalogPublishError(RuntimeError):
@@ -258,7 +259,9 @@ def _summary(plan: CatalogPublishPlan, *, applied: bool, registered: int = 0) ->
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Mevcut aylık BDDK Silver'ı kontrollü olarak kataloğa yayınla")
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--repo-root", type=repo_root_type, default=default_repo_root(__file__)
+    )
     parser.add_argument("--run", type=Path)
     parser.add_argument("--inventory-id", action="append")
     parser.add_argument("--limit", type=int)

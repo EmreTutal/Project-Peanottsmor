@@ -28,7 +28,6 @@ Two things it deliberately does not do:
 from __future__ import annotations
 
 from decimal import Decimal
-from functools import lru_cache
 from pathlib import Path
 
 from ..contracts import SeriesBinding, SeriesMeta
@@ -58,16 +57,16 @@ CONVERTING_RULES = frozenset({"last_observation", "first_observation", "mean", "
 
 #: `.../src/peanottsmor/verification/frequency.py` -> repository root.
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+#: The loaders below cache per root and per session layer themselves; these
+#: stay uncached so an active session's series are seen (`catalog/session.py`).
 
 
-@lru_cache(maxsize=1)
 def _default_catalog() -> tuple[SeriesMeta, ...]:
     from ..catalog import load_catalog
 
     return load_catalog(_REPO_ROOT)
 
 
-@lru_cache(maxsize=1)
 def _default_bindings() -> dict[str, SeriesBinding]:
     from ..lakehouse import load_bindings
 

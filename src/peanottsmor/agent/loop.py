@@ -45,7 +45,11 @@ from .contracts import (
     AgentTranscript,
     AnalysisPlan,
     AnswerAgentAction,
+    ConversationTurn,
     DeliverableSummary,
+    MAX_CONVERSATION_TURNS,
+    MAX_TURN_STATEMENT_CHARS,
+    MAX_TURN_STATEMENTS,
     PlanAgentAction,
     ReplyAgentAction,
     RevisePlanAgentAction,
@@ -275,10 +279,41 @@ def _parse_failure_observation(
     )
 
 
+def conversation_turn(question_tr: str, result: AgentRunResult) -> ConversationTurn:
+    """What a follow-up question may build on from one finished run.
+
+    Statements come from the run's own verified observations, never from the
+    (possibly narrated) final text; tables and documents travel by reference.
+    """
+
+    statements: list[str] = []
+    for observation in result.transcript:
+        text = (observation.verified_answer_tr or "").strip()
+        if text and text not in statements:
+            statements.append(text[:MAX_TURN_STATEMENT_CHARS])
+    tables: dict[str, ArtifactRef] = {}
+    documents: dict[str, ArtifactRef] = {}
+    for artifact in result.answer.artifacts:
+        if artifact.kind == "table":
+            tables[artifact.artifact_id] = artifact
+        elif artifact.kind == "document":
+            documents[artifact.artifact_id] = artifact
+    return ConversationTurn(
+        run_id=result.answer.run_id,
+        question_tr=question_tr[:2000],
+        status=result.answer.status,
+        verified_statements_tr=tuple(statements[-MAX_TURN_STATEMENTS:]),
+        tables=tuple(tables.values()),
+        documents=tuple(documents.values()),
+        sources=tuple(dict.fromkeys(result.answer.sources))[:8],
+    )
+
+
 def advance_conversation_state(
     state: AgentConversationState,
     result: AgentRunResult,
     plan: AnalysisPlan | None = None,
+    question_tr: str | None = None,
 ) -> AgentConversationState:
     """Advance the active table on any run that did not fail verification,
     but only record deliverables as done on a genuine `OK`.
@@ -324,11 +359,16 @@ def advance_conversation_state(
                     )
                 )
 
+    turns = state.turns
+    if question_tr is not None:
+        turns = (*turns, conversation_turn(question_tr, result))[-MAX_CONVERSATION_TURNS:]
+
     return AgentConversationState(
         conversation_id=state.conversation_id,
         revision=state.revision + 1,
         active_artifact=active_ref,
         completed_deliverables=tuple(completed),
+        turns=turns,
         last_successful_run_id=(
             result.answer.run_id
             if result.answer.status is ExecutionStatus.OK
@@ -441,6 +481,7 @@ def _search_before_no_data(
         CatalogToolRequest(operation="search", query=query),
         catalog=runtime.load_catalog(),
         repo_root=runtime.repo_root,
+        semantic=runtime.semantic_search,
     ).result
     if result.status is ExecutionStatus.ERROR:
         logger.warning("pre-refusal catalog search failed: %s", result.error_code)
@@ -516,6 +557,182 @@ def _waiting_for_ingestion_approval(
     )
 
 
+#: Read-only calls that may run as a detour under any open step: they look,
+#: they never publish a deliverable (`_is_exploratory_detour`).
+_EXPLORATORY_DOCUMENT_OPERATIONS = frozenset({"inspect"})
+
+
+def _is_exploratory_detour(
+    action: ToolAgentAction, plan: AnalysisPlan, closed_step_ids: set[str]
+) -> bool:
+    """A look the plan did not name, taken under a step that is still open."""
+
+    if action.action == "catalog":
+        exploratory = True
+    elif action.action == "document":
+        exploratory = action.arguments.get("operation") in _EXPLORATORY_DOCUMENT_OPERATIONS
+    else:
+        exploratory = False
+    if not exploratory:
+        return False
+    return any(
+        step.id == action.planned_step_id and step.id not in closed_step_ids
+        for step in plan.steps
+    )
+
+
+def _track_series_choice(
+    action: ToolAgentAction,
+    observation: AgentObservation,
+    *,
+    catalog_exact_ids: set[str],
+    catalog_shown: dict[str, str],
+) -> AgentObservation:
+    """Record catalog candidates, and which of them the model chose itself.
+
+    Returns the observation, with a `model_secimi` entry added to a
+    `lakehouse` step's summary when it read a series that was only ever an
+    ambiguous candidate. The answer's sentence about the choice comes from
+    `series_provenance.py`, which classifies every id the step read.
+    """
+
+    if action.action == "catalog" and observation.status in (
+        ExecutionStatus.OK,
+        ExecutionStatus.INCONCLUSIVE,
+    ):
+        results = observation.summary.get("results") or []
+        rows = [row for row in results if isinstance(row, dict) and row.get("id")]
+        if observation.summary.get("verdict") == "exact" and rows:
+            catalog_exact_ids.add(str(rows[0]["id"]))
+        for row in rows:
+            catalog_shown.setdefault(str(row["id"]), str(row.get("ad") or row["id"]))
+        return observation
+    if action.action != "lakehouse" or observation.status is not ExecutionStatus.OK:
+        return observation
+    chosen = {
+        str(series_id): catalog_shown[str(series_id)]
+        for series_id in action.arguments.get("series_ids") or ()
+        if str(series_id) in catalog_shown and str(series_id) not in catalog_exact_ids
+    }
+    if not chosen:
+        return observation
+    return observation.model_copy(
+        update={"summary": {**observation.summary, "model_secimi": sorted(chosen)}}
+    )
+
+
+def _resolve_ambiguous_searches(observations: list[AgentObservation]) -> None:
+    """An ambiguous search whose candidate the model then read is resolved.
+
+    The search step did its job -- it showed the candidates, one was chosen
+    with a reason and read successfully -- so it now carries that choice as
+    its evidence (the catalog entry) instead of staying `inconclusive`. The
+    verdict stays `ambiguous` in the record; `cozum` says how it was closed.
+    """
+
+    latest = observations[-1]
+    chosen = latest.summary.get("model_secimi") if latest.action == "lakehouse" else None
+    if not chosen:
+        return
+    from ..tools.catalog import catalog_source
+
+    for index, observation in enumerate(observations[:-1]):
+        if observation.action != "catalog" or observation.status is not ExecutionStatus.INCONCLUSIVE:
+            continue
+        shown = {
+            str(row.get("id"))
+            for row in observation.summary.get("results") or []
+            if isinstance(row, dict)
+        }
+        picked = sorted(shown & {str(item) for item in chosen})
+        if not picked:
+            continue
+        observations[index] = observation.model_copy(
+            update={
+                "status": ExecutionStatus.OK,
+                "summary": {**observation.summary, "cozum": "gerekceli_secim", "secilen": picked},
+                "sources": (*observation.sources, *(catalog_source(item) for item in picked)),
+            }
+        )
+
+
+def _with_ref(
+    metadata: dict[str, object] | None,
+    active: LoadedArtifact | None,
+    table_refs: dict[str, ActiveArtifactRef],
+) -> dict[str, object] | None:
+    """The active table's metadata with the `t` ref a `sql` step can name."""
+
+    if metadata is None or active is None:
+        return metadata
+    for name, ref in table_refs.items():
+        if ref == active.ref:
+            return {**metadata, "ref": name}
+    return metadata
+
+
+def _register_prior_turns(
+    conversation: AgentConversationState | None,
+    *,
+    runtime: ToolRuntime,
+    assign_table_ref,
+    assign_document_ref,
+    table_refs: dict[str, ActiveArtifactRef],
+) -> dict[str, object] | None:
+    """Give earlier turns' tables/documents refs again; describe the turns.
+
+    A table that can no longer be loaded (its session was cleared, a file
+    changed) is left out rather than offered: the planner is never shown a
+    ref it cannot use.
+    """
+
+    if conversation is None or not conversation.turns:
+        return None
+    turns: list[dict[str, object]] = []
+    for number, turn in enumerate(conversation.turns[-MAX_CONVERSATION_TURNS:], start=1):
+        tables: list[dict[str, object]] = []
+        for ref in turn.tables:
+            active_ref = ActiveArtifactRef(artifact_id=ref.artifact_id, version=ref.version)
+            if active_ref in table_refs.values():
+                continue
+            try:
+                loaded = runtime.artifact_store.load(active_ref)
+            except Exception:  # noqa: BLE001 - a missing old table is simply not offered
+                continue
+            tables.append(
+                {
+                    "ref": assign_table_ref(active_ref),
+                    "columns": list(loaded.columns)[:24],
+                    "row_count": len(loaded.rows),
+                }
+            )
+        documents = [
+            {"ref": assign_document_ref(ref), "media_type": ref.media_type}
+            for ref in turn.documents
+        ]
+        turns.append(
+            {
+                "tur": number,
+                "soru": turn.question_tr,
+                "durum": turn.status.value,
+                "dogrulanmis_ifadeler": list(turn.verified_statements_tr),
+                "tablolar": tables,
+                "belgeler": documents,
+                "kaynaklar": list(turn.sources),
+            }
+        )
+    return {
+        "aciklama": (
+            "Aynı oturumdaki önceki sorular. Devam sorusundaki 'bu dönemler', "
+            "'aynı tablo', 'o seri' gibi göndermeleri buradan çöz. Tablo ve belge "
+            "ref'leri bu çalıştırmada doğrudan kullanılabilir (sql inputs, document "
+            "input_ref). Buradaki ifadeler önceki doğrulanmış sonuçlardır; yeni "
+            "sayı üretmek için yine araç çalıştır."
+        ),
+        "turlar": turns,
+    }
+
+
 def run_agent(
     question_tr: str,
     *,
@@ -529,8 +746,15 @@ def run_agent(
     approval_decision: UserDecision | None = None,
     narrator: AnswerNarrator | None = None,
     persona: Persona | None = None,
+    conversation: AgentConversationState | None = None,
 ) -> AgentRunResult:
-    """Run, or resume, one question through the plan-first agentic loop."""
+    """Run, or resume, one question through the plan-first agentic loop.
+
+    `conversation` carries the earlier turns of the same session (Goal.md §2
+    "Oturum Bağlamı"): their tables and documents get `t`/`doc` refs again so
+    a follow-up can reuse them, and their verified statements go to the
+    planner so "bu dönemler" can be read from what was already shown.
+    """
     if resume is not None:
         if approval_decision not in (UserDecision.APPROVE, UserDecision.REJECT):
             raise ValueError("Bekleyen ingestion yalnız approve veya reject ile sürdürülebilir")
@@ -572,6 +796,11 @@ def run_agent(
     named_artifacts: dict[str, set[str]] = {}
     named_extractions: set[str] = set()
     used_urls: set[str] = set()
+    # T04.4 (b): a series the model read that a catalog search showed only as
+    # one of several candidates -- never as its `exact` winner -- is the
+    # model's own reasoned choice. The answer says so deterministically.
+    catalog_exact_ids: set[str] = set()
+    catalog_shown: dict[str, str] = {}
 
     active: LoadedArtifact | None = None
     # Short refs (`t1`, `t2`, ...) every published table gets, so a later
@@ -597,9 +826,20 @@ def run_agent(
         document_refs[name] = ref
         return name
 
+    if initial_active_artifact is None and conversation is not None:
+        initial_active_artifact = conversation.active_artifact
+    conversation_context = _register_prior_turns(
+        conversation,
+        runtime=runtime,
+        assign_table_ref=_assign_table_ref,
+        assign_document_ref=_assign_document_ref,
+        table_refs=table_refs,
+    )
+
     if initial_active_artifact is not None:
         active = runtime.artifact_store.load(initial_active_artifact)
-        _assign_table_ref(initial_active_artifact)
+        if initial_active_artifact not in table_refs.values():
+            _assign_table_ref(initial_active_artifact)
 
     current_plan: AnalysisPlan | None = None
     state: LoopState = "NEEDS_PLAN"
@@ -707,10 +947,20 @@ def run_agent(
             emit(AgentProgressEvent(step_index=step_index, stage="planning"))
 
             t_plan_start = time.perf_counter()
+            # Passed only when there is something to pass, so a planner
+            # written before sessions existed keeps its signature.
+            extra_context: dict[str, object] = (
+                {"conversation_context": conversation_context} if conversation_context else {}
+            )
             try:
                 action = planner.plan(
+                    **extra_context,
                     question_tr=question_tr,
-                    active_metadata=active_metadata(active, repo_root=runtime.repo_root),
+                    active_metadata=_with_ref(
+                        active_metadata(active, repo_root=runtime.repo_root),
+                        active,
+                        table_refs,
+                    ),
                     observations=tuple(observations),
                     step_index=step_index,
                     # The plan and what is already done are loop state, and every
@@ -1124,6 +1374,16 @@ def run_agent(
         step_valid, step_err = validate_plan_step(
             action, current_plan, closed_step_ids, verified_deliverable_ids
         )
+        detour = False
+        if not step_valid and _is_exploratory_detour(action, current_plan, closed_step_ids):
+            # A read-only look (document inspect, catalog search) the plan did
+            # not spell out -- the links of a landing page before the PDF it
+            # points to. It runs under the open step it names, produces no
+            # deliverable and closes nothing, so no plan revision is needed
+            # for it (measured live: G14 looped on `plan_step_mismatch`).
+            detour = True
+            step_valid = True
+            action = action.model_copy(update={"outputs_for": ()})
         if not step_valid:
             obs = AgentObservation(
                 step_index=step_index,
@@ -1170,7 +1430,15 @@ def run_agent(
         )
         prior_active_id = active.ref.artifact_id if active is not None else None
         active = outcome.active
-        observations.append(outcome.observation)
+        observations.append(
+            _track_series_choice(
+                action,
+                outcome.observation,
+                catalog_exact_ids=catalog_exact_ids,
+                catalog_shown=catalog_shown,
+            )
+        )
+        _resolve_ambiguous_searches(observations)
         if (
             outcome.observation.status is ExecutionStatus.WAITING
             and outcome.observation.error_code == "approval_required"
@@ -1282,7 +1550,15 @@ def run_agent(
             for deliv_id in action.outputs_for
             if produced_real_output(outcome.observation, deliverable_kinds.get(deliv_id, ""))
         ]
-        if verified_outcome:
+        if detour:
+            observations[-1] = observations[-1].model_copy(
+                update={
+                    "planned_step_id": None,
+                    "outputs_for": (),
+                    "summary": {**observations[-1].summary, "plan_disi_kesif": True},
+                }
+            )
+        if verified_outcome and not detour:
             # A step is complete once it produced what it is bound to. An
             # exploratory call under the same step (document inspect/excerpt,
             # one page of a paged read) leaves it open, so the producing call

@@ -89,14 +89,21 @@ class TheRealCatalogLoadsTests(unittest.TestCase):
         acquired_registry = active_acquired_paths(ROOT).get(SERIES_REGISTRY_NAME)
         if acquired_registry is not None:
             expected += data_rows(acquired_registry)
-        self.assertEqual(len(self.catalog), expected)
+        # After the registry rows come the EVDS admission audit's discoverable
+        # but unpublished series: visible, never usable.
+        self.assertGreaterEqual(len(self.catalog), expected)
+        audit_only = self.catalog[expected:]
+        self.assertTrue(
+            all(item.source == "evds" and not item.status.usable for item in audit_only)
+        )
 
     def test_the_revision_identifies_the_files_it_was_read_from(self) -> None:
         revisions = {series.catalog_revision for series in self.catalog}
         self.assertEqual(len(revisions), 1)
         self.assertRegex(
             revisions.pop(),
-            r"^day1@[0-9a-f]{12}\+full_v1@[0-9a-f]{12}(\+acquired@[0-9a-f]{12})?$",
+            r"^day1@[0-9a-f]{12}\+full_v1@[0-9a-f]{12}(\+acquired@[0-9a-f]{12})?"
+            r"(\+evds_inventory@[0-9a-f]{12})?$",
         )
 
     def test_a_registration_we_derived_does_not_claim_a_reviewers_standing(self) -> None:
@@ -257,6 +264,25 @@ class TheResolverTests(unittest.TestCase):
         resolution = resolve_series("faiz orani ne oldu", catalog=catalog)
         self.assertEqual(resolution.verdict, "ambiguous")
         self.assertEqual(len(resolution.candidates), 2)
+
+    def test_an_alias_equal_to_the_whole_phrase_breaks_a_stem_tie(self) -> None:
+        # A generated raw-item alias reaches the same score through stems
+        # ("kredi" -> "krediler"); the alias written for exactly this wording wins.
+        catalog = (
+            _series("bddk.raw", name_tr="Krediler - Toplam", aliases=("toplam krediler toplam",)),
+            _series("bddk.curated", name_tr="Toplam krediler", aliases=("toplam kredi",)),
+        )
+        resolution = resolve_series("Toplam kredi", catalog=catalog)
+        self.assertEqual(resolution.verdict, "exact")
+        self.assertEqual(resolution.series_id, "bddk.curated")
+        self.assertIn("birebir", resolution.candidates[0].why_matched)
+
+    def test_two_series_sharing_the_whole_phrase_alias_stay_ambiguous(self) -> None:
+        catalog = (
+            _series("evds.a", name_tr="A serisi", aliases=("faiz orani",)),
+            _series("evds.b", name_tr="B serisi", aliases=("faiz orani",)),
+        )
+        self.assertEqual(resolve_series("faiz orani", catalog=catalog).verdict, "ambiguous")
 
     def test_a_blocked_sibling_does_not_create_ambiguity(self) -> None:
         catalog = (

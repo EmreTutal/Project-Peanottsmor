@@ -34,6 +34,8 @@ from peanottsmor.lakehouse import (
     build_panel_table,
     build_series_table,
     column_name,
+    dataset_coverage,
+    filter_rows,
     load_bindings,
     load_datasets,
     read_dataset,
@@ -56,7 +58,6 @@ class TheDatasetRegistryTests(unittest.TestCase):
             with self.subTest(dataset=dataset_id):
                 self.assertTrue((ROOT / snapshot.relative_path).is_file())
                 self.assertRegex(snapshot.snapshot_id, r"^[\w.]+@[0-9a-f]{12}$")
-                self.assertIsNotNone(snapshot.coverage_start)
 
     def test_a_panel_declares_its_entity_axis(self) -> None:
         panel = self.datasets["full_v1.finturk_credits"]
@@ -72,13 +73,14 @@ class TheDatasetRegistryTests(unittest.TestCase):
         )
 
     def test_a_weekly_dataset_keeps_the_day_in_its_period(self) -> None:
-        self.assertRegex(
-            str(self.datasets["full_v1.bddk_weekly"].coverage_start),
-            r"^\d{4}-\d{2}-\d{2}$",
-        )
-        self.assertRegex(
-            str(self.datasets["full_v1.bddk_monthly"].coverage_start), r"^\d{4}-\d{2}$"
-        )
+        # `load_datasets` no longer scans every row for file-level coverage
+        # (dataset_coverage() below is the explicit, opt-in way to ask for
+        # that); this pins the same distinction -- weekly keeps the day,
+        # monthly does not -- through `dataset_coverage` directly.
+        weekly_start, _ = dataset_coverage(ROOT, self.datasets["full_v1.bddk_weekly"])
+        monthly_start, _ = dataset_coverage(ROOT, self.datasets["full_v1.bddk_monthly"])
+        self.assertRegex(str(weekly_start), r"^\d{4}-\d{2}-\d{2}$")
+        self.assertRegex(str(monthly_start), r"^\d{4}-\d{2}$")
 
     def test_a_panel_with_a_duplicate_period_entity_key_fails_closed(self) -> None:
         temp_root = ROOT / "runtime" / "tmp"
@@ -100,8 +102,14 @@ class TheDatasetRegistryTests(unittest.TestCase):
                 entity_column="sehir",
                 sha256=file_sha256(path),
             )
+            # `read_dataset` itself no longer enforces panel-key uniqueness --
+            # a file shared by several series legitimately repeats
+            # (period, entity) once per series until `filter_rows` selects
+            # one. The check now runs there, on the rows a series is
+            # actually read from; an empty selector ("whole file is one
+            # series") still gets it, as this single-series fixture shows.
             with self.assertRaises(LakehouseError) as caught:
-                read_dataset(tmp, snapshot)
+                filter_rows(read_dataset(tmp, snapshot), "", "")
             self.assertEqual(caught.exception.error_code, "data_precondition_failed")
             self.assertIn("yinelenen panel anahtari", str(caught.exception))
 

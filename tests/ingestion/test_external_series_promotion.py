@@ -22,6 +22,7 @@ from peanottsmor.agent.runtime import ToolRuntime
 from peanottsmor.catalog import load_catalog
 from peanottsmor.catalog.acquired import ACQUIRED_POINTER_RELATIVE, active_acquired_paths
 from peanottsmor.catalog.loader import CatalogError
+from peanottsmor.catalog.session import SESSIONS_RELATIVE, clear_session, session_scope
 from peanottsmor.contracts import ExecutionStatus, MeasureType, UserDecision
 from peanottsmor.evidence import ArtifactStore
 from peanottsmor.lakehouse import (
@@ -43,6 +44,17 @@ from peanottsmor.web.parsers import parse_csv
 from peanottsmor.web.search import UnavailableSearchBackend
 
 from tests.support.agent import ScriptedPlanner
+
+SESSION_ID = "s_fixture_session"
+SESSION_POINTER = SESSIONS_RELATIVE / SESSION_ID / "catalog" / "current.json"
+
+
+@pytest.fixture
+def session(tmp_path: Path):
+    """External data may only land in an active session (Goal.md §3)."""
+
+    with session_scope(tmp_path, SESSION_ID) as scope:
+        yield scope
 
 
 def _base_repo(root: Path) -> None:
@@ -174,7 +186,9 @@ def _ingest_request(url: str) -> IngestSeriesRequest:
     )
 
 
-def test_public_ingest_waits_for_control_plane_approval_before_fetch(tmp_path: Path) -> None:
+def test_public_ingest_waits_for_control_plane_approval_before_fetch(
+    tmp_path: Path, session
+) -> None:
     _base_repo(tmp_path)
     url = "https://fixture.test/series.csv?token=TOPSECRET"
     transport = _SeriesTransport(b"Donem,Deger\n2024-01,10\n2024-02,12\n")
@@ -190,8 +204,10 @@ def test_public_ingest_waits_for_control_plane_approval_before_fetch(tmp_path: P
     assert call.result.status is ExecutionStatus.WAITING
     assert call.result.error_code == "approval_required"
     assert call.approval_request is not None
-    assert call.approval_request.impact_details["writes_catalog"] is True
-    assert "kalıcı lakehouse kataloğuna" in call.approval_request.summary_tr
+    assert call.approval_request.impact_details["writes_catalog"] is False
+    assert call.approval_request.impact_details["writes_session"] is True
+    assert "geçici alanına" in call.approval_request.summary_tr
+    assert "kalıcı" not in call.approval_request.summary_tr
     assert transport.calls == 0
     assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
     assert "TOPSECRET" not in call.result.model_dump_json()
@@ -199,7 +215,9 @@ def test_public_ingest_waits_for_control_plane_approval_before_fetch(tmp_path: P
     assert "approved" not in IngestSeriesRequest.model_json_schema()["properties"]
 
 
-def test_public_ingest_runs_fetch_to_catalog_after_approval(tmp_path: Path) -> None:
+def test_public_ingest_runs_fetch_to_session_catalog_after_approval(
+    tmp_path: Path, session
+) -> None:
     _base_repo(tmp_path)
     url = "https://fixture.test/series.csv?token=TOPSECRET"
     transport = _SeriesTransport(b"Donem,Deger\n2024-01,10\n2024-02,12\n")
@@ -219,11 +237,15 @@ def test_public_ingest_runs_fetch_to_catalog_after_approval(tmp_path: Path) -> N
     assert call.result.summary["row_count"] == 2
     assert transport.calls == 1
     assert call.promotion.series_id in {item.series_id for item in load_catalog(tmp_path)}
+    # The core lakehouse is untouched: no core acquired bundle, no core Bronze.
+    assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
+    assert not (tmp_path / "data" / "raw").exists()
+    assert call.promotion.bronze.raw_path.is_relative_to(session.root)
     assert "TOPSECRET" not in call.result.model_dump_json()
     assert "TOPSECRET" not in call.promotion.bronze.manifest_path.read_text(encoding="utf-8")
 
 
-def test_public_ingest_keeps_schema_mismatch_out_of_catalog(tmp_path: Path) -> None:
+def test_public_ingest_keeps_schema_mismatch_out_of_catalog(tmp_path: Path, session) -> None:
     _base_repo(tmp_path)
     url = "https://fixture.test/series.csv"
     transport = _SeriesTransport(b"Tarih,Tutar\n2024-01,10\n2024-02,12\n")
@@ -243,6 +265,7 @@ def test_public_ingest_keeps_schema_mismatch_out_of_catalog(tmp_path: Path) -> N
     assert call.promotion is None
     assert transport.calls == 1
     assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
+    assert not (tmp_path / SESSION_POINTER).exists()
 
 
 def _agent_ingestion_actions(url: str) -> list[object]:
@@ -340,7 +363,9 @@ def _agent_runtime(tmp_path: Path, transport: _SeriesTransport, url: str) -> Too
     )
 
 
-def test_agent_parks_then_resumes_same_step_and_reads_new_catalog(tmp_path: Path) -> None:
+def test_agent_parks_then_resumes_same_step_and_reads_new_catalog(
+    tmp_path: Path, session
+) -> None:
     _base_repo(tmp_path)
     url = "https://fixture.test/series.csv"
     transport = _SeriesTransport(b"Donem,Deger\n2024-01,10\n2024-02,12\n")
@@ -383,9 +408,10 @@ def test_agent_parks_then_resumes_same_step_and_reads_new_catalog(tmp_path: Path
     ]
     assert completed.transcript[2].status is ExecutionStatus.OK
     assert completed.transcript[3].status is ExecutionStatus.OK
+    assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
 
 
-def test_agent_rejection_stops_without_fetch_or_catalog_write(tmp_path: Path) -> None:
+def test_agent_rejection_stops_without_fetch_or_catalog_write(tmp_path: Path, session) -> None:
     _base_repo(tmp_path)
     url = "https://fixture.test/series.csv"
     transport = _SeriesTransport(b"Donem,Deger\n2024-01,10\n2024-02,12\n")
@@ -409,17 +435,23 @@ def test_agent_rejection_stops_without_fetch_or_catalog_write(tmp_path: Path) ->
     assert rejected.answer.error_code == "user_declined"
     assert transport.calls == 0
     assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
+    assert not (tmp_path / SESSION_POINTER).exists()
 
 
-def test_promotion_publishes_medallion_and_atomically_readable_catalog(tmp_path: Path) -> None:
+def test_promotion_publishes_medallion_and_atomically_readable_catalog(
+    tmp_path: Path, session
+) -> None:
     _base_repo(tmp_path)
     result = promote_external_monthly_series(tmp_path, _fetch())
 
     assert result.bronze.raw_path.read_bytes().startswith(b"Donem,Deger")
     assert (result.silver.directory / "quality.json").is_file()
     assert (result.silver.directory / "CHECKSUMS.sha256").is_file()
-    assert (tmp_path / ACQUIRED_POINTER_RELATIVE).is_file()
-    assert len(active_acquired_paths(tmp_path)) == 4
+    assert result.silver.directory.is_relative_to(session.root)
+    assert (tmp_path / SESSION_POINTER).is_file()
+    assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
+    assert active_acquired_paths(tmp_path) == {}
+    assert len(active_acquired_paths(tmp_path, session.catalog_relative)) == 4
 
     catalog = load_catalog(tmp_path)
     registered = next(item for item in catalog if item.series_id == result.series_id)
@@ -447,15 +479,17 @@ def test_promotion_publishes_medallion_and_atomically_readable_catalog(tmp_path:
     assert repeated.silver.observations_sha256 == result.silver.observations_sha256
 
 
-def test_same_series_with_different_snapshot_is_not_silently_repointed(tmp_path: Path) -> None:
+def test_same_series_with_different_snapshot_is_not_silently_repointed(
+    tmp_path: Path, session
+) -> None:
     _base_repo(tmp_path)
     first = promote_external_monthly_series(tmp_path, _fetch())
-    pointer_before = (tmp_path / ACQUIRED_POINTER_RELATIVE).read_bytes()
+    pointer_before = (tmp_path / SESSION_POINTER).read_bytes()
 
     with pytest.raises(CatalogError):
         promote_external_monthly_series(tmp_path, _fetch(values=(20.0, 22.0)))
 
-    assert (tmp_path / ACQUIRED_POINTER_RELATIVE).read_bytes() == pointer_before
+    assert (tmp_path / SESSION_POINTER).read_bytes() == pointer_before
     catalog = load_catalog(tmp_path)
     table = build_series_table(
         (first.series_id,),
@@ -468,11 +502,11 @@ def test_same_series_with_different_snapshot_is_not_silently_repointed(tmp_path:
 
 
 def test_pointer_publication_failure_keeps_previous_bundle_visible(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session
 ) -> None:
     _base_repo(tmp_path)
     first = promote_external_monthly_series(tmp_path, _fetch())
-    pointer_before = (tmp_path / ACQUIRED_POINTER_RELATIVE).read_bytes()
+    pointer_before = (tmp_path / SESSION_POINTER).read_bytes()
 
     from peanottsmor.catalog import registration
 
@@ -490,7 +524,98 @@ def test_pointer_publication_failure_keeps_previous_bundle_visible(
             ),
         )
 
-    assert (tmp_path / ACQUIRED_POINTER_RELATIVE).read_bytes() == pointer_before
+    assert (tmp_path / SESSION_POINTER).read_bytes() == pointer_before
     ids = {item.series_id for item in load_catalog(tmp_path)}
     assert first.series_id in ids
     assert "web.fixture_test.ikinci_seri" not in ids
+
+
+def test_promotion_without_a_session_refuses_and_writes_nothing(tmp_path: Path) -> None:
+    _base_repo(tmp_path)
+    from peanottsmor.lakehouse import LakehouseError
+
+    with pytest.raises(LakehouseError) as excinfo:
+        promote_external_monthly_series(tmp_path, _fetch())
+    assert excinfo.value.error_code == "session_required"
+    assert not (tmp_path / "data" / "raw").exists()
+    assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
+
+
+def test_a_session_series_is_invisible_outside_its_session_and_gone_after_clear(
+    tmp_path: Path,
+) -> None:
+    _base_repo(tmp_path)
+    with session_scope(tmp_path, SESSION_ID):
+        result = promote_external_monthly_series(tmp_path, _fetch())
+        assert result.series_id in {item.series_id for item in load_catalog(tmp_path)}
+
+    # Outside the session, and inside another one, only the core is visible.
+    assert result.series_id not in {item.series_id for item in load_catalog(tmp_path)}
+    with session_scope(tmp_path, "s_other_session"):
+        assert result.series_id not in {item.series_id for item in load_catalog(tmp_path)}
+
+    assert clear_session(tmp_path, SESSION_ID) is True
+    assert not (tmp_path / SESSIONS_RELATIVE / SESSION_ID).exists()
+    with session_scope(tmp_path, SESSION_ID):
+        assert result.series_id not in {item.series_id for item in load_catalog(tmp_path)}
+
+
+def _daily_fetch(frequency: str = "daily") -> MonthlySeriesFetch:
+    url = "https://fixture.test/bist.csv"
+    content = "Tarih,Kapanis\n02.01.2024,7700\n03.01.2024,7750\n04.01.2024,7800\n".encode("utf-8")
+    digest = hashlib.sha256(content).hexdigest()
+    parsed = parse_csv(content)
+    request = MonthlySeriesExtractionRequest(
+        url=url,
+        series_name="BIST 100 Kapanış",
+        period_label="Tarih",
+        value_label="Kapanış",
+        unit="endeks",
+        measure_type=MeasureType.INDEX,
+        frequency=frequency,
+    )
+    series = extract_monthly_series(
+        parsed, request, source_url=url, source_sha256=digest,
+        media_type="text/csv", extraction_method="csv_cells",
+    )
+    fetched = FetchedResource(
+        requested_url=url, final_url=url, media_type="text/csv", content=content,
+        sha256=digest, fetched_at=datetime(2026, 9, 21, tzinfo=UTC), redirect_chain=(),
+    )
+    return MonthlySeriesFetch(fetched=fetched, parsed=parsed, series=series)
+
+
+def test_a_daily_series_keeps_its_dates_and_native_frequency(tmp_path: Path, session) -> None:
+    _base_repo(tmp_path)
+    fetch = _daily_fetch()
+    assert [item.period for item in fetch.series.observations] == [
+        "2024-01-02", "2024-01-03", "2024-01-04",
+    ]
+
+    result = promote_external_monthly_series(tmp_path, fetch)
+
+    assert result.series_meta.frequency.value == "daily"
+    assert result.series_meta.aggregation_rule == "mean"
+
+
+def test_a_slashed_date_is_never_guessed() -> None:
+    from peanottsmor.web.errors import WebError
+
+    content = b"Tarih,Kapanis\n01/02/2024,1\n01/03/2024,2\n"
+    request = MonthlySeriesExtractionRequest(
+        url="https://fixture.test/x.csv", series_name="Belirsiz tarih", period_label="Tarih",
+        value_label="Kapanış", unit="endeks", measure_type=MeasureType.INDEX, frequency="daily",
+    )
+    with pytest.raises(WebError):
+        extract_monthly_series(
+            parse_csv(content), request, source_url="https://fixture.test/x.csv",
+            source_sha256="0" * 64, media_type="text/csv", extraction_method="csv_cells",
+        )
+
+
+def test_a_daily_request_needs_one_date_column() -> None:
+    with pytest.raises(ValueError):
+        MonthlySeriesExtractionRequest(
+            url="https://fixture.test/x.csv", series_name="Seri", period_label="Yıl|Ay",
+            value_label="Değer", unit="birim", measure_type=MeasureType.STOCK, frequency="daily",
+        )

@@ -90,6 +90,11 @@ class Settings:
     #: T04.5a: `None` when `config/agent/providers.v1.json` defines no
     #: embedding role; discovery then runs on words and stems alone.
     embedding: EmbeddingProvider | None = None
+    #: T04.3 semantic series matching. The model name defaults to
+    #: `config/catalog/embedding.v1.json`; `0` turns the semantic layer off
+    #: (lexical + stem matching still runs -- reduced recall, not an error).
+    mia_embedding_model: str | None = None
+    semantic_search_enabled: bool = True
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
@@ -141,6 +146,8 @@ class Settings:
                 "MIA_AGENT_NARRATOR_TIMEOUT_SECONDS", caps.narrator_timeout_seconds
             ),
             embedding=resolve_embedding(providers),
+            mia_embedding_model=os.getenv("MIA_EMBEDDING_MODEL", "").strip() or None,
+            semantic_search_enabled=os.getenv("SEMANTIC_SEARCH_ENABLED", "1") != "0",
         )
 
     def require_mia_key(self) -> str:

@@ -142,3 +142,111 @@ def test_search_then_fetch_then_inconclusive_answer_with_sources(tmp_path: Path)
     # about not having a claim -- not a guess dressed as one.
     assert result.answer.status is ExecutionStatus.INCONCLUSIVE
     assert URL in result.answer.sources
+
+
+LANDING = "https://www.bddk.org.tr/veriler/sayfa.html"
+
+
+def test_an_unplanned_inspect_of_a_landing_page_runs_as_a_detour(tmp_path: Path) -> None:
+    """G14 live: the plan went web_url(landing) -> web_url(report) with no step
+    to read the landing page's links; `document inspect` then failed with
+    `plan_step_mismatch` until the run ended. A read-only look now runs under
+    the open step it names, verifies nothing and closes nothing."""
+
+    from peanottsmor.agent.contracts import StopAgentAction
+
+    fetcher = SafeFetcher(
+        transport=FakeTransport(
+            b'<html><body><a href="https://www.bddk.org.tr/rapor.pdf">Altin Islemleri</a>'
+            b"</body></html>"
+        ),
+        test_allowed_urls=frozenset({LANDING}),
+    )
+    runtime = make_runtime(tmp_path, fetcher=fetcher)
+    plan = AnalysisPlan(
+        question_summary_tr="Sayfadaki rapor linkini bul ve raporu aç",
+        deliverables=(
+            DeliverableSpec(id="sayfa", description_tr="Açılış sayfası", required=True, kind="evidence"),
+            DeliverableSpec(id="rapor", description_tr="Rapor belgesi", required=True, kind="evidence"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="web_url", purpose_tr="Sayfayı aç", outputs_for=("sayfa",)),
+            PlannedStep(id="s2", tool="web_url", purpose_tr="Raporu aç", outputs_for=("rapor",)),
+        ),
+    )
+    actions = [
+        PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan),
+        ToolAgentAction(
+            action="web_url",
+            thought_tr="Sayfayı açıyorum",
+            goal_tr="Sayfa",
+            planned_step_id="s1",
+            outputs_for=("sayfa",),
+            arguments={"url": LANDING},
+        ),
+        ToolAgentAction(
+            action="document",
+            thought_tr="Rapor linkini bulmak için sayfanın linklerine bakıyorum",
+            goal_tr="Link",
+            planned_step_id="s2",
+            outputs_for=("rapor",),
+            arguments={"operation": "inspect", "input_ref": "doc1", "section": "links"},
+        ),
+    ]
+
+    class DetourPlanner:
+        def plan(self, **_kwargs: object):
+            if actions:
+                return actions.pop(0)
+            return StopAgentAction(thought_tr="Test bitti", goal_tr="Dur", reason_code="missing_context")
+
+    result = run_agent("rapor linkini bul", planner=DetourPlanner(), runtime=runtime, budget=AgentBudget())
+
+    inspect = next(obs for obs in result.transcript if obs.action == "document")
+    assert inspect.status is ExecutionStatus.OK, (inspect.error_code, inspect.warnings_tr)
+    assert inspect.summary["plan_disi_kesif"] is True
+    assert inspect.planned_step_id is None and inspect.outputs_for == ()
+    assert all(obs.error_code != "plan_step_mismatch" for obs in result.transcript)
+
+
+def test_a_producing_call_under_the_wrong_step_is_still_refused(tmp_path: Path) -> None:
+    from peanottsmor.agent.contracts import StopAgentAction
+
+    fetcher = SafeFetcher(
+        transport=FakeTransport(b"<html><body><table><tr><td>1</td></tr></table></body></html>"),
+        test_allowed_urls=frozenset({LANDING}),
+    )
+    runtime = make_runtime(tmp_path, fetcher=fetcher)
+    plan = AnalysisPlan(
+        question_summary_tr="Sayfa",
+        deliverables=(
+            DeliverableSpec(id="sayfa", description_tr="Sayfa", required=True, kind="evidence"),
+            DeliverableSpec(id="tablo", description_tr="Rapor", required=True, kind="evidence"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="web_url", purpose_tr="Aç", outputs_for=("sayfa",)),
+            PlannedStep(id="s2", tool="web_url", purpose_tr="Aç", outputs_for=("tablo",)),
+        ),
+    )
+    actions = [
+        PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan),
+        ToolAgentAction(
+            action="web_url", thought_tr="Aç", goal_tr="Sayfa", planned_step_id="s1",
+            outputs_for=("sayfa",), arguments={"url": LANDING},
+        ),
+        ToolAgentAction(
+            action="document", thought_tr="Tabloyu çıkar", goal_tr="Tablo", planned_step_id="s2",
+            outputs_for=("tablo",), arguments={"operation": "extract", "input_ref": "doc1"},
+        ),
+    ]
+
+    class Planner:
+        def plan(self, **_kwargs: object):
+            if actions:
+                return actions.pop(0)
+            return StopAgentAction(thought_tr="Bitti", goal_tr="Dur", reason_code="missing_context")
+
+    result = run_agent("tablo", planner=Planner(), runtime=runtime, budget=AgentBudget())
+
+    extract = next(obs for obs in result.transcript if obs.action == "document")
+    assert extract.error_code == "plan_step_mismatch"

@@ -1,0 +1,22 @@
+# Minimal SearXNG settings for peanottsmor's `web_search` tool.
+# `format=json` must be enabled: the adapter (src/peanottsmor/web/search_searxng.py)
+# reads `/search?format=json` only. The secret comes from SEARXNG_SECRET.
+use_default_settings: true
+
+general:
+  instance_name: "peanottsmor-local"
+
+server:
+  limiter: false          # single local client; no Redis/Valkey needed
+  image_proxy: false
+  public_instance: false
+
+search:
+  safe_search: 0
+  default_lang: "tr-TR"
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true

@@ -782,3 +782,65 @@ def test_a_queried_or_small_link_list_gets_no_hint(tmp_path: Path) -> None:
         run_id="document-test",
     )
     assert "ipucu" not in small.result.summary
+
+
+@dataclass
+class _PdfTransport:
+    body: bytes
+
+    def get(self, url: str, **kwargs: object) -> TransportResponse:
+        del url, kwargs
+        return TransportResponse(
+            status=200, headers={"content-type": "application/pdf"}, body=self.body
+        )
+
+
+def test_an_unruled_official_pdf_table_extracts_without_the_model(tmp_path: Path) -> None:
+    """G14 live: Borsa İstanbul's gold report has no ruling lines, PyMuPDF's
+    default table finder saw nothing, and every run fell back to model field
+    extraction (`extraction_empty`, bad JSON). The table is now read from
+    text alignment, cell by cell, with no extractor configured at all."""
+
+    body = (Path(__file__).resolve().parents[1] / "fixtures/web/q18_kmp_au_official.pdf").read_bytes()
+    url = "https://fixture.test/altin.pdf"
+    store = ArtifactStore(tmp_path, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
+    fetched = run_web_url(
+        WebUrlArgs(url=url, expected_content_hint="pdf"),
+        fetcher=SafeFetcher(transport=_PdfTransport(body), test_allowed_urls=frozenset({url})),
+        store=store,
+        run_id="document-test",
+    )
+    assert fetched.artifact is not None, fetched.result
+
+    extracted = run_document(
+        DocumentToolRequest(
+            operation="extract", input_ref="doc1", target="aylık altın işlemleri", locale="tr_TR"
+        ),
+        document_ref=fetched.artifact.ref,
+        store=store,
+        run_id="document-test",
+        model_extractor=None,
+    )
+
+    assert extracted.result.status is ExecutionStatus.OK, extracted.result
+    loaded = store.load(
+        ActiveArtifactRef(artifact_id=extracted.table.artifact_id, version=extracted.table.version)
+    )
+    assert loaded.columns[0] == "ay_month"
+    assert any("hacim_volume_tl" in column for column in loaded.columns)
+    months = [row["ay_month"] for row in loaded.rows]
+    assert months[0] == "Ocak / January" and months[-1] == "TOPLAM / TOTAL"
+    total = loaded.rows[-1]
+    assert float(total[loaded.columns[1]]) == 614_671_873_305
+    assert loaded.evidence["document_extraction"]["method"] == "parsed_table_cells"
+    assert loaded.evidence["document_extraction"]["cell_status_counts"]["model_extracted"] == 0
+
+
+def test_a_label_value_pdf_does_not_become_an_aligned_table() -> None:
+    from peanottsmor.web.parsers import parse_pdf
+
+    body = (Path(__file__).resolve().parents[1] / "fixtures/web/q18_kmp_gold_synthetic.pdf").read_bytes()
+    parsed = parse_pdf(body)
+
+    assert parsed.tables == ()
+    assert parsed.metadata["text_aligned_tables"] == []
