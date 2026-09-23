@@ -49,12 +49,12 @@
   {"id": "D02", "group": "derived", "phrase": "reel konut kredisi", "category": "derived", "components": ["bddk.housing_loans.total", "evds.cpi"]},
   {"id": "D03", "group": "derived", "phrase": "konut kredilerinin toplam kredilere oranı", "category": "derived", "components": ["bddk.housing_loans.total", "bddk.total_credit.month_end"]},
   {"id": "D04", "group": "derived", "phrase": "dolar bazında toplam krediler", "category": "derived", "components": ["bddk.total_credit.month_end", "evds.usd_try.buying"]},
-  {"id": "N01", "group": "none", "phrase": "işsizlik oranı", "category": "none"},
+  {"id": "N01", "group": "none", "phrase": "benzin fiyatı", "category": "none", "note_tr": "2026-09-22: 'işsizlik oranı' yerine; 8c064038 bundle'ında işsizlik serileri (TP.TIG08, TP.YISGUCU2.G8) var ama birim metadata'sı hatalı (Bin kişi) ve ölçü tipi incelenmedi, hedef yapılamaz"},
   {"id": "N02", "group": "none", "phrase": "euro kuru", "category": "none"},
-  {"id": "N03", "group": "none", "phrase": "brent petrol fiyatı", "category": "none"},
+  {"id": "N03", "group": "evds_native", "phrase": "brent petrol fiyatı", "category": "series", "expected": ["evds.TP.BRENTPETROL.EUBP"], "note_tr": "2026-09-22: 8c064038 bundle'ıyla katalogda; Avrupa Brent Spot FOB, USD/varil, 2022-08 sonrası"},
   {"id": "N04", "group": "none", "phrase": "asgari ücret", "category": "none"},
   {"id": "N05", "group": "none", "phrase": "otomobil satışları", "category": "none"}
  ],
  "known_false_exact": ["M02"],
- "known_unexpected_none": ["Y01", "Y02", "Y04", "V08"]
+ "known_unexpected_none": ["Y01", "Y04", "V08"]
 }
