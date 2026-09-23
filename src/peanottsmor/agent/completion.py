@@ -277,7 +277,9 @@ class CompletionGate:
             status=status,
             error_code=error_code,
             answer_tr=answer_tr,
-            warnings_tr=warnings_tr,
+            # The stop reason is already the answer; repeating it as a
+            # warning reads as a second, separate problem.
+            warnings_tr=tuple(warning for warning in warnings_tr if warning != refusal_msg),
             verified_claims=tuple(unique_claims),
             deliverable_statuses=deliverable_statuses,
         )
@@ -368,9 +370,27 @@ def _collect_warnings(
     """
 
     last_success_by_step = _last_success_step_index(observations)
+    # A refused plan has no planned step; it is recovered once a later plan
+    # or revision was accepted. Kept, its explanation ("no step ran because
+    # the plan failed its rules") contradicts the steps that did run.
+    last_accepted_plan = max(
+        (
+            observation.step_index
+            for observation in observations
+            if observation.action in ("plan", "revise_plan")
+            and observation.status is ExecutionStatus.OK
+        ),
+        default=-1,
+    )
     warnings: list[str] = []
     for observation in observations:
-        if omit_recovered and _is_recovered(observation, last_success_by_step):
+        if omit_recovered and (
+            _is_recovered(observation, last_success_by_step)
+            or (
+                observation.action in ("plan", "revise_plan")
+                and observation.step_index < last_accepted_plan
+            )
+        ):
             continue
         texts = observation.warnings_tr
         if observation.status is not ExecutionStatus.OK and observation.error_code:

@@ -639,3 +639,45 @@ def test_completion_gate_other_deliverables_artifact_does_not_satisfy_this_one()
     assert outcome.deliverable_statuses["d1"] == "verified"
     assert outcome.deliverable_statuses["d2"] == "failed"
     assert outcome.status is ExecutionStatus.INCONCLUSIVE
+
+
+def test_a_stop_after_a_replanned_run_explains_itself_once_and_truthfully() -> None:
+    """Live run (2026-09-23, "benzin fiyatı"): the first plan was refused and
+    replaced, search was unavailable, the model stopped with no_matching_data.
+    The answer said "no data" twice and that no step had run because the plan
+    failed its rules -- although the second plan passed and steps did run."""
+
+    def obs(index: int, action: str, status: ExecutionStatus, code: str | None = None) -> AgentObservation:
+        return AgentObservation(
+            step_index=index,
+            action=action,
+            thought_tr="t",
+            goal_tr="g",
+            status=status,
+            error_code=code,
+            planned_step_id="s1" if action in ("catalog", "web_search") else None,
+        )
+
+    observations = [
+        obs(1, "plan", ExecutionStatus.INVALID, "plan_invalid"),
+        obs(2, "plan", ExecutionStatus.OK),
+        obs(3, "catalog", ExecutionStatus.OK),
+        obs(4, "revise_plan", ExecutionStatus.OK),
+        obs(5, "web_search", ExecutionStatus.INVALID, "search_backend_unavailable"),
+    ]
+
+    outcome = CompletionGate().evaluate(
+        run_id="run_1",
+        plan=_sample_plan(),
+        action="stop",
+        observations=observations,
+        claims=[],
+        budget=AgentBudget(),
+        reason_code="no_matching_data",
+    )
+
+    shown = [outcome.answer_tr, *outcome.warnings_tr]
+    assert outcome.error_code == "no_matching_data"
+    assert EXPLANATIONS["plan_invalid"] not in shown
+    assert sum(EXPLANATIONS["no_matching_data"] in text for text in shown) == 1
+    assert EXPLANATIONS["search_backend_unavailable"] in outcome.warnings_tr
