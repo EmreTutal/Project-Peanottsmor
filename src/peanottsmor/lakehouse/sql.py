@@ -89,6 +89,8 @@ _ALLOWED_NODE_TYPES: frozenset[type[exp.Expression]] = frozenset(
         exp.CTE,
         exp.From,
         exp.Where,
+        # `COUNT(*) FILTER (WHERE ...)`: an aggregate's own WHERE.
+        exp.Filter,
         exp.Group,
         exp.Having,
         exp.Order,

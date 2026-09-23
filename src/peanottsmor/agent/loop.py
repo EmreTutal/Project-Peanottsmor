@@ -669,8 +669,17 @@ def _track_series_choice(
         for row in rows:
             catalog_shown.setdefault(str(row["id"]), str(row.get("ad") or row["id"]))
         return observation
-    if action.action != "lakehouse" or observation.status is not ExecutionStatus.OK:
+    if action.action != "lakehouse":
         return observation
+    if observation.status is not ExecutionStatus.OK:
+        # A refused read still settled which candidate was meant; the stop
+        # reason is the refusal, not the search (`search_trail.py`).
+        requested = [str(series_id) for series_id in action.arguments.get("series_ids") or ()]
+        if not requested:
+            return observation
+        return observation.model_copy(
+            update={"summary": {**observation.summary, "istenen_seriler": requested}}
+        )
     chosen = {
         str(series_id): catalog_shown[str(series_id)]
         for series_id in action.arguments.get("series_ids") or ()

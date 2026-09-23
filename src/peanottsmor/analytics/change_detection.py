@@ -292,7 +292,11 @@ def detect_change_points(params: BaseModel, context: ExecutionContext) -> Analys
                 for candidate in breaks_by_penalty[penalty]
             )
         ]
-        stable = len(present_at) == len(sensitivity)
+        # Stable = present at the requested penalty and at least one of
+        # its neighbours (2 of 3). Requiring all three called a break that
+        # PELT kept at 0.5x and 1x but dropped at 1.5x 'not found', which
+        # on total credit hid the mid-2023 regime change (measured 2026-09-23).
+        stable = len(present_at) >= 2
         breakpoints.append(
             {
                 "month": analysed_months[index],

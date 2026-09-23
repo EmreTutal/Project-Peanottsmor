@@ -165,12 +165,23 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
     ]
     if not (period and numeric):
         return
+    # The run drew its own chart of this table; a second, automatic one
+    # below it only repeats the same lines.
+    if any(item.kind == "chart" for item in answer.artifacts):
+        return
 
     # A stock in TRY million and a rate in percent on one shared axis makes
     # the rate line read as flat. Group by the column's own recorded unit
     # (falling back to one shared chart when no evidence file is found, e.g.
     # an older artifact) so each scale gets its own chart instead.
     units = _column_units(path)
+    if units:
+        # A series added to the table later (extend_active) has no unit in
+        # the table's evidence; the catalog still knows it.
+        index = _label_index(str(settings.repo_root))
+        for name in numeric:
+            if name not in units and name in index and index[name].unit:
+                units[name] = str(index[name].unit)
     if not units:
         chart = _relabel(frame.select([period, *numeric]), labels).to_pandas().set_index(labels[period])
         st.line_chart(chart, use_container_width=True)
@@ -242,6 +253,9 @@ def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerRe
         for artifact in answer.artifacts
         if artifact.kind == "chart" and artifact.media_type == VEGA_LITE_MEDIA_TYPE
     }
+    # A follow-up that reuses the previous turn's table lists the same
+    # artifact again, and both turns are on the page: the run id keeps the
+    # two download buttons' keys apart.
     for artifact in answer.artifacts:
         path = _contained_artifact_path(settings.repo_root, artifact.relative_path)
         if path is None or not path.is_file():
@@ -257,7 +271,7 @@ def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerRe
                 data=path.read_bytes(),
                 file_name=f"{artifact.artifact_id}_v{artifact.version}.csv",
                 mime="text/csv",
-                key=f"download-table-{artifact.artifact_id}-{artifact.version}",
+                key=f"download-table-{answer.run_id}-{artifact.artifact_id}-{artifact.version}",
             )
         elif artifact.kind == "chart":
             st.image(path.read_bytes(), caption="Araç tarafından üretilen grafik")
@@ -267,7 +281,7 @@ def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerRe
                 data=path.read_bytes(),
                 file_name=f"{artifact.artifact_id}_v{artifact.version}.html",
                 mime="text/html",
-                key=f"download-report-{artifact.artifact_id}-{artifact.version}",
+                key=f"download-report-{answer.run_id}-{artifact.artifact_id}-{artifact.version}",
             )
 def _render_assistant_message(st, text: str) -> None:
     with st.chat_message("assistant", avatar="🥜"):
@@ -550,21 +564,26 @@ def _store_agent_result(st, result, question: str) -> list[dict[str, object]]:
 
 
 def _render_history(st, settings: Settings) -> None:
-    """Earlier turns of this session, so the follow-up reads as a conversation."""
+    """Earlier turns of this session, newest first, below the question box.
+
+    The box and the running turn stay at the top of the page: with the
+    history above them, a follow-up's progress started off-screen and the
+    page looked frozen on the previous answer.
+    """
 
     history = list(st.session_state.get(HISTORY_KEY) or [])
     older, recent = history[:-_HISTORY_RENDERED], history[-_HISTORY_RENDERED:]
-    if older:
-        with st.expander(f"Önceki {len(older)} soru", expanded=False):
-            for item in older:
-                st.markdown(f"- {item['question']}")
-    for item in recent:
+    for item in reversed(recent):
         with st.chat_message("user"):
             st.markdown(str(item["question"]))
         _render_answer(
             st, settings, AnswerResponse.model_validate(item["answer"]), list(item["transcript"])
         )
         _render_transcript(st, list(item["transcript"]))
+    if older:
+        with st.expander(f"Önceki {len(older)} soru", expanded=False):
+            for item in reversed(older):
+                st.markdown(f"- {item['question']}")
 
 
 def _run_turn(
@@ -650,7 +669,6 @@ def _render_agent(st, settings: Settings) -> None:
         )
         return
 
-    _render_history(st, settings)
     with st.form("agent_ask", clear_on_submit=False):
         question = st.text_area(
             "Sorunuz",
@@ -663,9 +681,14 @@ def _render_agent(st, settings: Settings) -> None:
         )
         submitted = st.form_submit_button("Analizi çalıştır", type="primary")
 
+    # The new turn is drawn between the box and the history, where the user
+    # is looking when they press the button.
+    current_turn = st.container()
+    _render_history(st, settings)
     if not submitted or not question.strip():
         return
-    _run_turn(st, settings, question=question)
+    with current_turn:
+        _run_turn(st, settings, question=question)
 
 
 def main() -> None:
@@ -685,7 +708,7 @@ def main() -> None:
     st.title("peanøttsmør")
     st.subheader("Agentic Data Analytics")
     st.caption(
-        "Kayıtlı BDDK ve TCMB/EVDS verileriyle planlı, doğrulanabilir analiz."
+        "Kendimi şanslı hissediyorum"
     )
 
     try:

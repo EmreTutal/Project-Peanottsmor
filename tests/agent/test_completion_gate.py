@@ -488,6 +488,49 @@ def test_completion_gate_hides_warning_from_a_recovered_planned_step() -> None:
     )
 
 
+
+def test_completion_gate_hides_an_unreadable_planner_reply_the_next_turn_repaired() -> None:
+    """A parse failure followed by a valid, verified turn is not a live warning."""
+
+    gate = CompletionGate()
+    plan = _sample_plan()
+    observations = [
+        AgentObservation(
+            step_index=1, action="lakehouse", thought_tr="Veri çek", goal_tr="Tablo",
+            planned_step_id="s1", outputs_for=("d1",), status=ExecutionStatus.OK,
+            artifact_ids=("art_1",),
+        ),
+        AgentObservation(
+            step_index=2, action="compute", thought_tr="Hesapla", goal_tr="Bayrak",
+            planned_step_id="s2", outputs_for=("d2",), status=ExecutionStatus.OK,
+            artifact_ids=("art_2",),
+        ),
+        AgentObservation(
+            step_index=3, action="parse_error", thought_tr="", goal_tr="",
+            status=ExecutionStatus.INVALID, error_code="action_invalid",
+            warnings_tr=("Agent action is not valid JSON",),
+        ),
+        AgentObservation(
+            step_index=4, action="answer", thought_tr="Bitti", goal_tr="Cevapla",
+            status=ExecutionStatus.OK,
+        ),
+    ]
+    claims = [
+        VerifiedClaimRef(
+            claim_id="c2", deliverable_id="d2", observation_step=2, artifact_id="art_2",
+            artifact_version=1, evidence_ids=("ev_2",), answer_tr="Bayrak eklendi.",
+        ),
+    ]
+
+    outcome = gate.evaluate(
+        run_id="run_parse_recovered", plan=plan, action="answer",
+        observations=observations, claims=claims, budget=AgentBudget(),
+    )
+
+    assert outcome.status is ExecutionStatus.OK
+    assert outcome.warnings_tr == ()
+    assert "okunabilir" not in outcome.answer_tr
+
 def test_completion_gate_timeout_and_budget_exhaustion() -> None:
     gate = CompletionGate()
     plan = _sample_plan()

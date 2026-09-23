@@ -154,6 +154,11 @@ def test_model_extracted_cells_require_a_source_quote_and_keep_their_label(tmp_p
         ("12,5", None, 12.5),
         ("0.125", None, 0.125),
         ("-4.500.000", "tr_TR", -4500000.0),
+        # One separator without three digits after it cannot be a thousands
+        # mark, whatever the locale: TCMB's Turkish rate table writes "38.00".
+        ("38.00", "tr_TR", 38.0),
+        ("12.5", "tr_TR", 12.5),
+        ("12,5", "en_US", 12.5),
     ],
 )
 def test_numbers_parse_by_locale_and_digit_grouping(raw: str, locale, expected: float) -> None:
@@ -165,8 +170,6 @@ def test_numbers_parse_by_locale_and_digit_grouping(raw: str, locale, expected: 
     [
         ("1.234", None),  # thousands or three decimals
         ("1,234", None),
-        ("12.5", "tr_TR"),  # dot cannot be a Turkish decimal, and is not a grouping
-        ("12,5", "en_US"),
         ("1.234,56", "en_US"),  # contradicts the declared locale
         ("1.23.456", "tr_TR"),  # malformed grouping
         ("1,2,3", None),
@@ -174,6 +177,16 @@ def test_numbers_parse_by_locale_and_digit_grouping(raw: str, locale, expected: 
 )
 def test_ambiguous_or_malformed_separators_are_not_guessed(raw: str, locale) -> None:
     assert _normalise_value(raw, locale) == (None, "ambiguous")
+
+
+@pytest.mark.parametrize("locale", [None, "tr_TR", "en_US"])
+def test_day_first_dates_are_read_as_iso_dates_not_numbers(locale) -> None:
+    assert _normalise_value("20.05.2010", locale) == ("2010-05-20", "parsed")
+    assert _normalise_value("12/12/2025", locale) == ("2025-12-12", "parsed")
+
+
+def test_an_impossible_date_is_not_turned_into_one() -> None:
+    assert _normalise_value("31.02.2025", None) == (None, "ambiguous")
 
 
 def test_extract_with_unreadable_number_is_inconclusive_and_names_the_cell(tmp_path: Path) -> None:
@@ -849,3 +862,40 @@ def test_a_label_value_pdf_does_not_become_an_aligned_table() -> None:
 
     assert parsed.tables == ()
     assert parsed.metadata["text_aligned_tables"] == []
+
+
+def test_a_dash_is_a_missing_cell_and_an_all_dash_column_is_named(tmp_path: Path) -> None:
+    # The shape of TCMB's one-week repo table: day-first dates, a dot decimal
+    # on a Turkish page, and a "Borç Alma" column that is "-" in every row.
+    html = (
+        "<html><body><table>"
+        "<tr><th>Tarih</th><th>Borç Alma</th><th>Borç Verme</th></tr>"
+        "<tr><td>24.10.2025</td><td>-</td><td>39.50</td></tr>"
+        "<tr><td>12.12.2025</td><td>-</td><td>38.00</td></tr>"
+        "</table></body></html>"
+    ).encode()
+    store, ref = _published_document(tmp_path, html)
+
+    call = run_document(
+        DocumentToolRequest(
+            operation="extract", input_ref="doc1", target="politika faizi", table_id="table1",
+            locale="tr_TR",
+        ),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary["bos_sutunlar"] == ["borc_alma"]
+    loaded = store.load(
+        ActiveArtifactRef(artifact_id=call.table.artifact_id, version=call.table.version)
+    )
+    assert [float(row["borc_verme"]) for row in loaded.rows] == [39.5, 38.0]
+    assert [row["tarih"] for row in loaded.rows] == ["2025-10-24", "2025-12-12"]
+    assert all(row["borc_alma"] in (None, "") for row in loaded.rows)
+
+
+@pytest.mark.parametrize("dash", ["-", "—", "..."])
+def test_dash_placeholders_are_missing_not_text(dash: str) -> None:
+    assert _normalise_value(dash, "tr_TR") == (None, "missing")
