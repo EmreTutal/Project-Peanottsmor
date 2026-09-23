@@ -75,6 +75,24 @@ class SyntheticHealthCatalog:
         )
 
         (self.root / "config" / "catalog").mkdir(parents=True)
+        # The resolver's Turkish morphology is domain-neutral and copied like
+        # the frequency policy; the synonym dictionary is a domain's own
+        # reviewed vocabulary, so this root starts with an empty one.
+        shutil.copy(
+            ROOT / "config" / "catalog" / "series_matching.v1.json",
+            self.root / "config" / "catalog" / "series_matching.v1.json",
+        )
+        (self.root / "config" / "catalog" / "series_synonyms.v1.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "max_model_alternatives": 2,
+                    "max_forms": 6,
+                    "entries": [],
+                }
+            ),
+            encoding="utf-8",
+        )
         (self.root / "config" / "catalog" / "sources.json").write_text(
             json.dumps(
                 {
