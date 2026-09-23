@@ -217,7 +217,7 @@ def test_render_table_charts_each_unit_separately(tmp_path: Path, monkeypatch) -
     _render_table(st, settings, answer)
 
     assert not st.warnings
-    assert sorted(st.captions) == ["Birim: TRY_million", "Birim: percent"]
+    assert sorted(st.captions) == ["Birim: %", "Birim: milyon TL"]
     assert sorted(st.charts) == [
         ["bddk_housing_loans_total"],
         ["evds_housing_loan_rate"],

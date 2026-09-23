@@ -166,10 +166,11 @@ def _series(
     right_units = {units[column] for column in right} - {None}
     if len(left_units) > 1 or len(right_units) > 1:
         return "chart_too_many_units"
+    labels = _label_index(repo_root)
     return [
         _Series(
             column=column,
-            label=f"{column} ({units[column]})" if units[column] else column,
+            label=_readable(column, units[column], labels),
             axis="right" if column in right else "left",
             unit=units[column],
             color=_COLORS[index % len(_COLORS)],
@@ -178,12 +179,36 @@ def _series(
     ]
 
 
+def _label_index(repo_root: Path | None) -> dict[str, object]:
+    """Column name -> series for readable labels; empty without a catalog."""
+
+    if repo_root is None:
+        return {}
+    try:
+        from ..catalog import load_catalog
+        from ..catalog.labels import label_index
+
+        return label_index(load_catalog(repo_root))
+    except Exception:  # noqa: BLE001 - a label is presentation, never a reason to fail
+        return {}
+
+
+def _readable(column: str, unit: str | None, index: dict[str, object]) -> str:
+    """The catalog's words for a series column; the stored name otherwise."""
+
+    from ..catalog.labels import column_label, unit_label
+
+    if index:
+        label = column_label(column, index)
+        if label != column.replace("_", " ") or column == "period":
+            return label
+    return f"{column} ({unit_label(unit)})" if unit else column
+
+
 def _title(active: LoadedArtifact, request: VisualizeToolRequest, series: list[_Series]) -> str:
-    if len(series) == 1:
-        unit = series[0].unit
-        label = f"{series[0].column} · {request.kind}"
-        return f"{label} ({unit})" if unit else label
-    return f"{', '.join(item.column for item in series)} · {request.kind}"
+    # The series' own labels already carry their units; the chart kind is
+    # visible in the chart itself.
+    return ", ".join(item.label for item in series)
 
 
 def _rows(

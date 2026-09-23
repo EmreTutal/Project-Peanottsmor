@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import uuid
+from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
@@ -21,6 +22,8 @@ from peanottsmor.agent import (
 from peanottsmor.agent.contracts import AgentConversationState
 from peanottsmor.agent.loop import advance_conversation_state
 from peanottsmor.agent.narration import AnswerNarrator, narrator_from_settings
+from peanottsmor.catalog import load_catalog
+from peanottsmor.catalog.labels import column_label, label_index, unit_label
 from peanottsmor.catalog.session import (
     clear_session,
     new_session_id,
@@ -147,7 +150,10 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
         return
 
     frame = pl.read_csv(path)
-    st.dataframe(frame, use_container_width=True)
+    # Stored names are what sql and the verifiers address; a person reads the
+    # catalog's words. Only the displayed frame is relabelled.
+    labels = _display_labels(settings, frame.columns)
+    st.dataframe(_relabel(frame, labels), use_container_width=True)
 
     period = next((name for name in ("period", "month_start") if name in frame.columns), None)
     numeric = [
@@ -164,7 +170,7 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
     # an older artifact) so each scale gets its own chart instead.
     units = _column_units(path)
     if not units:
-        chart = frame.select([period, *numeric]).to_pandas().set_index(period)
+        chart = _relabel(frame.select([period, *numeric]), labels).to_pandas().set_index(labels[period])
         st.line_chart(chart, use_container_width=True)
         return
 
@@ -172,9 +178,35 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
     for name in numeric:
         groups.setdefault(units.get(name, "diğer"), []).append(name)
     for unit, columns in groups.items():
-        st.caption(f"Birim: {unit}")
-        chart = frame.select([period, *columns]).to_pandas().set_index(period)
+        st.caption(f"Birim: {unit_label(unit) if unit != 'diğer' else unit}")
+        chart = _relabel(frame.select([period, *columns]), labels).to_pandas().set_index(labels[period])
         st.line_chart(chart, use_container_width=True)
+
+
+def _relabel(frame, labels: dict[str, str]):
+    names = {old: new for old, new in labels.items() if old != new and old in frame.columns}
+    return frame.rename(names) if names else frame
+
+
+def _display_labels(settings: Settings, columns: list[str]) -> dict[str, str]:
+    """Stored column -> readable label, unique so no two columns merge."""
+
+    index = _label_index(str(settings.repo_root))
+    labels: dict[str, str] = {}
+    for column in columns:
+        label = column_label(column, index) if index else column
+        while label in labels.values():
+            label = f"{label} "
+        labels[column] = label
+    return labels
+
+
+@lru_cache(maxsize=2)
+def _label_index(repo_root: str):
+    try:
+        return label_index(load_catalog(Path(repo_root)))
+    except Exception:  # noqa: BLE001 - a label is presentation, never a reason to fail
+        return {}
 
 
 def _render_transcript(st, transcript: list[dict[str, object]]) -> None:
