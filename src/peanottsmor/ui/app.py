@@ -163,12 +163,23 @@ def _render_table(st, settings: Settings, answer: AnswerResponse) -> None:
     ]
     if not (period and numeric):
         return
+    # The run drew its own chart of this table; a second, automatic one
+    # below it only repeats the same lines.
+    if any(item.kind == "chart" for item in answer.artifacts):
+        return
 
     # A stock in TRY million and a rate in percent on one shared axis makes
     # the rate line read as flat. Group by the column's own recorded unit
     # (falling back to one shared chart when no evidence file is found, e.g.
     # an older artifact) so each scale gets its own chart instead.
     units = _column_units(path)
+    if units:
+        # A series added to the table later (extend_active) has no unit in
+        # the table's evidence; the catalog still knows it.
+        index = _label_index(str(settings.repo_root))
+        for name in numeric:
+            if name not in units and name in index and index[name].unit:
+                units[name] = str(index[name].unit)
     if not units:
         chart = _relabel(frame.select([period, *numeric]), labels).to_pandas().set_index(labels[period])
         st.line_chart(chart, use_container_width=True)
