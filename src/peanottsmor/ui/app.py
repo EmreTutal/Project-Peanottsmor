@@ -702,7 +702,7 @@ def main() -> None:
     st.title("peanøttsmør")
     st.subheader("Agentic Data Analytics")
     st.caption(
-        "Kayıtlı BDDK ve TCMB/EVDS verileriyle planlı, doğrulanabilir analiz."
+        "Kendimi şanslı hissediyorum"
     )
 
     try:
