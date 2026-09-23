@@ -43,6 +43,15 @@ def _first_present(summary: dict[str, object], keys: tuple[str, ...]) -> object 
     return None
 
 
+_GRAIN_TR = {
+    "daily": "günlük",
+    "weekly": "haftalık",
+    "monthly": "aylık",
+    "quarterly": "çeyreklik",
+    "yearly": "yıllık",
+}
+
+
 def _table_scope_tr(observations: list[AgentObservation]) -> str | None:
     """One sentence naming the table's scope: period, row count, series count.
 
@@ -62,7 +71,12 @@ def _table_scope_tr(observations: list[AgentObservation]) -> str | None:
         rows = summary.get("row_count")
         if not (start and end and isinstance(rows, int) and not isinstance(rows, bool)):
             continue
-        sentence = f"{start}–{end} arası {rows} aylık satır tek tabloda toplandı"
+        # The table's own grain; a summary without one predates weekly and
+        # daily tables and was monthly.
+        grain = summary.get("grain")
+        frequency = _GRAIN_TR.get(grain, "aylık") if isinstance(grain, str) or grain is None else ""
+        rows_tr = f"{rows} {frequency} satır" if frequency else f"{rows} satır"
+        sentence = f"{start}–{end} arası {rows_tr} tek tabloda toplandı"
         series_count = summary.get("series_count")
         if isinstance(series_count, int) and not isinstance(series_count, bool):
             sentence += f" ({series_count} seri)"

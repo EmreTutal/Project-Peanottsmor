@@ -887,6 +887,21 @@ MAX_SQL_ANSWER_ROWS = 24
 MAX_EXCERPT_ANSWER_CHARS = 2400
 
 
+def _value_tr(value: object) -> str:
+    """A SQL value as Turkish text: thousands with '.', decimals with ',' (2)."""
+
+    if isinstance(value, bool) or value is None:
+        return str(value)
+    if isinstance(value, int):
+        return f"{value:,}".replace(",", ".")
+    if isinstance(value, float):
+        if value != value:  # NaN
+            return str(value)
+        text = f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+        return text[:-3] if text.endswith(",00") else text
+    return str(value)
+
+
 def _render_sql_summary_tr(execution) -> str:
     """A deterministic Turkish sentence for a one-off SQL summary/count.
 
@@ -901,7 +916,11 @@ def _render_sql_summary_tr(execution) -> str:
         return "Sorgu hiç satır döndürmedi."
 
     def render(row: dict[str, object]) -> str:
-        return ", ".join(f"{col}={row.get(col)}" for col in execution.columns)
+        # A person reads "max value 22.877.011,45", not "max_value=22877011.45407";
+        # the exact value stays in the published table.
+        return "; ".join(
+            f"{col.replace('_', ' ')} {_value_tr(row.get(col))}" for col in execution.columns
+        )
 
     if execution.row_count == 1:
         return f"Sorgu sonucu: {render(execution.rows[0])}."

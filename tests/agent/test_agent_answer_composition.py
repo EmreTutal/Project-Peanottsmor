@@ -149,3 +149,41 @@ def test_answer_with_no_plan_falls_back_to_claim_order() -> None:
 
 def test_answer_with_nothing_verified_is_empty() -> None:
     assert compose_answer_tr(_plan(), [], ()) == ""
+
+
+def test_the_scope_sentence_names_the_table_frequency() -> None:
+    """Live run (2026-09-23): a weekly table read as "52 aylık satır"."""
+
+    weekly = _lakehouse_obs(
+        summary={
+            "row_count": 52,
+            "series_count": 1,
+            "start_period": "2025-01-03",
+            "end_period": "2025-12-26",
+            "grain": "weekly",
+        }
+    )
+
+    assert compose_answer_tr(_plan(), [weekly], ()) == (
+        "2025-01-03–2025-12-26 arası 52 haftalık satır tek tabloda toplandı (1 seri)."
+    )
+
+
+def test_a_one_row_sql_result_reads_as_labelled_turkish_numbers() -> None:
+    """Live run: the answer was "max_period=2025-12-26, max_value=22877011.45407, ..."."""
+
+    from types import SimpleNamespace
+
+    from peanottsmor.agent.executor import _render_sql_summary_tr
+
+    execution = SimpleNamespace(
+        row_count=1,
+        columns=("max_period", "max_value", "pct_change_first_to_last", "weeks"),
+        rows=({"max_period": "2025-12-26", "max_value": 22877011.45407,
+               "pct_change_first_to_last": 43.358, "weeks": 52},),
+    )
+
+    assert _render_sql_summary_tr(execution) == (
+        "Sorgu sonucu: max period 2025-12-26; max value 22.877.011,45; "
+        "pct change first to last 43,36; weeks 52."
+    )
