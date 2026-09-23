@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal, Protocol
 
 from pydantic import ValidationError
@@ -282,6 +283,12 @@ def _normalise_value(
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return raw, "parsed"
     text = " ".join(str(raw).split())
+    # "20.05.2010" is a date, not a number with two separators; read as one
+    # it could only ever be "ambiguous". ISO text keeps it sortable in sql,
+    # and the raw spelling stays in the cell's provenance.
+    iso_date = _full_date(text)
+    if iso_date is not None:
+        return iso_date, "parsed"
     candidate = text.replace("%", "").replace(" ", "")
     if not re.fullmatch(r"[+-]?[0-9][0-9.,]*", candidate):
         return text, "parsed"
@@ -292,6 +299,20 @@ def _normalise_value(
 
 
 _DECIMAL_SEPARATOR = {"tr_TR": ",", "en_US": "."}
+_FULL_DATE = re.compile(r"(\d{2})[./](\d{2})[./](\d{4})")
+
+
+def _full_date(text: str) -> str | None:
+    """A day-first `dd.mm.yyyy` / `dd/mm/yyyy` date as ISO text, else None."""
+
+    match = _FULL_DATE.fullmatch(text)
+    if match is None:
+        return None
+    day, month, year = (int(part) for part in match.groups())
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return None
 
 
 def _grouped_thousands(digits: str, separator: str) -> bool:
@@ -328,9 +349,18 @@ def _locale_number(candidate: str, locale: str | None) -> float | None:
                 return None
             candidate = candidate.replace(separator, ".")
         elif decimal_for_locale is not None or candidate.count(separator) > 1:
-            if not grouped:
+            if grouped:
+                candidate = candidate.replace(separator, "")
+            elif candidate.count(separator) == 1 and not re.search(
+                rf"{re.escape(separator)}[0-9]{{3}}$", candidate
+            ):
+                # "38.00" on a Turkish page: without three digits after it
+                # the separator cannot be a thousands mark, so the value is
+                # not ambiguous even though the locale writes decimals with
+                # the other one (TCMB's own rate tables do exactly this).
+                candidate = candidate.replace(separator, ".")
+            else:
                 return None
-            candidate = candidate.replace(separator, "")
         elif grouped:
             return None
         else:
