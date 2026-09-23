@@ -23,6 +23,7 @@ from peanottsmor.agent import (
 from peanottsmor.agent.contracts import AgentConversationState
 from peanottsmor.agent.loop import advance_conversation_state
 from peanottsmor.agent.narration import AnswerNarrator, narrator_from_settings
+from peanottsmor.agent.runtime import start_tool_warm_up
 from peanottsmor.catalog import load_catalog
 from peanottsmor.catalog.labels import column_label, label_index, unit_label
 from peanottsmor.catalog.session import (
@@ -719,6 +720,9 @@ def main() -> None:
         st.error(str(exc))
         return
 
+    # The first question otherwise pays for every cold cache (catalog, search
+    # index, analytics worker imports): 25-35 s measured, before the model starts.
+    start_tool_warm_up(settings)
     _render_uploads(st, settings)
     _render_agent(st, settings)
 
