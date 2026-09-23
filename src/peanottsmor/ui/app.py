@@ -25,7 +25,7 @@ from peanottsmor.agent.loop import advance_conversation_state
 from peanottsmor.agent.narration import AnswerNarrator, narrator_from_settings
 from peanottsmor.agent.runtime import start_tool_warm_up
 from peanottsmor.catalog import load_catalog
-from peanottsmor.catalog.labels import column_label, label_index, unit_label
+from peanottsmor.catalog.labels import catalog_label_index, column_label, unit_label
 from peanottsmor.catalog.session import (
     clear_session,
     new_session_id,
@@ -218,7 +218,7 @@ def _display_labels(settings: Settings, columns: list[str]) -> dict[str, str]:
 @lru_cache(maxsize=2)
 def _label_index(repo_root: str):
     try:
-        return label_index(load_catalog(Path(repo_root)))
+        return catalog_label_index(load_catalog(Path(repo_root)))
     except Exception:  # noqa: BLE001 - a label is presentation, never a reason to fail
         return {}
 

@@ -52,6 +52,26 @@ def label_index(catalog: Iterable[SeriesMeta]) -> dict[str, SeriesMeta]:
     return {_column_name(series.series_id): series for series in catalog}
 
 
+#: (catalog revision, series count) -> index. The UI script is re-executed on
+#: every Streamlit rerun, so a cache inside it starts empty each time and the
+#: 63k-series index (~0.2 s) was rebuilt on every click. The revision carries
+#: the registry files' hashes (and a session layer's), so a changed catalog
+#: never meets an old index.
+_INDEX_BY_REVISION: dict[tuple[str, int], dict[str, SeriesMeta]] = {}
+
+
+def catalog_label_index(catalog: tuple[SeriesMeta, ...]) -> dict[str, SeriesMeta]:
+    """`label_index(catalog)`, built once per catalog revision."""
+
+    key = (catalog[0].catalog_revision if catalog else "", len(catalog))
+    index = _INDEX_BY_REVISION.get(key)
+    if index is None:
+        if len(_INDEX_BY_REVISION) >= 4:
+            _INDEX_BY_REVISION.clear()
+        index = _INDEX_BY_REVISION[key] = label_index(catalog)
+    return index
+
+
 def _split(column: str, index: Mapping[str, SeriesMeta]) -> tuple[SeriesMeta, str] | None:
     """The longest series column `column` starts with, and what follows it."""
 
