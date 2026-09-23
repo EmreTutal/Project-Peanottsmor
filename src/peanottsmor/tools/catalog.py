@@ -173,6 +173,8 @@ def _search_summary(
     }
     if reason:
         summary["reason_tr"] = reason
+    if discovery.semantic_only:
+        summary["yalniz_anlamsal"] = True
     # T04.4. Each key appears only when it says something, so a plain
     # one-phrase search reads exactly as before.
     if len(discovery.forms) > 1:

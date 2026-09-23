@@ -105,6 +105,9 @@ class DiscoveryResult(BaseModel):
     #: Shown candidates differ in measure type, unit, frequency or source, so
     #: picking one is the user's call, not the model's.
     definition_differs: bool = False
+    #: No word matched; every candidate is the semantic index's nearest
+    #: neighbour. They are near in meaning, never a match to choose from.
+    semantic_only: bool = False
 
     @property
     def selected_candidate(self) -> DiscoveryCandidate | None:
@@ -261,6 +264,7 @@ def discover_series(
     verdict = resolution.verdict
     reason = resolution.reason_tr
     requires_conf = False
+    semantic_only = False
 
     # T04.3: semantic candidates widen recall where the words did not meet.
     # Never on an `exact` or `blocked` verdict, and never on a qualifier or
@@ -300,6 +304,7 @@ def discover_series(
             )
             if verdict == "none":
                 verdict = "ambiguous"
+                semantic_only = True
                 reason = "Kelime eşleşmesi yok; anlamca yakın adaylar (doğrulanmış eşleşme değil)."
 
     # 3. Check trust level rules
@@ -321,6 +326,7 @@ def discover_series(
         exact_origin=merged.exact_origin if verdict == "exact" else None,
         measure_hints=tuple(dict.fromkeys(hint for _, hint in merged.measure_hints)),
         definition_differs=verdict == "ambiguous" and _definitions_differ(rich_candidates),
+        semantic_only=semantic_only,
     )
 
 

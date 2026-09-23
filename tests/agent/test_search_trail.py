@@ -233,3 +233,54 @@ def test_other_stop_reasons_do_not_search(tmp_path, monkeypatch) -> None:
     )
 
     assert calls == []
+
+
+def test_semantic_only_candidates_are_not_offered_as_choices() -> None:
+    """Live run (2026-09-23, "benzin fiyatı"): no word matched, the semantic
+    index returned two survey series, and the answer asked the person which of
+    them they meant -- as if either were a match."""
+
+    trail = search_trail_tr(
+        [
+            _obs(
+                "catalog",
+                summary={
+                    "operation": "search",
+                    "verdict": "ambiguous",
+                    "yalniz_anlamsal": True,
+                    "results": [
+                        _candidate("evds.TP.X", "Ortalama birim maliyet", source="evds"),
+                        _candidate("evds.TP.Y", "Ağırlıklı ortalama beklenti", source="evds"),
+                    ],
+                },
+            )
+        ]
+    )
+
+    assert trail is not None
+    assert "Hangisini kastettiğinizi" not in trail
+    assert "kelime olarak eşleşen" in trail
+    assert "Ortalama birim maliyet (TCMB EVDS, aylık)" in trail
+
+
+def test_a_series_that_was_found_and_read_is_not_offered_as_a_near_match() -> None:
+    """Live run (2026-09-23): the catalog found the weekly credit series, the
+    lakehouse read it, a later sql step failed -- and the answer said the
+    nearest series were "Toplam krediler (haftalık)", as if nothing matched."""
+
+    trail = search_trail_tr(
+        [
+            _obs(
+                "catalog",
+                status=ExecutionStatus.OK,
+                summary={
+                    "operation": "search",
+                    "verdict": "exact",
+                    "results": [_candidate("bddk.total_credit.weekly", "Toplam krediler (haftalik)")],
+                },
+            ),
+            _obs("lakehouse", status=ExecutionStatus.OK, step_index=2),
+        ]
+    )
+
+    assert trail is None or "Toplam krediler" not in trail

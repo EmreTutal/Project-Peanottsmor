@@ -56,14 +56,22 @@ def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
     ran = [obs for obs in searches if obs.status is not ExecutionStatus.INVALID]
     if not ran:
         return None
+    # The search found data the run then read: the stop happened after, so
+    # naming its results as "the nearest series" says nothing matched.
+    if any(
+        obs.action == "lakehouse" and obs.status is ExecutionStatus.OK for obs in observations
+    ):
+        return None
 
     labels: list[str] = []
     seen: set[str] = set()
     ambiguous = False
     definitions_differ = False
+    semantic_only = True
     for obs in ran:
         if obs.summary.get("verdict") == "ambiguous":
             ambiguous = True
+            semantic_only = semantic_only and obs.summary.get("yalniz_anlamsal") is True
             definitions_differ = definitions_differ or obs.summary.get("tanim_farki") is True
         candidates = obs.summary.get("results")
         if not isinstance(candidates, list):
@@ -81,6 +89,13 @@ def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
     if not labels:
         return "Veri kataloğunda aradım, ancak sorunuzla eşleşen kayıtlı bir seri çıkmadı."
     near = "; ".join(labels[:_MAX_NEAR_CANDIDATES])
+    if ambiguous and semantic_only:
+        # Nearest in meaning, not a match: offering them as choices reads as
+        # "one of these is what you asked for".
+        return (
+            "Veri kataloğunda kelime olarak eşleşen bir seri çıkmadı; anlamca en "
+            f"yakın kayıtlar şunlardı, ama sorunuzla eşleşme değiller: {near}."
+        )
     if ambiguous:
         differ = (
             " Bu adaylar farklı şeyleri ölçüyor (birim, ölçü tipi, frekans ya da "
