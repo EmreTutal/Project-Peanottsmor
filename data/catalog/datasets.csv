@@ -19,3 +19,4 @@ full_v1.finturk_sectoral_credits,data/handoff/agent_questions_full_v1/finturk_se
 full_v1.finturk_population_branches,data/handoff/agent_questions_full_v1/finturk_population_branches.csv,panel,year_month_pair,yil|ay,quarterly,sehir,
 gold.evds_housing_loan_rate,data/curated/evds/housing_loan_rate_monthly/20260915T130224Z_1d809b37/observations.csv,series,iso_month,month,monthly,,
 gold.evds_vehicle_loan_rate,data/curated/evds/vehicle_loan_rate_monthly/20260923T181524Z_18c4ce71/observations.csv,series,iso_month,month,monthly,,
+gold.bddk_deposits_maturity,data/curated/bddk/deposits_maturity_monthly/20260923T204942Z_deposits/observations.csv,series,iso_month,month,monthly,,

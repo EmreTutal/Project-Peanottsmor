@@ -111,3 +111,18 @@ evds.vehicle_loan_rate,tasit kredisi faiz orani
 evds.vehicle_loan_rate,tasit kredi faizi
 evds.vehicle_loan_rate,arac kredisi faizi
 evds.vehicle_loan_rate,otomobil kredisi faizi
+bddk.tp_deposits_domestic.month_end,tp mevduat
+bddk.tp_deposits_domestic.month_end,turk parasi mevduat
+bddk.tp_deposits_domestic.month_end,tl mevduat
+bddk.tp_deposits_domestic.month_end,tp mevduat katilim fonlari yurt ici yerlesik
+bddk.tp_deposits_domestic.month_end,yurt ici yerlesik tp mevduat
+bddk.tp_deposits_upto_3m.month_end,3 aya kadar tp mevduat
+bddk.tp_deposits_upto_3m.month_end,3 aya kadar vadeli tp mevduat
+bddk.tp_deposits_upto_3m.month_end,kisa vadeli tp mevduat
+bddk.tp_deposits_over_3m.month_end,3 aydan fazla tp mevduat
+bddk.tp_deposits_over_3m.month_end,3 aydan uzun vadeli tp mevduat
+bddk.tp_deposits_over_3m.month_end,uzun vadeli tp mevduat
+bddk.fx_deposits_domestic.month_end,doviz tevdiat hesabi
+bddk.fx_deposits_domestic.month_end,yp mevduat yurt ici yerlesik
+bddk.fx_deposits_domestic.month_end,doviz tevdiat hesabi katilim fonlari yurt ici yerlesik
+bddk.fx_deposits_domestic.month_end,yurt ici yerlesik yp mevduat

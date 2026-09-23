@@ -37,6 +37,10 @@ GOLD_HOUSING_RATE = (
     "data/curated/evds/housing_loan_rate_monthly/20260915T130224Z_1d809b37/observations.csv"
 )
 #: The same rule applied to TP.KTF11 (`scripts/build_medallion_evds_vehicle_rate.py`).
+#: BDDK Aylık Bülten "Mevduat Vade İtibarıyla" items 520 (TP) and 524 (YP), domestic
+#: residents, 2021-01..2025-12, monthly balances in million TL; maturity groups are sums
+#: of the source's own columns (gold_manifest.json beside the file).
+GOLD_DEPOSITS_MATURITY = "data/curated/bddk/deposits_maturity_monthly/20260923T204942Z_deposits/observations.csv"
 GOLD_VEHICLE_RATE = "data/curated/evds/vehicle_loan_rate_monthly/20260923T181524Z_18c4ce71/observations.csv"
 
 # dataset_id, relative_path, kind, period_encoding, period_columns, grain,
@@ -57,6 +61,7 @@ DATASETS: tuple[tuple[str, ...], ...] = (
     ("full_v1.finturk_population_branches", f"{FULL}/finturk_population_branches.csv", "panel", "year_month_pair", "yil|ay", "quarterly", "sehir", ""),
     ("gold.evds_housing_loan_rate", GOLD_HOUSING_RATE, "series", "iso_month", "month", "monthly", "", ""),
     ("gold.evds_vehicle_loan_rate", GOLD_VEHICLE_RATE, "series", "iso_month", "month", "monthly", "", ""),
+    ("gold.bddk_deposits_maturity", GOLD_DEPOSITS_MATURITY, "series", "iso_month", "month", "monthly", "", ""),
 )
 
 _BDDK_URL = "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir"
@@ -92,6 +97,14 @@ CURATION: tuple[tuple[str, ...], ...] = (
      "Isaretli pozisyon: negatif deger acik pozisyon demektir, buyukluk olarak toplanamaz."),
     # --- EVDS, new columns only; the five day1 series stay bound to day1 ---
     ("evds.commercial_loan_rate", "evds", "TP.KTF17", "Ticari kredi faiz orani", "full_v1.evds_monthly", "commercial_loan_rate_percent", "rate", "percent", "mean", "ready", _EVDS_URL, ""),
+    ("bddk.tp_deposits_domestic.month_end", "bddk", "BultenAylik/vade/520/toplam", "TP mevduat / katilim fonlari - yurt ici yerlesik (ay sonu)", "gold.bddk_deposits_maturity", "tp_deposits_domestic_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL,
+     "Mevduat Vade Itibariyla tablosu, kalem 520, TL, sektor toplami."),
+    ("bddk.tp_deposits_upto_3m.month_end", "bddk", "BultenAylik/vade/520/vadesiz+1ay+1-3ay", "TP mevduat - acilis vadesi 3 aya kadar (vadesiz, 1 aya kadar, 1-3 ay)", "gold.bddk_deposits_maturity", "tp_deposits_upto_3m_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL,
+     "Kaynagin Vadesiz + 1 Aya Kadar + 1-3 Ay Arasi sutunlarinin toplami."),
+    ("bddk.tp_deposits_over_3m.month_end", "bddk", "BultenAylik/vade/520/3-6ay+6-12ay+1yil", "TP mevduat - acilis vadesi 3 aydan uzun (3-6 ay, 6-12 ay, 1 yil uzeri)", "gold.bddk_deposits_maturity", "tp_deposits_over_3m_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL,
+     "Kaynagin 3-6 Ay Arasi + 6-12 Ay Arasi + 1 Yil Uzeri sutunlarinin toplami."),
+    ("bddk.fx_deposits_domestic.month_end", "bddk", "BultenAylik/vade/524/toplam", "Doviz tevdiat hesabi / katilim fonlari - yurt ici yerlesik (ay sonu)", "gold.bddk_deposits_maturity", "fx_deposits_domestic_try_million", "stock", "TRY_million", "as_is", "ready", _BDDK_URL,
+     "Mevduat Vade Itibariyla tablosu, kalem 524, TL karsiligi, sektor toplami."),
     ("evds.vehicle_loan_rate", "evds", "TP.KTF11", "Tasit kredisi faizi (TL akim)", "gold.evds_vehicle_loan_rate", "vehicle_loan_rate_percent", "rate", "percent", "mean", "ready", _EVDS_URL,
      "Haftalik TP.KTF11'in takvim ayi ortalamasi (calendar_month_mean@1), evds.housing_loan_rate ile ayni kural."),
     ("evds.usd_try.buying", "evds", "TP.DK.USD.A", "USD/TL doviz alis (aylik)", "full_v1.evds_monthly", "usd_try_buying", "rate", "TRY_per_USD", "as_is", "ready", _EVDS_URL, ""),

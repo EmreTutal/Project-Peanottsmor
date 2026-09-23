@@ -7,6 +7,7 @@ series_id,dataset_id,column,recompute_dataset_id,recompute_column,notes
 bddk.consumer_loans.month_end,full_v1.bddk_monthly,consumer_loans_total_month_end_try_million,,,
 bddk.consumer_loans.total,day1.p0_monthly,consumer_loans_total_try_million,day1.bddk_weekly,consumer_loans_total_try_million,day1 kaydina bagli
 bddk.fx_deposits.month_end,full_v1.bddk_monthly,fx_deposits_try_million,,,
+bddk.fx_deposits_domestic.month_end,gold.bddk_deposits_maturity,fx_deposits_domestic_try_million,,,
 bddk.housing_loans.month_end,full_v1.bddk_monthly,housing_loans_try_million,,,
 bddk.housing_loans.total,day1.p0_monthly,housing_loans_total_try_million,day1.bddk_weekly,housing_loans_total_try_million,day1 kaydina bagli
 bddk.individual_credit_cards.month_end,full_v1.bddk_monthly,individual_credit_cards_try_million,,,
@@ -20,6 +21,9 @@ bddk.total_credit.month_end,full_v1.bddk_monthly,total_credit_try_million,,,
 bddk.total_credit.weekly,full_v1.bddk_weekly,total_credit_try_million,,,
 bddk.total_deposits.month_end,full_v1.bddk_monthly,total_deposits_try_million,,,
 bddk.total_deposits.weekly,full_v1.bddk_weekly,total_deposits_try_million,,,
+bddk.tp_deposits_domestic.month_end,gold.bddk_deposits_maturity,tp_deposits_domestic_try_million,,,
+bddk.tp_deposits_over_3m.month_end,gold.bddk_deposits_maturity,tp_deposits_over_3m_try_million,,,
+bddk.tp_deposits_upto_3m.month_end,gold.bddk_deposits_maturity,tp_deposits_upto_3m_try_million,,,
 bddk.vehicle_loans.month_end,full_v1.bddk_monthly,vehicle_loans_try_million,,,
 evds.bist_gold_close.try_per_gram,full_v1.evds_bist_gold_monthly,bist_gold_close_try_per_gram,,,
 evds.commercial_loan_rate,full_v1.evds_monthly,commercial_loan_rate_percent,,,
