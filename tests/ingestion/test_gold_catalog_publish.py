@@ -361,6 +361,10 @@ def test_evds_plan_registers_reviewed_and_blocked_series_with_row_filters(tmp_pa
     assert ready.row_filter_column == "series_id"
     assert ready.row_filter_value == ready.series_id
     assert ready.aliases[0] == "konut faizi"
+    # The datagroup is context the loader adds as description_tr; in the
+    # scored name its words win partial matches ("Fiyat Endeksi - ...").
+    assert ready.series_name == "Konut Faizi"
+    assert "faiz istatistikleri konut faizi" in ready.aliases
 
 
 def test_evds_plan_skips_all_null_series_and_uses_per_series_coverage(tmp_path: Path) -> None:

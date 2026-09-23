@@ -422,7 +422,10 @@ def _evds_registration(
     frequency = Frequency(_text(row.get("catalog_frequency"), "catalog_frequency"))
     datagroup_name = _text(row.get("datagroup_name"), "datagroup_name")
     source_name = _text(row.get("series_name"), "series_name")
-    series_name = f"{datagroup_name} - {source_name}"
+    # The item name alone is the scored name; the datagroup stays an alias
+    # here and becomes `description_tr` in the loader. In the name, its words
+    # win partial matches ("benzin fiyatı" -> "... Fiyat Endeksi - ...").
+    series_name = source_name
     classification_revision = _text(row.get("classification_revision"), "classification_revision")
     return AcquiredSeriesRegistration(
         series_id=series_id,
