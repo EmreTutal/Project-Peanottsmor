@@ -316,3 +316,37 @@ def test_string_agg_listing_matching_keys_is_accepted() -> None:
         "SELECT COUNT(*) AS n, STRING_AGG(period, ', ' ORDER BY period) AS months FROM t1 WHERE rate < 8",
         input_refs=("t1",),
     )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Live run (2026-09-23): peak week and first/last-week change, three
+        # one-row CTEs side by side -- refused, the model never recovered.
+        "WITH y AS (SELECT period, value FROM t1 WHERE period LIKE '2025%'), "
+        "first_w AS (SELECT value AS v0 FROM y ORDER BY period LIMIT 1), "
+        "last_w AS (SELECT value AS v1 FROM y ORDER BY period DESC LIMIT 1), "
+        "peak AS (SELECT period, value FROM y ORDER BY value DESC LIMIT 1) "
+        "SELECT peak.period, peak.value, (last_w.v1 - first_w.v0) / first_w.v0 * 100 AS pct "
+        "FROM peak, first_w, last_w",
+        "WITH s AS (SELECT MAX(value) AS top, MIN(value) AS bottom FROM t1) "
+        "SELECT t1.period, t1.value / s.top AS share FROM t1 CROSS JOIN s",
+        "SELECT t1.period, t1.value - m.avg_v AS gap FROM t1, (SELECT AVG(value) AS avg_v FROM t1) m",
+    ],
+)
+def test_joining_a_provably_single_row_relation_needs_no_on(query: str) -> None:
+    validate_sql_policy(query, input_refs=("t1",))
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "WITH g AS (SELECT period, MAX(value) AS m FROM t1 GROUP BY period) SELECT t1.period FROM t1, g",
+        "WITH w AS (SELECT period FROM t1 LIMIT 2) SELECT t1.period FROM t1 CROSS JOIN w",
+        "SELECT a.period FROM t1 a CROSS JOIN t1 b",
+    ],
+)
+def test_a_join_that_can_multiply_rows_still_needs_an_on(query: str) -> None:
+    with pytest.raises(SqlPolicyError) as exc:
+        validate_sql_policy(query, input_refs=("t1",))
+    assert exc.value.error_code in {"sql_join_condition_required", "sql_join_type_unsupported"}

@@ -191,9 +191,46 @@ def _reject(error_code: str, message_tr: str) -> None:
     raise SqlPolicyError(error_code, message_tr)
 
 
-def _check_join(join: exp.Join) -> None:
+def _is_single_row(select: exp.Expression) -> bool:
+    """A SELECT that can return at most one row: `LIMIT 1`, or aggregates
+    only with no GROUP BY (and no window, which keeps every input row)."""
+
+    if not isinstance(select, exp.Select):
+        return False
+    limit = select.args.get("limit")
+    if limit is not None:
+        amount = limit.args.get("expression")
+        if isinstance(amount, exp.Literal) and amount.is_int and int(amount.this) <= 1:
+            return True
+    if select.args.get("group") is not None or select.find(exp.Window) is not None:
+        return False
+    return bool(select.expressions) and all(
+        expression.find(exp.AggFunc) is not None for expression in select.expressions
+    )
+
+
+def _joins_single_row(join: exp.Join, ctes: dict[str, exp.Expression]) -> bool:
+    """The joined relation is provably one row, so a join without `ON`
+    places its values beside every row and cannot multiply any."""
+
+    target = join.this
+    if isinstance(target, exp.Subquery):
+        return _is_single_row(target.this)
+    if isinstance(target, exp.Table) and target.name in ctes:
+        return _is_single_row(ctes[target.name])
+    return False
+
+
+def _check_join(join: exp.Join, ctes: dict[str, exp.Expression] | None = None) -> None:
     side = (join.side or "").upper()
     kind = (join.kind or "").upper()
+    if (
+        join.args.get("on") is None
+        and not join.args.get("using")
+        and (side, kind) in {("", ""), ("", "CROSS")}
+        and _joins_single_row(join, ctes or {})
+    ):
+        return
     if (side, kind) not in _ALLOWED_JOIN_SIDE_KIND:
         _reject(
             "sql_join_type_unsupported",
@@ -204,7 +241,9 @@ def _check_join(join: exp.Join) -> None:
     if on is None:
         _reject(
             "sql_join_condition_required",
-            "JOIN açık bir ON koşulu taşımalı (comma-join veya USING(...) kabul edilmez).",
+            "JOIN açık bir ON koşulu taşımalı (comma-join veya USING(...) kabul edilmez). "
+            "Tek satırlık değerleri yan yana koymak için yalnız tek satır dönen bir CTE "
+            "veya alt sorgu (LIMIT 1 ya da GROUP BY'sız toplama) virgülle eklenebilir.",
         )
     _check_join_condition(on)
 
@@ -474,13 +513,14 @@ def validate_sql_policy(query: str, *, input_refs: tuple[str, ...]) -> exp.Selec
             "sql_recursive_cte_unsupported", "Recursive CTE (WITH RECURSIVE) kabul edilmiyor."
         )
     cte_names = frozenset(cte.alias for cte in tree.find_all(exp.CTE))
+    ctes = {cte.alias: cte.this for cte in tree.find_all(exp.CTE)}
 
     for node in tree.walk():
         if isinstance(node, exp.Func):
             _check_function(node)
             continue
         if isinstance(node, exp.Join):
-            _check_join(node)
+            _check_join(node, ctes)
             # exp.Join itself is not in _ALLOWED_NODE_TYPES (it carries
             # side/kind as string args the walk would otherwise flag as
             # unknown children) -- validated structurally above instead.
