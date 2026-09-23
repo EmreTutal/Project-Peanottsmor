@@ -7,6 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from .providers import EmbeddingProvider, load_providers, resolve_embedding, resolve_role
+
+#: The `Settings` defaults below serve code that builds `Settings` directly
+#: (tests); `from_env` reads `config/agent/providers.v1.json`, whose chat role
+#: must hold the same values (`tests/core/test_providers.py` checks it).
 
 DEFAULT_MIA_BASE_URL = "https://mia.csp.kloudeks.com/v1"
 DEFAULT_MIA_MODEL = "kkbhackathon2026/Qwen3.8-27B"
@@ -82,25 +87,36 @@ class Settings:
     answer_narration_enabled: bool = True
     agent_narrator_max_tokens: int = DEFAULT_AGENT_NARRATOR_MAX_TOKENS
     agent_narrator_timeout_seconds: float = DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
+    #: T04.5a: `None` when `config/agent/providers.v1.json` defines no
+    #: embedding role; discovery then runs on words and stems alone.
+    embedding: EmbeddingProvider | None = None
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
+        """Models, addresses and chat limits from `config/agent/providers.v1.json`;
+        every `MIA_*` variable that is set still overrides its value there."""
+
         root = repo_root or Path(__file__).resolve().parents[3]
         load_dotenv(root)
-        mode = os.getenv("MIA_SELECTION_MODE", DEFAULT_SELECTION_MODE)
+        providers = load_providers(root)
+        chat = providers.roles.chat
+        caps = chat.capabilities
+        chat_role = resolve_role(chat)
+        mode = os.getenv("MIA_SELECTION_MODE", "").strip() or caps.selection_mode
         allowed_modes = {"json_schema", "tools", "guided_json", "json_prompt"}
         if mode not in allowed_modes:
             raise SettingsError(
                 f"MIA_SELECTION_MODE must be one of {sorted(allowed_modes)}, got {mode!r}"
             )
         search_backend, searxng_base_url = _web_search_from_env()
+        repair = os.getenv("MIA_ENABLE_FORMAT_REPAIR", "").strip()
         return cls(
             repo_root=root.resolve(),
-            mia_api_key=os.getenv("MIA_API_KEY") or None,
-            mia_base_url=os.getenv("MIA_BASE_URL", DEFAULT_MIA_BASE_URL),
-            mia_model=os.getenv("MIA_MODEL", DEFAULT_MIA_MODEL),
+            mia_api_key=chat_role.api_key,
+            mia_base_url=chat_role.base_url,
+            mia_model=chat_role.model,
             selection_mode=mode,
-            enable_format_repair=os.getenv("MIA_ENABLE_FORMAT_REPAIR", "0") == "1",
+            enable_format_repair=repair == "1" if repair else caps.format_repair,
             web_search_backend=search_backend,
             searxng_base_url=searxng_base_url,
             web_source_policy_path=(
@@ -109,21 +125,22 @@ class Settings:
             ),
             web_search_enabled=os.getenv("WEB_SEARCH_ENABLED", "1") == "1",
             web_url_enabled=os.getenv("WEB_URL_ENABLED", "1") == "1",
-            mia_ocr_model=_mia_ocr_model_from_env(),
+            mia_ocr_model=resolve_role(providers.roles.ocr).model,
             web_ca_bundle=_web_ca_bundle_from_env(),
             agent_planner_max_tokens=_positive_int_from_env(
-                "MIA_AGENT_PLANNER_MAX_TOKENS", DEFAULT_AGENT_PLANNER_MAX_TOKENS
+                "MIA_AGENT_PLANNER_MAX_TOKENS", caps.planner_max_tokens
             ),
             agent_planner_timeout_seconds=_positive_float_from_env(
-                "MIA_AGENT_PLANNER_TIMEOUT_SECONDS", DEFAULT_AGENT_PLANNER_TIMEOUT_SECONDS
+                "MIA_AGENT_PLANNER_TIMEOUT_SECONDS", caps.planner_timeout_seconds
             ),
             answer_narration_enabled=os.getenv("MIA_ANSWER_NARRATION", "1") != "0",
             agent_narrator_max_tokens=_positive_int_from_env(
-                "MIA_AGENT_NARRATOR_MAX_TOKENS", DEFAULT_AGENT_NARRATOR_MAX_TOKENS
+                "MIA_AGENT_NARRATOR_MAX_TOKENS", caps.narrator_max_tokens
             ),
             agent_narrator_timeout_seconds=_positive_float_from_env(
-                "MIA_AGENT_NARRATOR_TIMEOUT_SECONDS", DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
+                "MIA_AGENT_NARRATOR_TIMEOUT_SECONDS", caps.narrator_timeout_seconds
             ),
+            embedding=resolve_embedding(providers),
         )
 
     def require_mia_key(self) -> str:
@@ -175,11 +192,6 @@ def _positive_float_from_env(name: str, default: float) -> float:
     if value <= 0:
         raise SettingsError(f"{name} must be a positive number of seconds, got {raw!r}")
     return value
-
-
-def _mia_ocr_model_from_env() -> str:
-    raw = os.getenv("MIA_OCR_MODEL", DEFAULT_MIA_OCR_MODEL).strip()
-    return raw or DEFAULT_MIA_OCR_MODEL
 
 
 def _web_ca_bundle_from_env() -> str | None:

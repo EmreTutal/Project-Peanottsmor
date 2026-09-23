@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Model saglayici rolleri (Goal_Uygulama_Plani.md T04.5a). Her rol model kimligini, adresi ve anahtarin okunacagi ortam degiskeninin ADINI tasir; gizli anahtar yalniz .env'dedir ve bu dosyaya yazilamaz. *_env alanlarindaki degisken tanimliysa dosyadaki degeri ezer (mevcut MIA_* degiskenleri geriye uyumlu calisir). embedding rolu istege baglidir: tanimsizsa seri kesfi kelime + kok yoluyla calisir, bu hata degil azalmis kapsamdir. chat yetenekleri 2026-09-20 MIA olcumune dayanir (settings.py'deki gerekceler).",
+  "roles": {
+    "chat": {
+      "model": "kkbhackathon2026/Qwen3.8-27B",
+      "model_env": "MIA_MODEL",
+      "base_url": "https://mia.csp.kloudeks.com/v1",
+      "base_url_env": "MIA_BASE_URL",
+      "api_key_env": "MIA_API_KEY",
+      "capabilities": {
+        "selection_mode": "json_prompt",
+        "format_repair": false,
+        "planner_max_tokens": 2048,
+        "planner_timeout_seconds": 300.0,
+        "narrator_max_tokens": 320,
+        "narrator_timeout_seconds": 60.0
+      }
+    },
+    "ocr": {
+      "model": "kkbhackathon2026/Unlimited-OCR",
+      "model_env": "MIA_OCR_MODEL",
+      "base_url": "https://mia.csp.kloudeks.com/v1",
+      "base_url_env": "MIA_BASE_URL",
+      "api_key_env": "MIA_API_KEY"
+    },
+    "embedding": {
+      "model": "kkbhackathon2026/Qwen3-Embedding-8B",
+      "model_env": "MIA_EMBEDDING_MODEL",
+      "base_url": "https://mia.csp.kloudeks.com/v1",
+      "base_url_env": "MIA_BASE_URL",
+      "api_key_env": "MIA_API_KEY",
+      "capabilities": {
+        "native_dimensions": 4096,
+        "dimensions": 1024,
+        "dtype": "float16",
+        "query_instruction": "Given a Turkish question about economic or banking data, retrieve the statistical time series in the catalog that answers it",
+        "instruction_version": "v1",
+        "batch_size": 32,
+        "concurrency": 4,
+        "timeout_seconds": 10.0
+      }
+    }
+  }
+}
