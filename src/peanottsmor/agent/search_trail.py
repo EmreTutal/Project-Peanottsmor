@@ -62,6 +62,23 @@ def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
         obs.action == "lakehouse" and obs.status is ExecutionStatus.OK for obs in observations
     ):
         return None
+    # The run already tried to read one of the candidates and was refused for
+    # another reason (a panel with no province, a missing month): asking the
+    # reader "which one did you mean" blames a choice that was made.
+    shown = {
+        str(candidate.get("id"))
+        for obs in ran
+        for candidate in obs.summary.get("results") or []
+        if isinstance(candidate, dict) and candidate.get("id")
+    }
+    tried = {
+        str(series_id)
+        for obs in observations
+        if obs.action == "lakehouse"
+        for series_id in obs.summary.get("istenen_seriler") or ()
+    }
+    if shown & tried:
+        return None
 
     labels: list[str] = []
     seen: set[str] = set()
