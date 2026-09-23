@@ -542,11 +542,27 @@ def _waiting_for_ingestion_approval(
     step_index: int,
     budget: AgentBudget,
     completed_step_ids: set[str],
+    closed_step_ids: set[str],
     verified_deliverable_ids: set[str],
     active: LoadedArtifact | None,
     published_tables: dict[str, ArtifactRef],
     documents: list[ArtifactRef],
+    presentations: list[ArtifactRef],
     claims: list[VerifiedClaimRef],
+    table_refs: dict[str, ActiveArtifactRef],
+    next_table_ref_n: int,
+    document_refs: dict[str, ArtifactRef],
+    next_document_ref_n: int,
+    requested_urls: tuple[str, ...],
+    requested_document_refs: dict[str, str],
+    linked_from_named: dict[str, str],
+    named_artifacts: dict[str, set[str]],
+    named_extractions: set[str],
+    used_urls: set[str],
+    catalog_exact_ids: set[str],
+    catalog_shown: dict[str, str],
+    seeded_documents: bool,
+    conversation_context: dict[str, object] | None,
 ) -> AgentRunResult:
     """Park, rather than finish, a run waiting on an external fetch decision."""
 
@@ -557,11 +573,27 @@ def _waiting_for_ingestion_approval(
         transcript=tuple(observations),
         budget=budget,
         completed_step_ids=tuple(sorted(completed_step_ids)),
+        closed_step_ids=tuple(sorted(closed_step_ids)),
         verified_deliverable_ids=tuple(sorted(verified_deliverable_ids)),
         active_artifact=active.ref if active is not None else None,
         published_tables=tuple(published_tables.values()),
         documents=tuple(documents),
+        presentations=tuple(presentations),
         claims=tuple(claims),
+        table_refs=table_refs,
+        next_table_ref_n=next_table_ref_n,
+        document_refs=document_refs,
+        next_document_ref_n=next_document_ref_n,
+        requested_urls=requested_urls,
+        requested_document_refs=requested_document_refs,
+        linked_from_named=linked_from_named,
+        named_artifacts={key: tuple(sorted(value)) for key, value in named_artifacts.items()},
+        named_extractions=tuple(sorted(named_extractions)),
+        used_urls=tuple(sorted(used_urls)),
+        catalog_exact_ids=tuple(sorted(catalog_exact_ids)),
+        catalog_shown=catalog_shown,
+        seeded_documents=seeded_documents,
+        conversation_context=conversation_context,
         pending_action=action,
         pending_step_index=step_index,
     )
@@ -945,10 +977,27 @@ def run_agent(
         observations = list(resume.transcript)
         current_plan = resume.plan
         completed_step_ids = set(resume.completed_step_ids)
+        closed_step_ids = set(resume.closed_step_ids)
         verified_deliverable_ids = set(resume.verified_deliverable_ids)
         published_tables = {item.artifact_id: item for item in resume.published_tables}
         documents = list(resume.documents)
+        presentations = list(resume.presentations)
         verified_claims = list(resume.claims)
+        table_refs = dict(resume.table_refs)
+        next_table_ref_n = resume.next_table_ref_n
+        document_refs = dict(resume.document_refs)
+        next_document_ref_n = resume.next_document_ref_n
+        if resume.requested_urls:
+            requested_urls = resume.requested_urls
+        requested_document_refs = dict(resume.requested_document_refs)
+        linked_from_named = dict(resume.linked_from_named)
+        named_artifacts = {key: set(value) for key, value in resume.named_artifacts.items()}
+        named_extractions = set(resume.named_extractions)
+        used_urls = set(resume.used_urls)
+        catalog_exact_ids = set(resume.catalog_exact_ids)
+        catalog_shown = dict(resume.catalog_shown)
+        seeded_documents = resume.seeded_documents
+        conversation_context = resume.conversation_context
         active = (
             runtime.artifact_store.load(resume.active_artifact)
             if resume.active_artifact is not None
@@ -1611,11 +1660,27 @@ def run_agent(
                 step_index=step_index,
                 budget=budget,
                 completed_step_ids=completed_step_ids,
+                closed_step_ids=closed_step_ids,
                 verified_deliverable_ids=verified_deliverable_ids,
                 active=active,
                 published_tables=published_tables,
                 documents=documents,
+                presentations=presentations,
                 claims=verified_claims,
+                table_refs=table_refs,
+                next_table_ref_n=next_table_ref_n,
+                document_refs=document_refs,
+                next_document_ref_n=next_document_ref_n,
+                requested_urls=requested_urls,
+                requested_document_refs=requested_document_refs,
+                linked_from_named=linked_from_named,
+                named_artifacts=named_artifacts,
+                named_extractions=named_extractions,
+                used_urls=used_urls,
+                catalog_exact_ids=catalog_exact_ids,
+                catalog_shown=catalog_shown,
+                seeded_documents=seeded_documents,
+                conversation_context=conversation_context,
             )
 
         if (

@@ -454,16 +454,17 @@ def filter_rows(dataset: DatasetRows, column: str, value: str) -> DatasetRows:
             periods=tuple(dataset.periods[i] for i in indices),
             columns=dataset.columns,
         )
-        # One series, one row per period: a second row for a period after
-        # filtering would let file order pick the value.
-        if selected.snapshot.kind is DatasetKind.SERIES and len(set(selected.periods)) != len(
-            selected.periods
-        ):
-            raise LakehouseError(
-                "data_precondition_failed",
-                f"{dataset.snapshot.dataset_id}: {column}={value!r} seçiminde "
-                "yinelenen dönem var",
-            )
+
+    # One series, one row per period even when the whole file is selected:
+    # otherwise the wide table silently lets file order pick the value.
+    if selected.snapshot.kind is DatasetKind.SERIES and len(set(selected.periods)) != len(
+        selected.periods
+    ):
+        selector = f"{column}={value!r} seçiminde " if column else ""
+        raise LakehouseError(
+            "data_precondition_failed",
+            f"{dataset.snapshot.dataset_id}: {selector}yinelenen dönem var",
+        )
 
     if selected.snapshot.kind is DatasetKind.PANEL:
         _validate_panel_keys(selected)

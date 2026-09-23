@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 from peanottsmor.agent.loop import AgentRunResult
-from peanottsmor.catalog.session import SESSIONS_RELATIVE, session_scope
+from peanottsmor.catalog.session import SESSION_MARKER, SESSIONS_RELATIVE, session_scope
 from peanottsmor.config import Settings
 from peanottsmor.contracts import AnswerResponse, ExecutionStatus
 from peanottsmor.ui import app
@@ -52,6 +53,26 @@ def test_new_analysis_forgets_the_conversation_and_deletes_session_data(tmp_path
     assert app.HISTORY_KEY not in st.session_state
     assert app._session_id(st) != session_id
     assert app._conversation(st).turns == ()
+
+
+def test_expired_sessions_are_swept_again_after_the_interval(tmp_path: Path) -> None:
+    st = _st()
+    settings = Settings(repo_root=tmp_path, mia_api_key="fake-key")
+    app._sweep_expired_sessions_periodically(st, settings, now_monotonic=0.0)
+
+    with session_scope(tmp_path, "s_expired_after_start"):
+        pass
+    old_session = tmp_path / SESSIONS_RELATIVE / "s_expired_after_start"
+    marker = old_session / SESSION_MARKER
+    payload = json.loads(marker.read_text(encoding="utf-8"))
+    payload["last_used_at"] = 0.0
+    marker.write_text(json.dumps(payload), encoding="utf-8")
+
+    app._sweep_expired_sessions_periodically(st, settings, now_monotonic=1800.0)
+    assert old_session.is_dir()
+
+    app._sweep_expired_sessions_periodically(st, settings, now_monotonic=3601.0)
+    assert not old_session.exists()
 
 
 def test_an_interactive_chart_replaces_its_svg_twin(tmp_path: Path) -> None:

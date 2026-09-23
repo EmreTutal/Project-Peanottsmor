@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 import uuid
 from functools import lru_cache
 from pathlib import Path
@@ -61,7 +62,8 @@ CONVERSATION_KEY = "agent_conversation"
 HISTORY_KEY = "agent_history"
 #: Earlier turns rendered in full; older ones are summarised in one line each.
 _HISTORY_RENDERED = 4
-_SWEPT_ROOTS: set[str] = set()
+_SESSION_SWEEP_INTERVAL_SECONDS = 60 * 60
+_LAST_SESSION_SWEEP: dict[str, float] = {}
 _SECRET_ENV_KEYS = ("MIA_API_KEY", "EVDS_API_KEY", "WEB_CA_BUNDLE")
 
 def _bridge_streamlit_secrets_into_env(st) -> None:
@@ -439,14 +441,18 @@ def _render_uploads(st, settings: Settings) -> None:
                 st.rerun()
 
 
-def _sweep_expired_sessions_once(st, settings: Settings) -> None:
-    """Abandoned tabs never say goodbye; their session data expires instead."""
+def _sweep_expired_sessions_periodically(
+    st, settings: Settings, *, now_monotonic: float | None = None
+) -> None:
+    """Recheck abandoned tabs hourly while a long-lived Streamlit process runs."""
 
     root = str(settings.repo_root.resolve())
-    if root in _SWEPT_ROOTS:
+    now = time.monotonic() if now_monotonic is None else now_monotonic
+    previous = _LAST_SESSION_SWEEP.get(root)
+    if previous is not None and now - previous < _SESSION_SWEEP_INTERVAL_SECONDS:
         return
-    _SWEPT_ROOTS.add(root)
     sweep_expired_sessions(settings.repo_root, keep=frozenset({_session_id(st)}))
+    _LAST_SESSION_SWEEP[root] = now
 
 
 def _clear_analysis(st, settings: Settings) -> None:
@@ -594,7 +600,7 @@ def _run_turn(
 
 
 def _render_agent(st, settings: Settings) -> None:
-    _sweep_expired_sessions_once(st, settings)
+    _sweep_expired_sessions_periodically(st, settings)
     conversation = _conversation(st)
     if st.session_state.get(HISTORY_KEY) or conversation.active_artifact is not None:
         columns = st.columns([5, 1])

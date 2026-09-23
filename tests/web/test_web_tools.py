@@ -9,6 +9,7 @@ import pytest
 from peanottsmor.contracts import ExecutionStatus, WebSearchArgs, WebUrlArgs
 from peanottsmor.evidence.artifacts import ArtifactStore
 from peanottsmor.tools import run_web_search, run_web_url
+from peanottsmor.web.candidates import CandidateStore, PersistentSearchBackend
 from peanottsmor.web.fetch import SafeFetcher, TransportResponse
 from peanottsmor.web.search import FixtureSearchBackend, UnavailableSearchBackend
 
@@ -197,6 +198,54 @@ def test_web_url_publishes_redacted_redirect_chain(tmp_path: Path) -> None:
     assert metadata["redirect_chain"]
     assert "FINALSECRET" not in metadata["source"]["url"]
     assert "FINALSECRET" not in "".join(call.result.sources)
+
+
+def test_official_search_candidate_cannot_publish_open_web_redirect(tmp_path: Path) -> None:
+    official = "https://www.bddk.org.tr/report"
+    open_web = "https://example.com/other"
+
+    @dataclass
+    class RedirectTransport:
+        def get(self, url: str, **kwargs: object) -> TransportResponse:
+            del kwargs
+            if url == official:
+                return TransportResponse(status=302, headers={"location": open_web}, body=b"")
+            return TransportResponse(
+                status=200,
+                headers={"content-type": "text/html"},
+                body=b"<html><body>Not official</body></html>",
+            )
+
+    run_id = "run_official_redirect"
+    backend = PersistentSearchBackend(
+        FixtureSearchBackend(
+            {"official": [{"title": "BDDK", "url": official}]}, run_id=run_id
+        ),
+        CandidateStore(tmp_path / "candidates.sqlite"),
+        run_id,
+    )
+    candidate = backend.search(
+        WebSearchArgs(query="official", source_policy="official_only")
+    )[0]
+    store = ArtifactStore(
+        tmp_path,
+        artifact_root=tmp_path / "artifacts",
+        temp_root=tmp_path / "tmp",
+    )
+
+    call = run_web_url(
+        WebUrlArgs(candidate_id=candidate.candidate_id),
+        fetcher=SafeFetcher(
+            transport=RedirectTransport(), test_allowed_urls=frozenset({official, open_web})
+        ),
+        store=store,
+        run_id=run_id,
+        search_backend=backend,
+    )
+
+    assert call.result.error_code == "source_policy_unresolved"
+    assert call.artifact is None
+    assert not list((tmp_path / "artifacts").glob("artifact_*"))
 
 
 def test_web_url_image_ocr_markup_table_becomes_a_structured_table(tmp_path: Path) -> None:

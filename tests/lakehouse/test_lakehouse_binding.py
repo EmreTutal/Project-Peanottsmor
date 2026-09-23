@@ -113,6 +113,30 @@ class TheDatasetRegistryTests(unittest.TestCase):
             self.assertEqual(caught.exception.error_code, "data_precondition_failed")
             self.assertIn("yinelenen panel anahtari", str(caught.exception))
 
+    def test_a_series_with_duplicate_period_and_no_row_selector_fails_closed(self) -> None:
+        temp_root = ROOT / "runtime" / "tmp"
+        temp_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="duplicate_series_", dir=temp_root) as name:
+            tmp = Path(name)
+            path = tmp / "series.csv"
+            path.write_text(
+                "yil,ay,deger\n2021,3,1\n2021,3,2\n",
+                encoding="utf-8",
+            )
+            snapshot = DatasetSnapshot(
+                dataset_id="test.duplicate_series",
+                relative_path="series.csv",
+                kind=DatasetKind.SERIES,
+                period_encoding=PeriodEncoding.YEAR_MONTH_PAIR,
+                period_columns=("yil", "ay"),
+                period_grain=Frequency.MONTHLY,
+                sha256=file_sha256(path),
+            )
+            with self.assertRaises(LakehouseError) as caught:
+                filter_rows(read_dataset(tmp, snapshot), "", "")
+            self.assertEqual(caught.exception.error_code, "data_precondition_failed")
+            self.assertIn("yinelenen dönem", str(caught.exception))
+
     def test_the_snapshot_id_comes_from_the_bytes_not_the_registry(self) -> None:
         temp_root = ROOT / "runtime" / "tmp"
         temp_root.mkdir(parents=True, exist_ok=True)

@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from io import StringIO
 from pathlib import Path
 
 from peanottsmor.contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
-from peanottsmor.evidence.dashboard import build_dashboard_html, dashboard_entries
+from peanottsmor.evidence.dashboard import (
+    MAX_DASHBOARD_ROWS,
+    _table_html,
+    build_dashboard_html,
+    dashboard_entries,
+)
 from peanottsmor.validation.dataset import file_sha256
 
 
@@ -84,3 +90,30 @@ def test_an_artifact_path_outside_the_repository_is_ignored(tmp_path: Path) -> N
     ]
 
     assert "root:" not in build_dashboard_html(tmp_path, dashboard_entries(history)).decode()
+
+
+def test_table_preview_stops_reading_after_the_first_unshown_row() -> None:
+    class BoundedCsv(StringIO):
+        lines_read = 0
+
+        def __next__(self) -> str:
+            self.lines_read += 1
+            if self.lines_read > MAX_DASHBOARD_ROWS + 2:
+                raise AssertionError("dashboard read beyond its preview")
+            return super().__next__()
+
+    content = "period,value\n" + "".join(
+        f"2021-{index:03d},{index}\n" for index in range(1, 201)
+    )
+    stream = BoundedCsv(content)
+
+    class StreamPath:
+        def open(self, *args: object, **kwargs: object) -> BoundedCsv:
+            return stream
+
+    page = _table_html(StreamPath())  # type: ignore[arg-type]
+
+    assert stream.lines_read == MAX_DASHBOARD_ROWS + 2
+    assert "2021-060" in page
+    assert "2021-061" not in page
+    assert "Daha fazla satır var" in page

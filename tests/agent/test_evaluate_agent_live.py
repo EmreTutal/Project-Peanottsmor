@@ -77,6 +77,17 @@ def test_summary_rejects_ok_runs_with_empty_answers() -> None:
     assert summary["target_ok_rate_met"] is False
 
 
+def test_summary_never_passes_a_target_using_mixed_commits() -> None:
+    earlier = _record("G01", 1)
+    later = _record("G02", 1)
+    later["commit"] = "def456"
+
+    summary = _summarize([earlier, later])
+
+    assert summary["commits"] == ["abc123", "def456"]
+    assert summary["target_ok_rate_met"] is False
+
+
 def test_saved_records_rebuilds_full_set_after_partial_rerun(tmp_path: Path) -> None:
     first = _record("G01", 1)
     second = _record("G02", 2)
@@ -94,6 +105,20 @@ def test_saved_records_rebuilds_full_set_after_partial_rerun(tmp_path: Path) -> 
         ("G01", 1),
         ("G02", 2),
     }
+
+
+def test_saved_records_for_current_commit_excludes_older_runs(tmp_path: Path) -> None:
+    current = _record("G01", 1)
+    earlier = _record("G02", 1)
+    earlier["commit"] = "def456"
+    (tmp_path / "t03_G01_v1.json").write_text(json.dumps(current), encoding="utf-8")
+    (tmp_path / "t03_G02_v1.json").write_text(json.dumps(earlier), encoding="utf-8")
+
+    records = _saved_records(tmp_path, commit="abc123")
+
+    assert [(item["scenario_id"], item["commit"]) for item in records] == [
+        ("G01", "abc123")
+    ]
 
 
 # --- T04.0 catalog-binding group ------------------------------------------------

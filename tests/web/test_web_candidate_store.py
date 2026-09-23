@@ -107,6 +107,23 @@ def test_put_replaces_that_run_only(tmp_path: Path) -> None:
     assert store.resolve("run_1", id_one).url is not None
 
 
+def test_second_search_keeps_first_search_candidates_in_the_same_run(tmp_path: Path) -> None:
+    backend = FixtureSearchBackend(
+        {
+            "ilk": [{"title": "first", "url": BDDK_URL}],
+            "ikinci": [{"title": "second", "url": OPEN_URL}],
+        },
+        run_id="run_two_searches",
+    )
+    store = CandidateStore(tmp_path / "two_searches.sqlite")
+    wrapped = PersistentSearchBackend(backend, store, "run_two_searches")
+    first = wrapped.search(WebSearchArgs(query="ilk"))[0]
+    second = wrapped.search(WebSearchArgs(query="ikinci"))[0]
+
+    assert str(store.resolve("run_two_searches", first.candidate_id).url) == BDDK_URL
+    assert str(store.resolve("run_two_searches", second.candidate_id).url) == OPEN_URL
+
+
 def test_query_plaintext_is_not_persisted(tmp_path: Path) -> None:
     db_path = tmp_path / "search_candidates.sqlite"
     store = CandidateStore(db_path)
@@ -118,6 +135,42 @@ def test_query_plaintext_is_not_persisted(tmp_path: Path) -> None:
     assert b"supersecret-do-not-store" not in blob
     assert SECRET_QUERY.encode() not in blob
     assert b"signed-token" not in blob
+
+
+def test_candidate_url_with_credential_is_never_persisted(tmp_path: Path) -> None:
+    secret_url = BDDK_URL + "?api_key=secret123"
+    backend = FixtureSearchBackend(
+        {QUERY: [{"title": "signed", "url": secret_url}]},
+        run_id="run_secret_url",
+    )
+    candidate = backend.search(WebSearchArgs(query=QUERY))[0]
+    db_path = tmp_path / "secret.sqlite"
+
+    with pytest.raises(WebError) as caught:
+        CandidateStore(db_path).put("run_secret_url", (candidate,))
+
+    assert caught.value.error_code == "url_policy_denied"
+    assert b"secret123" not in db_path.read_bytes()
+
+
+def test_search_skips_credential_url_but_keeps_safe_candidates(tmp_path: Path) -> None:
+    secret_url = BDDK_URL + "?api_key=secret123"
+    backend = FixtureSearchBackend(
+        {
+            QUERY: [
+                {"title": "signed", "url": secret_url},
+                {"title": "public", "url": BDDK_URL},
+            ]
+        },
+        run_id="run_mixed_urls",
+    )
+    db_path = tmp_path / "mixed.sqlite"
+    wrapped = PersistentSearchBackend(backend, CandidateStore(db_path), "run_mixed_urls")
+
+    results = wrapped.search(WebSearchArgs(query=QUERY))
+
+    assert [str(candidate.url) for candidate in results] == [BDDK_URL]
+    assert b"secret123" not in db_path.read_bytes()
 
 
 def test_run_web_search_optional_store_and_in_memory_without_it(

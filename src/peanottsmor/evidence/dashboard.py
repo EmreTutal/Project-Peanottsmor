@@ -15,6 +15,7 @@ import html
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from itertools import islice
 from pathlib import Path
 
 from ..contracts import AnswerResponse, ExecutionStatus
@@ -46,19 +47,19 @@ def _contained(repo_root: Path, relative_path: str) -> Path | None:
 def _table_html(path: Path) -> str:
     with path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
-        rows = list(reader)
-    if not rows:
-        return ""
-    header, body = rows[0], rows[1:]
-    shown = body[:MAX_DASHBOARD_ROWS]
+        header = next(reader, None)
+        if header is None:
+            return ""
+        shown = list(islice(reader, MAX_DASHBOARD_ROWS))
+        has_more = next(reader, None) is not None
     head = "".join(f"<th>{html.escape(cell)}</th>" for cell in header)
     lines = "".join(
         "<tr>" + "".join(f"<td>{html.escape(cell)}</td>" for cell in row) + "</tr>"
         for row in shown
     )
     more = (
-        f"<p class='note'>{len(body) - len(shown)} satır daha; tamamı run tablosunun CSV'sinde.</p>"
-        if len(body) > len(shown)
+        "<p class='note'>Daha fazla satır var; tamamı run tablosunun CSV'sinde.</p>"
+        if has_more
         else ""
     )
     return f"<div class='table'><table><thead><tr>{head}</tr></thead><tbody>{lines}</tbody></table>{more}</div>"
