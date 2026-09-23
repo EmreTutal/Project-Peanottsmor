@@ -28,6 +28,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..contracts import CatalogStatus, SeriesMeta
+from .matching import fold
 
 EMBEDDING_CONFIG_RELATIVE = Path("config") / "catalog" / "embedding.v1.json"
 _SOURCE_ROOT = Path(__file__).resolve().parents[3]
@@ -99,11 +100,20 @@ def series_text(series: SeriesMeta) -> str:
     """What one series is, in words: its name, aliases and unit.
 
     Only reviewed registry text goes in, never observations, so the vector
-    describes the same thing the lexical resolver reads.
+    describes the same thing the lexical resolver reads. The series' own
+    source code ("TP.AB.A01") is left out: it carries no meaning to embed,
+    and the lexical path already matches it as an alias.
     """
 
-    aliases = sorted({alias for alias in series.aliases if alias})[:8]
-    parts = [series.name_tr]
+    code = fold(series.source_series_code) if series.source_series_code else ""
+    aliases = sorted({alias for alias in series.aliases if alias and alias != code})[:8]
+    # An EVDS item name ("A.AKTİF") means little without its datagroup, which
+    # the loader keeps in `description_tr` rather than in the scored name.
+    context = series.description_tr.strip()
+    name = series.name_tr
+    if context and not name.startswith(f"{context} - "):
+        name = f"{context} - {name}"
+    parts = [name]
     if aliases:
         parts.append("Eş anlamlılar: " + "; ".join(aliases))
     parts.append(f"Birim: {series.unit}. Kaynak: {series.source}. Frekans: {series.frequency.value}")

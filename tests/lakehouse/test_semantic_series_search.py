@@ -237,3 +237,20 @@ def test_a_rebuild_reembeds_only_series_whose_text_changed(
     assert np.allclose(rebuilt.vectors[0], first.vectors[0])
     assert rebuilt.digest != first.digest
     assert len(rebuilt.text_sha256) == len(edited)
+
+
+def test_a_series_own_code_is_not_part_of_its_embedded_text(phrase_slice: PhraseSlice) -> None:
+    """A source code ("TP.AB.A01") carries no meaning to embed; the lexical
+    path still matches it as an alias."""
+
+    from peanottsmor.catalog.embedding import series_text
+    from peanottsmor.catalog.matching import fold
+
+    base = indexable_series(phrase_slice.catalog)[0]
+    coded = base.model_copy(
+        update={"source_series_code": "TP.AB.A01", "aliases": [*base.aliases, fold("TP.AB.A01")]}
+    )
+
+    assert fold("TP.AB.A01") in coded.aliases
+    assert "tp ab a01" not in series_text(coded)
+    assert series_text(coded) == series_text(base.model_copy(update={"source_series_code": "TP.AB.A01"}))

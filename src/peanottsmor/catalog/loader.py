@@ -338,8 +338,12 @@ def _load_core_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
              + "".join(file_sha256(path) for path in recheck_paths)).encode("ascii")
         ).hexdigest()[:12]
         revision += f"+evds_inventory@{inventory_revision}"
+        # The datagroup is context, not name: `name_tr` is what the lexical
+        # resolver scores, and datagroup words there win partial matches.
         catalog = [
             item.model_copy(update={"datagroup_code": inventory[item.series_id]["datagroup_code"],
+                                    "description_tr": item.description_tr
+                                    or inventory[item.series_id].get("datagroup_name", ""),
                                     "catalog_revision": revision})
             if item.series_id in inventory else item.model_copy(update={"catalog_revision": revision})
             for item in catalog
