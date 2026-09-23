@@ -266,9 +266,12 @@ class CompletionGate:
                 f"(Çalışma tamamlanamadı; yukarıdakiler o ana kadar doğrulanmış kısmi sonuçlardır. "
                 f"Durma nedeni: {refusal_msg})"
             )
-        elif status is ExecutionStatus.ERROR:
-            # A verification failure is about what was computed, not about
-            # where the data was looked for; the trail would only distract.
+        elif status is ExecutionStatus.ERROR or error_code in _MODEL_UNAVAILABLE_CODES:
+            # A verification failure is about what was computed, and a model
+            # that did not answer in time is about the provider; neither is
+            # about where the data was looked for. Measured live: a timeout
+            # ended with "birden fazla aday çıktı, seçimi size bırakıyorum",
+            # sending the reader to pick a series the run never got to use.
             answer_tr = refusal_msg
         else:
             answer_tr = _with_search_trail(refusal_msg, observations)
@@ -295,6 +298,10 @@ def _with_selection_note(answer_tr: str, observations: list[AgentObservation]) -
 
     note = selection_note_tr(observations)
     return f"{answer_tr}\n\n{note}" if note else answer_tr
+
+
+#: Stops caused by the planner model not answering, not by the data.
+_MODEL_UNAVAILABLE_CODES = frozenset({"planner_timeout", "planner_unavailable"})
 
 
 def _with_search_trail(refusal_tr: str, observations: list[AgentObservation]) -> str:

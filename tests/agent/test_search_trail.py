@@ -159,6 +159,32 @@ def test_stop_without_a_search_keeps_the_plain_refusal() -> None:
     assert outcome.answer_tr == explain_refusal("no_matching_data")
 
 
+
+def test_a_planner_timeout_does_not_blame_the_catalog_search() -> None:
+    ambiguous = {
+        "operation": "search",
+        "verdict": "ambiguous",
+        "results": [
+            _candidate("bddk.nonperforming_loans.month_end", "Takipteki alacaklar (ay sonu)"),
+            _candidate("finturk.credits.npl", "Il bazinda takipteki alacaklar"),
+        ],
+    }
+    outcome = CompletionGate().evaluate(
+        run_id="run_1",
+        plan=None,
+        action="action_invalid",
+        observations=[
+            _obs("catalog", summary=ambiguous),
+            _obs("parse_error", step_index=2, error_code="planner_timeout"),
+        ],
+        claims=[],
+        budget=AgentBudget(),
+        fallback_error_code="planner_timeout",
+    )
+
+    assert outcome.error_code == "planner_timeout"
+    assert outcome.answer_tr == explain_refusal("planner_timeout")
+
 # --- Döngü: aramadan dönen "veri yok" kararı --------------------------------
 
 def _stop(reason: str = "no_matching_data") -> StopAgentAction:
