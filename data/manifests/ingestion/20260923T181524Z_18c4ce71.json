@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "20260923T181524Z_18c4ce71",
+  "status": "complete",
+  "source": "evds",
+  "family": null,
+  "dataset_id": "evds_vehicle_loan_rate",
+  "started_at_utc": "2026-09-23T18:15:23.145694+00:00",
+  "completed_at_utc": "2026-09-23T18:15:24.971118+00:00",
+  "request": {
+    "method": "GET",
+    "url": "https://evds3.tcmb.gov.tr/igmevdsms-dis/series=TP.KTF11&startDate=01-01-2021&endDate=30-06-2026&type=json",
+    "parameters": {
+      "series": [
+        "TP.KTF11"
+      ],
+      "start_date": "01-01-2021",
+      "end_date": "30-06-2026",
+      "type": "json"
+    },
+    "credential_transport": "key request header",
+    "credentials_included_in_manifest": false
+  },
+  "response": {
+    "http_status": 200,
+    "content_type": "application/json;charset=UTF-8",
+    "final_url": "https://evds3.tcmb.gov.tr/igmevdsms-dis/series=TP.KTF11&startDate=01-01-2021&endDate=30-06-2026&type=json",
+    "size_bytes": 31366,
+    "sha256": "91fcbe6defbb7f4dee816680cd4e6ed9142c407980d08d5035f133239152a8a1"
+  },
+  "files": [
+    {
+      "role": "raw_response",
+      "path": "data/raw/evds/20260923T181524Z_18c4ce71/part-0001.json",
+      "size_bytes": 31366,
+      "sha256": "91fcbe6defbb7f4dee816680cd4e6ed9142c407980d08d5035f133239152a8a1"
+    }
+  ]
+}

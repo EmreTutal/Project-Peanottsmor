@@ -31,6 +31,7 @@ evds.housing_sales.mortgaged,day1.p0_monthly,housing_sales_mortgaged_count,,,day
 evds.housing_sales.total,day1.p0_monthly,housing_sales_total_count,,,day1 kaydina bagli
 evds.usd_try.buying,full_v1.evds_monthly,usd_try_buying,,,
 evds.usd_try.buying.weekly,full_v1.evds_usd_weekly,usd_try_buying_week_end,,,
+evds.vehicle_loan_rate,gold.evds_vehicle_loan_rate,vehicle_loan_rate_percent,,,
 finturk.branches.domestic_count,full_v1.finturk_population_branches,yurtici_sube_sayisi,,,
 finturk.branches.population_per_branch,full_v1.finturk_population_branches,subeye_dusen_nufus,,,
 finturk.credits.cash,full_v1.finturk_credits,nakdi_krediler,,,

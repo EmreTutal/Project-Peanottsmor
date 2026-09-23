@@ -1,0 +1,42 @@
+{
+  "bronze": {
+    "ingest_id": "20260923T181524Z_18c4ce71",
+    "manifest_sha256": "5876c88d18d4bb7c64f5be7ad103a2c760a44f37fbc77f7d2c99428a9f14256e",
+    "raw_path": "data/raw/evds/20260923T181524Z_18c4ce71/part-0001.json",
+    "raw_sha256": "91fcbe6defbb7f4dee816680cd4e6ed9142c407980d08d5035f133239152a8a1",
+    "request_url": "https://evds3.tcmb.gov.tr/igmevdsms-dis/series=TP.KTF11&startDate=01-01-2021&endDate=30-06-2026&type=json",
+    "source": "evds"
+  },
+  "excluded_observations": [
+    {
+      "period_end": "2026-07-03",
+      "source_ref": "20260923T181524Z_18c4ce71:items[287].TP_KTF11"
+    }
+  ],
+  "gold": {
+    "observations_sha256": "20a00dd4721d8667230ddfcb4d30631fdb1b7d66c71cb4adc06958eb719fc2a4",
+    "quality_sha256": "eb42005846f55c084d8b3417404e739ebf2c7abbbe9fd53ee15d3ac62eb9dc5c",
+    "row_count": 66
+  },
+  "layer": "gold",
+  "month_assignment": "observation date (period_end, week_anchor=end)",
+  "rounding": {
+    "arithmetic": "decimal",
+    "mode": "ROUND_HALF_UP",
+    "places": "0.01"
+  },
+  "series_id": "evds.vehicle_loan_rate",
+  "silver": {
+    "observations_sha256": "b20f677f2c43d15d33b3d95bbeaf613c7f8ad8f86c2411ee0e76608a9884898e",
+    "parser": "evds.parse_series_response@1",
+    "path": "data/normalized/evds/20260923T181524Z_18c4ce71",
+    "row_count": 288
+  },
+  "transform": "calendar_month_mean@1",
+  "unit": "percent",
+  "value_column": "vehicle_loan_rate_percent",
+  "window": {
+    "end": "2026-06",
+    "start": "2021-01"
+  }
+}

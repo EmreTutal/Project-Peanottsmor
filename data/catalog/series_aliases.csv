@@ -106,3 +106,8 @@ bddk.total_assets.month_end,toplam varliklar
 bddk.fx_deposits.month_end,doviz tevdiat hesaplari
 bddk.sme_loans.month_end,kucuk ve orta olcekli isletme kredileri
 bddk.individual_credit_cards.month_end,kredi karti borclari
+evds.vehicle_loan_rate,tasit kredisi faizi
+evds.vehicle_loan_rate,tasit kredisi faiz orani
+evds.vehicle_loan_rate,tasit kredi faizi
+evds.vehicle_loan_rate,arac kredisi faizi
+evds.vehicle_loan_rate,otomobil kredisi faizi

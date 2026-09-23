@@ -36,6 +36,8 @@ DAY1 = "data/handoff/day1"
 GOLD_HOUSING_RATE = (
     "data/curated/evds/housing_loan_rate_monthly/20260915T130224Z_1d809b37/observations.csv"
 )
+#: The same rule applied to TP.KTF11 (`scripts/build_medallion_evds_vehicle_rate.py`).
+GOLD_VEHICLE_RATE = "data/curated/evds/vehicle_loan_rate_monthly/20260923T181524Z_18c4ce71/observations.csv"
 
 # dataset_id, relative_path, kind, period_encoding, period_columns, grain,
 # entity_column, aggregate_entities
@@ -54,6 +56,7 @@ DATASETS: tuple[tuple[str, ...], ...] = (
     ("full_v1.finturk_sectoral_credits", f"{FULL}/finturk_sectoral_credits.csv", "panel", "year_month_pair", "yil|ay", "quarterly", "sehir", "YURT DIŞI"),
     ("full_v1.finturk_population_branches", f"{FULL}/finturk_population_branches.csv", "panel", "year_month_pair", "yil|ay", "quarterly", "sehir", ""),
     ("gold.evds_housing_loan_rate", GOLD_HOUSING_RATE, "series", "iso_month", "month", "monthly", "", ""),
+    ("gold.evds_vehicle_loan_rate", GOLD_VEHICLE_RATE, "series", "iso_month", "month", "monthly", "", ""),
 )
 
 _BDDK_URL = "https://www.bddk.org.tr/BultenAylik/tr/Home/GelismisRaporGetir"
@@ -89,6 +92,8 @@ CURATION: tuple[tuple[str, ...], ...] = (
      "Isaretli pozisyon: negatif deger acik pozisyon demektir, buyukluk olarak toplanamaz."),
     # --- EVDS, new columns only; the five day1 series stay bound to day1 ---
     ("evds.commercial_loan_rate", "evds", "TP.KTF17", "Ticari kredi faiz orani", "full_v1.evds_monthly", "commercial_loan_rate_percent", "rate", "percent", "mean", "ready", _EVDS_URL, ""),
+    ("evds.vehicle_loan_rate", "evds", "TP.KTF11", "Tasit kredisi faizi (TL akim)", "gold.evds_vehicle_loan_rate", "vehicle_loan_rate_percent", "rate", "percent", "mean", "ready", _EVDS_URL,
+     "Haftalik TP.KTF11'in takvim ayi ortalamasi (calendar_month_mean@1), evds.housing_loan_rate ile ayni kural."),
     ("evds.usd_try.buying", "evds", "TP.DK.USD.A", "USD/TL doviz alis (aylik)", "full_v1.evds_monthly", "usd_try_buying", "rate", "TRY_per_USD", "as_is", "ready", _EVDS_URL, ""),
     ("evds.usd_try.buying.weekly", "evds", "TP.DK.USD.A", "USD/TL doviz alis (hafta sonu)", "full_v1.evds_usd_weekly", "usd_try_buying_week_end", "rate", "TRY_per_USD", "last_observation", "ready", _EVDS_URL,
      "EVDS Bitis donusumu, BDDK Cuma gozlem tarihlerine hizali; ayrisan 14 tatil haftasi evds_usd_weekly_alignment_exceptions.csv'de."),
