@@ -86,3 +86,46 @@ def test_an_interactive_chart_replaces_its_svg_twin(tmp_path: Path) -> None:
     app._render_downloads_and_presentations(st, Settings(repo_root=tmp_path, mia_api_key="k"), answer)
 
     assert calls == ["vega:line"]
+
+
+def test_the_same_table_in_two_turns_gets_two_download_keys(tmp_path: Path) -> None:
+    from peanottsmor.contracts import ArtifactRef
+    from peanottsmor.validation.dataset import file_sha256
+
+    path = tmp_path / "runtime" / "artifact_t" / "v0001" / "table.csv"
+    path.parent.mkdir(parents=True)
+    path.write_text("period,x\n2025-01-03,1\n", encoding="utf-8")
+    table = ArtifactRef(
+        artifact_id="artifact_t", version=1, kind="table", media_type="text/csv",
+        relative_path=path.relative_to(tmp_path).as_posix(), sha256=file_sha256(path),
+    )
+    keys: list[str] = []
+    st = SimpleNamespace(download_button=lambda *_a, key, **_k: keys.append(key))
+    settings = Settings(repo_root=tmp_path, mia_api_key="k")
+
+    for run_id in ("r1", "r2"):
+        answer = AnswerResponse(
+            run_id=run_id, status=ExecutionStatus.OK, answer_tr="x", artifacts=[table]
+        )
+        app._render_downloads_and_presentations(st, settings, answer)
+
+    assert len(keys) == 2 and len(set(keys)) == 2
+
+
+def test_history_is_drawn_newest_first(monkeypatch) -> None:
+    from contextlib import nullcontext
+
+    shown: list[str] = []
+    st = SimpleNamespace(
+        session_state={},
+        chat_message=lambda *_a, **_k: nullcontext(),
+        markdown=shown.append,
+    )
+    app._store_agent_result(st, _result("r1"), "ilk soru")
+    app._store_agent_result(st, _result("r2"), "devam sorusu")
+    monkeypatch.setattr(app, "_render_answer", lambda *_a, **_k: None)
+    monkeypatch.setattr(app, "_render_transcript", lambda *_a, **_k: None)
+
+    app._render_history(st, Settings(repo_root=Path("."), mia_api_key="k"))
+
+    assert shown == ["devam sorusu", "ilk soru"]

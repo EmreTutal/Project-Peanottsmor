@@ -251,3 +251,56 @@ def test_render_table_falls_back_to_one_chart_without_evidence(tmp_path: Path, m
 
     assert not st.captions
     assert st.charts == [["x"]]
+
+
+def _deposits_and_rate_table(tmp_path: Path, monkeypatch) -> ArtifactRef:
+    artifact_dir = tmp_path / "data" / "artifacts" / "art_1" / "v0001"
+    artifact_dir.mkdir(parents=True)
+    (artifact_dir / "table.csv").write_text("period,a\n", encoding="utf-8")
+    # The deposits came with the table; the policy rate was added later
+    # (extend_active) and is missing from the evidence.
+    (artifact_dir / "evidence.json").write_text(
+        json.dumps({"runtime_column_semantics": {"deposits": {"unit": "TRY_million"}}}),
+        encoding="utf-8",
+    )
+    frame = _FakeFrame(
+        {"period": ["2024-01", "2024-02"], "deposits": [1.0, 2.0], "policy_rate": [45.0, 50.0]}
+    )
+    monkeypatch.setattr("peanottsmor.ui.app.pl.read_csv", lambda _path: frame)
+    return ArtifactRef(
+        artifact_id="art_1", version=1, kind="table", media_type="text/csv",
+        relative_path="data/artifacts/art_1/v0001/table.csv", sha256="0" * 64,
+    )
+
+
+def test_render_table_takes_a_later_added_series_unit_from_the_catalog(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    table = _deposits_and_rate_table(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "peanottsmor.ui.app._label_index",
+        lambda _root: {"policy_rate": SimpleNamespace(unit="percent")},
+    )
+    monkeypatch.setattr("peanottsmor.ui.app._display_labels", lambda _s, cols: {c: c for c in cols})
+    st = _RecordingSt()
+
+    _render_table(st, Settings(repo_root=tmp_path, mia_api_key=None), _answer(ExecutionStatus.OK, [table]))
+
+    assert sorted(st.captions) == ["Birim: %", "Birim: milyon TL"]
+
+
+def test_render_table_leaves_charting_to_the_runs_own_chart(tmp_path: Path, monkeypatch) -> None:
+    table = _deposits_and_rate_table(tmp_path, monkeypatch)
+    chart = table.model_copy(
+        update={"kind": "chart", "media_type": "image/svg+xml",
+                "relative_path": "data/artifacts/art_1/v0001/chart.svg"}
+    )
+    st = _RecordingSt()
+
+    _render_table(
+        st, Settings(repo_root=tmp_path, mia_api_key=None), _answer(ExecutionStatus.OK, [table, chart])
+    )
+
+    assert st.charts == []
