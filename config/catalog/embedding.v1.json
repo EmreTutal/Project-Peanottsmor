@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Goal_Uygulama_Plani.md T04.3. Semantic series matching over the catalog. The index is built offline once (scripts/build_embedding_index.py), bound to a hash of the indexed catalog text and shipped with the data bundle; a query costs one embedding call. Semantic evidence only ranks candidates -- it never makes a verdict exact.",
+  "model": "kkbhackathon2026/Qwen3-Embedding-8B",
+  "native_dimension": 4096,
+  "stored_dimension": 1024,
+  "query_instruction": "Instruct: Türkçe bir finans/ekonomi sorusundaki kavramla eşleşen istatistik serisini bul\nQuery: ",
+  "index_relative_dir": "data/catalog/embeddings",
+  "semantic_top_k": 20,
+  "min_similarity": 0.45,
+  "rrf_k": 60,
+  "build_batch_size": 64
+}

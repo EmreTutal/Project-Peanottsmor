@@ -254,8 +254,10 @@ def _replace_pointer(source: Path, target: Path) -> None:
     os.replace(source, target)
 
 
-def _publish_bundle(repo_root: Path, files: dict[str, bytes]) -> str:
-    root = repo_root / ACQUIRED_ROOT_RELATIVE
+def _publish_bundle(
+    repo_root: Path, files: dict[str, bytes], root_relative: Path = ACQUIRED_ROOT_RELATIVE
+) -> str:
+    root = repo_root / root_relative
     root.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256(
         b"".join(name.encode("utf-8") + b"\0" + files[name] for name in sorted(files))
@@ -291,7 +293,7 @@ def _publish_bundle(repo_root: Path, files: dict[str, bytes]) -> str:
         "revision": digest,
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
     }
-    pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+    pointer_path = root / "current.json"
     pointer_temp = root / f".current-{os.getpid()}.tmp"
     pointer_temp.write_bytes(_json_bytes(pointer))
     try:
@@ -303,9 +305,17 @@ def _publish_bundle(repo_root: Path, files: dict[str, bytes]) -> str:
 
 
 def admit_acquired_series(
-    repo_root: Path, registration: AcquiredSeriesRegistration
+    repo_root: Path,
+    registration: AcquiredSeriesRegistration,
+    *,
+    root_relative: Path = ACQUIRED_ROOT_RELATIVE,
 ) -> SeriesMeta:
-    """Publish one new acquired row set behind a single atomic pointer swap."""
+    """Publish one new acquired row set behind a single atomic pointer swap.
+
+    `root_relative` is the bundle root written: the core acquired catalog by
+    default. External data goes through `admit_session_series` instead, which
+    passes the active session's temporary catalog root.
+    """
 
     repo_root = repo_root.resolve()
     observations_path = repo_root / registration.observations_relative_path
@@ -319,7 +329,7 @@ def admit_acquired_series(
         raise CatalogError("Silver snapshot hash'i admission isteğiyle uyuşmuyor")
 
     with _catalog_lock(repo_root):
-        paths = active_acquired_paths(repo_root)
+        paths = active_acquired_paths(repo_root, root_relative)
         registry_rows = _read_rows(paths.get(SERIES_REGISTRY_NAME))
         dataset_rows = _read_rows(paths.get(DATASETS_NAME))
         binding_rows = _read_rows(paths.get(BINDINGS_NAME))
@@ -436,10 +446,10 @@ def admit_acquired_series(
             ),
         }
 
-        pointer_path = repo_root / ACQUIRED_POINTER_RELATIVE
+        pointer_path = repo_root / root_relative / "current.json"
         previous_pointer = pointer_path.read_bytes() if pointer_path.is_file() else None
         try:
-            _publish_bundle(repo_root, files)
+            _publish_bundle(repo_root, files, root_relative)
             from ..lakehouse.binding import load_bindings
             from ..lakehouse.datasets import load_datasets
 
@@ -449,9 +459,12 @@ def admit_acquired_series(
             # cleared before the very next call re-reads it, in-process, or a
             # freshly published series stays invisible until a new process
             # starts.
-            load_datasets.cache_clear()
-            load_catalog.cache_clear()
-            load_bindings.cache_clear()
+            if root_relative == ACQUIRED_ROOT_RELATIVE:
+                # A session layer is keyed by its own revision, so its
+                # loaders refresh without dropping the costly core caches.
+                load_datasets.cache_clear()
+                load_catalog.cache_clear()
+                load_bindings.cache_clear()
             refreshed = load_catalog(repo_root)
             datasets = load_datasets(repo_root)
             bindings = load_bindings(repo_root)
@@ -474,10 +487,38 @@ def admit_acquired_series(
             from ..lakehouse.binding import load_bindings
             from ..lakehouse.datasets import load_datasets
 
-            load_datasets.cache_clear()
-            load_catalog.cache_clear()
-            load_bindings.cache_clear()
+            if root_relative == ACQUIRED_ROOT_RELATIVE:
+                # A session layer is keyed by its own revision, so its
+                # loaders refresh without dropping the costly core caches.
+                load_datasets.cache_clear()
+                load_catalog.cache_clear()
+                load_bindings.cache_clear()
             raise
+
+
+def admit_session_series(
+    repo_root: Path, registration: AcquiredSeriesRegistration
+) -> SeriesMeta:
+    """Admit external data into the active session's temporary catalog only.
+
+    Goal.md §3: data from the web, a URL or a document is never written into
+    the core lakehouse. Without an active session this refuses.
+    """
+
+    from .session import SessionError, require_session
+
+    try:
+        scope = require_session(repo_root)
+    except SessionError as exc:
+        raise CatalogError(str(exc)) from exc
+    observations = (repo_root.resolve() / registration.observations_relative_path).resolve()
+    try:
+        observations.relative_to(scope.root.resolve())
+    except ValueError as exc:
+        raise CatalogError("Oturum serisinin gözlemleri oturum alanının dışında") from exc
+    return admit_acquired_series(
+        repo_root, registration, root_relative=scope.catalog_relative
+    )
 
 
 def admit_acquired_series_batch(

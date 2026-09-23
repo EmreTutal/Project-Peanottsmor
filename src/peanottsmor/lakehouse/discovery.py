@@ -14,6 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..catalog.bank_groups import load_bank_groups
 from ..catalog.bddk_structure import BddkStructure, load_bddk_structure
+from ..catalog.embedding import (
+    EmbeddingUnavailable,
+    SemanticSearch,
+    reciprocal_rank_fusion,
+    series_family,
+)
 from ..catalog.loader import load_catalog
 from ..catalog.resolve import fold, resolve_series
 from ..contracts import (
@@ -86,6 +92,7 @@ def discover_series(
     frequency: Frequency | None = None,
     status_filter: tuple[CatalogStatus, ...] | None = None,
     top_k: int = 5,
+    semantic: SemanticSearch | None = None,
 ) -> DiscoveryResult:
     """Discover registered catalog series matching a natural language query.
 
@@ -190,6 +197,42 @@ def discover_series(
     reason = resolution.reason_tr
     requires_conf = False
 
+    # T04.3: semantic candidates widen recall where the words did not meet.
+    # Never on an `exact` or `blocked` verdict, and never on a qualifier or
+    # dimension refusal (a `none` that still names near series): semantic
+    # evidence ranks candidates, it does not overrule a reviewed refusal.
+    if semantic is not None and (
+        verdict == "ambiguous" or (verdict == "none" and not resolution.candidates)
+    ):
+        try:
+            ranked = semantic.rank(
+                query,
+                allowed=frozenset(meta_by_id),
+                family=lambda series_id: _family_key(series_id, structure),
+            )
+        except EmbeddingUnavailable:
+            ranked = []
+            reason = (
+                f"{reason}; anlamsal arama kullanılamadı, yalnız kelime/kök eşleşmesi yapıldı"
+                if reason
+                else "Anlamsal arama kullanılamadı, yalnız kelime/kök eşleşmesi yapıldı"
+            )
+        if ranked:
+            rich_candidates = _fuse_semantic(
+                rich_candidates,
+                ranked,
+                meta_by_id=meta_by_id,
+                bindings=bindings,
+                structure=structure,
+                variants=variants,
+                every_group=every_group,
+                top_k=top_k,
+                rrf_k=semantic.settings.rrf_k,
+            )
+            if verdict == "none":
+                verdict = "ambiguous"
+                reason = "Kelime eşleşmesi yok; anlamca yakın adaylar (doğrulanmış eşleşme değil)."
+
     # 3. Check trust level rules
     if verdict == "exact" and rich_candidates:
         winner = rich_candidates[0]
@@ -267,3 +310,106 @@ def resolve_catalog_series(
         score=candidate.score,
         resolution_sha256=res_sha,
     )
+
+
+def _fuse_semantic(
+    lexical: list[DiscoveryCandidate],
+    ranked: list[tuple[str, float]],
+    *,
+    meta_by_id: dict[str, SeriesMeta],
+    bindings,
+    structure: BddkStructure,
+    variants: dict[str, tuple[tuple[str, ...], tuple[str, ...]]],
+    every_group: set[str],
+    top_k: int,
+    rrf_k: int,
+) -> list[DiscoveryCandidate]:
+    """Lexical and semantic candidates in one list, by reciprocal rank fusion.
+
+    A BDDK item appears once whichever list brought it; a semantic-only row
+    says so in `match_basis` and carries its cosine as `score`.
+    """
+
+    by_key: dict[str, DiscoveryCandidate] = {}
+    lexical_keys: list[str] = []
+    for candidate in lexical:
+        key = _family_key(candidate.series_id, structure)
+        if key in by_key:
+            continue
+        by_key[key] = candidate
+        lexical_keys.append(key)
+    semantic_keys: list[str] = []
+    for series_id, similarity in ranked:
+        key = _family_key(series_id, structure)
+        if key in semantic_keys:
+            continue
+        semantic_keys.append(key)
+        if key in by_key:
+            continue
+        meta = meta_by_id.get(series_id)
+        if meta is None:
+            continue
+        variant = structure.variant(series_id)
+        groups, columns = variants.get(variant.item_key, ((), ())) if variant else ((), ())
+        binding = bindings.get(series_id)
+        by_key[key] = DiscoveryCandidate(
+            series_id=meta.series_id,
+            name_tr=meta.name_tr,
+            description_tr=meta.description_tr,
+            source=meta.source,
+            dataset_id=binding.dataset_id if binding else None,
+            frequency=meta.frequency,
+            grain=meta.frequency,
+            unit=meta.unit,
+            measure_type=meta.measure_type,
+            coverage_start=meta.coverage_start,
+            coverage_end=meta.coverage_end,
+            status=meta.status,
+            origin="catalog",
+            trust_level=meta.trust,
+            catalog_revision=meta.catalog_revision,
+            match_basis=f"anlamsal benzerlik {similarity:.2f}",
+            score=similarity,
+            item_tr=f"{variant.table_name} - {variant.item_name}" if variant else None,
+            groups=groups,
+            all_groups=bool(groups) and set(groups) == every_group,
+            columns=columns,
+        )
+    order = reciprocal_rank_fusion([lexical_keys, semantic_keys], k=rrf_k)
+    return [by_key[key] for key in order if key in by_key][:top_k]
+
+
+def semantic_representatives(
+    catalog: tuple[SeriesMeta, ...], structure: BddkStructure
+) -> frozenset[str]:
+    """One series per structured BDDK item (its default variant), every other series.
+
+    The embedding index holds these; a BDDK item's other bank-group and
+    column variants differ only in those labels and are reached through the
+    candidate row's `gruplar`/`kolonlar`.
+    """
+
+    best: dict[str, tuple[tuple[bool, bool, str], str]] = {}
+    plain: set[str] = set()
+    for series in catalog:
+        variant = structure.variant(series.series_id)
+        if variant is None:
+            plain.add(series.series_id)
+            continue
+        rank = (
+            variant.party != structure.default_party,
+            not structure.is_default_column(variant),
+            series.series_id,
+        )
+        current = best.get(variant.item_key)
+        if current is None or rank < current[0]:
+            best[variant.item_key] = (rank, series.series_id)
+    return frozenset(plain | {series_id for _rank, series_id in best.values()})
+
+
+def _family_key(series_id: str, structure: BddkStructure) -> str:
+    """One BDDK item, or one EVDS data group: siblings shown once."""
+
+    variant = structure.variant(series_id)
+    return variant.item_key if variant is not None else series_family(series_id)
+

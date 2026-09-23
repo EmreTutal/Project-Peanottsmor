@@ -18,7 +18,6 @@ recipe's word for which series were usable would agree with it by construction.
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 import re
 
@@ -43,10 +42,11 @@ COMPARISON_ONLY_ALLOWED_SCRIPT_IDS: frozenset[str] = frozenset()
 
 #: `.../src/peanottsmor/verification/series.py` -> repository root.
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+#: The loaders below cache per root and per session layer themselves; these
+#: stay uncached so an active session's series are seen (`catalog/session.py`).
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-@lru_cache(maxsize=1)
 def default_catalog() -> tuple[SeriesMeta, ...]:
     from ..catalog import load_catalog
 

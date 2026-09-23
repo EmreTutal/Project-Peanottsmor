@@ -66,7 +66,7 @@ class BoundSeries:
 
 
 @lru_cache(maxsize=4)
-def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
+def _load_core_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
     """Read `series_id -> (dataset, column)`.
 
     A duplicate id stops the load. Two bindings for one series would make the
@@ -104,19 +104,68 @@ def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
             raise LakehouseError(
                 "data_precondition_failed", f"{series_id}: birden fazla baglama var"
             )
-        bindings[series_id] = SeriesBinding(
-            series_id=series_id,
-            dataset_id=(row.get("dataset_id") or "").strip(),
-            column=(row.get("column") or "").strip(),
-            row_filter_column=(row.get("row_filter_column") or "").strip(),
-            row_filter_value=(row.get("row_filter_value") or "").strip(),
-            recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
-            recompute_column=(row.get("recompute_column") or "").strip(),
-            notes=(row.get("notes") or "").strip(),
-        )
+        bindings[series_id] = _binding(series_id, row)
     if not bindings:
         raise LakehouseError("data_precondition_failed", "Seri baglama dosyasi bos")
     return bindings
+
+
+def _binding(series_id: str, row: dict[str, str]) -> SeriesBinding:
+    return SeriesBinding(
+        series_id=series_id,
+        dataset_id=(row.get("dataset_id") or "").strip(),
+        column=(row.get("column") or "").strip(),
+        row_filter_column=(row.get("row_filter_column") or "").strip(),
+        row_filter_value=(row.get("row_filter_value") or "").strip(),
+        recompute_dataset_id=(row.get("recompute_dataset_id") or "").strip(),
+        recompute_column=(row.get("recompute_column") or "").strip(),
+        notes=(row.get("notes") or "").strip(),
+    )
+
+
+@lru_cache(maxsize=16)
+def _load_session_bindings(
+    repo_root: Path, session_key: tuple[str, str]
+) -> dict[str, SeriesBinding]:
+    """Core bindings plus the active session's (`catalog/session.py`)."""
+
+    from ..catalog.acquired import BINDINGS_NAME, session_acquired_paths
+
+    core = _load_core_bindings(repo_root)
+    path = session_acquired_paths(repo_root).get(BINDINGS_NAME)
+    if path is None:
+        return core
+    merged = dict(core)
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            series_id = (row.get("series_id") or "").strip()
+            if not series_id:
+                continue
+            if series_id in merged:
+                raise LakehouseError(
+                    "data_precondition_failed", f"{series_id}: birden fazla baglama var"
+                )
+            merged[series_id] = _binding(series_id, row)
+    return merged
+
+
+def load_bindings(repo_root: Path) -> dict[str, SeriesBinding]:
+    """Every binding, plus the active session's temporary ones."""
+
+    from ..catalog.acquired import session_layer_key
+
+    key = session_layer_key(repo_root)
+    if key is None or not key[1]:
+        return _load_core_bindings(repo_root)
+    return _load_session_bindings(repo_root, key)
+
+
+def _clear_binding_caches() -> None:
+    _load_core_bindings.cache_clear()
+    _load_session_bindings.cache_clear()
+
+
+load_bindings.cache_clear = _clear_binding_caches  # type: ignore[attr-defined]
 
 
 def _covers(meta: SeriesMeta, period: tuple[str, str]) -> bool:

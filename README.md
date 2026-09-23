@@ -26,8 +26,37 @@ streamlit run src/peanottsmor/ui/app.py
 ```
 
 `.env` içinde en az `MIA_API_KEY` bulunmalıdır. `EVDS_API_KEY` yalnız canlı EVDS
-verisi çekilirken gerekir. Web araması varsayılan olarak kapalıdır; yerel SearXNG
-kullanılacaksa `WEB_SEARCH_BACKEND=searxng` ve `SEARXNG_BASE_URL` ayarlanır.
+verisi çekilirken gerekir.
+
+### Web araması (yerel SearXNG)
+
+`web_search` aracı yalnız yönetici tarafından kurulan yerel bir SearXNG ile
+çalışır; ücretli veya kapalı bir arama API'si kullanılmaz. Repo, yalnız
+`127.0.0.1`'e bağlanan hazır bir kurulum içerir:
+
+```bash
+export SEARXNG_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+docker compose -f deploy/searxng/compose.yaml up -d
+# .env: WEB_SEARCH_BACKEND=searxng
+#       SEARXNG_BASE_URL=http://127.0.0.1:8888
+python scripts/check_web_search.py   # tek sorgu gönderir, sonucu ve sürümü yazar
+```
+
+Arama yapılandırılmamışsa uygulama yine çalışır; ajan aramaya ihtiyaç
+duyduğunda `search_backend_unavailable` ile bunu açıkça söyler.
+
+### Anlamsal seri eşleşmesi (isteğe bağlı)
+
+Katalog aramasına embedding tabanlı aday ekleme, yalnız mevcut kataloğa göre
+üretilmiş bir indeks varsa devreye girer. İndeks bir kez üretilir ve veri
+paketiyle dağıtılır:
+
+```bash
+python scripts/build_embedding_index.py --dry-run   # seri sayısı ve özet
+python scripts/build_embedding_index.py             # MIA embedding çağrıları yapar
+```
+
+İndeks yoksa arama kelime ve kök eşleşmesiyle çalışmaya devam eder.
 
 ### Veri paketini alma
 
@@ -52,8 +81,11 @@ SHA-256'sını doğrular ve `data/` altına açar.
 4. Tool çıktıları bağımsız doğrulamalardan geçer ve immutable artifact olarak yazılır.
 5. Eksik veya başarısız bir adımda ajan planı düzeltebilir; tamamlanmamış çalışma
   başarılı cevap olarak gösterilmez.
-6. Arayüz son doğrulanmış tabloyu oturum bağlamında tutar; takip sorusu bu tabloyu
-  genişletebilir. “Yeni analiz” bağlamı temizler.
+6. Arayüz her oturumun konuşmasını tutar: takip sorusu önceki turların
+  doğrulanmış ifadelerini, tablolarını ve belgelerini görür ve kullanabilir.
+7. Web'den, URL'den veya belgeden gelen veri çekirdek lakehouse'a yazılmaz;
+  `runtime/sessions/<oturum>/` altındaki geçici alanda tutulur. “Yeni analiz”
+  konuşmayı ve bu alanı siler; terk edilmiş oturumlar süre dolunca temizlenir.
 
 
 

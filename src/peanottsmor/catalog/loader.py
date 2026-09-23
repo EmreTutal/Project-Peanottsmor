@@ -241,7 +241,7 @@ def _series_meta(
 
 
 @lru_cache(maxsize=4)
-def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
+def _load_core_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     """Return every reviewed series, blocked ones included.
 
     Two registries are read, and neither may overwrite the other. The day1 file
@@ -305,3 +305,73 @@ def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
     if not catalog:
         raise CatalogError("Seri kaydi bos")
     return tuple(catalog)
+
+
+@lru_cache(maxsize=16)
+def _load_session_catalog(
+    repo_root: Path, session_key: tuple[str, str]
+) -> tuple[SeriesMeta, ...]:
+    """The core catalog plus one session's temporary series.
+
+    Cached separately from the core, so admitting a web series into a session
+    never re-reads the core registries. A session id that also exists in the
+    core stops the load, exactly as two core registries sharing an id do.
+    """
+
+    from .acquired import ALIASES_NAME, SERIES_REGISTRY_NAME, session_acquired_paths
+
+    core = _load_core_catalog(repo_root)
+    paths = session_acquired_paths(repo_root)
+    registry = paths.get(SERIES_REGISTRY_NAME)
+    if registry is None:
+        return core
+    core_ids = {series.series_id for series in core}
+    rows = [row for row in _rows(registry) if (row.get("series_id") or "").strip()]
+    session_ids = {(row["series_id"] or "").strip() for row in rows}
+    clash = sorted(core_ids & session_ids)
+    if clash:
+        raise CatalogError(f"{clash[0]} hem cekirdek katalogda hem oturum katalogunda var")
+    aliases: dict[str, list[str]] = {}
+    alias_path = paths.get(ALIASES_NAME)
+    if alias_path is not None and alias_path.is_file():
+        aliases = _aliases(alias_path, session_ids)
+    core_revision = core[0].catalog_revision if core else ""
+    revision = f"{core_revision}+session@{file_sha256(registry)[:12]}"
+    labels = source_labels(repo_root)
+    session = [
+        _series_meta(
+            row, revision=revision, aliases=aliases, default_trust=TrustLevel.INFERRED, sources=labels
+        )
+        for row in rows
+    ]
+    return core + tuple(session)
+
+
+def load_core_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
+    """The core catalog only, whatever session is active (e.g. for the embedding index)."""
+
+    return _load_core_catalog(repo_root)
+
+
+def load_catalog(repo_root: Path) -> tuple[SeriesMeta, ...]:
+    """Every reviewed series, plus the active session's temporary ones.
+
+    See `_load_core_catalog` for the core rules. The session layer
+    (`catalog/session.py`) is added only while a session for this root is
+    active; its series carry trust `inferred` and a `+session@` revision.
+    """
+
+    from .acquired import session_layer_key
+
+    key = session_layer_key(repo_root)
+    if key is None or not key[1]:
+        return _load_core_catalog(repo_root)
+    return _load_session_catalog(repo_root, key)
+
+
+def _clear_catalog_caches() -> None:
+    _load_core_catalog.cache_clear()
+    _load_session_catalog.cache_clear()
+
+
+load_catalog.cache_clear = _clear_catalog_caches  # type: ignore[attr-defined]

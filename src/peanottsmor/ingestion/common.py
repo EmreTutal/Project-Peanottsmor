@@ -134,11 +134,13 @@ def write_raw_and_manifest(
     response_record: dict[str, Any],
     started_at: datetime,
     ingest_id: str | None = None,
+    data_root: Path | None = None,
 ) -> StoredResponse:
     """Write exact response bytes and a secret-free manifest.
 
     Raw content is never overwritten. A collision is treated as an error rather
-    than silently mutating a previous ingestion run.
+    than silently mutating a previous ingestion run. `data_root` defaults to the
+    core `data/`; session-scoped external data passes its session's own root.
     """
 
     source = require_safe_id(source, "source")
@@ -150,7 +152,7 @@ def write_raw_and_manifest(
 
     run_id = ingest_id or new_ingest_id()
     require_safe_id(run_id.lower(), "ingest_id")
-    data_root = repo_root.resolve() / "data"
+    data_root = (data_root or repo_root.resolve() / "data").resolve()
     raw_root = data_root / "raw" / source
     if family:
         raw_root = raw_root / family

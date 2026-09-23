@@ -1,0 +1,34 @@
+# Local, admin-controlled SearXNG for the `web_search` tool (open source,
+# AGPL-3.0; no paid or closed search API is involved -- Goal.md §4).
+#
+#   export SEARXNG_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+#   docker compose -f deploy/searxng/compose.yaml up -d
+#   # .env: WEB_SEARCH_BACKEND=searxng  SEARXNG_BASE_URL=http://127.0.0.1:8888
+#   python scripts/check_web_search.py
+#
+# The port is bound to 127.0.0.1 only: this instance is for this machine's
+# app, never a public search service. The default image is the SearXNG
+# release the app was checked against (`scripts/check_web_search.py` reported
+# version 2026.8.22+9fea41204); override SEARXNG_IMAGE only after re-checking.
+services:
+  searxng:
+    image: ${SEARXNG_IMAGE:-docker.io/searxng/searxng:2026.8.22-9fea41204}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      SEARXNG_BASE_URL: "http://127.0.0.1:8888/"
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?SEARXNG_SECRET must be set (see the comment above)}
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "1"

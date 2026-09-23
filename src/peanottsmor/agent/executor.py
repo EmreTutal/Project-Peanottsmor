@@ -542,7 +542,12 @@ def _catalog_outcome(
         )
 
     t_exec_start = time.perf_counter()
-    call = run_catalog(request, catalog=runtime.load_catalog(), repo_root=runtime.repo_root)
+    call = run_catalog(
+        request,
+        catalog=runtime.load_catalog(),
+        repo_root=runtime.repo_root,
+        semantic=runtime.semantic_search,
+    )
     result = call.result
     executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
     total_ms = (time.perf_counter() - t_start) * 1000.0
@@ -847,11 +852,17 @@ def _visualize_outcome(
         )
     t_exec_start = time.perf_counter()
     call = run_visualize(
-        action.arguments, active=table, store=runtime.artifact_store, run_id=run_id
+        action.arguments,
+        active=table,
+        store=runtime.artifact_store,
+        run_id=run_id,
+        repo_root=runtime.repo_root,
     )
     result = call.result
     executed_ms = (time.perf_counter() - t_exec_start) * 1000.0
-    artifacts = tuple(item for item in (call.chart, call.report) if item is not None)
+    artifacts = tuple(
+        item for item in (call.chart, call.spec, call.report) if item is not None
+    )
     total_ms = (time.perf_counter() - t_start) * 1000.0
     return ActionOutcome(
         observation=_observation(
@@ -1365,15 +1376,34 @@ def _compute_batch_outcome(
     )
 
 
-def _worker_exec(pipe, runner, arguments, repo_root, active, run_id):
+def _session_id(runtime: ToolRuntime) -> str | None:
+    """The session a spawned worker must re-enter: the runtime's, else the caller's."""
+
+    if runtime.session_id:
+        return runtime.session_id
+    from ..catalog.session import active_session
+
+    scope = active_session(runtime.repo_root)
+    return scope.session_id if scope is not None else None
+
+
+def _worker_exec(pipe, runner, arguments, repo_root, active, run_id, session_id=None):
     try:
-        call = runner(
-            arguments,
-            repo_root=repo_root,
-            active=active,
-            run_id=run_id,
-            store=None,  # Do not publish in worker
-        )
+        # A spawned process starts with no context: the conversation's session
+        # layer (`catalog/session.py`) is re-entered explicitly.
+        from contextlib import nullcontext
+
+        from ..catalog.session import session_scope
+
+        scope = session_scope(repo_root, session_id) if session_id else nullcontext()
+        with scope:
+            call = runner(
+                arguments,
+                repo_root=repo_root,
+                active=active,
+                run_id=run_id,
+                store=None,  # Do not publish in worker
+            )
         pipe.send((True, call))
     except Exception as exc:
         pipe.send((False, exc))
@@ -1417,7 +1447,15 @@ def _analytics_outcome(
     parent_conn, child_conn = ctx.Pipe()
     p = ctx.Process(
         target=_worker_exec,
-        args=(child_conn, runner, action.arguments, runtime.repo_root, active, run_id),
+        args=(
+            child_conn,
+            runner,
+            action.arguments,
+            runtime.repo_root,
+            active,
+            run_id,
+            _session_id(runtime),
+        ),
     )
     p.start()
     child_conn.close()

@@ -1,17 +1,24 @@
-"""Promote one explicitly extracted web series into Bronze, Silver and catalog."""
+"""Promote one explicitly extracted web series into a session's Bronze, Silver and catalog.
+
+Goal.md §3: external data never enters the core lakehouse. Everything written
+here lands under the active session's area (`catalog/session.py`) and is
+removed with it.
+"""
 
 from __future__ import annotations
 
 import calendar
+from datetime import date, timedelta
 import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..catalog.registration import AcquiredSeriesRegistration, admit_acquired_series
+from ..catalog.registration import AcquiredSeriesRegistration, admit_session_series
+from ..catalog.session import SessionError, SessionScope, require_session
 from ..catalog.resolve import fold
-from ..contracts import Frequency, Observation, QualityStatus, SeriesMeta
+from ..contracts import Frequency, MeasureType, Observation, QualityStatus, SeriesMeta
 from ..ingestion.common import StoredResponse, write_raw_and_manifest
 from ..normalization import SILVER_OBSERVATIONS, SilverSnapshot, materialize_observations
 from ..validation.dataset import file_sha256
@@ -39,10 +46,10 @@ def build_web_series_id(url: str, series_name: str) -> str:
 
 
 def _existing_bronze(
-    repo_root: Path, *, ingest_id: str, expected_sha256: str
+    data_root: Path, *, ingest_id: str, expected_sha256: str
 ) -> StoredResponse | None:
-    raw_path = repo_root / "data" / "raw" / "web" / "external" / ingest_id / "part-0001.bin"
-    manifest_path = repo_root / "data" / "manifests" / "ingestion" / f"{ingest_id}.json"
+    raw_path = data_root / "raw" / "web" / "external" / ingest_id / "part-0001.bin"
+    manifest_path = data_root / "manifests" / "ingestion" / f"{ingest_id}.json"
     if not raw_path.exists() and not manifest_path.exists():
         return None
     if not raw_path.is_file() or not manifest_path.is_file():
@@ -67,10 +74,12 @@ def _existing_bronze(
     )
 
 
-def _write_bronze(repo_root: Path, fetched, *, dataset_id: str) -> StoredResponse:
+def _write_bronze(
+    repo_root: Path, fetched, *, dataset_id: str, scope: SessionScope
+) -> StoredResponse:
     ingest_id = f"web_{fetched.sha256[:16]}"
     existing = _existing_bronze(
-        repo_root, ingest_id=ingest_id, expected_sha256=fetched.sha256
+        scope.data_root, ingest_id=ingest_id, expected_sha256=fetched.sha256
     )
     if existing is not None:
         return existing
@@ -93,23 +102,55 @@ def _write_bronze(repo_root: Path, fetched, *, dataset_id: str) -> StoredRespons
         },
         started_at=fetched.fetched_at,
         ingest_id=ingest_id,
+        data_root=scope.data_root,
     )
+
+
+_FREQUENCY = {
+    "daily": Frequency.DAILY,
+    "weekly": Frequency.WEEKLY,
+    "monthly": Frequency.MONTHLY,
+}
+#: How a non-monthly external series may later be brought to a coarser grain
+#: (`config/policy/frequency.v1.json` aliases). Declared from the measure type
+#: the caller gave, never inferred from the numbers.
+_AGGREGATION_BY_MEASURE = {
+    MeasureType.STOCK: "last_observation",
+    MeasureType.FLOW: "sum",
+    MeasureType.RATE: "mean",
+    MeasureType.RATIO: "mean",
+    MeasureType.INDEX: "mean",
+}
+
+
+def _period_bounds(period: str, frequency: str) -> tuple[str, str]:
+    """(period_start, period_end) of one extracted period."""
+
+    if frequency == "monthly":
+        year, month = (int(part) for part in period.split("-", 1))
+        return (
+            f"{year:04d}-{month:02d}-01",
+            f"{year:04d}-{month:02d}-{calendar.monthrange(year, month)[1]:02d}",
+        )
+    end = date.fromisoformat(period)
+    if frequency == "weekly":
+        # A week is identified by its last day, as the source dates it.
+        return (end - timedelta(days=6)).isoformat(), end.isoformat()
+    return end.isoformat(), end.isoformat()
 
 
 def _observations(fetch: MonthlySeriesFetch, *, series_id: str, ingest_id: str) -> list[Observation]:
     output: list[Observation] = []
+    frequency = fetch.series.frequency
     for item in fetch.series.observations:
-        year, month = (int(part) for part in item.period.split("-", 1))
+        period_start, period_end = _period_bounds(item.period, frequency)
         output.append(
             Observation(
                 series_id=series_id,
                 source="web",
-                period_start=f"{year:04d}-{month:02d}-01",
-                period_end=(
-                    f"{year:04d}-{month:02d}-"
-                    f"{calendar.monthrange(year, month)[1]:02d}"
-                ),
-                frequency=Frequency.MONTHLY,
+                period_start=period_start,
+                period_end=period_end,
+                frequency=_FREQUENCY[frequency],
                 value=item.value,
                 unit=fetch.series.unit,
                 snapshot_id=f"bronze:{fetch.fetched.sha256}",
@@ -123,19 +164,23 @@ def _observations(fetch: MonthlySeriesFetch, *, series_id: str, ingest_id: str) 
 def promote_external_monthly_series(
     repo_root: Path, fetch: MonthlySeriesFetch
 ) -> ExternalSeriesPromotion:
-    """Persist and admit one extraction; nothing is catalog-visible before the pointer swap."""
+    """Persist and admit one extraction into the active session; nothing is visible before the pointer swap."""
 
     repo_root = repo_root.resolve()
+    try:
+        scope = require_session(repo_root)
+    except SessionError as exc:
+        raise LakehouseError(exc.error_code, str(exc)) from exc
     series_id = build_web_series_id(fetch.series.source_url, fetch.series.series_name)
     dataset_id = series_id.replace(".", "_")
-    bronze = _write_bronze(repo_root, fetch.fetched, dataset_id=dataset_id)
-    silver_directory = repo_root / "data" / "normalized" / "web" / bronze.ingest_id
+    bronze = _write_bronze(repo_root, fetch.fetched, dataset_id=dataset_id, scope=scope)
+    silver_directory = scope.data_root / "normalized" / "web" / bronze.ingest_id
     silver = materialize_observations(
         repo_root,
         directory=silver_directory,
         ingest_id=bronze.ingest_id,
         observations=_observations(fetch, series_id=series_id, ingest_id=bronze.ingest_id),
-        frequency=Frequency.MONTHLY,
+        frequency=_FREQUENCY[fetch.series.frequency],
         manifest_metadata={
             "series_id": series_id,
             "unit": fetch.series.unit,
@@ -162,7 +207,7 @@ def promote_external_monthly_series(
             "promotion_quality_failed", "Web serisi kalite kapısından geçemedi"
         )
     observations_relative = (silver.directory / SILVER_OBSERVATIONS).relative_to(repo_root).as_posix()
-    meta = admit_acquired_series(
+    meta = admit_session_series(
         repo_root,
         AcquiredSeriesRegistration(
             series_id=series_id,
@@ -176,6 +221,12 @@ def promote_external_monthly_series(
             source_url=fetch.series.source_url,
             observations_sha256=silver.observations_sha256,
             aliases=(fetch.series.series_name,),
+            frequency=_FREQUENCY[fetch.series.frequency],
+            aggregation_rule=(
+                "as_is_monthly"
+                if fetch.series.frequency == "monthly"
+                else _AGGREGATION_BY_MEASURE.get(fetch.series.measure_type, "last_observation")
+            ),
         ),
     )
     return ExternalSeriesPromotion(

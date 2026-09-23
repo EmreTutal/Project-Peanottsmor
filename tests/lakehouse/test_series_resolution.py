@@ -258,6 +258,25 @@ class TheResolverTests(unittest.TestCase):
         self.assertEqual(resolution.verdict, "ambiguous")
         self.assertEqual(len(resolution.candidates), 2)
 
+    def test_an_alias_equal_to_the_whole_phrase_breaks_a_stem_tie(self) -> None:
+        # A generated raw-item alias reaches the same score through stems
+        # ("kredi" -> "krediler"); the alias written for exactly this wording wins.
+        catalog = (
+            _series("bddk.raw", name_tr="Krediler - Toplam", aliases=("toplam krediler toplam",)),
+            _series("bddk.curated", name_tr="Toplam krediler", aliases=("toplam kredi",)),
+        )
+        resolution = resolve_series("Toplam kredi", catalog=catalog)
+        self.assertEqual(resolution.verdict, "exact")
+        self.assertEqual(resolution.series_id, "bddk.curated")
+        self.assertIn("birebir", resolution.candidates[0].why_matched)
+
+    def test_two_series_sharing_the_whole_phrase_alias_stay_ambiguous(self) -> None:
+        catalog = (
+            _series("evds.a", name_tr="A serisi", aliases=("faiz orani",)),
+            _series("evds.b", name_tr="B serisi", aliases=("faiz orani",)),
+        )
+        self.assertEqual(resolve_series("faiz orani", catalog=catalog).verdict, "ambiguous")
+
     def test_a_blocked_sibling_does_not_create_ambiguity(self) -> None:
         catalog = (
             _series("evds.good", name_tr="Iyi seri", aliases=("faiz orani",)),

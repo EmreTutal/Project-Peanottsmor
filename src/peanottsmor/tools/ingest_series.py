@@ -1,4 +1,4 @@
-"""Public boundary for acquiring one explicitly described monthly series."""
+"""Public boundary for acquiring one explicitly described series into the session."""
 
 from __future__ import annotations
 
@@ -60,13 +60,15 @@ def run_ingest_series(
             impact_details={
                 "target_url": safe_url,
                 "series_name": request.series_name,
-                "writes_catalog": True,
+                "writes_catalog": False,
+                "writes_session": True,
             },
-            custom_title="Harici Veri Edinme ve Kataloga Kayıt Onayı",
+            custom_title="Harici Veri Edinme Onayı",
             custom_summary=(
                 f"{safe_url} adresinden {request.series_name!r} serisi alınacak, "
-                "kalite kapısından geçerse kalıcı lakehouse kataloğuna yazılacak. "
-                "Reddederseniz ağ çağrısı ve veri yazımı yapılmayacak."
+                "kalite kapısından geçerse yalnız bu oturumun geçici alanına "
+                "kaydedilecek; çekirdek lakehouse değişmez ve veri oturumla "
+                "birlikte silinir. Reddederseniz ağ çağrısı ve veri yazımı yapılmayacak."
             ),
         )
         if approval is not None and not approved:

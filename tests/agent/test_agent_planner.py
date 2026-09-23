@@ -341,11 +341,10 @@ def test_plan_prompt_carries_catalogue_search_policy_and_active_table() -> None:
     sent = client.chat.completions.calls[0]["messages"][1]["content"]
     context = json.loads(sent)
     assert "series_catalogue" not in context
-    assert context["catalogue_policy"] == {
-        "full_catalogue_in_prompt": False,
-        "discovery_action": "catalog.search",
-        "lakehouse_input": "catalog search exact candidate id",
-    }
+    assert context["catalogue_policy"]["full_catalogue_in_prompt"] is False
+    assert context["catalogue_policy"]["discovery_action"] == "catalog.search"
+    # T04.4: an exact winner, or a shown candidate chosen with a reason.
+    assert "ambiguous" in context["catalogue_policy"]["lakehouse_input"]
     assert context["active_table"] == {"columns": ["period", "x"]}
 
 

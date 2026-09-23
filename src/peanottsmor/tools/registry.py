@@ -97,7 +97,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             "Bir web sayfasını veya bir önceki web_search adımının adayını "
             "getirip okur; HTML, PDF, Excel, görsel içerikten metin/tablo çıkarır. "
             "Aktif tablo üretmez: belgedeki tabloyu kullanmak için document, "
-            "aylık bir seriyi kalıcı kataloğa almak için ingest_series kullan."
+            "bir seriyi bu oturumun geçici kataloğuna almak için ingest_series kullan."
         ),
         params_model=WebUrlArgs,
         handler=run_web_url,
@@ -112,8 +112,9 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         name="ingest_series",
         description_tr=(
             "Kullanıcının verdiği HTTPS kaynaktan açıkça adlandırılmış tek bir "
-            "aylık seriyi edinir, kalite kapısından geçirir ve lakehouse kataloğuna "
-            "kaydeder; kullanıcı onayı olmadan ağ çağrısı ve yazım yapmaz."
+            "seriyi edinir, kalite kapısından geçirir ve yalnız bu oturumun geçici "
+            "kataloğuna kaydeder (çekirdek lakehouse'a yazmaz, oturum bitince "
+            "silinir); kullanıcı onayı olmadan ağ çağrısı ve yazım yapmaz."
         ),
         params_model=IngestSeriesRequest,
         handler=run_ingest_series,

@@ -171,7 +171,7 @@ def dataset_coverage(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[str | 
 
 
 @lru_cache(maxsize=8)
-def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
+def _load_core_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
     """Every registered dataset, hashed at load time.
 
     The hash is taken here rather than declared in `datasets.csv`, so a file
@@ -194,9 +194,20 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
         paths.append(acquired[DATASETS_NAME])
 
     snapshots: dict[str, DatasetSnapshot] = {}
+    rows = [row for registry_path in paths for row in _strip_comments(registry_path)]
+    _add_snapshots(repo_root, rows, snapshots)
+    if not snapshots:
+        raise LakehouseError("data_precondition_failed", "Veri kumesi kaydi bos")
+    return snapshots
+
+
+def _add_snapshots(
+    repo_root: Path, rows: list[dict[str, str]], snapshots: dict[str, DatasetSnapshot]
+) -> None:
+    """Hash-check each registry row and add its snapshot; a duplicate id stops."""
+
     hash_cache: dict[Path, str] = {}
     checksum_cache: dict[Path, tuple[tuple[str, Path], ...]] = {}
-    rows = [row for registry_path in paths for row in _strip_comments(registry_path)]
     for row in rows:
         dataset_id = (row.get("dataset_id") or "").strip()
         if not dataset_id:
@@ -256,9 +267,41 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
         )
         snapshots[dataset_id] = snapshot
 
-    if not snapshots:
-        raise LakehouseError("data_precondition_failed", "Veri kumesi kaydi bos")
-    return snapshots
+
+@lru_cache(maxsize=16)
+def _load_session_datasets(
+    repo_root: Path, session_key: tuple[str, str]
+) -> dict[str, DatasetSnapshot]:
+    """Core datasets plus the active session's (`catalog/session.py`)."""
+
+    from ..catalog.acquired import DATASETS_NAME, session_acquired_paths
+
+    core = _load_core_datasets(repo_root)
+    path = session_acquired_paths(repo_root).get(DATASETS_NAME)
+    if path is None:
+        return core
+    merged = dict(core)
+    _add_snapshots(repo_root, list(_strip_comments(path)), merged)
+    return merged
+
+
+def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
+    """Every registered dataset, plus the active session's temporary ones."""
+
+    from ..catalog.acquired import session_layer_key
+
+    key = session_layer_key(repo_root)
+    if key is None or not key[1]:
+        return _load_core_datasets(repo_root)
+    return _load_session_datasets(repo_root, key)
+
+
+def _clear_dataset_caches() -> None:
+    _load_core_datasets.cache_clear()
+    _load_session_datasets.cache_clear()
+
+
+load_datasets.cache_clear = _clear_dataset_caches  # type: ignore[attr-defined]
 
 
 def _validate_panel_keys(dataset: DatasetRows) -> None:

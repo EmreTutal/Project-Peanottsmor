@@ -92,3 +92,117 @@ def test_visualize_uses_only_active_table_values_and_escapes_report_html(tmp_pat
     assert "<script>" not in svg
     assert "<script>" not in report
     assert "&lt;script&gt;" in report
+
+
+# --- Several series, two axes (Goal.md §2 çok eksenli grafik) ---------------
+
+import json  # noqa: E402
+
+from peanottsmor.tools.visualize import VEGA_LITE_MEDIA_TYPE  # noqa: E402
+
+
+def _demo_table(units: dict[str, str], rows: tuple[dict[str, str], ...]) -> LoadedArtifact:
+    return LoadedArtifact(
+        ref=ActiveArtifactRef(artifact_id="artifact_demo", version=3),
+        producer=None,
+        rows=rows,
+        columns=tuple(rows[0]),
+        tool="compute",
+        evidence={
+            "runtime_column_semantics": {column: {"unit": unit} for column, unit in units.items()}
+        },
+    )
+
+
+_DEMO_ROWS = (
+    {"period": "2021-01", "kredi_endeks": "100", "kfe_endeks": "100", "faiz": "17.9", "ipotek_pay": "20.1"},
+    {"period": "2021-02", "kredi_endeks": "104", "kfe_endeks": "103", "faiz": "18.4", "ipotek_pay": "22.9"},
+    {"period": "2021-03", "kredi_endeks": "", "kfe_endeks": "107", "faiz": "19.2", "ipotek_pay": "21.0"},
+    {"period": "2021-04", "kredi_endeks": "111", "kfe_endeks": "112", "faiz": "19.0", "ipotek_pay": "18.4"},
+)
+_DEMO_UNITS = {"kredi_endeks": "index", "kfe_endeks": "index", "faiz": "percent", "ipotek_pay": "percent"}
+
+
+def _store(tmp_path: Path) -> ArtifactStore:
+    return ArtifactStore(tmp_path, artifact_root=tmp_path / "artifacts", temp_root=tmp_path / "tmp")
+
+
+def test_indices_and_rates_are_drawn_on_two_axes(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    call = run_visualize(
+        {
+            "input_ref": "t1",
+            "kind": "line",
+            "x": "period",
+            "y": ["kredi_endeks", "kfe_endeks", "faiz", "ipotek_pay"],
+        },
+        active=_demo_table(_DEMO_UNITS, _DEMO_ROWS),
+        store=store,
+        run_id="visual-test",
+    )
+
+    assert call.result.status is ExecutionStatus.OK, call.result
+    axes = {item["column"]: item["axis"] for item in call.result.summary["series"]}
+    assert axes == {
+        "kredi_endeks": "left", "kfe_endeks": "left", "faiz": "right", "ipotek_pay": "right",
+    }
+    assert call.spec is not None and call.spec.media_type == VEGA_LITE_MEDIA_TYPE
+    spec = json.loads((tmp_path / "artifacts" / call.spec.artifact_id / "v0001" / "chart.vl.json").read_text())
+    assert spec["resolve"] == {"scale": {"y": "independent"}}
+    assert [layer["encoding"]["y"]["axis"]["orient"] for layer in spec["layer"]] == ["left", "right"]
+    # Every plotted value comes from the table; the blank cell is absent, not zero.
+    plotted = {(item["x"], item["seri"].split(" ")[0]): item["deger"] for item in spec["data"]["values"]}
+    assert plotted[("2021-02", "faiz")] == 18.4
+    assert ("2021-03", "kredi_endeks") not in plotted
+    svg = (tmp_path / "artifacts" / call.chart.artifact_id / "v0001" / "chart.svg").read_text()
+    assert "sağ eksen" in svg
+    # The missing March value breaks the index line into two pieces.
+    assert svg.count('stroke="#2563eb" stroke-width="2"') == 1  # one segment of 2+ points
+    assert svg.count('fill="#2563eb"/>') >= 1  # the lone April point
+
+
+def test_three_units_are_refused_with_a_way_forward(tmp_path: Path) -> None:
+    units = {**_DEMO_UNITS, "kredi_endeks": "TRY_million"}
+    call = run_visualize(
+        {"input_ref": "t1", "kind": "line", "x": "period", "y": ["kredi_endeks", "kfe_endeks", "faiz"]},
+        active=_demo_table(units, _DEMO_ROWS),
+        store=_store(tmp_path),
+        run_id="visual-test",
+    )
+
+    assert call.result.status is ExecutionStatus.INVALID
+    assert call.result.error_code == "chart_too_many_units"
+    assert "rebase_index" in call.result.warnings_tr[0]
+
+
+def test_an_explicit_right_axis_must_hold_one_unit(tmp_path: Path) -> None:
+    call = run_visualize(
+        {
+            "input_ref": "t1",
+            "kind": "bar",
+            "x": "period",
+            "y": ["kredi_endeks", "faiz"],
+            "right_y": ["kredi_endeks", "faiz"],
+        },
+        active=_demo_table(_DEMO_UNITS, _DEMO_ROWS),
+        store=_store(tmp_path),
+        run_id="visual-test",
+    )
+
+    assert call.result.error_code == "chart_too_many_units"
+
+
+def test_group_and_several_series_do_not_mix() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from peanottsmor.tools.visualize import VisualizeToolRequest
+
+    with pytest.raises(ValidationError):
+        VisualizeToolRequest.model_validate(
+            {"input_ref": "t1", "kind": "line", "x": "p", "y": ["a", "b"], "group": "g"}
+        )
+    with pytest.raises(ValidationError):
+        VisualizeToolRequest.model_validate(
+            {"input_ref": "t1", "kind": "line", "x": "p", "y": ["a"], "right_y": ["b"]}
+        )

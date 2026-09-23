@@ -135,15 +135,28 @@ def _domain_semantics(repo_root: Path) -> DomainColumnSemantics:
     )
 
 
-@lru_cache(maxsize=4)
 def _registry(repo_root: Path) -> dict[str, dict[str, str]]:
-    """Every registered series row, keyed by id, from the catalog's registry files."""
+    """Every registered series row, keyed by id, plus the active session's."""
+    from ..catalog.acquired import session_layer_key
+
+    return _registry_for(repo_root, session_layer_key(repo_root))
+
+
+@lru_cache(maxsize=16)
+def _registry_for(
+    repo_root: Path, session_key: tuple[str, str] | None
+) -> dict[str, dict[str, str]]:
+    from ..catalog.acquired import SERIES_REGISTRY_NAME, session_acquired_paths
     from ..catalog.loader import CatalogError, registry_sources
 
     try:
         paths = [path for path, _label, _trust in registry_sources(repo_root)]
     except CatalogError as exc:
         raise ColumnSemanticsError(f"Series registry is missing: {exc}") from exc
+    if session_key is not None and session_key[1]:
+        session_registry = session_acquired_paths(repo_root).get(SERIES_REGISTRY_NAME)
+        if session_registry is not None:
+            paths.append(session_registry)
     rows: dict[str, dict[str, str]] = {}
     for path in paths:
         for row in _read_rows(path):
@@ -168,10 +181,16 @@ def _stored_columns(repo_root: Path) -> dict[str, str]:
     return mapping
 
 
-@lru_cache(maxsize=4)
 def _produced_columns(repo_root: Path) -> dict[str, str]:
     """Lakehouse-produced column name -> series id, the inverse of `column_name`."""
-    return {column_name(series_id): series_id for series_id in _registry(repo_root)}
+    from ..catalog.acquired import session_layer_key
+
+    return _produced_for(repo_root, session_layer_key(repo_root))
+
+
+@lru_cache(maxsize=16)
+def _produced_for(repo_root: Path, session_key: tuple[str, str] | None) -> dict[str, str]:
+    return {column_name(series_id): series_id for series_id in _registry_for(repo_root, session_key)}
 
 
 def series_id_for(column: str, *, repo_root: Path) -> str | None:

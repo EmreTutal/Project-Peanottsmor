@@ -1,4 +1,4 @@
-"""Extract one explicitly labelled monthly series from a fetched document.
+"""Extract one explicitly labelled series (daily, weekly or monthly) from a fetched document.
 
 This module is deliberately narrower than a generic table-understanding agent.
 The caller supplies the period and value labels plus the unit and measure type;
@@ -24,9 +24,17 @@ from .isolation import parse_isolated
 from .parsers import OcrEngine, ParsedDocument
 
 ContentHint = Literal["auto", "html", "text", "excel", "pdf", "image"]
+#: The native frequency a caller declares for the source column. Daily and
+#: weekly periods are exact dates; a week is identified by its last day.
+SeriesFrequency = Literal["daily", "weekly", "monthly"]
 
 _PERIOD = re.compile(r"(?<!\d)(20\d{2})[-/.](0?[1-9]|1[0-2])(?:[-/.]\d{1,2})?(?!\d)")
 _YEAR = re.compile(r"(?<!\d)(20\d{2})(?!\d)")
+#: Unambiguous full dates only: ISO `2024-01-05` and Turkish `05.01.2024`.
+#: A slashed date (`05/01/2024`) is day-first in Turkey and month-first
+#: elsewhere, so it is never guessed.
+_ISO_DATE = re.compile(r"(?<!\d)(20\d{2})-(\d{1,2})-(\d{1,2})(?!\d)")
+_DOTTED_DATE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(20\d{2})(?!\d)")
 _TURKISH_MONTHS = {
     "ocak": 1,
     "subat": 2,
@@ -58,11 +66,14 @@ class MonthlySeriesExtractionRequest(BaseModel):
     unit: str = Field(min_length=1, max_length=80)
     measure_type: MeasureType
     expected_content_hint: ContentHint = "auto"
+    #: Native frequency of the source column. Monthly periods are read as
+    #: `YYYY-MM` (or `Yıl|Ay`); daily and weekly ones must be full dates.
+    frequency: SeriesFrequency = "monthly"
 
     @model_validator(mode="after")
     def _validate_explicit_identity(self) -> "MonthlySeriesExtractionRequest":
         if urlsplit(self.url).scheme.lower() != "https":
-            raise ValueError("Aylık seri kaynağı doğrudan HTTPS URL olmalı")
+            raise ValueError("Seri kaynağı doğrudan HTTPS URL olmalı")
         period_labels = {
             fold(part) for part in self.period_label.split("|") if fold(part)
         }
@@ -70,6 +81,8 @@ class MonthlySeriesExtractionRequest(BaseModel):
             raise ValueError(
                 "Dönem etiketi tek sütun veya 'Yıl|Ay' biçiminde iki sütun olmalı"
             )
+        if self.frequency != "monthly" and len(period_labels) != 1:
+            raise ValueError("Günlük/haftalık seride dönem tek bir tarih sütunu olmalı")
         if fold(self.value_label) in period_labels:
             raise ValueError("Dönem ve değer etiketleri farklı olmalı")
         if self.measure_type is MeasureType.FLAG:
@@ -82,7 +95,8 @@ class ExtractedObservation(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    period: str = Field(pattern=r"^20\d{2}-(0[1-9]|1[0-2])$")
+    #: `YYYY-MM` for a monthly series, `YYYY-MM-DD` for a daily or weekly one.
+    period: str = Field(pattern=r"^20\d{2}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$")
     value: float | None
     locator: str = Field(min_length=1)
 
@@ -100,6 +114,7 @@ class ExtractedMonthlySeries(BaseModel):
     media_type: str
     extraction_method: str
     observations: tuple[ExtractedObservation, ...] = Field(min_length=2)
+    frequency: SeriesFrequency = "monthly"
 
 
 @dataclass(frozen=True)
@@ -126,6 +141,26 @@ def _month(raw: object) -> str | None:
     if len(years) == 1 and len(month_numbers) == 1:
         return f"{int(years[0]):04d}-{month_numbers.pop():02d}"
     return None
+
+
+def _date(raw: object) -> str | None:
+    """A full calendar date, only from an unambiguous spelling."""
+
+    import datetime as _dt
+
+    text = str(raw or "").strip()
+    match = _ISO_DATE.search(text)
+    if match:
+        year, month, day = (int(part) for part in match.groups())
+    else:
+        match = _DOTTED_DATE.search(text)
+        if match is None:
+            return None
+        day, month, year = (int(part) for part in match.groups())
+    try:
+        return _dt.date(year, month, day).isoformat()
+    except ValueError:
+        return None
 
 
 def _month_from_parts(year_raw: object, month_raw: object) -> str | None:
@@ -203,12 +238,17 @@ def _number(raw: object, measure_type: MeasureType) -> float | None:
         ) from exc
 
 
+def _single_period(frequency: SeriesFrequency):
+    return _month if frequency == "monthly" else _date
+
+
 def _table_observations(
     parsed: ParsedDocument,
     *,
     period_label: str,
     value_label: str,
     measure_type: MeasureType,
+    frequency: SeriesFrequency = "monthly",
 ) -> list[ExtractedObservation]:
     wanted_period = _period_labels(period_label)
     wanted_value = fold(value_label)
@@ -231,7 +271,7 @@ def _table_observations(
                 if max(*period_indices, value_index) >= len(data_row):
                     continue
                 period = (
-                    _month(data_row[period_indices[0]].value)
+                    _single_period(frequency)(data_row[period_indices[0]].value)
                     if len(period_indices) == 1
                     else _month_from_parts(
                         data_row[period_indices[0]].value,
@@ -265,6 +305,7 @@ def _text_observations(
     period_label: str,
     value_label: str,
     measure_type: MeasureType,
+    frequency: SeriesFrequency = "monthly",
 ) -> list[ExtractedObservation]:
     """Read a labelled delimited block when the parser produced no table."""
 
@@ -305,7 +346,7 @@ def _text_observations(
         if max(*period_indices, value_index) >= len(cells):
             break
         period = (
-            _month(cells[period_indices[0]])
+            _single_period(frequency)(cells[period_indices[0]])
             if len(period_indices) == 1
             else _month_from_parts(cells[period_indices[0]], cells[period_indices[1]])
         )
@@ -337,6 +378,7 @@ def extract_monthly_series(
         period_label=request.period_label,
         value_label=request.value_label,
         measure_type=request.measure_type,
+        frequency=request.frequency,
     )
     if not observations:
         observations = _text_observations(
@@ -344,17 +386,18 @@ def extract_monthly_series(
             period_label=request.period_label,
             value_label=request.value_label,
             measure_type=request.measure_type,
+            frequency=request.frequency,
         )
     if len(observations) < 2:
         code = "insufficient_observations" if observations else "extraction_schema_mismatch"
         raise WebError(
             code,
-            "Açık dönem/değer etiketleriyle en az iki aylık gözlem çıkarılamadı",
+            "Açık dönem/değer etiketleriyle en az iki gözlem çıkarılamadı",
         )
 
     periods = [item.period for item in observations]
     if len(periods) != len(set(periods)):
-        raise WebError("duplicate_period", "Aynı ay için birden fazla değer bulundu")
+        raise WebError("duplicate_period", "Aynı dönem için birden fazla değer bulundu")
     ordered = tuple(sorted(observations, key=lambda item: item.period))
     return ExtractedMonthlySeries(
         series_name=request.series_name,
@@ -365,6 +408,7 @@ def extract_monthly_series(
         media_type=media_type,
         extraction_method=extraction_method,
         observations=ordered,
+        frequency=request.frequency,
     )
 
 

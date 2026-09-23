@@ -168,6 +168,12 @@ class ArtifactStore:
         self.repo_root = repo_root.resolve()
         self.root = (artifact_root or self.repo_root / "data" / "artifacts").resolve()
         self.temp_root = (temp_root or self.repo_root / "runtime" / "tmp").resolve()
+        # Artifact records cite paths relative to the repository; a session's
+        # store (`catalog/session.py`) lives under `runtime/sessions/<id>/`.
+        try:
+            self.relative_root = self.root.relative_to(self.repo_root)
+        except ValueError:
+            self.relative_root = Path("data") / "artifacts"
 
     def load(self, ref: ActiveArtifactRef) -> LoadedArtifact:
         """Read one version back as the table a follow-up question continues.
@@ -342,7 +348,7 @@ class ArtifactStore:
                 newline="\n",
             )
 
-            final_relative = Path("data") / "artifacts" / identity / f"v{version:04d}"
+            final_relative = self.relative_root / identity / f"v{version:04d}"
             table_ref = ArtifactRef(
                 artifact_id=identity,
                 version=version,
@@ -472,7 +478,7 @@ def publish_table(
             for row in table.rows:
                 writer.writerow([_csv_cell(row.get(name)) for name in fieldnames])
 
-        final_relative = Path("data") / "artifacts" / identity / f"v{version:04d}"
+        final_relative = store.relative_root / identity / f"v{version:04d}"
         table_ref = ArtifactRef(
             artifact_id=identity,
             version=version,
@@ -578,7 +584,7 @@ def publish_sql_table(
             for row in rows:
                 writer.writerow([_csv_cell(row.get(name)) for name in columns])
 
-        final_relative = Path("data") / "artifacts" / identity / f"v{version:04d}"
+        final_relative = store.relative_root / identity / f"v{version:04d}"
         table_ref = ArtifactRef(
             artifact_id=identity,
             version=version,
@@ -668,7 +674,7 @@ def publish_document_table(
             for row in rows:
                 writer.writerow([_csv_cell(row.get(column)) for column in columns])
 
-        final_relative = Path("data") / "artifacts" / identity / "v0001"
+        final_relative = store.relative_root / identity / "v0001"
         table_ref = ArtifactRef(
             artifact_id=identity,
             version=version,
@@ -737,7 +743,7 @@ def publish_presentation_artifact(
     try:
         content_path = temp / filename
         content_path.write_bytes(content)
-        final_relative = Path("data") / "artifacts" / identity / "v0001"
+        final_relative = store.relative_root / identity / "v0001"
         artifact = ArtifactRef(
             artifact_id=identity,
             version=1,

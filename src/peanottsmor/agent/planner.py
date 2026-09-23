@@ -57,6 +57,7 @@ class AgentPlanner(Protocol):
         closed_step_ids: tuple[str, ...] = (),
         deliverable_statuses: dict[str, str] | None = None,
         plan_revisions_left: int | None = None,
+        conversation_context: dict[str, object] | None = None,
     ) -> AgentAction: ...
 
 
@@ -91,6 +92,14 @@ _SYSTEM_PROMPT = (
     "verme; bunun alanının dışında kaldığını nazikçe söyle ve asistan.kapsam "
     "içinden yapabileceğin somut bir analiz öner. Veri sorusu olup kayıtlı "
     "veriyle cevaplanamıyorsa reply değil stop seç.\n"
+    "OTURUM: oturum_gecmisi alanı varsa bu soru aynı oturumdaki önceki "
+    "soruların devamı olabilir. 'bu dönemler', 'aynı tablo', 'o seri' gibi "
+    "göndermeleri oturum_gecmisi.turlar içindeki soru ve dogrulanmis_ifadeler "
+    "alanlarından çöz (ör. önceki turun bulduğu ayları web_search sorgusuna "
+    "yaz). Oradaki tablo ref'lerini (t1, t2, ...) sql inputs veya visualize "
+    "input_ref olarak, belge ref'lerini (doc1, ...) document input_ref olarak "
+    "yeniden getirmeden kullanabilirsin. Önceki ifadeler yeni cevabın sayısı "
+    "değildir: cevaplanacak her sayı bu çalıştırmadaki bir araçtan gelir.\n"
     "Her turda tur_kurallari alanına bak: current_plan yokken yalnız "
     "izinli_aksiyonlar içindeki bir aksiyon seçilebilir; plan varken "
     "acik_adimlar o turda çalıştırılabilecek adım id'lerini, kapali_adimlar "
@@ -116,7 +125,7 @@ _SYSTEM_PROMPT = (
     "adımı daraltan bir web_search) boş liste olabilir. Adımların sırası "
     "yürütme sırasıdır; ayrı bir bağımlılık alanı yoktur. Aktif tablo yokken "
     "planın bir yerinde lakehouse adımı olmalı; katalog seri id'si bilinmiyorsa "
-    "önce catalog (operation=search), sonra onun exact adayıyla lakehouse kullan. "
+    "önce catalog (operation=search), sonra onun adayıyla lakehouse kullan. "
     "Kullanıcı doğrudan bir HTTPS URL ve sütun anlamlarını verdiyse katalogda "
     "olmayan seriyi önce ingest_series ile kaydet, sonraki lakehouse adımında "
     "tabloya al. Aktif tablo korunarak yeni bir seri sütun olarak eklenecekse "
@@ -139,7 +148,11 @@ _SYSTEM_PROMPT = (
     "yaz. closed_step_ids içindeki bir adımı tekrar seçme -- o adım teslimini "
     "üretip kapandı. completed_steps_tr'de görünüp closed_step_ids'te olmayan "
     "bir adım hâlâ açıktır (örneğin bir belgeyi sayfa sayfa okuma), aynı "
-    "adımı tekrar çalıştırabilirsin.\n"
+    "adımı tekrar çalıştırabilirsin. Planda ayrıca yazılmamış kısa bir "
+    "keşif -- document operation=inspect (ör. bir sayfanın linklerine bakmak) "
+    "veya catalog search/describe -- o an açık olan herhangi bir adımın "
+    "planned_step_id'siyle yapılabilir; bu çağrı teslim üretmez ve adımı "
+    "kapatmaz, bunun için revise_plan gerekmez.\n"
     "web_url belge yayımladığında gözlemindeki document_ref (doc1, doc2, ...) "
     "ile document aracını kullanabilirsin: inspect en fazla 20 parçalık sayfalı "
     "önizleme verir, excerpt yalnız inspectten seçilen pasaj referanslarını okur, "
@@ -163,8 +176,12 @@ _SYSTEM_PROMPT = (
     "tabloyu input olarak kullan. Korelasyon için correlation aracına input_ref, x, y ve pearson "
     "veya spearman yöntemini ver; araç dönüşüm veya eksik değer doldurmaz ve "
     "nedenselliği göstermez. Grafik veya rapor istendiğinde visualize aracına "
-    "yalnız input_ref, kind, x, y ve varsa group ver; grafik değerlerini, "
-    "başlığını veya HTML kodunu yazma. Genel koşul/sayım/birleştirme sorularında yalnız SELECT (veya "
+    "yalnız input_ref, kind, x, y (tek sütun ya da karşılaştırılacak sütunların "
+    "listesi), gerekirse right_y ve group ver; grafik değerlerini, başlığını veya "
+    "HTML kodunu yazma. Farklı birimli serileri (ör. endeks ve yüzde faiz) tek "
+    "grafikte karşılaştırmak için hepsini y listesine koy: araç yüzdeyi sağ "
+    "eksene alır. İkiden fazla birim varsa önce compute rebase_index ile "
+    "seviyeleri ortak bir endekse (ör. 2021-01=100) getir. Genel koşul/sayım/birleştirme sorularında yalnız SELECT (veya "
     "WITH ... SELECT) çalıştıran sql aracını kullan: en fazla 8 inputs ref'i, "
     "yalnız açık eşitlik koşullu INNER/LEFT JOIN, tek ifade. Sorgu sonucu tek "
     "seferlik bir özet/sayımsa preserve_current_table=false (varsayılan) "
@@ -176,10 +193,18 @@ _SYSTEM_PROMPT = (
     "açıklamasını operation=describe ile al; her tur bütün kataloğu tekrar "
     "okumana gerek yok. Sayı hesaplama, Python veya dosya yolu üretme; sql "
     "aracının dışında SQL de yazma -- yalnız verilen aksiyonlardan birini, "
-    "verilen alanlarla kullan. Tam seri kataloğu promptta verilmez: seri "
-    "seçerken catalog search sonucundaki exact adayın id değerini kullan; "
-    "ambiguous sonucunda ayrımı netleştiren yeni bir search yap veya "
-    "kullanıcıdan açıklama iste, sessizce aday seçme. BDDK satırlarında "
+    "verilen alanlarla kullan. Tam seri kataloğu promptta verilmez: seriyi "
+    "catalog search ile bul. search'e query yanında queries ile en çok 3 ek "
+    "ifade verebilirsin (yalın hâl, eşanlam, katalog terimi: 'enflasyon' için "
+    "'tüketici fiyat endeksi'); hepsi tek aramada birleşir. verdict=exact ise "
+    "ilk adayın id'sini kullan. verdict=ambiguous ise: ayrım kullanıcıya ait ve "
+    "sonucu kökten değiştiren bir tercihse (ör. kamu mu özel banka mı, TL mi "
+    "YP mi) action=stop, reason_code=missing_context seç ve thought_tr'de "
+    "hangi seçeneklerin olduğunu yaz. Değilse (ör. soru 'toplam' diyor ve "
+    "adaylardan biri toplam kalem) gösterilen adaylardan birini seç, nedenini "
+    "thought_tr'ye yaz ve lakehouse'ta o id'yi kullan -- sistem bu seçimi "
+    "cevapta kullanıcıya ayrıca bildirir. Gösterilmemiş bir id uydurma; aynı "
+    "search'ü aynı ifadelerle tekrarlama. BDDK satırlarında "
     "gruplar ve kolonlar alanları o kalemin mevcut banka gruplarını ve "
     "kolonlarını gösterir; id'nin son iki parçası gösterilen banka grubu ve "
     "kolondur, başka bir varyant için bu parçaları değiştir. varsayilan "
@@ -258,6 +283,7 @@ class MiaAgentPlanner:
         closed_step_ids: tuple[str, ...] = (),
         deliverable_statuses: dict[str, str] | None = None,
         plan_revisions_left: int | None = None,
+        conversation_context: dict[str, object] | None = None,
     ) -> AgentAction:
         schema = action_output_schema()
         messages = self._messages(
@@ -271,6 +297,7 @@ class MiaAgentPlanner:
             closed_step_ids,
             deliverable_statuses,
             plan_revisions_left,
+            conversation_context,
         )
         try:
             self.circuit_breaker.before_call()
@@ -330,6 +357,7 @@ class MiaAgentPlanner:
         closed_step_ids: tuple[str, ...] = (),
         deliverable_statuses: dict[str, str] | None = None,
         plan_revisions_left: int | None = None,
+        conversation_context: dict[str, object] | None = None,
     ) -> list[dict[str, str]]:
         # The plan has to travel back on every turn. `loop.py` validates each
         # tool action against it by exact ids -- `planned_step_id` must name a
@@ -373,11 +401,17 @@ class MiaAgentPlanner:
             "asistan": load_persona().prompt_context(),
             "question_tr": question_tr,
             "active_table": active_metadata,
+            # Earlier turns of the same session (`loop._register_prior_turns`);
+            # absent on a first question.
+            "oturum_gecmisi": conversation_context,
             "actions": ACTIONS_TR,
             "catalogue_policy": {
                 "full_catalogue_in_prompt": False,
                 "discovery_action": "catalog.search",
-                "lakehouse_input": "catalog search exact candidate id",
+                "lakehouse_input": (
+                    "catalog search adayının id'si: exact ise ilk aday, ambiguous "
+                    "ise gerekçeyle seçilen gösterilmiş bir aday"
+                ),
             },
             "step_index": step_index,
             "current_plan": (

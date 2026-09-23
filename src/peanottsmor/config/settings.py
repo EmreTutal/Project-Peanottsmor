@@ -82,6 +82,11 @@ class Settings:
     answer_narration_enabled: bool = True
     agent_narrator_max_tokens: int = DEFAULT_AGENT_NARRATOR_MAX_TOKENS
     agent_narrator_timeout_seconds: float = DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
+    #: T04.3 semantic series matching. The model name defaults to
+    #: `config/catalog/embedding.v1.json`; `0` turns the semantic layer off
+    #: (lexical + stem matching still runs -- reduced recall, not an error).
+    mia_embedding_model: str | None = None
+    semantic_search_enabled: bool = True
 
     @classmethod
     def from_env(cls, *, repo_root: Path | None = None) -> "Settings":
@@ -124,6 +129,8 @@ class Settings:
             agent_narrator_timeout_seconds=_positive_float_from_env(
                 "MIA_AGENT_NARRATOR_TIMEOUT_SECONDS", DEFAULT_AGENT_NARRATOR_TIMEOUT_SECONDS
             ),
+            mia_embedding_model=os.getenv("MIA_EMBEDDING_MODEL", "").strip() or None,
+            semantic_search_enabled=os.getenv("SEMANTIC_SEARCH_ENABLED", "1") != "0",
         )
 
     def require_mia_key(self) -> str:

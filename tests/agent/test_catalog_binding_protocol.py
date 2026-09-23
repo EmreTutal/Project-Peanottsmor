@@ -181,3 +181,152 @@ def test_a_multi_group_search_shows_the_plain_item_for_each_group(
         "bddk.monthly.9559309c022483e6.kamu.toplam",
         "bddk.monthly.9559309c022483e6.yerli_ozel.toplam",
     }
+
+
+# --- T04.4: several phrasings, and a reasoned choice among candidates --------
+
+
+@pytest.mark.usefixtures("search_on_slice")
+def test_a_synonym_in_queries_rescues_a_phrase_with_no_match(
+    tmp_path: Path, phrase_slice: PhraseSlice
+) -> None:
+    planner = ScriptedPlanner(
+        [
+            _PLAN,
+            ToolAgentAction(
+                action="catalog",
+                thought_tr="Enflasyonun katalogdaki adıyla da arıyorum",
+                goal_tr="Katalogda seri ara",
+                planned_step_id="find_series",
+                outputs_for=("series",),
+                arguments={
+                    "operation": "search",
+                    "query": "enflasyon",
+                    "queries": ["tüketici fiyat endeksi"],
+                },
+            ),
+        ],
+        final=StopAgentAction(thought_tr="Protokol testi", goal_tr="Dur", reason_code="missing_context"),
+    )
+    result = run_agent(
+        "enflasyon",
+        planner=planner,
+        runtime=make_runtime(tmp_path, catalog=phrase_slice.catalog),
+        budget=AgentBudget(),
+    )
+
+    search = next(obs for obs in result.transcript if obs.action == "catalog")
+    assert search.summary["verdict"] == "exact"
+    assert search.summary["results"][0]["id"] == "evds.cpi"
+    assert [item["verdict"] for item in search.summary["sorgular"]] == ["none", "exact"]
+
+
+def test_two_phrasings_exact_on_different_series_are_ambiguous() -> None:
+    from peanottsmor.contracts import CatalogStatus, Frequency, MeasureType, TrustLevel
+    from peanottsmor.lakehouse.discovery import DiscoveryCandidate, DiscoveryResult
+    from peanottsmor.tools.catalog import merge_discoveries
+
+    def exact(series_id: str) -> DiscoveryResult:
+        return DiscoveryResult(
+            query_sha256="0" * 64,
+            verdict="exact",
+            candidates=(
+                DiscoveryCandidate(
+                    series_id=series_id,
+                    name_tr=series_id,
+                    source="bddk",
+                    frequency=Frequency.MONTHLY,
+                    grain=Frequency.MONTHLY,
+                    unit="TRY",
+                    measure_type=MeasureType.STOCK,
+                    status=CatalogStatus.READY,
+                    trust_level=TrustLevel.VERIFIED,
+                    catalog_revision="r",
+                    match_basis="esanlamli",
+                    score=2.0,
+                ),
+            ),
+        )
+
+    merged = merge_discoveries([("a", exact("s.a")), ("b", exact("s.b"))], limit=5)
+    assert merged.verdict == "ambiguous"
+    assert {item.series_id for item in merged.candidates} == {"s.a", "s.b"}
+
+    same = merge_discoveries([("a", exact("s.a")), ("a2", exact("s.a"))], limit=5)
+    assert same.verdict == "exact"
+    assert [item.series_id for item in same.candidates] == ["s.a"]
+
+
+def _choice_run(tmp_path: Path, phrase_slice: PhraseSlice, chosen: str):
+    planner = ScriptedPlanner(
+        [
+            _PLAN,
+            _search("tüketici kredisinin toplamı"),
+            ToolAgentAction(
+                action="lakehouse",
+                thought_tr="Soru toplam diyor; adaylardan toplam tüketici kredisi kalemini seçiyorum",
+                goal_tr="Seçilen seriyi oku",
+                planned_step_id="read_series",
+                outputs_for=("table",),
+                arguments={
+                    "series_ids": [chosen],
+                    "start_month": "2021-01",
+                    "end_month": "2021-06",
+                },
+            ),
+        ],
+    )
+    return run_agent(
+        "tüketici kredisinin toplamı",
+        planner=planner,
+        runtime=make_runtime(tmp_path, catalog=phrase_slice.catalog),
+        budget=AgentBudget(),
+    )
+
+
+@pytest.mark.usefixtures("search_on_slice")
+def test_a_reasoned_choice_among_candidates_is_stated_in_the_answer(
+    tmp_path: Path, phrase_slice: PhraseSlice
+) -> None:
+    result = _choice_run(tmp_path, phrase_slice, "bddk.consumer_loans.total")
+
+    read = next(obs for obs in result.transcript if obs.action == "lakehouse")
+    assert read.status is ExecutionStatus.OK, read.error_code
+    assert read.summary["model_secimi"] == ["bddk.consumer_loans.total"]
+    assert result.answer.status is ExecutionStatus.OK, result.answer.answer_tr
+    assert "birden fazla uygun seri" in result.answer.answer_tr
+    assert "kastettiyseniz" in result.answer.answer_tr
+
+
+@pytest.mark.usefixtures("search_on_slice")
+def test_an_exact_winner_is_not_reported_as_a_choice(
+    tmp_path: Path, phrase_slice: PhraseSlice
+) -> None:
+    planner = ScriptedPlanner(
+        [
+            _PLAN,
+            _search("konut kredisi"),
+            ToolAgentAction(
+                action="lakehouse",
+                thought_tr="Tam eşleşen seriyi okuyorum",
+                goal_tr="Seriyi oku",
+                planned_step_id="read_series",
+                outputs_for=("table",),
+                arguments={
+                    "series_ids": ["bddk.housing_loans.total"],
+                    "start_month": "2021-01",
+                    "end_month": "2021-06",
+                },
+            ),
+        ],
+    )
+    result = run_agent(
+        "konut kredisi",
+        planner=planner,
+        runtime=make_runtime(tmp_path, catalog=phrase_slice.catalog),
+        budget=AgentBudget(),
+    )
+
+    read = next(obs for obs in result.transcript if obs.action == "lakehouse")
+    assert "model_secimi" not in read.summary
+    assert "birden fazla uygun seri" not in result.answer.answer_tr

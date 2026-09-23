@@ -58,6 +58,10 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "unit": "serinin açık birimi",
         "measure_type": "stock | flow | rate | ratio | index",
         "expected_content_hint": "auto | html | text | excel | pdf | image",
+        "frequency": (
+            "kaynak sütunun doğal sıklığı: monthly (varsayılan; dönem YYYY-AA ya da "
+            "Yıl|Ay) | weekly | daily (dönem tam tarih: YYYY-AA-GG veya GG.AA.YYYY)"
+        ),
     },
     "compute": {
         "operation": "uygulanacak analitik operatör; tek işlemde zorunlu, operations kullanıyorsan gönderme",
@@ -110,6 +114,11 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
             "yalnız search için aranan ekonomik kavramı, kapsamı ve gerekiyorsa "
             "banka grubunu açıkça belirten doğal dil sorgusu"
         ),
+        "queries": (
+            "yalnız search için opsiyonel ek ifadeler (en çok 3): aynı kavramın "
+            "yalın hâli, eşanlamlısı veya katalogdaki adı (ör. 'enflasyon' için "
+            "'tüketici fiyat endeksi', 'TÜFE'); sonuçlar tek listede birleşir"
+        ),
         "limit": "yalnız search için en fazla aday sayısı (1-10); varsayılan 3",
         "series_ids": "yalnız describe için tam açıklaması istenen seri id listesi",
         "start_month": "yalnız search için opsiyonel kapsam başlangıcı YYYY-MM; end_month ile birlikte",
@@ -160,8 +169,16 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "input_ref": "önceki gözlemde gösterilmiş table_ref (örn. t1)",
         "kind": "line | bar | scatter",
         "x": "x ekseni için mevcut sütun adı",
-        "y": "y ekseni için mevcut sayısal sütun adı",
-        "group": "isteğe bağlı mevcut gruplama sütunu",
+        "y": (
+            "çizilecek sayısal sütun adı ya da en çok 6 sütunluk liste; her sütun "
+            "ayrı seri olur"
+        ),
+        "right_y": (
+            "isteğe bağlı: sağ eksende çizilecek y sütunları; verilmezse birimlere "
+            "göre (ör. yüzde sağda, endeks solda) otomatik ayrılır; iki eksen en "
+            "çok iki farklı birim taşır"
+        ),
+        "group": "isteğe bağlı mevcut gruplama sütunu; yalnız tek y sütunuyla",
     },
 }
 
