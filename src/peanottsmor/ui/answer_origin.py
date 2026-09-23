@@ -67,20 +67,27 @@ _ICON_SVG: dict[Origin, str] = {
 def answer_origins(sources: list[str], transcript: list[dict[str, object]]) -> tuple[Origin, ...]:
     """Every origin that took part, in display order (built-in, web, upload)."""
 
+    # Origins come from the steps that ran, not from the answer's source
+    # strings: analytics tools cite a series' provenance URL and every
+    # uploaded file is listed as a source whether or not it was used, so
+    # reading the strings alone lit all three icons on a plain catalog answer.
     found: set[Origin] = set()
-    for source in sources:
-        if source.startswith("upload://"):
-            found.add("upload")
-        elif source.startswith(("http://", "https://")):
-            found.add("web")
-    for observation in transcript:
-        if observation.get("action") == "lakehouse" and observation.get("status") == "ok":
-            found.add("builtin")
+    ok = [o for o in transcript if o.get("status") == "ok"]
+    actions = {str(o.get("action")) for o in ok}
+    if "lakehouse" in actions:
+        found.add("builtin")
+    if actions & {"web_url", "web_search"}:
+        found.add("web")
+    uploaded = any(o.get("action") == "upload" for o in transcript)
+    used_upload = any(
+        o.get("action") != "upload"
+        and any(str(s).startswith("upload://") for s in (o.get("sources") or ()))
+        for o in ok
+    )
+    if used_upload or (uploaded and not found):
+        found.add("upload")
     if not found:
-        # No source recorded and no lakehouse step: the answer rests on
-        # whatever table was already active, which is built-in unless an
-        # upload is the only thing the transcript shows.
-        found.add("upload" if any(o.get("action") == "upload" for o in transcript) else "builtin")
+        found.add("upload" if any(str(s).startswith("upload://") for s in sources) else "builtin")
     return tuple(origin for origin in ("builtin", "web", "upload") if origin in found)
 
 

@@ -395,6 +395,22 @@ def build_panel_table(
     )
 
 
+def _turkish_upper(text: str) -> str:
+    return text.replace("i", "İ").replace("ı", "I").upper()
+
+
+def match_entity_name(entity: str, known: tuple[str, ...] | list[str]) -> str:
+    """The panel's own spelling of `entity`, matched case-insensitively with
+    Turkish casing ("İstanbul" and "istanbul" both name "İSTANBUL"); the
+    input unchanged when nothing matches, so the refusal names what was sent."""
+
+    wanted = _turkish_upper(entity.strip())
+    for candidate in known:
+        if _turkish_upper(candidate) == wanted:
+            return candidate
+    return entity
+
+
 def reduce_panel_to_series(panel: PanelTable, entity: str) -> SeriesTable:
     """Take one entity's slice of a panel as an ordinary time series.
 
@@ -403,6 +419,7 @@ def reduce_panel_to_series(panel: PanelTable, entity: str) -> SeriesTable:
     produced table rather than made implicitly by a sort order.
     """
 
+    entity = match_entity_name(entity, (*panel.entities, *panel.aggregate_entities))
     if entity not in set(panel.entities) | set(panel.aggregate_entities):
         raise LakehouseError(
             "panel_entity_unknown", f"Panelde boyle bir varlik yok: {entity}"

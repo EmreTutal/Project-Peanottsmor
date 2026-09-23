@@ -336,13 +336,20 @@ def test_answer_origins_and_box_colour() -> None:
     from peanottsmor.ui.answer_origin import answer_box_html, answer_origins, box_origin
 
     lake = [{"action": "lakehouse", "status": "ok"}]
+    upload_url = "upload://" + "0" * 64 + "/a.csv"
     assert answer_origins([], lake) == ("builtin",)
-    assert answer_origins(["https://www.bddk.org.tr/x.pdf"], []) == ("web",)
-    assert answer_origins(["upload://" + "0" * 64 + "/a.csv"], []) == ("upload",)
-    mixed = answer_origins(["upload://" + "0" * 64 + "/a.csv", "https://x.gov.tr/y"], lake)
+    # A provenance URL cited by an analytics step is not a web origin, and an
+    # uploaded file merely present in the session is not an upload origin.
+    assert answer_origins(["https://www.bddk.org.tr/x.pdf"], lake + [{"action": "compute", "status": "ok"}]) == ("builtin",)
+    assert answer_origins([upload_url], [{"action": "upload", "status": "ok", "sources": [upload_url]}] + lake) == ("builtin",)
+    assert answer_origins([], [{"action": "web_url", "status": "ok"}, {"action": "document", "status": "ok"}]) == ("web",)
+    assert answer_origins([upload_url], [{"action": "upload", "status": "ok"}, {"action": "sql", "status": "ok"}]) == ("upload",)
+    mixed = answer_origins(
+        [upload_url],
+        lake + [{"action": "web_url", "status": "ok"}, {"action": "document", "status": "ok", "sources": [upload_url]}],
+    )
     assert mixed == ("builtin", "web", "upload")
     assert box_origin(mixed) == "upload"
-    assert answer_origins([], [{"action": "upload", "status": "ok"}, {"action": "sql", "status": "ok"}]) == ("upload",)
 
     box = answer_box_html("<b>2024-02</b> & 110", mixed)
     assert "&lt;b&gt;" in box and "&amp;" in box  # text is escaped, never rendered as HTML
