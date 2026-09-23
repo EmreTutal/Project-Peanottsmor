@@ -805,3 +805,141 @@ def test_both_table_modes_at_once_are_rejected() -> None:
             preserve_current_table=True,
             subset_current_table=True,
         )
+
+
+class _JoinOntoTheEarlierTable:
+    """t1 = NPL, t2 = total credit (now active), then a join that extends t1."""
+
+    def __init__(self) -> None:
+        self._stage = 0
+
+    def _fetch(self, step: str, series: str) -> ToolAgentAction:
+        return ToolAgentAction(
+            action="lakehouse",
+            thought_tr="Getiriyorum",
+            goal_tr="Tablo",
+            planned_step_id=step,
+            outputs_for=(f"{step}_tablo",),
+            arguments={"series_ids": [series], "start_month": "2021-01", "end_month": "2021-06"},
+        )
+
+    def plan(self, **kwargs: object):
+        self._stage += 1
+        if self._stage == 1:
+            plan = AnalysisPlan(
+                question_summary_tr="Önceki tabloya dış tabloyu ekle",
+                deliverables=(
+                    DeliverableSpec(id="s1_tablo", description_tr="Ana tablo", kind="table"),
+                    DeliverableSpec(id="s2_tablo", description_tr="Dış tablo", kind="table"),
+                    DeliverableSpec(id="s3_tablo", description_tr="Birleşik tablo", kind="table"),
+                ),
+                steps=(
+                    PlannedStep(id="s1", tool="lakehouse", purpose_tr="Ana", outputs_for=("s1_tablo",)),
+                    PlannedStep(id="s2", tool="lakehouse", purpose_tr="Dış", outputs_for=("s2_tablo",)),
+                    PlannedStep(id="s3", tool="sql", purpose_tr="Birleştir", outputs_for=("s3_tablo",)),
+                ),
+            )
+            return PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan)
+        if self._stage == 2:
+            return self._fetch("s1", NPL)
+        if self._stage == 3:
+            return self._fetch("s2", TOTAL_CREDIT)
+        if self._stage == 4:
+            refs = [o.table_ref for o in kwargs.get("observations", ()) if o.action == "lakehouse"]
+            main, other = refs[0], refs[1]
+            return ToolAgentAction(
+                action="sql",
+                thought_tr="Birleştiriyorum",
+                goal_tr="Birleşik",
+                planned_step_id="s3",
+                outputs_for=("s3_tablo",),
+                arguments={
+                    "inputs": [main, other],
+                    "query": (
+                        f"SELECT {main}.*, {other}.{TOTAL_CREDIT_COL} AS dis_deger "
+                        f"FROM {main} LEFT JOIN {other} ON {main}.period = {other}.period"
+                    ),
+                    "preserve_current_table": True,
+                },
+            )
+        return AnswerAgentAction(thought_tr="Bitti", goal_tr="Cevapla")
+
+
+def test_a_join_that_extends_an_earlier_input_is_kept_though_another_table_is_active(
+    tmp_path: Path,
+) -> None:
+    # Measured live (2026-09-23): extracting a URL's rate table made it the
+    # active table, and the join that kept every row and column of the
+    # session's loan table was refused for dropping the rate table's columns.
+    runtime = make_runtime(tmp_path)
+    result = run_agent(
+        "dış tabloyu ana tabloya ekle",
+        planner=_JoinOntoTheEarlierTable(),
+        runtime=runtime,
+        budget=AgentBudget(),
+    )
+
+    sql_obs = next(o for o in result.transcript if o.action == "sql")
+    assert sql_obs.status is ExecutionStatus.OK, sql_obs.warnings_tr
+    assert sql_obs.table_ref is not None
+    table = next(
+        a for a in result.answer.artifacts if a.artifact_id == sql_obs.artifact_ids[0]
+    )
+    joined = runtime.artifact_store.load(
+        ActiveArtifactRef(artifact_id=table.artifact_id, version=table.version)
+    )
+    assert NPL_COL in joined.columns
+    assert "dis_deger" in joined.columns
+
+
+def test_decision_dated_rates_carry_forward_to_every_month_of_a_monthly_table() -> None:
+    # Measured live (2026-09-23): a TCMB policy rate page lists decision
+    # dates, not months; aligning it to a monthly loan table needs the month
+    # key, the month's last decision, and the rate carried to months with none.
+    loans = pa.table(
+        {
+            "period": ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06"],
+            "loans": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        }
+    )
+    decisions = pa.table(
+        {
+            "tarih": ["2024-12-12", "2025-02-23", "2025-03-06", "2025-03-20", "2025-04-17"],
+            "borc_verme": [47.5, 45.0, 42.5, 41.0, 46.0],
+        }
+    )
+    query = """
+    WITH karar AS (
+      SELECT STRFTIME(CAST(tarih AS DATE), '%Y-%m') AS period,
+             CAST(tarih AS DATE) AS gun, borc_verme FROM t2
+    ),
+    ay_sonu AS (SELECT period, ARG_MAX(borc_verme, gun) AS faiz FROM karar GROUP BY period),
+    dolu AS (
+      SELECT t1.period,
+             COALESCE(
+               LAST_VALUE(ay_sonu.faiz IGNORE NULLS) OVER (
+                 ORDER BY t1.period ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+               ),
+               (SELECT ARG_MAX(faiz, period) FROM ay_sonu
+                WHERE period < (SELECT MIN(period) FROM t1))
+             ) AS politika_faizi
+      FROM t1 LEFT JOIN ay_sonu ON t1.period = ay_sonu.period
+    )
+    SELECT t1.*, dolu.politika_faizi FROM t1 LEFT JOIN dolu ON t1.period = dolu.period
+    ORDER BY t1.period
+    """
+
+    call = run_sql(
+        SqlToolRequest(inputs=("t1", "t2"), query=query, preserve_current_table=True),
+        tables={"t1": loans, "t2": decisions},
+    )
+
+    assert call.result.status is ExecutionStatus.OK, call.result.warnings_tr
+    assert [row["politika_faizi"] for row in call.verified.execution.rows] == [
+        47.5,  # January: no decision, December's carried in
+        45.0,
+        41.0,  # March: the later of two decisions
+        46.0,
+        46.0,
+        46.0,
+    ]

@@ -1205,10 +1205,29 @@ def _sql_outcome(
         result_arrow = pa.table(
             {col: [row.get(col) for row in result_rows] for col in execution.columns}
         )
-        try:
-            check = check_table_subset if request.subset_current_table else check_table_preserved
-            check(parent=loaded_artifact_to_arrow(active), result=result_arrow)
-        except TablePreservationError as exc:
+        # The table the result continues is the active one when it holds, and
+        # otherwise one of the query's own inputs. Measured live (2026-09-23):
+        # a URL follow-up extracted the TCMB rate page, which made that page's
+        # table active, then joined it onto the session's vehicle loan table
+        # -- keeping every loan row and column -- and was refused for "losing"
+        # the rate page's own date columns.
+        check = check_table_subset if request.subset_current_table else check_table_preserved
+        parent_table: LoadedArtifact | None = None
+        refusal: TablePreservationError | None = None
+        for candidate in (
+            active,
+            *(loaded for loaded in loaded_tables.values() if loaded.ref != active.ref),
+        ):
+            try:
+                check(parent=loaded_artifact_to_arrow(candidate), result=result_arrow)
+            except TablePreservationError as exc:
+                refusal = refusal or exc
+                continue
+            parent_table = candidate
+            break
+        if parent_table is None:
+            assert refusal is not None
+            exc = refusal
             total_ms = (time.perf_counter() - t_start) * 1000.0
             return ActionOutcome(
                 observation=_observation(
@@ -1232,11 +1251,11 @@ def _sql_outcome(
                 rows=result_rows,
                 query=request.query,
                 input_refs=request.inputs,
-                parent=active.ref,
+                parent=parent_table.ref,
                 inherited_evidence=(
-                    {**(active.evidence or {}), UNCERTAIN_INPUTS_KEY: uncertain_cells}
+                    {**(parent_table.evidence or {}), UNCERTAIN_INPUTS_KEY: uncertain_cells}
                     if uncertain_cells
-                    else active.evidence
+                    else parent_table.evidence
                 ),
             )
         except Exception as exc:

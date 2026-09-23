@@ -82,7 +82,8 @@ def check_table_preserved(
         raise TablePreservationError(
             "table_preservation_violated",
             f"Sonuç, önceki tablonun sütunlarını kaybetti: {sorted(missing_columns)}. "
-            "Kullanıcı sütun çıkarmak istiyorsa subset_current_table=true kullan.",
+            "Genişlettiğin tablonun tüm sütunlarını seç (ör. SELECT t1.*, ...); yalnız "
+            "kullanıcı açıkça sütun çıkarmak istiyorsa subset_current_table=true kullan.",
         )
 
     key = _key_column(parent.column_names)
@@ -101,7 +102,8 @@ def check_table_preserved(
             raise TablePreservationError(
                 "table_preservation_violated",
                 f"Sonuç, önceki tabloda var olan {key}={key_value!r} satırını kaybetti. "
-                "Kullanıcı satırları daraltmak istiyorsa subset_current_table=true kullan.",
+                "Genişlettiğin tablonun tüm satırlarını koru (ör. LEFT JOIN); yalnız "
+                "kullanıcı açıkça satırları daraltmak istiyorsa subset_current_table=true kullan.",
             )
         for column, parent_value in parent_row.items():
             if column not in result_row:

@@ -110,6 +110,11 @@ _ALLOWED_NODE_TYPES: frozenset[type[exp.Expression]] = frozenset(
         exp.Boolean,
         exp.DataType,
         exp.Window,
+        # `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` and
+        # `LAST_VALUE(x IGNORE NULLS)`: carrying a decision-dated rate (a
+        # policy rate page) forward to every month of a monthly table.
+        exp.WindowSpec,
+        exp.IgnoreNulls,
         exp.Paren,
         exp.Tuple,
         exp.Var,
@@ -166,6 +171,17 @@ _ALLOWED_FUNC_TYPES: frozenset[type[exp.Func]] = frozenset(
         exp.DateTrunc,
         exp.TimestampTrunc,
         exp.Extract,
+        # Month keys from a dated table (STRFTIME(CAST(tarih AS DATE),
+        # '%Y-%m')), the last decision of a month (ARG_MAX(rate, day)), and
+        # that value carried forward (LAST_VALUE ... IGNORE NULLS). All pure;
+        # measured live (2026-09-23): a TCMB rate page's decision dates could
+        # not be aligned to a monthly loan table without them.
+        exp.StrToTime,
+        exp.TimeToStr,
+        exp.ArgMax,
+        exp.ArgMin,
+        exp.LastValue,
+        exp.FirstValue,
     }
 )
 
