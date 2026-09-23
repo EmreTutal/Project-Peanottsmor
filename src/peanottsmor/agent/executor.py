@@ -1482,10 +1482,12 @@ def _session_id(runtime: ToolRuntime) -> str | None:
     return scope.session_id if scope is not None else None
 
 
-def _worker_exec(pipe, runner, arguments, repo_root, active, run_id, session_id=None):
+def _execute_job(runner, arguments, repo_root, active, run_id, session_id=None):
+    """Run one analytics job; `(True, call)` or `(False, exception)`, never raises."""
+
     try:
         # A spawned process starts with no context: the conversation's session
-        # layer (`catalog/session.py`) is re-entered explicitly.
+        # layer (`catalog/session.py`) is re-entered explicitly, per job.
         from contextlib import nullcontext
 
         from ..catalog.session import session_scope
@@ -1499,9 +1501,23 @@ def _worker_exec(pipe, runner, arguments, repo_root, active, run_id, session_id=
                 run_id=run_id,
                 store=None,  # Do not publish in worker
             )
-        pipe.send((True, call))
+        return True, call
     except Exception as exc:
+        return False, exc
+
+
+def _send_result(pipe, result) -> None:
+    try:
+        pipe.send(result)
+    except Exception as exc:  # e.g. a result that cannot be pickled
         pipe.send((False, exc))
+
+
+def _worker_exec(pipe, runner, arguments, repo_root, active, run_id, session_id=None):
+    """A cold, single-use worker: one job, then exit (the kill-switch path)."""
+
+    try:
+        _send_result(pipe, _execute_job(runner, arguments, repo_root, active, run_id, session_id))
     finally:
         try:
             pipe.close()
@@ -1509,18 +1525,39 @@ def _worker_exec(pipe, runner, arguments, repo_root, active, run_id, session_id=
             pass
 
 
-#: A spawned worker spends 8-10 s importing the tool stack (statsmodels alone
-#: ~4 s) before it runs anything, and that counted against the tool timeout.
-#: One standby worker is started ahead of the next call and has done its
-#: imports by the time a job arrives. It still runs exactly one job and exits,
-#: so isolation, the timeout and the result are what a cold spawn gives.
+#: A spawned worker spends ~10 s starting: importing the tool stack
+#: (statsmodels alone ~4 s) and reading the 63k-series catalog every
+#: verification needs. One warm worker is kept and reused: it runs jobs one
+#: after another and goes back to the idle slot after each result. It is
+#: never reused after a timeout, a crash or a lost result -- those terminate
+#: it exactly as before -- and a busy worker is never waited for.
+#: `PEANOTTSMOR_ANALYTICS_REUSE=0` makes every worker single-use again
+#: (TICKET-PERF-001); `PEANOTTSMOR_ANALYTICS_STANDBY=0` restores a cold spawn
+#: per call.
 STANDBY_ENV = "PEANOTTSMOR_ANALYTICS_STANDBY"
-_standby_lock = threading.Lock()
-_standby: tuple[Any, Any] | None = None  # (process, parent end of its pipe)
+REUSE_ENV = "PEANOTTSMOR_ANALYTICS_REUSE"
+#: Bounds whatever a long-lived worker might accumulate; one start is ~10 s.
+_MAX_JOBS_PER_WORKER = 50
+
+
+@dataclass
+class _WorkerHandle:
+    process: Any
+    conn: Any  # parent end of the worker's pipe
+    jobs: int = 0
+    reusable: bool = True  # False for a cold `_worker_exec`
+
+
+_idle_lock = threading.Lock()
+_idle: _WorkerHandle | None = None
 
 
 def _standby_enabled() -> bool:
     return os.getenv(STANDBY_ENV, "1") != "0"
+
+
+def _reuse_enabled() -> bool:
+    return os.getenv(REUSE_ENV, "1") != "0"
 
 
 def _catalog_fingerprint() -> tuple[tuple[str, int, int], ...]:
@@ -1535,13 +1572,12 @@ def _catalog_fingerprint() -> tuple[tuple[str, int, int], ...]:
     )
 
 
-def _standby_main(pipe) -> None:
-    """Import the tool stack and read the catalog, then run the one job sent over `pipe`.
+def _worker_loop(pipe) -> None:
+    """Import the tool stack and read the catalog, then run jobs until told to stop.
 
-    Every analytics verification reads the whole catalog (`verification/
-    series.py`'s `default_catalog`): 8-15 s cold. If its files changed while
-    the standby waited, the cache is dropped and the job reads them again, as
-    a cold worker would.
+    Before each job the catalog's files are checked: if they changed since the
+    catalog was read, the cache is dropped and the job reads them again, as a
+    cold worker would. `None` (or a closed pipe) ends the loop.
     """
 
     from .. import tools  # noqa: F401 - the import is the point
@@ -1553,17 +1589,21 @@ def _standby_main(pipe) -> None:
         default_catalog()
     except Exception:  # noqa: BLE001 - the job then loads it itself, as before
         fingerprint = None
-    try:
-        job = pipe.recv()
-    except (EOFError, OSError):
-        return  # the parent went away before sending anything
-    try:
-        stale = fingerprint is None or _catalog_fingerprint() != fingerprint
-    except Exception:  # noqa: BLE001
-        stale = True
-    if stale:
-        load_catalog.cache_clear()
-    _worker_exec(pipe, *job)
+    while True:
+        try:
+            job = pipe.recv()
+        except (EOFError, OSError):
+            return  # the parent went away
+        if job is None:
+            return
+        try:
+            current = _catalog_fingerprint()
+        except Exception:  # noqa: BLE001
+            current = None
+        if current is None or current != fingerprint:
+            load_catalog.cache_clear()
+        fingerprint = current
+        _send_result(pipe, _execute_job(*job))
 
 
 def _discard_worker(process, conn) -> None:
@@ -1576,52 +1616,91 @@ def _discard_worker(process, conn) -> None:
     process.join(timeout=1.0)
 
 
-def prime_analytics_standby() -> None:
-    """Start the standby worker now unless one is already waiting."""
+def _spawn_loop_worker() -> _WorkerHandle:
+    ctx = mp.get_context("spawn")
+    parent_conn, child_conn = ctx.Pipe()
+    # Daemon: it can never outlive this process. No analytics tool starts
+    # child processes of its own, which a daemon would not be allowed to.
+    process = ctx.Process(target=_worker_loop, args=(child_conn,), daemon=True)
+    process.start()
+    child_conn.close()
+    return _WorkerHandle(process, parent_conn)
 
-    global _standby
+
+def prime_analytics_standby() -> None:
+    """Start a warm worker now unless one is already idle."""
+
+    global _idle
     if not _standby_enabled():
         return
-    with _standby_lock:
-        if _standby is not None and _standby[0].is_alive():
+    with _idle_lock:
+        if _idle is not None and _idle.process.is_alive():
             return
-        ctx = mp.get_context("spawn")
-        parent_conn, child_conn = ctx.Pipe()
-        # Daemon: it can never outlive this process. No analytics tool starts
-        # child processes of its own, which a daemon would not be allowed to.
-        process = ctx.Process(target=_standby_main, args=(child_conn,), daemon=True)
-        process.start()
-        child_conn.close()
-        _standby = (process, parent_conn)
+        _idle = _spawn_loop_worker()
 
 
-def _start_worker(job: tuple[Any, ...]) -> tuple[Any, Any]:
-    """Hand `job` to the waiting standby, else cold-spawn a worker as before."""
+def _start_worker(job: tuple[Any, ...]) -> _WorkerHandle:
+    """Hand `job` to the idle warm worker, else start a worker for it."""
 
-    global _standby
-    taken = None
-    if _standby_enabled():
-        with _standby_lock:
-            taken, _standby = _standby, None
-    started = None
-    if taken is not None:
-        process, conn = taken
-        try:
-            if not process.is_alive():
-                raise BrokenPipeError
-            conn.send(job)
-            started = (process, conn)
-        except (OSError, ValueError):
-            _discard_worker(process, conn)
-    if started is None:
+    global _idle
+    if not _standby_enabled():
         ctx = mp.get_context("spawn")
         parent_conn, child_conn = ctx.Pipe()
         process = ctx.Process(target=_worker_exec, args=(child_conn, *job))
         process.start()
         child_conn.close()
-        started = (process, parent_conn)
+        return _WorkerHandle(process, parent_conn, reusable=False)
+    with _idle_lock:
+        taken, _idle = _idle, None
+    handle = None
+    if taken is not None:
+        try:
+            if not taken.process.is_alive():
+                raise BrokenPipeError
+            taken.conn.send(job)
+            handle = taken
+        except (OSError, ValueError):
+            _discard_worker(taken.process, taken.conn)
+    if handle is None:
+        handle = _spawn_loop_worker()
+        handle.conn.send(job)
+    handle.jobs += 1
+    if not _reuse_enabled():
+        prime_analytics_standby()  # single-use: the next one warms up meanwhile
+    return handle
+
+
+def _release_worker(handle: _WorkerHandle, *, healthy: bool) -> None:
+    """After a result: keep a healthy worker idle for the next job, else retire it."""
+
+    global _idle
+    keep = (
+        healthy
+        and handle.reusable
+        and _reuse_enabled()
+        and _standby_enabled()
+        and handle.jobs < _MAX_JOBS_PER_WORKER
+        and handle.process.is_alive()
+    )
+    if keep:
+        with _idle_lock:
+            if _idle is None:
+                _idle = handle
+                return
+    if handle.reusable and handle.process.is_alive():
+        try:
+            handle.conn.send(None)
+        except Exception:
+            pass
+    try:
+        handle.conn.close()
+    except Exception:
+        pass
+    handle.process.join(timeout=1.0)
+    if handle.process.is_alive():
+        handle.process.terminate()
+        handle.process.join(timeout=1.0)
     prime_analytics_standby()
-    return started
 
 
 def _analytics_outcome(
@@ -1653,9 +1732,10 @@ def _analytics_outcome(
 
     runner = TOOL_REGISTRY[action.action].handler
 
-    p, parent_conn = _start_worker(
+    worker = _start_worker(
         (runner, action.arguments, runtime.repo_root, active, run_id, _session_id(runtime))
     )
+    p, parent_conn = worker.process, worker.conn
 
     t_deadline = time.monotonic() + timeout_sec
     has_data = False
@@ -1683,6 +1763,7 @@ def _analytics_outcome(
             parent_conn.close()
         except Exception:
             pass
+        prime_analytics_standby()  # a replacement warms up for the next step
         total_ms = (time.perf_counter() - t_start) * 1000.0
         if is_timeout:
             return ActionOutcome(
@@ -1718,17 +1799,14 @@ def _analytics_outcome(
                 active=active,
             )
 
+    healthy = True
     try:
         success, call = parent_conn.recv()
     except Exception as exc:
         success = False
         call = exc
-    finally:
-        try:
-            parent_conn.close()
-        except Exception:
-            pass
-    p.join(timeout=1.0)
+        healthy = False
+    _release_worker(worker, healthy=healthy)
 
     t_exec_end = time.perf_counter()
     executed_ms = (t_exec_end - t_start) * 1000.0
