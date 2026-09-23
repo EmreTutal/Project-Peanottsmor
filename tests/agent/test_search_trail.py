@@ -185,6 +185,73 @@ def test_a_planner_timeout_does_not_blame_the_catalog_search() -> None:
     assert outcome.error_code == "planner_timeout"
     assert outcome.answer_tr == explain_refusal("planner_timeout")
 
+
+def _ambiguous_npl_search() -> AgentObservation:
+    return _obs(
+        "catalog",
+        summary={
+            "operation": "search",
+            "verdict": "ambiguous",
+            "tanim_farki": True,
+            "results": [
+                _candidate("finturk.credits.npl", "Il bazinda takipteki alacaklar"),
+                _candidate("finturk.branches.population", "Il bazinda subeye dusen nufus"),
+            ],
+        },
+    )
+
+
+def test_a_refused_read_of_a_candidate_does_not_ask_which_one_was_meant() -> None:
+    trail = search_trail_tr(
+        [
+            _ambiguous_npl_search(),
+            _obs(
+                "lakehouse",
+                step_index=2,
+                error_code="panel_requires_entity",
+                summary={"istenen_seriler": ["finturk.credits.npl"]},
+            ),
+        ]
+    )
+
+    assert trail is None
+
+
+def test_a_refused_read_of_something_else_still_offers_the_candidates() -> None:
+    trail = search_trail_tr(
+        [
+            _ambiguous_npl_search(),
+            _obs(
+                "lakehouse",
+                step_index=2,
+                error_code="data_out_of_range",
+                summary={"istenen_seriler": ["bddk.total_credit.weekly"]},
+            ),
+        ]
+    )
+
+    assert trail is not None and "Hangisini kastettiğinizi" in trail
+
+
+def test_a_refused_lakehouse_read_records_the_ids_it_asked_for() -> None:
+    from peanottsmor.agent.contracts import ToolAgentAction
+
+    action = ToolAgentAction(
+        action="lakehouse",
+        thought_tr="t",
+        goal_tr="g",
+        planned_step_id="s2",
+        outputs_for=("d1",),
+        arguments={"series_ids": ["finturk.credits.npl"], "start_month": "2024-01", "end_month": "2025-12"},
+    )
+    refused = _obs("lakehouse", error_code="panel_requires_entity")
+
+    tracked = loop_module._track_series_choice(
+        action, refused, catalog_exact_ids=set(), catalog_shown={}
+    )
+
+    assert tracked.summary["istenen_seriler"] == ["finturk.credits.npl"]
+
 # --- Döngü: aramadan dönen "veri yok" kararı --------------------------------
 
 def _stop(reason: str = "no_matching_data") -> StopAgentAction:
