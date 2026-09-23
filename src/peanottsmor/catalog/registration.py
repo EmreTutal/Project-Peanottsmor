@@ -572,6 +572,9 @@ def admit_acquired_series(
             bindings = load_bindings(repo_root)
             if registration.dataset_id not in datasets or registration.series_id not in bindings:
                 raise CatalogError("Acquired dataset veya binding yayından sonra görünmüyor")
+            # The registry pins files on first use; pin the new one now, so a
+            # missing or mis-hashed file rolls the publication back.
+            datasets[registration.dataset_id]
             registered = next(
                 (item for item in refreshed if item.series_id == registration.series_id), None
             )
@@ -777,6 +780,8 @@ def admit_acquired_series_batch(
                     raise CatalogError(
                         f"Dataset missing after batch publication: {registration.dataset_id}"
                     )
+                # Pinned now (present, checksum, hash) so a bad file rolls back.
+                datasets[registration.dataset_id]
                 if registration.series_id not in bindings:
                     raise CatalogError(
                         f"Binding missing after batch publication: {registration.series_id}"

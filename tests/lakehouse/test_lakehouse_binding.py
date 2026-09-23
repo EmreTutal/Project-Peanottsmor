@@ -110,8 +110,11 @@ class TheDatasetRegistryTests(unittest.TestCase):
         temp_root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="lake_", dir=temp_root) as name:
             tmp = Path(name)
-            relatives = ["data/catalog/datasets.csv"] + [
-                snapshot.relative_path for snapshot in self.datasets.values()
+            # Files are pinned on first use, so the registry and the one file
+            # this test reads are all a copy needs.
+            relatives = [
+                "data/catalog/datasets.csv",
+                self.datasets["day1.p0_monthly"].relative_path,
             ]
             for relative in relatives:
                 (tmp / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -119,6 +122,32 @@ class TheDatasetRegistryTests(unittest.TestCase):
             copied = load_datasets(tmp)["day1.p0_monthly"]
             self.assertEqual(
                 copied.snapshot_id, self.datasets["day1.p0_monthly"].snapshot_id
+            )
+
+    def test_a_missing_file_fails_its_own_dataset_not_the_registry(self) -> None:
+        temp_root = ROOT / "runtime" / "tmp"
+        temp_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="lake_missing_", dir=temp_root) as name:
+            tmp = Path(name)
+            present = self.datasets["day1.p0_monthly"].relative_path
+            for relative in ("data/catalog/datasets.csv", present):
+                (tmp / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / relative, tmp / relative)
+
+            registry = load_datasets(tmp)
+            absent = next(
+                dataset_id
+                for dataset_id in registry
+                if not (tmp / self.datasets[dataset_id].relative_path).is_file()
+            )
+
+            self.assertIn(absent, registry)
+            with self.assertRaises(LakehouseError) as caught:
+                registry[absent]
+            self.assertEqual(caught.exception.error_code, "data_precondition_failed")
+            self.assertEqual(
+                registry["day1.p0_monthly"].snapshot_id,
+                self.datasets["day1.p0_monthly"].snapshot_id,
             )
 
 

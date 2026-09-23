@@ -14,9 +14,11 @@ The package already ships reviewed hashes; we read those.
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 from ..contracts import DatasetKind, DatasetSnapshot, Frequency, PeriodEncoding
 from ..normalization.silver_io import TableReadError, read_table_rows
@@ -134,15 +136,73 @@ def _coverage(repo_root: Path, snapshot: DatasetSnapshot) -> tuple[str | None, s
     return (periods[0], periods[-1]) if periods else (None, None)
 
 
-@lru_cache(maxsize=8)
-def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
-    """Every registered dataset, hashed at load time.
+class DatasetRegistry(Mapping[str, DatasetSnapshot]):
+    """Every registered dataset; each file pinned when it is first used.
+
+    The registry rows are read and validated up front, so a malformed entry
+    still fails the load. The file itself -- present, matching its package's
+    checksum, hashed, its coverage read -- is pinned on first access and kept
+    for the life of the registry. Pinning all ~41k acquired files up front
+    made every process's first `lakehouse` call take minutes while it read
+    one series; now it reads the files it uses. Nothing is left out: every
+    registered id is here, and iterating `values()`/`items()` pins them all.
+    """
+
+    def __init__(self, repo_root: Path, entries: dict[str, dict[str, object]]) -> None:
+        self._repo_root = repo_root
+        self._entries = entries
+        self._pinned: dict[str, DatasetSnapshot] = {}
+        self._lock = Lock()
+
+    def __getitem__(self, dataset_id: str) -> DatasetSnapshot:
+        with self._lock:
+            snapshot = self._pinned.get(dataset_id)
+            if snapshot is None:
+                snapshot = _pin(self._repo_root, self._entries[dataset_id])
+                self._pinned[dataset_id] = snapshot
+            return snapshot
+
+    def __contains__(self, dataset_id: object) -> bool:
+        return dataset_id in self._entries
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
+def _pin(repo_root: Path, fields: dict[str, object]) -> DatasetSnapshot:
+    """The registry entry bound to the bytes on disk now.
 
     The hash is taken here rather than declared in `datasets.csv`, so a file
     edited without regenerating the registry produces a different snapshot id
     instead of quietly keeping the old one.
     """
 
+    dataset_id = str(fields["dataset_id"])
+    relative = str(fields["relative_path"])
+    if not (repo_root / relative).is_file():
+        raise LakehouseError(
+            "data_precondition_failed", f"{dataset_id}: dosya yok ({relative})"
+        )
+    _verify_integrity(repo_root, relative)
+    snapshot = DatasetSnapshot.model_validate(
+        {**fields, "sha256": file_sha256(repo_root / relative)}
+    )
+    start, end = _coverage(repo_root, snapshot)
+    return snapshot.model_copy(update={"coverage_start": start, "coverage_end": end})
+
+
+def load_datasets(repo_root: Path) -> DatasetRegistry:
+    """Every registered dataset. One registry per resolved root, so `Path('.')`
+    and its absolute spelling share the files already pinned."""
+
+    return _load_registry(repo_root.resolve())
+
+
+@lru_cache(maxsize=8)
+def _load_registry(repo_root: Path) -> DatasetRegistry:
     path = repo_root / DATASETS_RELATIVE
     if not path.is_file():
         raise LakehouseError(
@@ -157,22 +217,17 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
     if DATASETS_NAME in acquired:
         paths.append(acquired[DATASETS_NAME])
 
-    snapshots: dict[str, DatasetSnapshot] = {}
+    entries: dict[str, dict[str, object]] = {}
     rows = [row for registry_path in paths for row in _strip_comments(registry_path)]
     for row in rows:
         dataset_id = (row.get("dataset_id") or "").strip()
         if not dataset_id:
             continue
-        if dataset_id in snapshots:
+        if dataset_id in entries:
             raise LakehouseError(
                 "data_precondition_failed", f"{dataset_id}: birden fazla dataset kaydı var"
             )
         relative = (row.get("relative_path") or "").strip()
-        if not (repo_root / relative).is_file():
-            raise LakehouseError(
-                "data_precondition_failed", f"{dataset_id}: dosya yok ({relative})"
-            )
-        _verify_integrity(repo_root, relative)
 
         try:
             kind = DatasetKind((row.get("kind") or "").strip())
@@ -190,33 +245,32 @@ def load_datasets(repo_root: Path) -> dict[str, DatasetSnapshot]:
                 f"{dataset_id}: panel olarak kayitli ama entity_column bos",
             )
 
-        snapshot = DatasetSnapshot(
-            dataset_id=dataset_id,
-            relative_path=relative,
-            kind=kind,
-            period_encoding=encoding,
-            period_columns=tuple(
+        entries[dataset_id] = {
+            "dataset_id": dataset_id,
+            "relative_path": relative,
+            "kind": kind,
+            "period_encoding": encoding,
+            "period_columns": tuple(
                 part.strip()
                 for part in (row.get("period_columns") or "").split("|")
                 if part.strip()
             ),
-            period_grain=grain,
-            entity_column=entity_column,
-            aggregate_entities=tuple(
+            "period_grain": grain,
+            "entity_column": entity_column,
+            "aggregate_entities": tuple(
                 part.strip()
                 for part in (row.get("aggregate_entities") or "").split("|")
                 if part.strip()
             ),
-            sha256=file_sha256(repo_root / relative),
-        )
-        start, end = _coverage(repo_root, snapshot)
-        snapshots[dataset_id] = snapshot.model_copy(
-            update={"coverage_start": start, "coverage_end": end}
-        )
+        }
 
-    if not snapshots:
+    if not entries:
         raise LakehouseError("data_precondition_failed", "Veri kumesi kaydi bos")
-    return snapshots
+    return DatasetRegistry(repo_root, entries)
+
+
+#: Callers clear the cache after publishing a bundle (`catalog/registration.py`).
+load_datasets.cache_clear = _load_registry.cache_clear  # type: ignore[attr-defined]
 
 
 def read_dataset(repo_root: Path, snapshot: DatasetSnapshot) -> DatasetRows:
