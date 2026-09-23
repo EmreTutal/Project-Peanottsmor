@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
@@ -31,12 +32,21 @@ from peanottsmor.contracts import (
     ActiveArtifactRef,
     AnswerResponse,
     ApprovalRequest,
+    ArtifactRef,
     ExecutionStatus,
     UserDecision,
 )
 from peanottsmor.evidence.dashboard import build_dashboard_html, dashboard_entries
+from peanottsmor.tools.upload import (
+    ACCEPTED_EXTENSIONS,
+    MAX_UPLOAD_BYTES,
+    MAX_UPLOADS_PER_SESSION,
+    UploadError,
+    ingest_upload,
+)
 from peanottsmor.tools.visualize import VEGA_LITE_MEDIA_TYPE
 from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_block
+from peanottsmor.ui.answer_origin import answer_box_html, answer_origins, split_answer
 
 
 QUESTION_WIDGET_KEY = "agent_question_input"
@@ -230,24 +240,40 @@ def _render_assistant_message(st, text: str) -> None:
         st.markdown(text)
 
 
-def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
+def _render_answer(
+    st, settings: Settings, answer: AnswerResponse, transcript: list[dict[str, object]] = ()
+) -> None:
     # A reply and a refusal are both the assistant talking, not a system
     # alert: rendered as a chat message, never as a coloured status box.
     if answer.conversational:
         _render_assistant_message(st, answer.answer_tr)
         return
+    # The answer to the question first, on its own; scope lines, row
+    # listings, tables, charts and downloads follow under their own heading.
+    primary, rest = split_answer(answer.answer_tr, list(transcript))
     if answer.status is ExecutionStatus.OK:
-        st.success(answer.answer_tr)
+        # Green, blue or orange by where the data came from (catalog, web,
+        # uploaded file), with one small icon per origin in the corner.
+        origins = answer_origins(answer.sources, list(transcript))
+        st.markdown(answer_box_html(primary, origins), unsafe_allow_html=True)
     elif answer.status is ExecutionStatus.ERROR:
-        st.error(answer.answer_tr)
+        st.error(primary)
     else:
-        _render_assistant_message(st, answer.answer_tr)
+        _render_assistant_message(st, primary)
 
     for warning in answer.warnings_tr:
         st.warning(warning)
 
-    _render_table(st, settings, answer)
-    _render_downloads_and_presentations(st, settings, answer)
+    has_table = any(item.kind == "table" for item in answer.artifacts)
+    has_presentation = any(item.kind in ("chart", "report") for item in answer.artifacts)
+    if rest or has_table or has_presentation:
+        st.divider()
+        st.markdown("##### Ayrıntılar")
+        if rest:
+            with st.expander("Ara sonuçlar ve kapsam", expanded=False):
+                st.markdown(rest)
+        _render_table(st, settings, answer)
+        _render_downloads_and_presentations(st, settings, answer)
 
     if answer.sources or answer.artifacts or answer.error_code:
         label = "Kaynak ve kanıt" if answer.sources or answer.artifacts else "Teknik ayrıntı"
@@ -281,6 +307,106 @@ def _conversation(st) -> AgentConversationState:
     return AgentConversationState(conversation_id=_session_id(st))
 
 
+UPLOADS_KEY = "agent_uploads"
+
+
+def _uploaded_documents(session_state) -> list[ArtifactRef]:
+    return [
+        ArtifactRef.model_validate(item["document"])
+        for item in session_state.get(UPLOADS_KEY, [])
+    ]
+
+
+def _render_uploads(st, settings: Settings) -> None:
+    """Sidebar: files the user hands the agent before asking.
+
+    Each file is ingested once, when it is dropped (keyed by its hash, so a
+    rerun does not re-publish it). A CSV also becomes the active table, so
+    the next question starts on it without a model turn.
+    """
+
+    uploads: list[dict[str, object]] = st.session_state.setdefault(UPLOADS_KEY, [])
+    with st.sidebar:
+        st.subheader("Dosya yükle")
+        st.caption(
+            f"PDF, CSV, XLSX veya görsel; dosya başına en çok {MAX_UPLOAD_BYTES // (1024 * 1024)} MB, "
+            f"oturumda en çok {MAX_UPLOADS_PER_SESSION} dosya. CSV doğrudan çalışma tablosu olur; "
+            "diğerleri doc1, doc2… olarak belge kalır."
+        )
+        files = st.file_uploader(
+            "Dosyalar",
+            type=list(ACCEPTED_EXTENSIONS),
+            accept_multiple_files=True,
+            label_visibility="collapsed",
+        )
+        known = {str(item["sha256"]) for item in uploads}
+        for file in files or ():
+            content = file.getvalue()
+            digest = hashlib.sha256(content).hexdigest()
+            if digest in known:
+                continue
+            if len(uploads) >= MAX_UPLOADS_PER_SESSION:
+                st.warning("Oturum dosya sınırına ulaşıldı; yeni analiz başlatıp tekrar yükleyin.")
+                break
+            upload_run_id = f"agent_upload_{uuid.uuid4().hex}"
+            try:
+                # The same session area, OCR engine and store a run uses: the
+                # run reads the upload from there, and "Yeni analiz" deletes it
+                # with the rest of the session's data.
+                with session_scope(settings.repo_root, _session_id(st)):
+                    runtime = build_tool_runtime(settings, run_id=upload_run_id)
+                    with st.spinner(f"{file.name} hazırlanıyor…"):
+                        result = ingest_upload(
+                            name=file.name,
+                            content=content,
+                            store=runtime.artifact_store,
+                            run_id=upload_run_id,
+                            document_ref_name=f"doc{len(uploads) + 1}",
+                            ocr_engine=runtime.ocr_engine,
+                        )
+            except UploadError as exc:
+                st.error(f"{file.name}: {exc.message_tr}")
+                continue
+            known.add(digest)
+            uploads.append(
+                {
+                    "name": result.name,
+                    "sha256": result.sha256,
+                    "kind": result.kind,
+                    "document": result.document.model_dump(mode="json"),
+                    "table": result.table.model_dump(mode="json") if result.table else None,
+                    "summary": result.summary,
+                    "warnings_tr": list(result.warnings_tr),
+                }
+            )
+            if result.table is not None:
+                # The next question starts on the uploaded CSV.
+                st.session_state[CONVERSATION_KEY] = _conversation(st).model_copy(
+                    update={
+                        "active_artifact": ActiveArtifactRef(
+                            artifact_id=result.table.artifact_id, version=result.table.version
+                        )
+                    }
+                ).model_dump(mode="json")
+        if uploads:
+            st.markdown("**Yüklenen dosyalar**")
+            for index, item in enumerate(uploads, start=1):
+                summary = item["summary"]
+                bits = [f"`doc{index}` {item['name']}", str(item["kind"])]
+                if summary.get("tables"):
+                    bits.append(f"{summary['tables']} tablo")
+                if summary.get("rows"):
+                    bits.append(f"{summary['rows']} satır → aktif tablo")
+                if summary.get("page_count") or summary.get("pages"):
+                    bits.append(f"{summary.get('page_count') or summary.get('pages')} sayfa")
+                st.write(" · ".join(bits))
+                for warning in item["warnings_tr"]:
+                    st.caption(f"⚠️ {warning}")
+            if st.button("Dosyaları kaldır", use_container_width=True):
+                _clear_analysis(st, settings)
+                st.rerun()
+
+
 def _sweep_expired_sessions_once(st, settings: Settings) -> None:
     """Abandoned tabs never say goodbye; their session data expires instead."""
 
@@ -305,6 +431,7 @@ def _clear_analysis(st, settings: Settings) -> None:
         "agent_last_result",
         PENDING_INGESTION_KEY,
         QUESTION_WIDGET_KEY,
+        UPLOADS_KEY,
     ):
         st.session_state.pop(key, None)
 
@@ -344,6 +471,7 @@ def _run_with_progress(
             approval_decision=approval_decision,
             narrator=narrator,
             conversation=conversation,
+            initial_documents=_uploaded_documents(st.session_state),
         )
     finally:
         if not reached_done:
@@ -395,7 +523,9 @@ def _render_history(st, settings: Settings) -> None:
     for item in recent:
         with st.chat_message("user"):
             st.markdown(str(item["question"]))
-        _render_answer(st, settings, AnswerResponse.model_validate(item["answer"]))
+        _render_answer(
+            st, settings, AnswerResponse.model_validate(item["answer"]), list(item["transcript"])
+        )
         _render_transcript(st, list(item["transcript"]))
 
 
@@ -427,7 +557,7 @@ def _run_turn(
             conversation=conversation,
         )
     transcript = _store_agent_result(st, result, question)
-    _render_answer(st, settings, result.answer)
+    _render_answer(st, settings, result.answer, transcript)
     _render_transcript(st, transcript)
 
 
@@ -528,6 +658,7 @@ def main() -> None:
         st.error(str(exc))
         return
 
+    _render_uploads(st, settings)
     _render_agent(st, settings)
 
 

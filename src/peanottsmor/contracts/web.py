@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import AnyUrl, BaseModel, ConfigDict, Field, HttpUrl, UrlConstraints, model_validator
 
 from .common import MeasureType
 from .mvp import ArtifactRef
@@ -112,7 +112,9 @@ class SearchCandidateRecord(BaseModel):
 class SourceLocation(BaseModel):
     """Stable location of extracted bytes or a value inside them.
 
-    ``url`` is the final fetched URL. ``sha256`` is the raw content hash.
+    ``url`` is the final fetched URL, or ``upload://<sha256>/<name>`` for a
+    file the user handed over in the UI (`tools/upload.py`); no other scheme
+    is accepted. ``sha256`` is the raw content hash.
     ``fetched_at`` is fetch time. ``extraction_method`` names the parser.
     ``page`` / ``sheet`` / ``cell`` / ``region`` stay; ``locator`` is the
     optional HTML/PDF text anchor. Old payloads without ``locator`` still
@@ -121,7 +123,7 @@ class SourceLocation(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    url: HttpUrl
+    url: Annotated[AnyUrl, UrlConstraints(allowed_schemes=["http", "https", "upload"])]
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     fetched_at: datetime
     page: int | None = Field(default=None, ge=1)

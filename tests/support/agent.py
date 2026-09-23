@@ -88,6 +88,10 @@ def synthesize_plan_for_actions(actions: list[AgentAction]) -> PlanAgentAction |
                     kind = "evidence"
                 elif act.action == "visualize":
                     kind = "chart"
+                elif act.action == "sql" and not act.arguments.get("preserve_current_table"):
+                    # A plain `sql` returns a verified sentence, never a table
+                    # (`plan_validation.validate_plan_step` rule 5).
+                    kind = "summary"
                 else:
                     kind = "table"
                 deliverables.append(

@@ -41,8 +41,12 @@ def validate_analysis_plan(
     plan: AnalysisPlan,
     *,
     has_active_table: bool = False,
+    has_documents: bool = False,
 ) -> tuple[bool, str | None]:
     """Deterministically check if an AnalysisPlan is valid.
+
+    ``has_documents``: a document the user uploaded is already held, so a
+    `document` step counts as the plan's data step.
 
     Returns (True, None) if valid, or (False, error_message_tr) if invalid.
     """
@@ -90,16 +94,16 @@ def validate_analysis_plan(
 
     # 3. Data dependency verification if no active table exists.
     if not has_active_table:
-        data_steps = [
-            s
-            for s in plan.steps
-            if s.tool in ("lakehouse", "web_url", "ingest_series")
-        ]
+        data_tools = ("lakehouse", "web_url", "ingest_series") + (
+            ("document",) if has_documents else ()
+        )
+        data_steps = [s for s in plan.steps if s.tool in data_tools]
         if not data_steps:
             return (
                 False,
                 "Aktif tablo yokken planın en az bir veri getirme adımı "
-                "(lakehouse, web_url veya ingest_series) olmalıdır.",
+                + ("(lakehouse, web_url, ingest_series veya yüklenen belge için document) olmalıdır."
+                   if has_documents else "(lakehouse, web_url veya ingest_series) olmalıdır."),
             )
 
     return True, None
@@ -198,6 +202,27 @@ def validate_plan_step(
                     False,
                     f"Aksiyon {action.action!r}, {deliv.kind!r} türünde teslim üretemez ({deliv_id!r}). "
                     f"Desteklenen teslim türleri: {sorted(allowed_produces)}.",
+                )
+            # 5. A plain `sql` query (preserve_current_table false) returns a
+            # verified sentence and publishes no table, so a `table`
+            # deliverable bound to it can never verify. Measured live
+            # (2026-09-23, uploaded CSV): the model found the right maximum,
+            # bound it to kind=table, had every `answer` refused, and the run
+            # ended as `execution_failed` -- "a problem on our side" -- with
+            # the correct number already on screen. Refusing here costs one
+            # turn and names the two ways out.
+            if (
+                action.action == "sql"
+                and deliv.kind == "table"
+                and not action.arguments.get("preserve_current_table")
+            ):
+                return (
+                    False,
+                    f"sql adımı preserve_current_table=false iken tablo yayımlamaz, yalnız "
+                    f"doğrulanmış bir özet cümlesi döndürür; bu yüzden {deliv_id!r} "
+                    "(kind=table) bu sorguyla doğrulanamaz. Ya revise_plan ile bu teslimi "
+                    "kind=summary yap, ya da sorgu mevcut tabloya sütun/satır ekliyorsa "
+                    "preserve_current_table=true gönder.",
                 )
 
     return True, None
