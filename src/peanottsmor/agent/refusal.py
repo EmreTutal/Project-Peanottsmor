@@ -446,6 +446,12 @@ EXPLANATIONS: dict[str, str] = {
         "satır veya sütunlardan birini kaybetti ya da değiştirdi, bu yüzden "
         "sonucu aktif tablo yapmadım. Önceki tablo değişmeden kalıyor."
     ),
+    "table_subset_violated": (
+        "Çalışma tablosunu daraltması istenen sorgu, önceki tabloda olmayan bir "
+        "sütun, satır ya da değişmiş bir değer üretti, bu yüzden sonucu aktif "
+        "tablo yapmadım. Daraltılmış tablo yalnız önceki tablonun hücrelerinden "
+        "oluşabilir; önceki tablo değişmeden kalıyor."
+    ),
     "claim_rendering_blocked": (
         "Hesap tamamlandı ama sonucun bağımsız doğrulaması geçmedi, bu yüzden "
         "sayıları göstermiyorum. Doğrulamayı geçmemiş bir sonucu sunmak, bu "

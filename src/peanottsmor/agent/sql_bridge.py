@@ -81,7 +81,8 @@ def check_table_preserved(
     if missing_columns:
         raise TablePreservationError(
             "table_preservation_violated",
-            f"Sonuç, önceki tablonun sütunlarını kaybetti: {sorted(missing_columns)}.",
+            f"Sonuç, önceki tablonun sütunlarını kaybetti: {sorted(missing_columns)}. "
+            "Kullanıcı sütun çıkarmak istiyorsa subset_current_table=true kullan.",
         )
 
     key = _key_column(parent.column_names)
@@ -99,7 +100,8 @@ def check_table_preserved(
         if result_row is None:
             raise TablePreservationError(
                 "table_preservation_violated",
-                f"Sonuç, önceki tabloda var olan {key}={key_value!r} satırını kaybetti.",
+                f"Sonuç, önceki tabloda var olan {key}={key_value!r} satırını kaybetti. "
+                "Kullanıcı satırları daraltmak istiyorsa subset_current_table=true kullan.",
             )
         for column, parent_value in parent_row.items():
             if column not in result_row:
@@ -109,6 +111,49 @@ def check_table_preserved(
                     "table_preservation_violated",
                     f"Sonuç, {key}={key_value!r} satırında önceden yayımlanmış "
                     f"{column!r} değerini değiştirdi.",
+                )
+
+
+def check_table_subset(*, parent: pa.Table, result: pa.Table) -> None:
+    """Refuse a `subset_current_table=True` SQL result that is not a plain
+    subset of the parent: a column the parent did not have, the period key
+    dropped, a row the parent did not have, or any value changed.
+
+    Every cell of an accepted result is a cell the parent already published,
+    so dropping a column or keeping a few months never weakens what the
+    table's numbers rest on.
+    """
+
+    extra_columns = set(result.column_names) - set(parent.column_names)
+    if extra_columns:
+        raise TablePreservationError(
+            "table_subset_violated",
+            f"Alt küme sonucu önceki tabloda olmayan sütunlar içeriyor: {sorted(extra_columns)}. "
+            "Yeni sütun eklemek için preserve_current_table=true kullan.",
+        )
+    key = _key_column(parent.column_names)
+    if key is not None and key not in result.column_names:
+        raise TablePreservationError(
+            "table_subset_violated",
+            f"Alt küme sonucu dönem sütununu ({key!r}) korumalı.",
+        )
+    if key is None:
+        return
+    parent_by_key = {row[key]: row for row in parent.to_pylist()}
+    for result_row in result.to_pylist():
+        key_value = result_row[key]
+        parent_row = parent_by_key.get(key_value)
+        if parent_row is None:
+            raise TablePreservationError(
+                "table_subset_violated",
+                f"Alt küme sonucu önceki tabloda olmayan {key}={key_value!r} satırını içeriyor.",
+            )
+        for column, value in result_row.items():
+            if value != parent_row.get(column):
+                raise TablePreservationError(
+                    "table_subset_violated",
+                    f"Alt küme sonucu {key}={key_value!r} satırında {column!r} değerini değiştirdi; "
+                    "alt küme yalnız sütun seçer ve satır filtreler.",
                 )
 
 

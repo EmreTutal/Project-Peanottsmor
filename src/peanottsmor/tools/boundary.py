@@ -209,6 +209,7 @@ _STATUS_BY_ERROR_CODE: dict[str, ExecutionStatus] = {
     "sql_output_too_large": ExecutionStatus.INVALID,
     "sql_execution_failed": ExecutionStatus.ERROR,
     "table_preservation_violated": ExecutionStatus.INVALID,
+    "table_subset_violated": ExecutionStatus.INVALID,
     "timeout": ExecutionStatus.ERROR,
     # Web boundary: caller-policy refusals.
     "url_invalid": ExecutionStatus.INVALID,

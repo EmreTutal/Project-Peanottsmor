@@ -215,6 +215,7 @@ def validate_plan_step(
                 action.action == "sql"
                 and deliv.kind == "table"
                 and not action.arguments.get("preserve_current_table")
+                and not action.arguments.get("subset_current_table")
             ):
                 return (
                     False,
@@ -222,7 +223,8 @@ def validate_plan_step(
                     f"doğrulanmış bir özet cümlesi döndürür; bu yüzden {deliv_id!r} "
                     "(kind=table) bu sorguyla doğrulanamaz. Ya revise_plan ile bu teslimi "
                     "kind=summary yap, ya da sorgu mevcut tabloya sütun/satır ekliyorsa "
-                    "preserve_current_table=true gönder.",
+                    "preserve_current_table=true, tablodan sütun/satır çıkarıyorsa "
+                    "subset_current_table=true gönder.",
                 )
 
     return True, None

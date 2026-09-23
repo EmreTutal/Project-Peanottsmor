@@ -664,3 +664,144 @@ def test_wide_sql_result_keeps_a_summary_with_a_shorter_stated_preview() -> None
     assert call.result.summary["row_count"] == 3
     assert call.result.summary["preview_rows_shown"] < 3
     assert len(call.result.summary["preview"]) == call.result.summary["preview_rows_shown"]
+
+
+# =============================================================================
+# subset_current_table: narrowing the working table
+# =============================================================================
+
+
+class _FetchThenSubset:
+    """Fetches two series, then narrows the table with one `sql` subset query."""
+
+    def __init__(self, fetch: ToolAgentAction, query: str) -> None:
+        self._fetch = fetch
+        self._query = query
+        self._stage = 0
+
+    def plan(self, **kwargs: object):
+        self._stage += 1
+        if self._stage == 1:
+            plan = AnalysisPlan(
+                question_summary_tr="Tabloyu daralt",
+                deliverables=(
+                    DeliverableSpec(id="ham_tablo", description_tr="Ham tablo", kind="table"),
+                    DeliverableSpec(id="dar_tablo", description_tr="Daraltılmış tablo", kind="table"),
+                ),
+                steps=(
+                    PlannedStep(id="s1", tool="lakehouse", purpose_tr="Getir", outputs_for=("ham_tablo",)),
+                    PlannedStep(id="s2", tool="sql", purpose_tr="Daralt", outputs_for=("dar_tablo",)),
+                ),
+            )
+            return PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan)
+        if self._stage == 2:
+            return self._fetch
+        if self._stage == 3:
+            observations = kwargs.get("observations", ())
+            ref = next(o for o in observations if o.action == "lakehouse").table_ref
+            return ToolAgentAction(
+                action="sql",
+                thought_tr="Tabloyu daraltıyorum",
+                goal_tr="Daralt",
+                planned_step_id="s2",
+                outputs_for=("dar_tablo",),
+                arguments={
+                    "inputs": [ref],
+                    "query": self._query.format(ref=ref),
+                    "subset_current_table": True,
+                },
+            )
+        if self._stage == 4:
+            return AnswerAgentAction(thought_tr="Bitti", goal_tr="Cevapla")
+        return StopAgentAction(thought_tr="Dur", goal_tr="Dur", reason_code="missing_context")
+
+
+def _two_series_fetch() -> ToolAgentAction:
+    return ToolAgentAction(
+        action="lakehouse",
+        thought_tr="Tabloyu getiriyorum",
+        goal_tr="Ham tablo",
+        planned_step_id="s1",
+        outputs_for=("ham_tablo",),
+        arguments={
+            "series_ids": [NPL, TOTAL_CREDIT],
+            "start_month": "2021-01",
+            "end_month": "2021-06",
+        },
+    )
+
+
+def test_a_subset_query_drops_a_column_and_filters_rows_into_the_working_table(
+    tmp_path: Path,
+) -> None:
+    # Measured live (demo chain, 2026-09-23): "pay sütununu kaldır" had no
+    # way to publish a narrower table -- preserve_current_table refused the
+    # dropped column and a plain query publishes no table at all.
+    runtime = make_runtime(tmp_path)
+    result = run_agent(
+        "yalnız npl kalsın, Mart-Haziran",
+        planner=_FetchThenSubset(
+            _two_series_fetch(),
+            f"SELECT period, {NPL_COL} FROM {{ref}} WHERE period >= '2021-03'",
+        ),
+        runtime=runtime,
+        budget=AgentBudget(),
+    )
+
+    sql_obs = next(o for o in result.transcript if o.action == "sql")
+    assert sql_obs.status is ExecutionStatus.OK
+    assert sql_obs.table_ref is not None
+    assert result.answer.status is ExecutionStatus.OK
+    table = [a for a in result.answer.artifacts if a.kind == "table"][-1]
+    latest = runtime.artifact_store.load(
+        ActiveArtifactRef(artifact_id=table.artifact_id, version=table.version)
+    )
+    assert TOTAL_CREDIT_COL not in latest.columns
+    assert NPL_COL in latest.columns
+    assert [row["period"] for row in latest.rows] == ["2021-03", "2021-04", "2021-05", "2021-06"]
+
+
+def test_a_subset_query_that_changes_values_is_refused(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    result = run_agent(
+        "npl'yi ikiye katla",
+        planner=_FetchThenSubset(
+            _two_series_fetch(),
+            f"SELECT period, {NPL_COL} * 2 AS {NPL_COL} FROM {{ref}}",
+        ),
+        runtime=runtime,
+        budget=AgentBudget(max_consecutive_unproductive=1),
+    )
+
+    sql_obs = next(o for o in result.transcript if o.action == "sql")
+    assert sql_obs.status is ExecutionStatus.INVALID
+    assert sql_obs.error_code == "table_subset_violated"
+    assert sql_obs.table_ref is None
+
+
+def test_a_subset_query_may_not_add_a_column() -> None:
+    from peanottsmor.agent.sql_bridge import TablePreservationError, check_table_subset
+
+    parent = _table()
+    result = parent.append_column("double", pa.array([1.0] * parent.num_rows))
+
+    try:
+        check_table_subset(parent=parent, result=result)
+    except TablePreservationError as exc:
+        assert exc.error_code == "table_subset_violated"
+        assert "preserve_current_table" in str(exc)
+    else:
+        raise AssertionError("a new column passed as a subset")
+
+
+def test_both_table_modes_at_once_are_rejected() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        SqlToolRequest(
+            inputs=("t1",),
+            query="SELECT * FROM t1",
+            preserve_current_table=True,
+            subset_current_table=True,
+        )

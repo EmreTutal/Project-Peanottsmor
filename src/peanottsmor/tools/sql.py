@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from collections.abc import Mapping
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 import pyarrow as pa
 
 from ..contracts import ExecutionStatus, ToolResult
@@ -45,6 +45,24 @@ class SqlToolRequest(BaseModel):
     #: default), the result is a one-off summary/count and the active table
     #: is left exactly as it was.
     preserve_current_table: bool = False
+    #: When true, the result becomes the new working table as a *subset* of
+    #: it: some of its columns (the period key kept) and some of its rows,
+    #: every value unchanged -- "drop the share column", "keep only March to
+    #: June". Checked cell by cell against the parent, so a narrowed table is
+    #: as verified as the one it came from.
+    subset_current_table: bool = False
+
+    @model_validator(mode="after")
+    def _one_table_mode(self) -> "SqlToolRequest":
+        if self.preserve_current_table and self.subset_current_table:
+            raise ValueError(
+                "preserve_current_table ve subset_current_table birlikte verilemez"
+            )
+        return self
+
+    @property
+    def publishes_table(self) -> bool:
+        return self.preserve_current_table or self.subset_current_table
 
 
 @dataclass(frozen=True)
