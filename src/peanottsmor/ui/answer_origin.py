@@ -110,3 +110,36 @@ def answer_box_html(text: str, origins: tuple[Origin, ...]) -> str:
         f'<div style="position:absolute;right:10px;bottom:6px;line-height:0">{icons}</div>'
         f"</div>"
     )
+
+
+#: Sentences that describe scope or intermediate material, never the answer
+#: itself: the lakehouse "N aylık satır tek tabloda toplandı" line, and a
+#: multi-row sql listing.
+_SECONDARY_ACTIONS = frozenset({"lakehouse", "upload", "web_url", "web_search", "catalog"})
+
+
+def split_answer(answer_tr: str, transcript: list[dict[str, object]]) -> tuple[str, str]:
+    """(the answer to the question, everything else) from the composed text.
+
+    The composed answer lists every verified sentence in plan order, so the
+    row-scope line and a 24-row listing arrive before the one sentence the
+    person asked for. The last verified sentence from a computing step
+    (sql, compute, describe, an analysis) that is not a row listing is that
+    answer; the remaining text -- scope, listings, earlier steps, a stop
+    reason -- is shown below it, separately.
+    """
+
+    candidates = [
+        str(observation.get("verified_answer_tr"))
+        for observation in transcript
+        if observation.get("status") == "ok"
+        and observation.get("verified_answer_tr")
+        and observation.get("action") not in _SECONDARY_ACTIONS
+        and "satır döndürdü:" not in str(observation.get("verified_answer_tr"))
+    ]
+    primary = next((text for text in reversed(candidates) if text in answer_tr), None)
+    if primary is None:
+        return answer_tr, ""
+    rest = answer_tr.replace(primary, "", 1)
+    rest = "\n".join(line for line in rest.splitlines() if line.strip())
+    return primary, rest.strip()

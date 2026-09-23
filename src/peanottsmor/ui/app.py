@@ -28,7 +28,7 @@ from peanottsmor.tools.upload import (
     ingest_upload,
 )
 from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_block
-from peanottsmor.ui.answer_origin import answer_box_html, answer_origins
+from peanottsmor.ui.answer_origin import answer_box_html, answer_origins, split_answer
 
 
 QUESTION_WIDGET_KEY = "agent_question_input"
@@ -204,21 +204,32 @@ def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerRe
 def _render_answer(
     st, settings: Settings, answer: AnswerResponse, transcript: list[dict[str, object]] = ()
 ) -> None:
+    # The answer to the question first, on its own; scope lines, row
+    # listings, tables, charts and downloads follow under their own heading.
+    primary, rest = split_answer(answer.answer_tr, list(transcript))
     if answer.status is ExecutionStatus.OK:
         # Green, blue or orange by where the data came from (catalog, web,
         # uploaded file), with one small icon per origin in the corner.
         origins = answer_origins(answer.sources, list(transcript))
-        st.markdown(answer_box_html(answer.answer_tr, origins), unsafe_allow_html=True)
+        st.markdown(answer_box_html(primary, origins), unsafe_allow_html=True)
     elif answer.status is ExecutionStatus.ERROR:
-        st.error(answer.answer_tr)
+        st.error(primary)
     else:
-        st.info(answer.answer_tr)
+        st.info(primary)
 
     for warning in answer.warnings_tr:
         st.warning(warning)
 
-    _render_table(st, settings, answer)
-    _render_downloads_and_presentations(st, settings, answer)
+    has_table = any(item.kind == "table" for item in answer.artifacts)
+    has_presentation = any(item.kind in ("chart", "report") for item in answer.artifacts)
+    if rest or has_table or has_presentation:
+        st.divider()
+        st.markdown("##### Ayrıntılar")
+        if rest:
+            with st.expander("Ara sonuçlar ve kapsam", expanded=False):
+                st.markdown(rest)
+        _render_table(st, settings, answer)
+        _render_downloads_and_presentations(st, settings, answer)
 
     if answer.sources or answer.artifacts or answer.error_code:
         with st.expander("Kaynak ve kanıt", expanded=False):

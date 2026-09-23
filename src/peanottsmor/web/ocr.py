@@ -233,7 +233,11 @@ class MiaDocumentExtractor:
         circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         self.model = model
-        self.client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=30.0)
+        # Measured live (2026-09-23, Borsa Istanbul gold PDF): MIA returns the
+        # extraction JSON at ~11 tokens/s, so a 30 s limit cut it off and the
+        # tool reported the provider as unreachable. Reachability is still
+        # guarded by the circuit breaker; this only lets a real answer finish.
+        self.client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=150.0)
         # Same accounting discipline as `MiaAgentPlanner`'s own breaker
         # (`agent/planner.py`): only a genuine provider/network failure
         # trips it, a bad-JSON/bad-schema reply resets it instead, since

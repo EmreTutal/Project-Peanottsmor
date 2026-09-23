@@ -892,8 +892,10 @@ def run_agent(
                 warning = (
                     "Soruda verilen kaynağın içeriği henüz sonuca girmedi: "
                     f"{', '.join(unused_sources)}. Kaynağı web_url ile açıp document "
-                    "extract/excerpt ile okuyun; cevap bu kaynağa dayanmalı. Açılamıyor veya "
-                    "okunamıyorsa başka veriyle cevaplamak yerine stop ile durumu bildirin."
+                    "extract ile tablo olarak yayımlayın, sonra istenen sayıyı O tablonun "
+                    "table_ref'i üzerinde sql (veya uygun analiz aracı) ile hesaplayın; yalnız "
+                    "extract etmek yetmez, katalog serisinden gelen sayı da sayılmaz. Açılamıyor "
+                    "veya okunamıyorsa başka veriyle cevaplamak yerine stop ile durumu bildirin."
                 )
             obs = AgentObservation(
                 step_index=step_index,

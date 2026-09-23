@@ -931,20 +931,33 @@ def _sql_outcome(
         )
 
     execution = call.verified.execution
-    if execution.row_count == 0 and sqlglot.parse_one(request.query, read="duckdb").find(exp.Join):
-        # An empty join is almost always keys that never meet (`2025 Aralık`
-        # against `2025-12`), not a finding that nothing matches.
+    if execution.row_count == 0 and not request.preserve_current_table:
+        # "Sorgu hiç satır döndürmedi" used to verify as an OK sentence, so a
+        # WHERE clause that never matched (a period written as `2024-12`
+        # against a table whose month column holds `12`, measured live on
+        # the BDDK bulletin export, 2026-09-23) became the final answer with
+        # no number in it. An empty result is a filter to correct, not a
+        # finding; the columns come back so the next query can be right.
+        is_join = sqlglot.parse_one(request.query, read="duckdb").find(exp.Join) is not None
         total_ms = (time.perf_counter() - t_start) * 1000.0
         return ActionOutcome(
             observation=_observation(
                 action,
                 step_index=step_index,
                 status=ExecutionStatus.INCONCLUSIVE,
-                error_code="sql_join_no_matches",
+                error_code="sql_join_no_matches" if is_join else "sql_no_rows",
                 summary=result.summary,
                 warnings_tr=(
-                    "JOIN hiç eşleşen satır üretmedi. Anahtar sütunların değerlerini "
-                    "(ör. dönem biçimi) iki tabloda karşılaştırıp aynı biçime getirin.",
+                    (
+                        "JOIN hiç eşleşen satır üretmedi. Anahtar sütunların değerlerini "
+                        "(ör. dönem biçimi) iki tabloda karşılaştırıp aynı biçime getirin."
+                    )
+                    if is_join
+                    else (
+                        "Sorgu hiç satır döndürmedi; bu bir cevap değil, eşleşmeyen bir filtredir. "
+                        "Tablonun sütun adlarını ve değer biçimlerini (ör. yıl ve ay ayrı sütunlar, "
+                        "'12' vs '2024-12') önce SELECT ... LIMIT 5 ile görüp filtreyi düzeltin."
+                    ),
                 ),
                 planned_ms=planned_ms,
                 executed_ms=executed_ms,
