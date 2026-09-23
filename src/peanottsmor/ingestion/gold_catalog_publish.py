@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ..catalog import (
@@ -95,6 +96,8 @@ class GoldPublishPlan:
     family: Family
     gold_directories: tuple[str, ...]
     registrations: tuple[AcquiredSeriesRegistration, ...]
+    #: Series present in a Gold file with no non-null value; never registered.
+    empty_series: tuple[str, ...] = ()
 
 
 def _load_json(path: Path) -> dict[str, object]:
@@ -127,20 +130,38 @@ def _load_classification(repo_root: Path, family: Family) -> dict[str, dict[str,
     return by_inventory_id
 
 
-def _distinct_series_ids(parquet_path: Path) -> list[str]:
-    """The authoritative series list of one Gold file: read, not guessed.
+def _series_coverage(parquet_path: Path) -> dict[str, tuple[str, str] | None]:
+    """Every series of one Gold file and the periods it actually has a value for.
 
-    Reads only the `series_id` column (columnar Parquet), not the full file.
+    The series list is read, not guessed. A file passes its quality gate as a
+    whole, so one series inside a multi-series file can still hold no value
+    at all, and a short series would otherwise inherit the file's full span.
+    `None` marks a series without a single non-null value.
     """
 
     try:
-        column = pq.read_table(parquet_path, columns=["series_id"]).column("series_id")
-    except (OSError, KeyError) as exc:
-        raise GoldPublishError(f"{parquet_path}: series_id sütunu okunamadı: {exc}") from exc
-    values = sorted({value.as_py() for value in column if value.as_py()})
-    if not values:
+        table = pq.read_table(parquet_path, columns=["series_id", "period_end", "value"])
+    except (OSError, KeyError, pa.ArrowInvalid) as exc:
+        raise GoldPublishError(f"{parquet_path}: series_id/period_end/value okunamadı: {exc}") from exc
+    coverage: dict[str, tuple[str, str] | None] = {}
+    for series_id, period_end, value in zip(
+        table.column("series_id").to_pylist(),
+        table.column("period_end").to_pylist(),
+        table.column("value").to_pylist(),
+        strict=True,
+    ):
+        if not series_id:
+            continue
+        current = coverage.setdefault(series_id, None)
+        if value is None or value != value:  # NaN is as empty as null
+            continue
+        period = str(period_end)[:10]
+        coverage[series_id] = (
+            (period, period) if current is None else (min(current[0], period), max(current[1], period))
+        )
+    if not coverage:
         raise GoldPublishError(f"{parquet_path}: series_id sütunu boş")
-    return values
+    return dict(sorted(coverage.items()))
 
 
 def _classification_row(
@@ -474,6 +495,7 @@ def build_gold_publish_plan(
 
     registrations: list[AcquiredSeriesRegistration] = []
     used_dirs: list[str] = []
+    empty: list[str] = []
     for gold_dir in selected:
         gold_manifest = _load_json(gold_dir / "gold_manifest.json")
         quality = _load_json(gold_dir / "quality.json")
@@ -493,13 +515,15 @@ def build_gold_publish_plan(
         silver_path = repo_root / _text(silver.get("path"), "silver.path")
         silver_manifest = _load_json(silver_path / "normalization_manifest.json")
 
-        first_end = _text(quality.get("first_period_end"), "first_period_end")
-        last_end = _text(quality.get("last_period_end"), "last_period_end")
-        coverage_start, coverage_end = first_end[:7], last_end[:7]
-
-        series_ids = _distinct_series_ids(gold_dir / observations_name)
+        coverage = _series_coverage(gold_dir / observations_name)
+        if family == "bddk_monthly" and len(coverage) != 1:
+            raise GoldPublishError(f"{gold_dir}: aylık Gold dosyası tek seri içermeli")
         directory_registrations: list[AcquiredSeriesRegistration] = []
-        for series_id in series_ids:
+        for series_id, span in coverage.items():
+            if span is None:
+                empty.append(series_id)
+                continue
+            coverage_start, coverage_end = span[0][:7], span[1][:7]
             if family == "bddk_weekly":
                 directory_registrations.append(
                     _weekly_registration(
@@ -526,8 +550,6 @@ def build_gold_publish_plan(
                     )
                 )
             elif family == "bddk_monthly":
-                if len(series_ids) != 1:
-                    raise GoldPublishError(f"{gold_dir}: aylık Gold dosyası tek seri içermeli")
                 directory_registrations.append(
                     _monthly_registration(
                         series_id=series_id,
@@ -570,6 +592,7 @@ def build_gold_publish_plan(
         family=family,
         gold_directories=tuple(used_dirs),
         registrations=tuple(registrations),
+        empty_series=tuple(sorted(empty)),
     )
 
 
@@ -610,6 +633,8 @@ def _summary(plan: GoldPublishPlan, *, applied: bool, result: dict[str, object] 
         "gold_directory_count": len(plan.gold_directories),
         "series_count": len(plan.registrations),
         "sample_series_ids": [item.series_id for item in plan.registrations[:20]],
+        "empty_series_count": len(plan.empty_series),
+        "sample_empty_series_ids": list(plan.empty_series[:20]),
     }
     if result is not None:
         base["publish_result"] = result

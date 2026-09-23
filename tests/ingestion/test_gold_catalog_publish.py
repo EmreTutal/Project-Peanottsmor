@@ -363,6 +363,88 @@ def test_evds_plan_registers_reviewed_and_blocked_series_with_row_filters(tmp_pa
     assert ready.aliases[0] == "konut faizi"
 
 
+def test_evds_plan_skips_all_null_series_and_uses_per_series_coverage(tmp_path: Path) -> None:
+    """A datagroup file passes its gate as a whole; one series in it may still
+    hold no value at all, and a short series must not inherit the file's span."""
+
+    header = (
+        "inventory_id", "series_code", "series_name", "datagroup_name", "category_path",
+        "catalog_frequency", "unit", "measure_type", "cumulation", "reset_frequency",
+        "requires_prior_period", "review_status", "metadata_link", "classification_revision",
+        "semantic_rule_id", "aggregation_rule",
+    )
+    base = {
+        "datagroup_name": "Dış Ticaret", "category_path": "DIŞ TİCARET",
+        "catalog_frequency": "monthly", "unit": "Bin ABD doları", "measure_type": "flow",
+        "cumulation": "none", "reset_frequency": "none", "requires_prior_period": "false",
+        "review_status": "reviewed", "metadata_link": "https://example.invalid/meta",
+        "classification_revision": "test-1", "semantic_rule_id": "evds.unit_by_aggregation",
+        "aggregation_rule": "sum",
+    }
+    rows = [
+        {**base, "inventory_id": f"evds.TEST.{code}", "series_code": f"TEST.{code}", "series_name": code}
+        for code in ("FULL", "SHORT", "EMPTY")
+    ]
+    path = tmp_path / "data" / "catalog" / "evds_source_classification.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(rows)
+    table = pa.table(
+        {
+            "series_id": ["evds.TEST.FULL"] * 3 + ["evds.TEST.SHORT"] * 3 + ["evds.TEST.EMPTY"] * 3,
+            "period_end": ["2021-01-31", "2023-06-30", "2026-06-30"] * 3,
+            "value": [1.0, 2.0, 3.0, None, 5.0, None, None, None, float("nan")],
+        }
+    )
+    gold_dir = tmp_path / "data" / "curated" / "native" / "v2" / "evds" / "backfill" / "g1"
+    silver_dir = tmp_path / "data" / "normalized" / "evds" / "backfill" / "g1"
+    _write_gold_dir(
+        gold_dir, silver_dir, repo_root=tmp_path, table=table,
+        quality={"status": "pass", "first_period_end": "2021-01-31", "last_period_end": "2026-06-30"},
+        silver_manifest={"family": "evds"},
+    )
+
+    plan = build_gold_publish_plan(tmp_path, family="evds")
+
+    by_id = {item.series_id: item for item in plan.registrations}
+    assert set(by_id) == {"evds.TEST.FULL", "evds.TEST.SHORT"}
+    assert plan.empty_series == ("evds.TEST.EMPTY",)
+    assert (by_id["evds.TEST.FULL"].coverage_start, by_id["evds.TEST.FULL"].coverage_end) == ("2021-01", "2026-06")
+    assert (by_id["evds.TEST.SHORT"].coverage_start, by_id["evds.TEST.SHORT"].coverage_end) == ("2023-06", "2023-06")
+
+
+def test_a_gold_file_whose_every_series_is_empty_publishes_nothing(tmp_path: Path) -> None:
+    _write_classification(
+        tmp_path,
+        [{
+            "inventory_id": "bddk.monthly.hash1", "item_code": "1", "item_name": "Krediler",
+            "table_name": "Aylık Tablo", "measure_type": "stock", "cumulation": "none",
+            "reset_frequency": "none", "requires_prior_period": "false", "unit": "TRY_thousand",
+            "review_status": "reviewed", "source_url": "https://example.invalid/monthly",
+            "classification_revision": "test-1",
+        }],
+    )
+    table = pa.table(
+        {"series_id": ["bddk.monthly.hash1.sektor.toplam"], "period_end": ["2021-01-31"],
+         "value": pa.array([None], type=pa.float64())}
+    )
+    gold_dir = tmp_path / "data" / "curated" / "native" / "v2" / "bddk" / "monthly_backfill" / "scope" / "hash1" / "sektor" / "toplam"
+    silver_dir = tmp_path / "data" / "normalized" / "bddk" / "monthly_backfill" / "scope" / "hash1" / "sektor" / "toplam"
+    _write_gold_dir(
+        gold_dir, silver_dir, repo_root=tmp_path, table=table,
+        quality={"status": "pass", "first_period_end": "2021-01-31", "last_period_end": "2021-01-31"},
+        silver_manifest={"source_series_codes": ["1"], "source_value_column": "Toplam"},
+    )
+
+    plan = build_gold_publish_plan(tmp_path, family="bddk_monthly")
+
+    assert plan.registrations == ()
+    assert plan.gold_directories == ()
+    assert plan.empty_series == ("bddk.monthly.hash1.sektor.toplam",)
+
+
 def test_monthly_plan_uses_gold_tree_and_needs_no_row_filter(tmp_path: Path) -> None:
     _write_classification(
         tmp_path,
