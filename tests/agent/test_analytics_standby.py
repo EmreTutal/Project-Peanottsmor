@@ -53,7 +53,7 @@ def _budget() -> AgentBudget:
     return AgentBudget(max_tool_runtime_seconds=120.0, max_runtime_seconds=300.0)
 
 
-def _active(tmp_path) -> LoadedArtifact:
+def _active(tmp_path, *, start: str = "2022-01", end: str = "2022-06") -> LoadedArtifact:
     """A real two-series table, read in-process (lakehouse runs without a worker)."""
 
     fetch = ToolAgentAction(
@@ -64,8 +64,8 @@ def _active(tmp_path) -> LoadedArtifact:
         outputs_for=("d0",),
         arguments={
             "series_ids": [NPL, TOTAL_CREDIT],
-            "start_month": "2022-01",
-            "end_month": "2022-06",
+            "start_month": start,
+            "end_month": end,
         },
     )
     outcome = execute_action(
@@ -120,16 +120,29 @@ def _analytics_sequence() -> list[ToolAgentAction]:
             outputs_for=("d1",), arguments=arguments,
         )
 
+    # Every tool that runs in the worker: compute (single and batched),
+    # anomaly, change_detection, causality.
     return [
         _ratio_action(),
         act("compute", operation="delta", column=ratio),
+        act("compute", operations=[
+            {"operation": "pct_change", "column": NPL_COL},
+            {"operation": "pct_change", "column": TOTAL_CREDIT_COL},
+        ]),
         act("anomaly", column=ratio),
         act("change_detection", column=ratio),
+        act(
+            "causality", cause_column=NPL_COL, effect_column=TOTAL_CREDIT_COL,
+            hypothesis_tr="Takipteki alacaklar toplam kredileri etkiler",
+            claim_level="association",
+        ),
     ]
 
 
 def _run_sequence(tmp_path) -> list[tuple[object, ...]]:
-    active = _active(tmp_path)
+    # Long enough that anomaly and change_detection reach a result rather
+    # than refusing with insufficient_data.
+    active = _active(tmp_path, start="2021-01", end="2025-12")
     results = []
     for action in _analytics_sequence():
         outcome = _run(tmp_path, action=action, active=active)
