@@ -62,7 +62,7 @@ identical.
    catalog revision.
 
 ## "No workflow problem" checklist (PR-D001 acceptance)
-- [ ] The outputs of a sequence of analytics steps are identical with reuse on and with a cold
+- [x] The outputs of a sequence of analytics steps are identical with reuse on and with a cold
       spawn per step: status, error code, summary, warnings, verified sentence and rows.
 - [x] A timeout terminates the reused worker, and the next step still succeeds on a new worker.
 - [x] A tool that raises gives the same error outcome as before, and the worker stays usable.
