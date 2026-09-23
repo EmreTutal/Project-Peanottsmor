@@ -862,3 +862,40 @@ def test_a_label_value_pdf_does_not_become_an_aligned_table() -> None:
 
     assert parsed.tables == ()
     assert parsed.metadata["text_aligned_tables"] == []
+
+
+def test_a_dash_is_a_missing_cell_and_an_all_dash_column_is_named(tmp_path: Path) -> None:
+    # The shape of TCMB's one-week repo table: day-first dates, a dot decimal
+    # on a Turkish page, and a "Borç Alma" column that is "-" in every row.
+    html = (
+        "<html><body><table>"
+        "<tr><th>Tarih</th><th>Borç Alma</th><th>Borç Verme</th></tr>"
+        "<tr><td>24.10.2025</td><td>-</td><td>39.50</td></tr>"
+        "<tr><td>12.12.2025</td><td>-</td><td>38.00</td></tr>"
+        "</table></body></html>"
+    ).encode()
+    store, ref = _published_document(tmp_path, html)
+
+    call = run_document(
+        DocumentToolRequest(
+            operation="extract", input_ref="doc1", target="politika faizi", table_id="table1",
+            locale="tr_TR",
+        ),
+        document_ref=ref,
+        store=store,
+        run_id="document-test",
+    )
+
+    assert call.result.status is ExecutionStatus.OK
+    assert call.result.summary["bos_sutunlar"] == ["borc_alma"]
+    loaded = store.load(
+        ActiveArtifactRef(artifact_id=call.table.artifact_id, version=call.table.version)
+    )
+    assert [float(row["borc_verme"]) for row in loaded.rows] == [39.5, 38.0]
+    assert [row["tarih"] for row in loaded.rows] == ["2025-10-24", "2025-12-12"]
+    assert all(row["borc_alma"] in (None, "") for row in loaded.rows)
+
+
+@pytest.mark.parametrize("dash", ["-", "—", "..."])
+def test_dash_placeholders_are_missing_not_text(dash: str) -> None:
+    assert _normalise_value(dash, "tr_TR") == (None, "missing")

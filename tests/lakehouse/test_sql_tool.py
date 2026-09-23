@@ -92,6 +92,18 @@ def test_run_sql_refuses_native_only_input() -> None:
     assert call.result.error_code == "native_only_transformation_forbidden"
 
 
+
+def test_run_sql_allows_an_aggregate_filter_clause() -> None:
+    call = run_sql(
+        SqlToolRequest(
+            inputs=("t1",),
+            query="SELECT COUNT(*) FILTER (WHERE rate < 9) AS n, MAX(rate) AS top FROM t1",
+        ),
+        tables={"t1": _table()},
+    )
+    assert call.result.status is ExecutionStatus.OK
+    assert call.verified.execution.rows == ({"n": 4, "top": 10.0},)
+
 def test_run_sql_refuses_a_policy_violation_through_the_boundary() -> None:
     call = run_sql(
         SqlToolRequest(inputs=("t1",), query="SELECT * FROM t1; SELECT * FROM t1"),

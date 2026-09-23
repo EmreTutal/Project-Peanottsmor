@@ -283,6 +283,10 @@ def _normalise_value(
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return raw, "parsed"
     text = " ".join(str(raw).split())
+    # A dash is how a table says "no value" (TCMB's "Borç Alma" column is
+    # "-" in every row); kept as text, MAX() over it answered "-".
+    if text in _EMPTY_MARKS:
+        return None, "missing"
     # "20.05.2010" is a date, not a number with two separators; read as one
     # it could only ever be "ambiguous". ISO text keeps it sortable in sql,
     # and the raw spelling stays in the cell's provenance.
@@ -299,6 +303,7 @@ def _normalise_value(
 
 
 _DECIMAL_SEPARATOR = {"tr_TR": ",", "en_US": "."}
+_EMPTY_MARKS = frozenset({"-", "–", "—", "..", "...", "…"})
 _FULL_DATE = re.compile(r"(\d{2})[./](\d{2})[./](\d{4})")
 
 
@@ -497,6 +502,17 @@ def _extract(
         "source_document": source_artifact.artifact_id,
     }
     summary.update(_ambiguous_cell_summary(provenance))
+    empty_columns = [
+        column for column in columns if all(row[column] is None for row in output_rows)
+    ]
+    if empty_columns:
+        # For the planner, not the asker: a column with no value cannot be
+        # what the question asks about.
+        summary["bos_sutunlar"] = empty_columns
+        summary["bos_sutunlar_notu"] = (
+            "Bu sütunlarda hiç değer yok (kaynakta '-' ya da boş); hesapta kullanma, "
+            "istenen değer dolu sütunlardan birindedir."
+        )
     totals = _total_rows(output_rows, columns)
     if totals:
         summary["toplam_satirlari"] = totals
