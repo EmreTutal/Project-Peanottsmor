@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -30,6 +30,16 @@ MAX_SEARCH_RESULTS = 10
 DEFAULT_SEARCH_RESULTS = 3
 #: `describe` is for a few already-named ids, not a second way to list everything.
 MAX_DESCRIBE_IDS = 10
+#: The user's phrase plus at most this many model wordings: three phrases.
+MAX_ALTERNATIVES = 2
+
+#: How the summary names where a query form came from (`sorgu_kaynaklari`).
+FORM_ORIGINS_TR = {
+    "user": "kullanici",
+    "synonym": "esanlam",
+    "alternative": "alternatif",
+    "alternative_synonym": "alternatif_esanlam",
+}
 
 
 class CatalogToolRequest(BaseModel):
@@ -37,6 +47,12 @@ class CatalogToolRequest(BaseModel):
 
     operation: Literal["search", "describe"]
     query: str | None = Field(default=None, min_length=2, max_length=300)
+    #: T04.4: the model's own wordings of the same concept (a synonym, the
+    #: catalog's term). Resolved beside `query`; the merge is by rule, never
+    #: by comparing scores across phrases.
+    alternatives: tuple[Annotated[str, Field(min_length=2, max_length=300)], ...] = Field(
+        default=(), max_length=MAX_ALTERNATIVES
+    )
     limit: int = Field(default=DEFAULT_SEARCH_RESULTS, ge=1, le=MAX_SEARCH_RESULTS)
     series_ids: tuple[str, ...] = Field(default=(), max_length=MAX_DESCRIBE_IDS)
     #: Optional deterministic narrowing for `search`; never a ranking hint.
@@ -53,6 +69,8 @@ class CatalogToolRequest(BaseModel):
             raise ValueError("search requires query")
         if self.operation == "describe" and not self.series_ids:
             raise ValueError("describe requires series_ids")
+        if self.operation != "search" and self.alternatives:
+            raise ValueError("alternatives yalniz search icindir")
         if (self.start_month is None) != (self.end_month is None):
             raise ValueError("start_month ve end_month birlikte verilmelidir")
         if self.start_month is not None and self.start_month > self.end_month:
@@ -77,7 +95,7 @@ _SHORT_REASONS_TR = {
 }
 
 
-def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
+def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> dict[str, object]:
     """The same keys `catalog_lookup._projection` uses, so both operations read alike.
 
     A BDDK item row also says which bank groups and columns the item has and
@@ -85,6 +103,8 @@ def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
     different group or column is a different id the model can ask for. The
     name already carries table and item, and the digest must fit one KiB, so
     an item present for every group says `hepsi` instead of listing them.
+    When the search resolved several forms, `bulan` lists the indices (into
+    the summary's `sorgular`) of the forms that found the row (T04.4).
     """
 
     row: dict[str, object] = {
@@ -92,18 +112,25 @@ def _candidate_row(item: DiscoveryCandidate) -> dict[str, object]:
         "ad": item.name_tr,
         "birim": item.unit,
         "kaynak": item.source,
-        "veri_grubu": item.datagroup_code,
         "frekans": item.frequency.value,
         "olcu_tipi": item.measure_type.value,
-        "durum": item.status.value,
         "kapsam": f"{item.coverage_start or '?'}..{item.coverage_end or '?'}",
         "skor": item.score,
     }
+    # Only what departs from the common case is written: nearly every row is
+    # `ready`, a BDDK row has no data group, and those bytes on every row cost
+    # a whole candidate of the one-KiB digest. No `durum` means `ready`.
+    if item.status is not CatalogStatus.READY:
+        row["durum"] = item.status.value
+    if item.datagroup_code is not None:
+        row["veri_grubu"] = item.datagroup_code
     if item.item_tr is not None:
         row["gruplar"] = "hepsi" if item.all_groups else list(item.groups)
         row["kolonlar"] = list(item.columns)
     if item.default_tr is not None:
         row["varsayilan"] = item.default_tr
+    if several_forms:
+        row["bulan"] = list(item.found_by)
     return row
 
 
@@ -132,6 +159,24 @@ def _search_summary(
     }
     if reason:
         summary["reason_tr"] = reason
+    # T04.4. Each key appears only when it says something, so a plain
+    # one-phrase search reads exactly as before.
+    if len(discovery.forms) > 1:
+        summary["sorgular"] = [form.text for form in discovery.forms]
+        summary["sorgu_kaynaklari"] = [FORM_ORIGINS_TR[form.origin] for form in discovery.forms]
+        unused = {
+            str(index): form.dropped_tr
+            for index, form in enumerate(discovery.forms)
+            if form.dropped_tr is not None
+        }
+        if unused:
+            summary["kullanilmayan_sorgular"] = unused
+    if discovery.exact_origin not in (None, "user"):
+        summary["exact_kaynagi"] = FORM_ORIGINS_TR[discovery.exact_origin]
+    if discovery.measure_hints:
+        summary["olcu_ipucu"] = list(discovery.measure_hints)
+    if discovery.definition_differs:
+        summary["tanim_farki"] = True
 
     shown: list[dict[str, object]] = []
     for row in rows:
@@ -188,8 +233,12 @@ def run_catalog(
             status_filter=(request.status,) if request.status is not None else None,
             top_k=request.limit,
             catalog=catalog,
+            alternatives=request.alternatives,
         )
-        rows = tuple(_candidate_row(item) for item in discovery.candidates)
+        several_forms = len(discovery.forms) > 1
+        rows = tuple(
+            _candidate_row(item, several_forms=several_forms) for item in discovery.candidates
+        )
         held["rows"] = rows
         held["discovery"] = discovery
         status = (

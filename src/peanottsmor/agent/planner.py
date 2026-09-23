@@ -116,7 +116,7 @@ _SYSTEM_PROMPT = (
     "adımı daraltan bir web_search) boş liste olabilir. Adımların sırası "
     "yürütme sırasıdır; ayrı bir bağımlılık alanı yoktur. Aktif tablo yokken "
     "planın bir yerinde lakehouse adımı olmalı; katalog seri id'si bilinmiyorsa "
-    "önce catalog (operation=search), sonra onun exact adayıyla lakehouse kullan. "
+    "önce catalog (operation=search), sonra onun sonucundan alınan id ile lakehouse kullan. "
     "Kullanıcı doğrudan bir HTTPS URL ve sütun anlamlarını verdiyse katalogda "
     "olmayan seriyi önce ingest_series ile kaydet, sonraki lakehouse adımında "
     "tabloya al. Aktif tablo korunarak yeni bir seri sütun olarak eklenecekse "
@@ -177,14 +177,26 @@ _SYSTEM_PROMPT = (
     "okumana gerek yok. Sayı hesaplama, Python veya dosya yolu üretme; sql "
     "aracının dışında SQL de yazma -- yalnız verilen aksiyonlardan birini, "
     "verilen alanlarla kullan. Tam seri kataloğu promptta verilmez: seri "
-    "seçerken catalog search sonucundaki exact adayın id değerini kullan; "
-    "ambiguous sonucunda ayrımı netleştiren yeni bir search yap veya "
-    "kullanıcıdan açıklama iste, sessizce aday seçme. BDDK satırlarında "
+    "seçerken catalog search sonucunu kullan. verdict exact ise ilk satırın "
+    "id'sini al. verdict ambiguous ise gösterilen adaylardan soruya en uygun "
+    "olanı seç ve lakehouse çağrısında selection_reason_tr alanına nedenini "
+    "tek cümleyle yaz (rakam yazma); aynı aramayı tekrarlama. tanim_farki "
+    "true ise adaylar farklı şeyleri ölçer (birim, ölçü tipi, frekans ya da "
+    "kaynak): seçme, stop reason_code=missing_context ile kullanıcıya sor. "
+    "Banka grubunu sorma: soruda grup yoksa varsayılan grup zaten "
+    "uygulanır. verdict none ise search'ü alternatives alanında en çok iki "
+    "farklı ifadeyle (eşanlam ya da katalogdaki resmi terim) bir kez daha "
+    "dene; kullanıcının adlandırdığı niteliği (oran, TL, kısa vadeli gibi) "
+    "alternatiften düşürme. Hangi serinin nasıl seçildiğini cevaba sistem "
+    "ekler, sen yazmazsın. Sonuçta olcu_ipucu varsa (ör. yillik_degisim) "
+    "seri düzey değeridir ve istenen ölçü hesaplanmalıdır: bunu plana "
+    "compute adımı olarak ekle. BDDK satırlarında "
     "gruplar ve kolonlar alanları o kalemin mevcut banka gruplarını ve "
     "kolonlarını gösterir; id'nin son iki parçası gösterilen banka grubu ve "
     "kolondur, başka bir varyant için bu parçaları değiştir. varsayilan "
-    "alanı varsa sonuç o varsayılanla (ör. sektör, toplam) seçilmiştir; "
-    "cevapta bunu söyle. Bir adımın status alanı invalid veya "
+    "alanı varsa sonuç o varsayılanla (ör. sektör, toplam) seçilmiştir. "
+    "Satırda durum alanı yoksa seri kullanıma hazırdır (ready). "
+    "Bir adımın status alanı invalid veya "
     "inconclusive dönerse, o adımın error_code ve summary alanlarına bakıp "
     "farklı bir argümanla devam et; aynı hatayı aynı argümanlarla tekrarlama. "
     "compute çağrısında seçtiğin operation için yalnız "
@@ -377,7 +389,10 @@ class MiaAgentPlanner:
             "catalogue_policy": {
                 "full_catalogue_in_prompt": False,
                 "discovery_action": "catalog.search",
-                "lakehouse_input": "catalog search exact candidate id",
+                "lakehouse_input": (
+                    "catalog search exact id, or a shown candidate id chosen "
+                    "with selection_reason_tr"
+                ),
             },
             "step_index": step_index,
             "current_plan": (

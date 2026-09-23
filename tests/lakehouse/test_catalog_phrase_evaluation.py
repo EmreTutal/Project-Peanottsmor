@@ -120,16 +120,26 @@ def test_any_exact_on_a_phrase_no_single_series_answers_is_false(
 
 
 def test_none_is_unexpected_only_where_a_target_exists() -> None:
-    missing = _evaluate(_case(phrase="enflasyon", category="series", expected=["curated.cpi"]))
+    missing = _evaluate(_case(phrase="hayat pahalılığı", category="series", expected=["curated.cpi"]))
     derived = _evaluate(
-        _case(phrase="enflasyon", category="derived", components=["curated.cpi", "curated.housing"])
+        _case(phrase="hayat pahalılığı", category="derived", components=["curated.cpi", "curated.housing"])
     )
-    absent = _evaluate(_case(phrase="enflasyon", category="none"))
+    absent = _evaluate(_case(phrase="hayat pahalılığı", category="none"))
 
     assert missing.verdict == derived.verdict == absent.verdict == "none"
     assert missing.unexpected_none
     assert not derived.unexpected_none
     assert not absent.unexpected_none
+
+
+def test_evaluation_resolves_through_the_reviewed_synonyms() -> None:
+    # T04.4: the gate sees what `catalog search` sees, so "enflasyon" reaches
+    # TÜFE through the dictionary and its top-k counts the synonym's ranking.
+    outcome = _evaluate(_case(phrase="enflasyon", category="series", expected=["curated.cpi"]))
+
+    assert outcome.verdict == "exact"
+    assert outcome.correct_exact
+    assert outcome.target_rank == 1
 
 
 def test_metrics_count_top_k_over_single_target_phrases_only() -> None:
@@ -139,7 +149,7 @@ def test_metrics_count_top_k_over_single_target_phrases_only() -> None:
         review_status="reviewed",
         cases=(
             _case(id="A", phrase="konut kredisi", category="series", expected=["curated.housing"]),
-            _case(id="B", phrase="enflasyon", category="series", expected=["curated.cpi"]),
+            _case(id="B", phrase="hayat pahalılığı", category="series", expected=["curated.cpi"]),
             _case(id="C", phrase="konut kredisi", category="multi_series",
                   expected=["curated.housing", "curated.cpi"]),
             _case(id="D", phrase="asgari ucret", category="none"),

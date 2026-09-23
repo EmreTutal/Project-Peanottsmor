@@ -344,7 +344,10 @@ def test_plan_prompt_carries_catalogue_search_policy_and_active_table() -> None:
     assert context["catalogue_policy"] == {
         "full_catalogue_in_prompt": False,
         "discovery_action": "catalog.search",
-        "lakehouse_input": "catalog search exact candidate id",
+        "lakehouse_input": (
+            "catalog search exact id, or a shown candidate id chosen "
+            "with selection_reason_tr"
+        ),
     }
     assert context["active_table"] == {"columns": ["period", "x"]}
 

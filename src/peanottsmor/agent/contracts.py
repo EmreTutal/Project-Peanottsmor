@@ -641,6 +641,29 @@ def action_output_schema() -> dict[str, object]:
 # Observation, Claims, Budget, and Conversation State
 # =============================================================================
 
+SeriesProvenance = Literal["exact", "default", "alternative", "candidate", "unsearched"]
+
+
+class SeriesSelection(BaseModel):
+    """Where one series a `lakehouse` step read came from (T04.4).
+
+    Classified from the same run's catalog searches, never from the model's
+    say-so (`series_provenance.py`). `sentence_tr` is the fixed sentence the
+    answer carries for every class but a clean `exact`; the model's own
+    `selection_reason_tr` goes to the trace and the UI, never the answer.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    series_id: str
+    provenance: SeriesProvenance
+    name_tr: str
+    selection_reason_tr: str | None = None
+    #: The model gave a reason but it carried a digit, so it is not shown.
+    reason_withheld: bool = False
+    sentence_tr: str | None = None
+
+
 class AgentObservation(BaseModel):
     """What one executed step reports back into the next planning turn.
 
@@ -679,6 +702,8 @@ class AgentObservation(BaseModel):
     #: one document operation to the next; raw URLs and artifact identifiers
     #: do not enter the planner protocol.
     document_ref: str | None = None
+    #: Set only on a `lakehouse` step: where each series it read came from.
+    series_selections: tuple[SeriesSelection, ...] = ()
 
     # Step runtime measurements (in milliseconds)
     planned_ms: float = 0.0

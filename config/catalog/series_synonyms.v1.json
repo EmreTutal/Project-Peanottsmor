@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "_comment": "Incelenmis esanlam sozlugu (Goal_Uygulama_Plani.md T04.4). Her girdi, sorgudaki bir ifadeyi katalogun kullandigi terime esler; cozucu hem kullanicinin ifadesini hem de sozlukten tureyen bicimi cozer ve sonuclar ayni birlestirme kuralindan gecer (tum sorgular ayni seride birlesmiyorsa exact yok). Ifadeler Turkce imla ile yazilir, cunku kokleme ASCII girdide eki kesemez; eslesme kok uzayindadir ve ifadenin kelimeleri sorguda sirayla (arada baska kelime olabilir) gecmelidir. Eslesen kelimeler cikarilir, katalog terimi ilk kelimenin yerine konur. olcu_ipucu istege baglidir: seri yine ayni seridir, ipucu arama ozetine girer ve modelin planina hesaplama adimi olarak katilir; sayiyi yine operator hesaplar. Bir girdi eklemeden once T04.0 kapisini kostur: sozluk yeni yanlis exact uretmemeli.",
+  "max_model_alternatives": 2,
+  "max_forms": 6,
+  "entries": [
+    {
+      "entry_id": "enflasyon",
+      "phrases": ["enflasyon"],
+      "catalog_term": "tüfe",
+      "olcu_ipucu": "yillik_degisim",
+      "note_tr": "Gunluk dilde enflasyon TUFE'nin yillik degisimidir; katalogdaki seri endeks duzeyidir."
+    },
+    {
+      "entry_id": "batik_krediler",
+      "phrases": ["batık krediler", "batık alacaklar"],
+      "catalog_term": "takipteki alacaklar",
+      "note_tr": "BDDK terimi takipteki alacaklardir (donuk alacaklar)."
+    },
+    {
+      "entry_id": "banka_ozkaynaklari",
+      "phrases": ["bankaların özkaynakları"],
+      "catalog_term": "bilanço toplam özkaynaklar",
+      "note_tr": "Sektor ozkaynagi BDDK Bilanco tablosundaki Toplam Ozkaynaklar kalemidir; tek kelimelik ortusme ad esigine takiliyordu (V08)."
+    },
+    {
+      "entry_id": "aylik_stok",
+      "phrases": ["aylık stoku", "aylık stok"],
+      "catalog_term": "ay sonu",
+      "note_tr": "Aylik stok, ay sonu bakiyesidir (M02); donem toplami degildir."
+    }
+  ]
+}

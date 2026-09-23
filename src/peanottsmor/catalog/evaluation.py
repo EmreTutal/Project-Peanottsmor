@@ -3,7 +3,9 @@
 One module does the scoring so the offline regression gate and the full-catalog
 measurement script cannot count differently. It reads phrases and labels, calls
 `resolve_series` for the verdict and `rank_series` for the ranking, and never
-changes either.
+changes either. Both go through the reviewed synonym forms exactly as
+`catalog search` does (`query_expansion.resolve_forms`, T04.4), so the gate
+measures what the planner sees.
 
 What counts, and why:
 
@@ -20,11 +22,13 @@ What counts, and why:
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..contracts import SeriesMeta
+from ..contracts import SeriesCandidate, SeriesMeta
+from .query_expansion import resolve_forms
 from .resolve import rank_series, resolve_series
 
 if TYPE_CHECKING:
@@ -148,9 +152,13 @@ def evaluate_case(
     `structure` reaches the verdict only; the ranking stays at series level.
     """
 
-    resolution = resolve_series(
-        case.phrase, catalog=catalog, bank_groups=bank_groups, structure=structure
+    merged = resolve_forms(
+        case.phrase,
+        resolve=partial(
+            resolve_series, catalog=catalog, bank_groups=bank_groups, structure=structure
+        ),
     )
+    resolution = merged.resolution
     exact_id = (
         resolution.candidates[0].series_id
         if resolution.verdict == "exact" and resolution.candidates
@@ -161,7 +169,14 @@ def evaluate_case(
     target_rank: int | None = None
     ranked_count = 0
     if single:
-        ranked = rank_series(case.phrase, catalog=catalog, bank_groups=bank_groups)
+        dropped = {index for index, _ in merged.dropped}
+        ranked = _interleave(
+            [
+                rank_series(form.text, catalog=catalog, bank_groups=bank_groups)
+                for index, form in enumerate(merged.forms)
+                if index not in dropped
+            ]
+        )
         ranked_count = len(ranked)
         positions = [
             index for index, candidate in enumerate(ranked, start=1)
@@ -185,6 +200,24 @@ def evaluate_case(
             resolution.verdict == "none" and case.category not in ("none", "derived")
         ),
     )
+
+
+def _interleave(rankings: list[list[SeriesCandidate]]) -> list[SeriesCandidate]:
+    """The forms' rankings, best-first across forms, each id once.
+
+    Scores of different phrases are not comparable, so rank `n` of every form
+    comes before rank `n + 1` of any -- the rule `merge_resolutions` uses for
+    ambiguous candidates. A single form ranks exactly as `rank_series`.
+    """
+
+    merged: list[SeriesCandidate] = []
+    seen: set[str] = set()
+    for rank in range(max((len(ranking) for ranking in rankings), default=0)):
+        for ranking in rankings:
+            if rank < len(ranking) and ranking[rank].series_id not in seen:
+                seen.add(ranking[rank].series_id)
+                merged.append(ranking[rank])
+    return merged
 
 
 def summarize(outcomes: tuple[PhraseOutcome, ...]) -> PhraseMetrics:

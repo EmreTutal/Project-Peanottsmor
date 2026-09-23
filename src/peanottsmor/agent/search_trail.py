@@ -60,9 +60,11 @@ def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
     labels: list[str] = []
     seen: set[str] = set()
     ambiguous = False
+    definitions_differ = False
     for obs in ran:
         if obs.summary.get("verdict") == "ambiguous":
             ambiguous = True
+            definitions_differ = definitions_differ or obs.summary.get("tanim_farki") is True
         candidates = obs.summary.get("results")
         if not isinstance(candidates, list):
             continue
@@ -80,8 +82,14 @@ def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
         return "Veri kataloğunda aradım, ancak sorunuzla eşleşen kayıtlı bir seri çıkmadı."
     near = "; ".join(labels[:_MAX_NEAR_CANDIDATES])
     if ambiguous:
+        differ = (
+            " Bu adaylar farklı şeyleri ölçüyor (birim, ölçü tipi, frekans ya da "
+            "kaynak farklı), bu yüzden seçimi size bırakıyorum."
+            if definitions_differ
+            else ""
+        )
         return (
-            f"Veri kataloğunda birden fazla aday çıktı: {near}. Hangisini "
+            f"Veri kataloğunda birden fazla aday çıktı: {near}.{differ} Hangisini "
             "kastettiğinizi belirtirseniz oradan devam edebilirim."
         )
     return (

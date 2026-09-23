@@ -33,6 +33,7 @@ from .conversation import Persona, load_persona, prefilter_reply, reply_or_fallb
 from .narration import AnswerNarrator
 from .context import active_metadata
 from .deliverables import compute_deliverable_statuses, produced_real_output
+from .series_provenance import series_selections
 from .contracts import (
     AgentActionError,
     AgentActionName,
@@ -1238,6 +1239,21 @@ def run_agent(
                 )
             )
             observations[-1] = observations[-1].model_copy(update={"table_ref": new_ref})
+        if action.action == "lakehouse" and outcome.observation.status is ExecutionStatus.OK:
+            # T04.4: every id the table was built from is classified from
+            # this run's own searches and written to the trace.
+            selections = series_selections(
+                action.arguments,
+                observations[:-1],
+                lookup_names_tr=lambda ids: {
+                    series.series_id: series.name_tr
+                    for series in runtime.load_catalog()
+                    if series.series_id in ids
+                },
+            )
+            observations[-1] = observations[-1].model_copy(
+                update={"series_selections": selections}
+            )
         if outcome.document is not None:
             documents.append(outcome.document)
             new_document_ref = _assign_document_ref(outcome.document)

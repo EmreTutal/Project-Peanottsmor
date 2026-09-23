@@ -93,6 +93,12 @@ class LakehouseToolRequest(BaseModel):
     #: on the month (`lakehouse/extend.py`). The window is the active table's
     #: own, so `start_month`/`end_month` are ignored when this is set.
     extend_active: bool = False
+    #: T04.4: why the model chose these ids when no search gave an `exact`
+    #: winner. Never read by this tool and never part of the answer; the
+    #: agent writes it to the trace beside the ids' provenance
+    #: (`agent/series_provenance.py`). Optional and unbounded here: an id is
+    #: never refused for its reason, the trace cuts it to length instead.
+    selection_reason_tr: str | None = None
 
     @model_validator(mode="after")
     def _validate_inputs(self) -> "LakehouseToolRequest":

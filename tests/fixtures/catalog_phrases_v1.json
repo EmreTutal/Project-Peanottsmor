@@ -55,6 +55,6 @@
   {"id": "N04", "group": "none", "phrase": "asgari ücret", "category": "none"},
   {"id": "N05", "group": "none", "phrase": "otomobil satışları", "category": "none"}
  ],
- "known_false_exact": ["M02"],
- "known_unexpected_none": ["Y01", "Y04", "V08"]
+ "known_false_exact": [],
+ "known_unexpected_none": []
 }

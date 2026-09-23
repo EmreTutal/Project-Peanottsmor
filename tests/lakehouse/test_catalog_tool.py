@@ -3,6 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from peanottsmor.agent.contracts import AgentBudget, ToolAgentAction
 from peanottsmor.agent.executor import execute_action
 from peanottsmor.catalog import load_catalog
@@ -178,3 +181,31 @@ def test_a_search_that_fits_reports_no_omission() -> None:
 
     assert len(summary["results"]) == 1
     assert "omitted_candidate_count" not in summary
+
+
+def test_a_one_phrase_digest_carries_none_of_the_query_form_keys() -> None:
+    from peanottsmor.lakehouse.discovery import DiscoveryResult
+
+    summary = _digest(
+        DiscoveryResult(query_sha256="0" * 64, verdict="exact", candidates=(_long_candidate(1),))
+    )
+
+    assert not {"sorgular", "sorgu_kaynaklari", "exact_kaynagi", "olcu_ipucu", "tanim_farki"} & set(
+        summary
+    )
+    assert "bulan" not in summary["results"][0]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"operation": "search", "query": "konut kredisi", "alternatives": ["a1", "a2", "a3"]},
+        {"operation": "search", "query": "konut kredisi", "alternatives": ["x"]},
+        {"operation": "describe", "series_ids": ["evds.cpi"], "alternatives": ["tufe"]},
+    ],
+)
+def test_alternatives_are_at_most_two_real_phrases_and_only_for_search(
+    fields: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError):
+        CatalogToolRequest.model_validate(fields)

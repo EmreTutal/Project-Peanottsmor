@@ -20,6 +20,7 @@ from .narration import AnswerNarrator, narrate_or_fallback
 from .deliverables import compute_deliverable_statuses
 from .refusal import explain_refusal
 from .search_trail import search_trail_tr
+from .series_provenance import selection_note_tr
 from .contracts import (
     AgentBudget,
     AgentObservation,
@@ -200,7 +201,7 @@ class CompletionGate:
                     warnings_tr=warnings_tr,
                     deliverable_statuses=deliverable_statuses,
                 )
-            answer_tr = self._narrate(verified_text)
+            answer_tr = _with_selection_note(self._narrate(verified_text), observations)
             return CompletionGateOutcome(
                 status=ExecutionStatus.OK,
                 error_code=None,
@@ -256,8 +257,9 @@ class CompletionGate:
             # The partial answer is narrated too, but the stop reason below is
             # appended afterwards: a refusal explanation is a contract string,
             # never something the model may rewrite.
-            joined_claims = self._narrate(
-                compose_answer_tr(plan, observations, tuple(unique_claims))
+            joined_claims = _with_selection_note(
+                self._narrate(compose_answer_tr(plan, observations, tuple(unique_claims))),
+                observations,
             )
             answer_tr = (
                 f"{joined_claims}\n"
@@ -279,6 +281,18 @@ class CompletionGate:
             verified_claims=tuple(unique_claims),
             deliverable_statuses=deliverable_statuses,
         )
+
+
+def _with_selection_note(answer_tr: str, observations: list[AgentObservation]) -> str:
+    """The answer, followed by which series were chosen and how (T04.4).
+
+    Appended after narration, like a refusal reason: the narrator may rephrase
+    verified text, but it must not be able to drop the sentence that says a
+    series was picked rather than matched.
+    """
+
+    note = selection_note_tr(observations)
+    return f"{answer_tr}\n\n{note}" if note else answer_tr
 
 
 def _with_search_trail(refusal_tr: str, observations: list[AgentObservation]) -> str:

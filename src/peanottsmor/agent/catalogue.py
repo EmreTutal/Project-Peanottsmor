@@ -29,7 +29,14 @@ from ..tools.registry import TOOL_REGISTRY
 
 _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
     "lakehouse": {
-        "series_ids": "catalog search sonucundan seçilmiş kayıtlı seri id listesi (en az 1)",
+        "series_ids": (
+            "catalog search sonucundaki exact id ya da gösterilen adaylardan "
+            "seçilmiş kayıtlı seri id listesi (en az 1)"
+        ),
+        "selection_reason_tr": (
+            "exact olmayan bir aday seçildiyse tek cümlelik Türkçe neden, rakamsız; "
+            "cevaba girmez, iz kaydına yazılır"
+        ),
         "queries": "geriye uyumluluk için doğal dil sorguları; yeni planlarda önce catalog search kullan",
         "start_month": "YYYY-MM",
         "end_month": "YYYY-MM",
@@ -109,6 +116,10 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
         "query": (
             "yalnız search için aranan ekonomik kavramı, kapsamı ve gerekiyorsa "
             "banka grubunu açıkça belirten doğal dil sorgusu"
+        ),
+        "alternatives": (
+            "yalnız search için en çok 2 ek ifade: aynı kavramın eşanlamı ya da "
+            "katalogdaki resmi terimi; query ile birlikte aranır"
         ),
         "limit": "yalnız search için en fazla aday sayısı (1-10); varsayılan 3",
         "series_ids": "yalnız describe için tam açıklaması istenen seri id listesi",

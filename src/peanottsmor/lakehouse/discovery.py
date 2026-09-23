@@ -7,6 +7,7 @@ origin, trust_level, catalog revision, and match basis.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from typing import Literal
 from pathlib import Path
 
@@ -19,12 +20,14 @@ from ..catalog.resolve import fold, resolve_series
 from ..catalog.search_index import search_index
 from ..catalog.search_index import lexical_candidates
 from ..catalog.matching import load_series_matching
+from ..catalog.query_expansion import FormOrigin, load_series_synonyms, resolve_forms
 from ..contracts import (
     CatalogResolutionRef,
     CatalogStatus,
     Frequency,
     MeasureType,
     SeriesMeta,
+    SeriesResolution,
     TrustLevel,
 )
 from .binding import load_bindings
@@ -62,6 +65,19 @@ class DiscoveryCandidate(BaseModel):
     all_groups: bool = False
     columns: tuple[str, ...] = ()
     default_tr: str | None = None
+    #: T04.4: indices into `DiscoveryResult.forms` of the forms that found it.
+    found_by: tuple[int, ...] = ()
+
+
+class DiscoveryForm(BaseModel):
+    """One phrase the search resolved: the user's, a synonym form or a model alternative."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    text: str
+    origin: FormOrigin
+    #: Why the merge set this form aside; `None` when it was used.
+    dropped_tr: str | None = None
 
 
 class DiscoveryResult(BaseModel):
@@ -74,6 +90,15 @@ class DiscoveryResult(BaseModel):
     candidates: tuple[DiscoveryCandidate, ...] = ()
     requires_confirmation: bool = False
     reason_tr: str = ""
+    #: T04.4: every form resolved, the user's phrase first.
+    forms: tuple[DiscoveryForm, ...] = ()
+    #: `user`, `synonym` or `alternative` when the verdict is `exact`.
+    exact_origin: str | None = None
+    #: Measure hints (`yillik_degisim`, ...) of the synonym entries used.
+    measure_hints: tuple[str, ...] = ()
+    #: Shown candidates differ in measure type, unit, frequency or source, so
+    #: picking one is the user's call, not the model's.
+    definition_differs: bool = False
 
     @property
     def selected_candidate(self) -> DiscoveryCandidate | None:
@@ -92,13 +117,16 @@ def discover_series(
     status_filter: tuple[CatalogStatus, ...] | None = None,
     top_k: int = 5,
     catalog: tuple[SeriesMeta, ...] | None = None,
+    alternatives: Sequence[str] = (),
 ) -> DiscoveryResult:
     """Discover registered catalog series matching a natural language query.
 
     Filters are deterministic:
     1. Scope filters: source, frequency, status.
-    2. Exact alias & keyword token match via `resolve_series`.
-    3. Trust level check:
+    2. Exact alias & keyword token match via `resolve_series`, for the query,
+       its reviewed synonym form and the model's `alternatives`. The forms'
+       verdicts are merged by rule (`catalog/query_expansion.py`, T04.4).
+    3. Trust level check on the merged winner:
        - AUTHORITATIVE & VERIFIED: can auto-proceed.
        - INFERRED: requires confirmation.
        - UNKNOWN: blocked.
@@ -110,54 +138,70 @@ def discover_series(
     bindings = load_bindings(repo_root)
 
     # 1. Apply deterministic filters
-    selected_ids = search_index(all_catalog).select(
+    scope_ids = search_index(all_catalog).select(
         source=source, frequency=frequency, datagroup=datagroup, statuses=status_filter
     )
     matching = load_series_matching(repo_root)
-    selected_ids &= lexical_candidates(all_catalog, query, matching)
-    filtered_catalog = [item for item in all_catalog if item.series_id in selected_ids]
-
-    if not filtered_catalog:
-        return DiscoveryResult(
-            query_sha256=query_digest,
-            verdict="none",
-            reason_tr="Belirtilen filtrelere uyan hiçbir kayıtlı seri bulunamadı",
-        )
-
-    # 2. Resolve query against filtered catalog
     # BDDK's variant vocabulary is irrelevant once an EVDS-only scope is set.
     bank_groups = None if source == "evds" else load_bank_groups(repo_root)
     structure = None if source == "evds" else load_bddk_structure(repo_root)
-    # Score the all-word candidates first. When the best candidate has a
-    # full-length alias match, no one-word candidate can tie it. Otherwise
-    # resolve the full safe superset so legacy ranking stays unchanged.
-    words = {token.literal for token in matching.phrase_tokens(query)}
-    all_word_ids = lexical_candidates(all_catalog, query, matching, require_all=True)
-    narrowed = tuple(item for item in filtered_catalog if item.series_id in all_word_ids)
-    resolution = None
-    if len(words) >= 2 and narrowed:
-        candidate_result = resolve_series(
-            query, catalog=narrowed, period=period, bank_groups=bank_groups,
-            structure=structure, matching=matching,
-        )
-        if (candidate_result.verdict in {"exact", "ambiguous", "blocked"}
-                and candidate_result.candidates
-                and candidate_result.candidates[0].score >= len(words)):
-            resolution = candidate_result
-            filtered_catalog = list(narrowed)
-    if resolution is None:
-        resolution = resolve_series(
-            query, catalog=tuple(filtered_catalog), period=period,
+    #: Every series some form was resolved over, for the candidate rows below.
+    searched: dict[str, SeriesMeta] = {}
+
+    def resolve_one(text: str) -> SeriesResolution:
+        """2. Resolve one form over the scope narrowed to its own words."""
+
+        selected_ids = scope_ids & lexical_candidates(all_catalog, text, matching)
+        filtered_catalog = [item for item in all_catalog if item.series_id in selected_ids]
+        if not filtered_catalog:
+            return SeriesResolution(
+                verdict="none",
+                phrase_sha256=hashlib.sha256(fold(text).encode("utf-8")).hexdigest(),
+                reason_tr=_NO_SCOPE_MATCH_TR,
+            )
+        # Score the all-word candidates first. When the best candidate has a
+        # full-length alias match, no one-word candidate can tie it. Otherwise
+        # resolve the full safe superset so legacy ranking stays unchanged.
+        words = {token.literal for token in matching.phrase_tokens(text)}
+        all_word_ids = lexical_candidates(all_catalog, text, matching, require_all=True)
+        narrowed = tuple(item for item in filtered_catalog if item.series_id in all_word_ids)
+        if len(words) >= 2 and narrowed:
+            candidate_result = resolve_series(
+                text, catalog=narrowed, period=period, bank_groups=bank_groups,
+                structure=structure, matching=matching,
+            )
+            if (candidate_result.verdict in {"exact", "ambiguous", "blocked"}
+                    and candidate_result.candidates
+                    and candidate_result.candidates[0].score >= len(words)):
+                searched.update((item.series_id, item) for item in narrowed)
+                return candidate_result
+        searched.update((item.series_id, item) for item in filtered_catalog)
+        return resolve_series(
+            text, catalog=tuple(filtered_catalog), period=period,
             bank_groups=bank_groups, structure=structure, matching=matching,
         )
+
+    merged = resolve_forms(
+        query,
+        alternatives,
+        resolve=resolve_one,
+        synonyms=load_series_synonyms(repo_root),
+        matching=matching,
+    )
+    resolution = merged.resolution
+    dropped = dict(merged.dropped)
+    forms = tuple(
+        DiscoveryForm(text=form.text, origin=form.origin, dropped_tr=dropped.get(index))
+        for index, form in enumerate(merged.forms)
+    )
 
     # Map catalog candidates to rich DiscoveryCandidate models. Variants of one
     # BDDK item collapse to their first (the resolver puts the default variant
     # first) before `top_k` cuts, so the few rows shown are different items. A
     # phrase naming several bank groups keeps one row per item and group.
-    meta_by_id = {item.series_id: item for item in filtered_catalog}
+    meta_by_id = searched
     named_groups = bank_groups.detect(query).groups if bank_groups is not None else ()
-    variants = _item_variants(filtered_catalog, structure) if structure is not None else {}
+    variants = _item_variants(list(searched.values()), structure) if structure is not None else {}
     every_group = {party for parties, _ in variants.values() for party in parties}
     rich_candidates: list[DiscoveryCandidate] = []
     seen: set[tuple[str, str | None]] = set()
@@ -203,6 +247,7 @@ def discover_series(
                 all_groups=bool(groups) and set(groups) == every_group,
                 columns=columns,
                 default_tr=_default_note(c.why_matched),
+                found_by=merged.found_by.get(c.series_id, ()),
             )
         )
 
@@ -225,6 +270,63 @@ def discover_series(
         candidates=tuple(rich_candidates),
         requires_confirmation=requires_conf,
         reason_tr=reason,
+        forms=forms,
+        exact_origin=merged.exact_origin if verdict == "exact" else None,
+        measure_hints=tuple(dict.fromkeys(hint for _, hint in merged.measure_hints)),
+        definition_differs=verdict == "ambiguous" and _definitions_differ(rich_candidates),
+    )
+
+
+_NO_SCOPE_MATCH_TR = "Belirtilen filtrelere uyan hiçbir kayıtlı seri bulunamadı"
+
+
+def _unit_kind(unit: str) -> str | None:
+    """What a unit measures, without its scale: `bin TL`, `milyon TL` and
+    `TRY_million` are all TL amounts. `None` when the catalog has no unit.
+
+    A unit with a slash (`TL/m2`, `USD/ons`) is a price or a rate and is its
+    own kind.
+    """
+
+    text = fold(unit).replace("_", " ")
+    if not text.strip():
+        return None
+    if "/" in text:
+        return text
+    if "=100" in text or "endeks" in text or "index" in text:
+        return "index"
+    if "yuzde" in text or "percent" in text or "oran" in text:
+        return "percent"
+    if "dolar" in text or "usd" in text:
+        return "amount_usd"
+    if "eur" in text:
+        return "amount_eur"
+    if any(word in text.split() for word in ("tl", "try")) or "turk lirasi" in text:
+        return "amount_try"
+    if any(word in text for word in ("adet", "count", "kisi", "person", "islem", "kez")):
+        return "count"
+    return text
+
+
+def _definitions_differ(candidates: Sequence[DiscoveryCandidate]) -> bool:
+    """Whether the shown candidates measure different things (T04.4 `tanim_farki`).
+
+    Different items of one table are a choice the model may make with a
+    reason. A stock against a ratio, TL against percent, monthly against
+    weekly, or BDDK against EVDS changes what the answer means, so that
+    choice is the user's. Scale is not a difference (`bin TL` against
+    `milyon TL`), and neither is a field the catalog left unknown.
+    """
+
+    aspects = (
+        lambda c: c.measure_type if c.measure_type is not MeasureType.UNKNOWN else None,
+        lambda c: _unit_kind(c.unit),
+        lambda c: c.frequency,
+        lambda c: c.source,
+    )
+    return any(
+        len({value for c in candidates if (value := aspect(c)) is not None}) > 1
+        for aspect in aspects
     )
 
 
