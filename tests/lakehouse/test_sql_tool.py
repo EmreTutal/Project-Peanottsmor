@@ -890,3 +890,56 @@ def test_a_join_that_extends_an_earlier_input_is_kept_though_another_table_is_ac
     )
     assert NPL_COL in joined.columns
     assert "dis_deger" in joined.columns
+
+
+def test_decision_dated_rates_carry_forward_to_every_month_of_a_monthly_table() -> None:
+    # Measured live (2026-09-23): a TCMB policy rate page lists decision
+    # dates, not months; aligning it to a monthly loan table needs the month
+    # key, the month's last decision, and the rate carried to months with none.
+    loans = pa.table(
+        {
+            "period": ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06"],
+            "loans": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        }
+    )
+    decisions = pa.table(
+        {
+            "tarih": ["2024-12-12", "2025-02-23", "2025-03-06", "2025-03-20", "2025-04-17"],
+            "borc_verme": [47.5, 45.0, 42.5, 41.0, 46.0],
+        }
+    )
+    query = """
+    WITH karar AS (
+      SELECT STRFTIME(CAST(tarih AS DATE), '%Y-%m') AS period,
+             CAST(tarih AS DATE) AS gun, borc_verme FROM t2
+    ),
+    ay_sonu AS (SELECT period, ARG_MAX(borc_verme, gun) AS faiz FROM karar GROUP BY period),
+    dolu AS (
+      SELECT t1.period,
+             COALESCE(
+               LAST_VALUE(ay_sonu.faiz IGNORE NULLS) OVER (
+                 ORDER BY t1.period ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+               ),
+               (SELECT ARG_MAX(faiz, period) FROM ay_sonu
+                WHERE period < (SELECT MIN(period) FROM t1))
+             ) AS politika_faizi
+      FROM t1 LEFT JOIN ay_sonu ON t1.period = ay_sonu.period
+    )
+    SELECT t1.*, dolu.politika_faizi FROM t1 LEFT JOIN dolu ON t1.period = dolu.period
+    ORDER BY t1.period
+    """
+
+    call = run_sql(
+        SqlToolRequest(inputs=("t1", "t2"), query=query, preserve_current_table=True),
+        tables={"t1": loans, "t2": decisions},
+    )
+
+    assert call.result.status is ExecutionStatus.OK, call.result.warnings_tr
+    assert [row["politika_faizi"] for row in call.verified.execution.rows] == [
+        47.5,  # January: no decision, December's carried in
+        45.0,
+        41.0,  # March: the later of two decisions
+        46.0,
+        46.0,
+        46.0,
+    ]
