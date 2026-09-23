@@ -12,15 +12,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from peanottsmor.catalog import rebind_acquired_series_to_gold  # noqa: E402
-from peanottsmor.catalog.acquired import DATASETS_NAME, active_acquired_paths  # noqa: E402
+from peanottsmor.catalog.acquired import BINDINGS_NAME, DATASETS_NAME, active_acquired_paths  # noqa: E402
 from peanottsmor.curation import native_dataset_path  # noqa: E402
 
 
 def _gold_bindings(repo_root: Path) -> dict[str, str]:
+    """`series_id -> Gold path` for every series whose Silver file has a Gold twin.
+
+    Keyed by series, not dataset: an EVDS datagroup dataset
+    (`evds.backfill.<ingest>`) is shared by many series.
+    """
+
     paths = active_acquired_paths(repo_root)
     with paths[DATASETS_NAME].open("r", encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
-    bindings: dict[str, str] = {}
+    gold_by_dataset: dict[str, str] = {}
     for row in rows:
         relative = row["relative_path"]
         source = repo_root / relative
@@ -29,8 +35,14 @@ def _gold_bindings(repo_root: Path) -> dict[str, str]:
         gold_dir = repo_root / "data" / "curated" / native_dataset_path(repo_root, source.parent)
         output = gold_dir / source.name
         if output.is_file():
-            bindings[row["dataset_id"]] = output.relative_to(repo_root).as_posix()
-    return bindings
+            gold_by_dataset[row["dataset_id"]] = output.relative_to(repo_root).as_posix()
+    with paths[BINDINGS_NAME].open("r", encoding="utf-8-sig", newline="") as handle:
+        bindings = list(csv.DictReader(handle))
+    return {
+        row["series_id"]: gold_by_dataset[row["dataset_id"]]
+        for row in bindings
+        if row.get("dataset_id") in gold_by_dataset
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

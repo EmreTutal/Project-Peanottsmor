@@ -1171,7 +1171,13 @@ def rebind_acquired_series_to_gold(
                 quality = json.loads(quality_path.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                 raise CatalogError(f"{series_id}: Gold kayıtları okunamıyor") from exc
-            if manifest.get("layer") != "gold" or manifest.get("series_id") != series_id:
+            # A datagroup/weekly Gold file holds many series and names them in
+            # `series_ids`; such a file is only safe to bind through a row filter.
+            listed = manifest.get("series_ids")
+            shared = manifest.get("series_id") != series_id
+            if manifest.get("layer") != "gold" or (
+                shared and not (isinstance(listed, list) and series_id in listed)
+            ):
                 raise CatalogError(f"{series_id}: Gold manifesti seriyle uyuşmuyor")
             if quality.get("status") not in {"pass", "ok"}:
                 raise CatalogError(f"{series_id}: Gold kalite kapısını geçmedi")
@@ -1186,6 +1192,13 @@ def rebind_acquired_series_to_gold(
             binding = binding_by_id.get(series_id)
             if binding is None or binding.get("dataset_id", "") not in dataset_by_id:
                 raise CatalogError(f"{series_id}: mevcut dataset veya binding yok")
+            if shared and (
+                binding.get("row_filter_column") != "series_id"
+                or binding.get("row_filter_value") != series_id
+            ):
+                raise CatalogError(
+                    f"{series_id}: çok serili Gold dosyasına satır filtresi olmadan bağlanamaz"
+                )
 
         for series_id, relative_path in gold_observations.items():
             binding = binding_by_id[series_id]
