@@ -265,6 +265,7 @@ def discover_series(
     reason = resolution.reason_tr
     requires_conf = False
     semantic_only = False
+    word_matches = list(rich_candidates)
 
     # T04.3: semantic candidates widen recall where the words did not meet.
     # Never on an `exact` or `blocked` verdict, and never on a qualifier or
@@ -325,7 +326,11 @@ def discover_series(
         forms=forms,
         exact_origin=merged.exact_origin if verdict == "exact" else None,
         measure_hints=tuple(dict.fromkeys(hint for _, hint in merged.measure_hints)),
-        definition_differs=verdict == "ambiguous" and _definitions_differ(rich_candidates),
+        # Whether the choice is the user's is judged on the series the words
+        # matched; a semantic neighbour is not a match (it is shown as one
+        # only when the words found nothing at all).
+        definition_differs=verdict == "ambiguous"
+        and _definitions_differ(word_matches or rich_candidates),
         semantic_only=semantic_only,
     )
 
@@ -508,6 +513,15 @@ def _fuse_semantic(
             columns=columns,
         )
     order = reciprocal_rank_fusion([lexical_keys, semantic_keys], k=rrf_k)
+    # Semantics widen recall; they never push out a series the words matched.
+    # Measured live (demo follow-up, 2026-09-23): two EVDS "Taşıt Kredisi (TL,
+    # Stok, %)" rates tied on the words, the fusion let a nearer-in-meaning
+    # stock series take one of the three slots, and the model saw a single
+    # vehicle loan rate beside a series measuring something else.
+    lexical_set = set(lexical_keys)
+    order = [key for key in order if key in lexical_set] + [
+        key for key in order if key not in lexical_set
+    ]
     return [by_key[key] for key in order if key in by_key][:top_k]
 
 

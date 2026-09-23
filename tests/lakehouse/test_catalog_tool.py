@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 from peanottsmor.agent.contracts import AgentBudget, ToolAgentAction
 from peanottsmor.agent.executor import execute_action
 from peanottsmor.catalog import load_catalog
-from peanottsmor.contracts import ExecutionStatus
+from peanottsmor.contracts import ExecutionStatus, SeriesMeta
 from peanottsmor.tools import CatalogToolRequest, run_catalog
 from peanottsmor.tools.boundary import SUMMARY_BYTE_LIMIT
 
@@ -209,3 +210,99 @@ def test_alternatives_are_at_most_two_real_phrases_and_only_for_search(
 ) -> None:
     with pytest.raises(ValidationError):
         CatalogToolRequest.model_validate(fields)
+
+
+def _rate_series(code: str, name: str, description: str, datagroup: str) -> SeriesMeta:
+    return SeriesMeta(
+        series_id=f"evds.{code}",
+        source="evds",
+        source_series_code=code,
+        datagroup_code=datagroup,
+        name_tr=name,
+        description_tr=description,
+        aliases=["tasit kredisi tl stok"],
+        frequency="monthly",
+        measure_type="rate",
+        unit="Ağırlıklı ortalama",
+        coverage_start="2021-01",
+        coverage_end="2026-06",
+        catalog_revision="test",
+    )
+
+
+def test_same_named_candidates_carry_the_description_that_tells_them_apart() -> None:
+    # EVDS publishes the vehicle loan stock rate twice under one name: once as
+    # a bank interest rate, once as a participation-bank profit rate. The data
+    # group code alone left the model unable to pick the "faiz" one.
+    catalog = (
+        _rate_series("TP.BKR.TRY.17", "Taşıt Kredisi (TL, Stok, %)", "Kredi Faiz Oranları (Stok)", "bie_kt210a"),
+        _rate_series("TP.KKP.TRY.17", "Taşıt Kredisi (TL,Stok,%)", "Kredi Kâr Oranları (Stok)", "bie_kt210aks"),
+    )
+
+    call = run_catalog(
+        CatalogToolRequest(operation="search", query="Taşıt Kredisi (TL,Stok,%)"),
+        catalog=catalog,
+        repo_root=ROOT,
+    )
+
+    tanim = {row["id"]: row.get("tanim") for row in call.result.summary["results"]}
+    assert tanim == {
+        "evds.TP.BKR.TRY.17": "Kredi Faiz Oranları (Stok)",
+        "evds.TP.KKP.TRY.17": "Kredi Kâr Oranları (Stok)",
+    }
+
+
+def test_a_candidate_with_a_unique_name_carries_no_description() -> None:
+    call = _search(
+        query="takipteki alacaklar",
+        start_month="2021-01",
+        end_month="2026-06",
+        source="bddk",
+    )
+
+    assert all("tanim" not in row for row in call.result.summary["results"])
+
+
+class _NeighbourFirstSemantic:
+    """Ranks a stock series nearest in meaning, ahead of the word matches."""
+
+    settings = SimpleNamespace(rrf_k=60)
+
+    def rank(self, query, *, allowed=None, family=None):
+        return [("bddk.vehicle_loans.month_end", 0.9), ("evds.TP.BKR.TRY.17", 0.8)]
+
+
+def test_semantic_neighbours_do_not_push_out_the_series_the_words_matched() -> None:
+    # Measured live: the fusion let a nearer-in-meaning stock series take a
+    # slot from one of two word-matched rates, and its different measure type
+    # set `tanim_farki`, which tells the model to stop and ask.
+    stock = SeriesMeta(
+        series_id="bddk.vehicle_loans.month_end",
+        source="bddk",
+        source_series_code="vehicle_loans",
+        name_tr="Tasit kredileri (ay sonu)",
+        frequency="monthly",
+        measure_type="stock",
+        unit="TRY_million",
+        catalog_revision="test",
+    )
+    catalog = (
+        _rate_series("TP.BKR.TRY.17", "Taşıt Kredisi (TL, Stok, %)", "Kredi Faiz Oranları (Stok)", "bie_kt210a"),
+        _rate_series("TP.KKP.TRY.17", "Taşıt Kredisi (TL,Stok,%)", "Kredi Kâr Oranları (Stok)", "bie_kt210aks"),
+        stock,
+    )
+
+    call = run_catalog(
+        CatalogToolRequest(operation="search", query="Taşıt Kredisi (TL,Stok,%)", limit=2),
+        catalog=catalog,
+        repo_root=ROOT,
+        semantic=_NeighbourFirstSemantic(),
+    )
+
+    summary = call.result.summary
+    assert summary["verdict"] == "ambiguous"
+    assert {row["id"] for row in summary["results"]} == {
+        "evds.TP.BKR.TRY.17",
+        "evds.TP.KKP.TRY.17",
+    }
+    assert "tanim_farki" not in summary

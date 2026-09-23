@@ -377,3 +377,49 @@ def test_a_series_that_was_found_and_read_is_not_offered_as_a_near_match() -> No
     )
 
     assert trail is None or "Toplam krediler" not in trail
+
+
+def test_a_candidate_choice_stop_asks_only_the_question_not_for_a_table() -> None:
+    # Measured live on a follow-up that had an active table: the model stopped
+    # with `missing_context` to let the user pick a rate series, and the
+    # answer opened -- twice -- with "elimde henüz bir tablo yok".
+    ambiguous = {
+        "operation": "search",
+        "verdict": "ambiguous",
+        "results": [
+            {**_candidate("evds.TP.BKR.TRY.17", "Taşıt Kredisi (TL, Stok, %)", "evds"),
+             "tanim": "Kredi Faiz Oranları (Stok)"},
+            {**_candidate("evds.TP.KKP.TRY.17", "Taşıt Kredisi (TL,Stok,%)", "evds"),
+             "tanim": "Kredi Kâr Oranları (Stok)"},
+        ],
+    }
+    stop = _obs("stop", step_index=2, error_code="missing_context")
+    outcome = CompletionGate().evaluate(
+        run_id="run_1",
+        plan=None,
+        action="stop",
+        observations=[_obs("catalog", summary=ambiguous), stop],
+        claims=[],
+        budget=AgentBudget(),
+        reason_code="missing_context",
+    )
+
+    assert "tablo yok" not in outcome.answer_tr
+    assert all("tablo yok" not in warning for warning in outcome.warnings_tr)
+    assert "Hangisini kastettiğinizi" in outcome.answer_tr
+    assert "Kredi Faiz Oranları (Stok)" in outcome.answer_tr
+    assert "Kredi Kâr Oranları (Stok)" in outcome.answer_tr
+
+
+def test_a_missing_context_stop_without_a_candidate_choice_keeps_its_refusal() -> None:
+    outcome = CompletionGate().evaluate(
+        run_id="run_1",
+        plan=None,
+        action="stop",
+        observations=[_obs("stop", error_code="missing_context")],
+        claims=[],
+        budget=AgentBudget(),
+        reason_code="missing_context",
+    )
+
+    assert outcome.answer_tr == explain_refusal("missing_context")

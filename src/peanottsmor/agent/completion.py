@@ -99,11 +99,22 @@ class CompletionGate:
         # 2. Check if stop action was requested
         if action == "stop":
             err = reason_code or fallback_error_code or "unsupported_question"
+            refusal_msg = explain_refusal(err)
+            trail = search_trail_tr(observations)
+            if err == "missing_context" and trail and _catalog_was_ambiguous(observations):
+                # The planner is told to stop with `missing_context` when the
+                # choice between catalog candidates is the user's. The fixed
+                # `missing_context` text says "no table yet" -- measured live
+                # on a follow-up that had one -- so the candidate question
+                # stands alone.
+                answer_tr = trail
+            else:
+                answer_tr = _with_search_trail(refusal_msg, observations)
             return CompletionGateOutcome(
                 status=ExecutionStatus.INCONCLUSIVE,
                 error_code=err,
-                answer_tr=_with_search_trail(explain_refusal(err), observations),
-                warnings_tr=warnings_tr,
+                answer_tr=answer_tr,
+                warnings_tr=tuple(warning for warning in warnings_tr if warning != refusal_msg),
                 verified_claims=tuple(unique_claims),
                 deliverable_statuses=deliverable_statuses,
             )
@@ -302,6 +313,13 @@ def _with_selection_note(answer_tr: str, observations: list[AgentObservation]) -
 
 #: Stops caused by the planner model not answering, not by the data.
 _MODEL_UNAVAILABLE_CODES = frozenset({"planner_timeout", "planner_unavailable"})
+
+
+def _catalog_was_ambiguous(observations: list[AgentObservation]) -> bool:
+    return any(
+        obs.action == "catalog" and obs.summary.get("verdict") == "ambiguous"
+        for obs in observations
+    )
 
 
 def _with_search_trail(refusal_tr: str, observations: list[AgentObservation]) -> str:

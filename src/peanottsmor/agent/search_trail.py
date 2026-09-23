@@ -44,7 +44,14 @@ def _candidate_label(candidate: dict[str, object]) -> str | None:
     frequency = candidate.get("frekans")
     if isinstance(frequency, str) and frequency in _FREQUENCY_LABELS_TR:
         details.append(_FREQUENCY_LABELS_TR[frequency])
-    return f"{name.strip()} ({', '.join(details)})" if details else name.strip()
+    label = f"{name.strip()} ({', '.join(details)})" if details else name.strip()
+    # Same-named candidates carry the description that tells them apart
+    # (`tools/catalog.py`); without it the reader is asked to pick between
+    # two identical labels.
+    description = candidate.get("tanim")
+    if isinstance(description, str) and description.strip():
+        label = f"{label} – {description.strip()}"
+    return label
 
 
 def _catalog_sentence(observations: list[AgentObservation]) -> str | None:
