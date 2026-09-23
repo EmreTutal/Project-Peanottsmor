@@ -209,3 +209,31 @@ def test_reciprocal_rank_fusion_rewards_agreement() -> None:
     assert fused[0] == "b"
     assert fused[1] == "a"
     assert set(fused) == {"a", "b", "c", "d"}
+
+
+def test_a_rebuild_reembeds_only_series_whose_text_changed(
+    tmp_path: Path, phrase_slice: PhraseSlice
+) -> None:
+    series = indexable_series(phrase_slice.catalog)[:10]
+    first = build_index(series, ConceptEmbedder(), SETTINGS)
+    save_index(tmp_path, first, SETTINGS)
+
+    changed = series[3].model_copy(update={"aliases": [*series[3].aliases, "enflasyon"]})
+    edited = [*series[:3], changed, *series[4:]]
+    counting = ConceptEmbedder()
+    texts_sent: list[str] = []
+    original = counting.embed
+
+    def recording(texts):
+        texts_sent.extend(texts)
+        return original(texts)
+
+    counting.embed = recording  # type: ignore[method-assign]
+    from peanottsmor.catalog.embedding import latest_index
+
+    rebuilt = build_index(edited, counting, SETTINGS, previous=latest_index(tmp_path, SETTINGS))
+
+    assert len(texts_sent) == 1 and "enflasyon" in texts_sent[0]
+    assert np.allclose(rebuilt.vectors[0], first.vectors[0])
+    assert rebuilt.digest != first.digest
+    assert len(rebuilt.text_sha256) == len(edited)

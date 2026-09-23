@@ -277,6 +277,26 @@ class TheResolverTests(unittest.TestCase):
         self.assertEqual(resolution.series_id, "bddk.curated")
         self.assertIn("birebir", resolution.candidates[0].why_matched)
 
+    def test_an_inflected_whole_phrase_alias_breaks_the_same_tie(self) -> None:
+        catalog = (
+            _series("bddk.raw", name_tr="Krediler - Toplam", aliases=("toplam krediler toplam", "krediler toplam")),
+            _series("bddk.curated", name_tr="Toplam krediler", aliases=("toplam krediler",)),
+        )
+        resolution = resolve_series("toplam kredilerin", catalog=catalog)
+        self.assertEqual(resolution.verdict, "exact")
+        self.assertEqual(resolution.series_id, "bddk.curated")
+
+    def test_word_order_is_part_of_the_whole_phrase(self) -> None:
+        # Both aliases score the same two words; only one says them in the
+        # phrase's order, so only that one is the whole phrase.
+        catalog = (
+            _series("bddk.reversed", name_tr="Krediler - Toplam", aliases=("krediler toplam",)),
+            _series("bddk.ordered", name_tr="Toplam kredi", aliases=("toplam kredi",)),
+        )
+        resolution = resolve_series("toplam kredilerin", catalog=catalog)
+        self.assertEqual(resolution.verdict, "exact")
+        self.assertEqual(resolution.series_id, "bddk.ordered")
+
     def test_two_series_sharing_the_whole_phrase_alias_stay_ambiguous(self) -> None:
         catalog = (
             _series("evds.a", name_tr="A serisi", aliases=("faiz orani",)),

@@ -5,7 +5,9 @@ structured BDDK item), embedded with the model in
 `config/catalog/embedding.v1.json` through the MIA endpoint, cropped and
 normalised, and written to `data/catalog/embeddings/series_<digest>.npz`.
 The digest binds the file to the exact text embedded: after a catalog change
-the old index is simply not loaded, and this script is run again. Ship the
+the old index is simply not loaded, and this script is run again -- only the
+series whose text changed are embedded again, the rest are reused from the
+latest index. Ship the
 file with the data bundle (`scripts/data_bundle.py pack`) so a fresh clone
 never has to call the model to build it.
 
@@ -34,6 +36,7 @@ from peanottsmor.catalog.embedding import (  # noqa: E402
     catalog_digest,
     index_path,
     indexable_series,
+    latest_index,
     load_embedding_settings,
     save_index,
 )
@@ -77,7 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     def progress(done: int, total: int) -> None:
         print(f"[embedding] {done}/{total} ({time.monotonic() - started:.0f}s)", flush=True)
 
-    index = build_index(series, embedder, embedding_settings, progress=progress)
+    previous = latest_index(ROOT, embedding_settings)
+    index = build_index(
+        series, embedder, embedding_settings, progress=progress, previous=previous
+    )
+    report["reused_from_previous"] = previous is not None and bool(previous.text_sha256)
     report["written"] = save_index(ROOT, index, embedding_settings).relative_to(ROOT).as_posix()
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0

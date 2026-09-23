@@ -172,6 +172,13 @@ def _normalise_url(url: str) -> str:
     )
 
 
+def _https(url: str) -> str:
+    """The HTTPS form of a link, as the fetcher requests it."""
+
+    parts = urlsplit(url)
+    return urlunsplit(("https", *parts[1:])) if parts.scheme.lower() == "http" else url
+
+
 def requested_source_urls(question_tr: str) -> tuple[str, ...]:
     """URLs the person named in the question, in order, trailing punctuation removed.
 
@@ -604,6 +611,9 @@ def _track_series_choice(
         rows = [row for row in results if isinstance(row, dict) and row.get("id")]
         if observation.summary.get("verdict") == "exact" and rows:
             catalog_exact_ids.add(str(rows[0]["id"]))
+        for phrase in observation.summary.get("sorgular") or []:
+            if isinstance(phrase, dict) and phrase.get("verdict") == "exact" and phrase.get("id"):
+                catalog_exact_ids.add(str(phrase["id"]))
         for row in rows:
             catalog_shown.setdefault(str(row["id"]), str(row.get("ad") or row["id"]))
         return observation
@@ -793,6 +803,9 @@ def run_agent(
     # is not use. With no verified statement at all, the extracted table
     # itself is the answer. `named_artifacts` carries that lineage forward.
     requested_document_refs: dict[str, str] = {}
+    # A link read off a named page (its "Altın İşlemleri" PDF) leads back to
+    # that named source: fetching it continues the same source's lineage.
+    linked_from_named: dict[str, str] = {}
     named_artifacts: dict[str, set[str]] = {}
     named_extractions: set[str] = set()
     used_urls: set[str] = set()
@@ -1018,6 +1031,37 @@ def run_agent(
                 observations.append(obs)
                 _record(observations, emit)
                 return finish("stop", reason_code=action.reason_code)
+
+            if (
+                isinstance(action, ReplyAgentAction)
+                and action.intent == "off_topic"
+                and conversation_context
+            ):
+                # A follow-up inside an analysis session ("bu dönemlerde
+                # piyasalarda ne oldu?") builds on that analysis; calling it
+                # off-topic drops it unanswered (measured live, demo turn 3).
+                # When classification is uncertain the planned path wins
+                # (Goal.md §1), so the model is asked to plan instead.
+                obs = AgentObservation(
+                    step_index=step_index,
+                    action="reply",
+                    thought_tr=action.thought_tr,
+                    goal_tr=action.goal_tr,
+                    status=ExecutionStatus.INVALID,
+                    error_code="plan_required",
+                    warnings_tr=(
+                        "Bu mesaj aynı oturumdaki analizin devam sorusu; kapsam dışı "
+                        "sayılmaz. oturum_gecmisi'ni kullanarak plan kur (gerekirse "
+                        "web_search ile).",
+                    ),
+                    planned_ms=planned_ms,
+                    total_ms=planned_ms,
+                )
+                observations.append(obs)
+                _record(observations, emit)
+                if not _register_outcome(budget, obs):
+                    return finish("plan_required", fallback_error_code="plan_required")
+                continue
 
             if isinstance(action, ReplyAgentAction):
                 obs = AgentObservation(
@@ -1429,7 +1473,14 @@ def run_agent(
             approved_external_fetch=approved_external_fetch,
         )
         prior_active_id = active.ref.artifact_id if active is not None else None
-        active = outcome.active
+        # Only a step that produced a table replaces the working table. A
+        # search, a document read or a refused call reports `active=None`
+        # because it has no table of its own -- not because the table is
+        # gone. Measured live (demo turn 4): "find TÜFE, then add it to the
+        # table" lost the table at the search, and every extension after it
+        # was refused with "no active table".
+        if outcome.active is not None:
+            active = outcome.active
         observations.append(
             _track_series_choice(
                 action,
@@ -1470,6 +1521,15 @@ def run_agent(
                 claims=verified_claims,
             )
 
+        if (
+            outcome.observation.status is ExecutionStatus.OK
+            and action.action == "document"
+            and action.arguments.get("input_ref") in requested_document_refs
+        ):
+            named = requested_document_refs[action.arguments["input_ref"]]
+            for item in outcome.observation.summary.get("items") or []:
+                if isinstance(item, dict) and isinstance(item.get("url"), str):
+                    linked_from_named.setdefault(_normalise_url(_https(item["url"])), named)
         if outcome.observation.status is ExecutionStatus.OK:
             if action.action == "document":
                 derived_from = (
@@ -1530,8 +1590,21 @@ def run_agent(
                 if action.action == "web_url" and isinstance(action.arguments.get("url"), str)
                 else None
             )
+            if requested_url is None and action.action == "web_url" and outcome.observation.sources:
+                # Opened through a search candidate: the page is still the one
+                # the question named when its address is (measured live, G14).
+                fetched = outcome.observation.sources[0]
+                forms = (_normalise_url(fetched), _normalise_url(_https(fetched)))
+                requested_url = next((form for form in forms if form in requested_urls), forms[1])
             if requested_url in requested_urls:
                 requested_document_refs[new_document_ref] = requested_url
+            elif (
+                requested_url is not None
+                and _normalise_url(_https(requested_url)) in linked_from_named
+            ):
+                requested_document_refs[new_document_ref] = linked_from_named[
+                    _normalise_url(_https(requested_url))
+                ]
             observations[-1] = observations[-1].model_copy(
                 update={"document_ref": new_document_ref}
             )

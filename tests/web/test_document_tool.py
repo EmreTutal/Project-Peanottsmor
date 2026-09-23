@@ -834,6 +834,11 @@ def test_an_unruled_official_pdf_table_extracts_without_the_model(tmp_path: Path
     assert float(total[loaded.columns[1]]) == 614_671_873_305
     assert loaded.evidence["document_extraction"]["method"] == "parsed_table_cells"
     assert loaded.evidence["document_extraction"]["cell_status_counts"]["model_extracted"] == 0
+    # The source's own TOTAL row is named, so an aggregate can leave it out.
+    assert extracted.result.summary["toplam_satirlari"] == [
+        {"satir": len(loaded.rows), "etiket": "TOPLAM / TOTAL"}
+    ]
+    assert any("iki kez sayılır" in warning for warning in extracted.result.warnings_tr)
 
 
 def test_a_label_value_pdf_does_not_become_an_aligned_table() -> None:

@@ -156,6 +156,14 @@ class EmbeddingIndex:
     series_ids: tuple[str, ...]
     #: (n, stored_dimension), unit length, float16 on disk.
     vectors: np.ndarray
+    #: sha256 of each series' embedded text, so a rebuild after a catalog
+    #: change re-embeds only what changed. Empty for an index saved before
+    #: this field existed.
+    text_sha256: tuple[str, ...] = ()
+
+
+def text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def index_path(repo_root: Path, settings: EmbeddingSettings, digest: str) -> Path:
@@ -168,25 +176,68 @@ def build_index(
     settings: EmbeddingSettings,
     *,
     progress: Callable[[int, int], None] | None = None,
+    previous: EmbeddingIndex | None = None,
 ) -> EmbeddingIndex:
+    """Embed every series, reusing `previous` vectors whose text is unchanged.
+
+    Reuse needs the same model and stored dimension and a per-series text
+    digest match; anything else is embedded again.
+    """
+
     texts = [series_text(item) for item in series]
-    chunks: list[np.ndarray] = []
-    for start in range(0, len(texts), settings.build_batch_size):
-        batch = texts[start : start + settings.build_batch_size]
-        chunks.append(_normalise(np.asarray(embedder.embed(batch)), settings.stored_dimension))
+    shas = [text_digest(text) for text in texts]
+    reusable: dict[str, np.ndarray] = {}
+    if (
+        previous is not None
+        and previous.text_sha256
+        and previous.model_id == embedder.model_id
+        and previous.vectors.shape[1:] == (settings.stored_dimension,)
+    ):
+        for position, (series_id, sha) in enumerate(
+            zip(previous.series_ids, previous.text_sha256)
+        ):
+            reusable[f"{series_id}\0{sha}"] = np.asarray(previous.vectors[position], dtype=np.float32)
+    vectors = np.zeros((len(texts), settings.stored_dimension), dtype=np.float32)
+    missing = [
+        index
+        for index, (item, sha) in enumerate(zip(series, shas))
+        if f"{item.series_id}\0{sha}" not in reusable
+    ]
+    for index, (item, sha) in enumerate(zip(series, shas)):
+        kept = reusable.get(f"{item.series_id}\0{sha}")
+        if kept is not None:
+            vectors[index] = kept
+    for start in range(0, len(missing), settings.build_batch_size):
+        batch = missing[start : start + settings.build_batch_size]
+        embedded = _normalise(
+            np.asarray(embedder.embed([texts[index] for index in batch])), settings.stored_dimension
+        )
+        vectors[batch] = embedded
         if progress is not None:
-            progress(min(start + len(batch), len(texts)), len(texts))
-    vectors = (
-        np.vstack(chunks)
-        if chunks
-        else np.zeros((0, settings.stored_dimension), dtype=np.float32)
-    )
+            progress(min(start + len(batch), len(missing)), len(missing))
     return EmbeddingIndex(
         model_id=embedder.model_id,
         digest=catalog_digest(series, settings),
         series_ids=tuple(item.series_id for item in series),
         vectors=vectors.astype(np.float16),
+        text_sha256=tuple(shas),
     )
+
+
+def latest_index(repo_root: Path, settings: EmbeddingSettings) -> EmbeddingIndex | None:
+    """The most recently written index for any catalog -- a rebuild's reuse source."""
+
+    directory = repo_root / settings.index_relative_dir
+    candidates = sorted(
+        directory.glob("series_*.npz") if directory.is_dir() else (),
+        key=lambda path: path.stat().st_mtime,
+    )
+    for path in reversed(candidates):
+        try:
+            return _read_index(str(path), path.stat().st_mtime_ns)
+        except Exception:  # noqa: BLE001 - an unreadable old index is simply not reused
+            continue
+    return None
 
 
 def save_index(repo_root: Path, index: EmbeddingIndex, settings: EmbeddingSettings) -> Path:
@@ -197,6 +248,7 @@ def save_index(repo_root: Path, index: EmbeddingIndex, settings: EmbeddingSettin
         temporary,
         vectors=index.vectors,
         series_ids=np.asarray(index.series_ids),
+        text_sha256=np.asarray(index.text_sha256),
         meta=np.asarray(
             json.dumps({"model": index.model_id, "digest": index.digest}, sort_keys=True)
         ),
@@ -214,6 +266,11 @@ def _read_index(path: str, mtime_ns: int) -> EmbeddingIndex:
             digest=str(meta["digest"]),
             series_ids=tuple(str(item) for item in payload["series_ids"]),
             vectors=np.asarray(payload["vectors"]),
+            text_sha256=(
+                tuple(str(item) for item in payload["text_sha256"])
+                if "text_sha256" in payload.files
+                else ()
+            ),
         )
 
 

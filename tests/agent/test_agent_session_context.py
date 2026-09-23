@@ -245,3 +245,95 @@ def test_a_conversational_reply_does_not_add_a_turn(tmp_path: Path) -> None:
     advanced = advance_conversation_state(state, result, question_tr="Teşekkürler!")
 
     assert advanced == state
+
+
+def test_an_off_topic_reply_to_a_follow_up_is_refused_and_planned_instead(tmp_path: Path) -> None:
+    """Live demo turn 3: "bu dönemlerde dünya piyasalarında ne oldu?" was
+    answered as off-topic small talk. Inside an analysis session the planned
+    path wins; the model is told to plan."""
+
+    from peanottsmor.agent.contracts import ReplyAgentAction, StopAgentAction
+
+    state, runtime = _first_turn(tmp_path)
+    planner = ScriptedPlanner(
+        [
+            ReplyAgentAction(
+                thought_tr="Genel piyasa haberi", goal_tr="Kapsam dışı", intent="off_topic",
+                reply_tr="Bu benim alanımın dışında.",
+            ),
+        ],
+        final=StopAgentAction(thought_tr="Test", goal_tr="Dur", reason_code="missing_context"),
+        auto_plan=False,
+    )
+
+    result = run_agent(
+        "Bu dönemlerde dünya piyasalarında neler oldu?",
+        planner=planner, runtime=runtime, budget=AgentBudget(), conversation=state,
+    )
+
+    assert result.answer.conversational is False
+    refused = result.transcript[0]
+    assert refused.action == "reply" and refused.error_code == "plan_required"
+
+
+def test_an_off_topic_reply_without_a_session_is_still_a_chat_answer(tmp_path: Path) -> None:
+    from peanottsmor.agent.contracts import ReplyAgentAction
+
+    result = run_agent(
+        "Messi kaç gol attı?",
+        planner=ScriptedPlanner(
+            [ReplyAgentAction(thought_tr="Spor", goal_tr="Kapsam dışı", intent="off_topic",
+                              reply_tr="Bu alanımın dışında.")]
+        ),
+        runtime=make_runtime(tmp_path),
+        budget=AgentBudget(),
+    )
+
+    assert result.answer.conversational is True
+
+
+def test_a_search_between_building_and_extending_keeps_the_working_table(
+    tmp_path: Path,
+) -> None:
+    """Live demo turn 4: a catalog search returned `active=None`, the loop took
+    that as "no table", and every extension after it was refused."""
+
+    lakehouse = _lakehouse()
+    search = ToolAgentAction(
+        action="catalog", thought_tr="TÜFE'yi arıyorum", goal_tr="Seri",
+        planned_step_id="step_search", outputs_for=(),
+        arguments={"operation": "search", "query": "tüfe"},
+    )
+    extend = ToolAgentAction(
+        action="lakehouse", thought_tr="TÜFE'yi tabloya ekliyorum", goal_tr="Genişletilmiş tablo",
+        planned_step_id="step_extend", outputs_for=("genis_tablo",),
+        arguments={"series_ids": ["evds.cpi"], "extend_active": True, "start_month": "2021-01", "end_month": "2021-06"},
+    )
+    from peanottsmor.agent.contracts import AnalysisPlan, DeliverableSpec, PlanAgentAction, PlannedStep
+
+    plan = PlanAgentAction(
+        thought_tr="Plan", goal_tr="Plan",
+        plan=AnalysisPlan(
+            question_summary_tr="Tablo, arama, ekleme",
+            deliverables=(
+                DeliverableSpec(id="ham_tablo", description_tr="Ham", kind="table"),
+                DeliverableSpec(id="genis_tablo", description_tr="Genişletilmiş", kind="table"),
+            ),
+            steps=(
+                PlannedStep(id="step_lakehouse", tool="lakehouse", purpose_tr="Tablo", outputs_for=("ham_tablo",)),
+                PlannedStep(id="step_search", tool="catalog", purpose_tr="Ara", outputs_for=()),
+                PlannedStep(id="step_extend", tool="lakehouse", purpose_tr="Ekle", outputs_for=("genis_tablo",)),
+            ),
+        ),
+    )
+
+    result = run_agent(
+        "tabloyu kur, TÜFE'yi bul ve ekle",
+        planner=ScriptedPlanner([plan, lakehouse, search, extend], auto_plan=False),
+        runtime=make_runtime(tmp_path),
+        budget=AgentBudget(),
+    )
+
+    extended = [obs for obs in result.transcript if obs.action == "lakehouse"][-1]
+    assert extended.status is ExecutionStatus.OK, (extended.error_code, extended.warnings_tr)
+    assert result.answer.status is ExecutionStatus.OK, result.answer.answer_tr

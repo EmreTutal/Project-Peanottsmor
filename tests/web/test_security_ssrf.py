@@ -45,7 +45,7 @@ def _response(*, status: int = 200, location: str | None = None) -> TransportRes
 @pytest.mark.parametrize(
     "url",
     (
-        "http://example.com/plain-http-not-https",
+        "http://example.com:8080/plain-http-on-another-port",
         "ftp://example.com/file.csv",
         "file:///etc/passwd",
         "data:text/plain;base64,aGVsbG8=",
@@ -146,3 +146,33 @@ def test_a_redirect_chain_past_the_configured_limit_is_refused() -> None:
     # hop0, hop1, hop2 attempted (2 redirects followed, the 3rd exceeds the
     # limit) -- the chain must stop, not silently keep following.
     assert transport.calls == 3
+
+
+def test_a_plain_http_link_is_only_ever_requested_over_https(monkeypatch) -> None:
+    """Search engines return some pages as http://. The fetcher asks for the
+    same host and path over HTTPS; no plaintext request is ever sent."""
+
+    import socket
+
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *_a, **_k: [(None, None, None, "", ("93.184.216.34", 443))]
+    )
+    transport = FakeTransport({"https://example.com/page": _response()})
+    fetched = SafeFetcher(transport=transport).fetch("http://example.com/page")
+
+    assert transport.calls == 1
+    assert fetched.final_url == "https://example.com/page"
+
+
+def test_a_redirect_back_to_plain_http_is_still_refused(monkeypatch) -> None:
+    import socket
+
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *_a, **_k: [(None, None, None, "", ("93.184.216.34", 443))]
+    )
+    transport = FakeTransport(
+        {"https://example.com/page": _response(status=302, location="http://example.com/other")}
+    )
+    with pytest.raises(WebError) as caught:
+        SafeFetcher(transport=transport).fetch("http://example.com/page")
+    assert caught.value.error_code == "url_policy_denied"

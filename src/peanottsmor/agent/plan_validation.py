@@ -62,7 +62,8 @@ def validate_analysis_plan(
                     return (
                         False,
                         f"Adım {step.id!r} ({step.tool!r}) {deliv.kind!r} türünde teslim üretemez ({deliv_id!r}). "
-                        f"Desteklenen teslim türleri: {sorted(allowed_produces)}.",
+                        f"Desteklenen teslim türleri: {sorted(allowed_produces)}. "
+                        + _producers_hint(deliv.kind),
                     )
             satisfied_deliverables.add(deliv_id)
 
@@ -102,6 +103,25 @@ def validate_analysis_plan(
             )
 
     return True, None
+
+
+def _producers_hint(kind: str) -> str:
+    """Which tools can produce `kind` -- so a refusal points to a real step.
+
+    Measured live (G11): told only that `web_url` cannot produce a summary,
+    the model downgraded the deliverable to `evidence` instead of adding the
+    `document` step that quotes the page, and the answer then had nothing
+    verified to say.
+    """
+
+    producers = sorted(name for name, spec in TOOL_REGISTRY.items() if kind in spec.produces)
+    hint = f"{kind!r} üretebilen araçlar: {producers}."
+    if kind == "summary" and "document" in producers:
+        hint += (
+            " Bir web sayfasından alıntılı özet için web_url'dan sonra document "
+            "operation=excerpt adımı ekle; teslimin türünü düşürme."
+        )
+    return hint
 
 
 def validate_plan_step(

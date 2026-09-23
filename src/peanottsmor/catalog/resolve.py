@@ -377,14 +377,47 @@ def _whole_phrase_alias(usable: list[_Scored], context: _Context) -> tuple[_Scor
     target = context.folded_phrase
     if not target:
         return None
-    hits = [
-        item
-        for item in usable
-        if any(" ".join(fold(alias).split()) == target for alias in item.series.aliases)
-    ]
-    if len(hits) != 1:
-        return None
-    return hits[0], f"birebir esanlamli: '{target}' ifadenin tamami"
+    # Literal first; only when no alias is literally the phrase does an
+    # inflected one ("toplam kredilerin" for "toplam krediler") count.
+    for literal in (True, False):
+        hits = [
+            item
+            for item in usable
+            if any(
+                _alias_is_whole_phrase(alias, item.series, context, literal=literal)
+                for alias in item.series.aliases
+            )
+        ]
+        if len(hits) == 1:
+            return hits[0], f"birebir esanlamli: '{target}' ifadenin tamami"
+        if hits:
+            return None
+    return None
+
+
+def _alias_is_whole_phrase(
+    alias: str, series: SeriesMeta, context: _Context, *, literal: bool
+) -> bool:
+    """The alias says exactly what the phrase says, inflection aside.
+
+    Literally equal, or (second tier) word for word in the same order, each
+    alias word matched literally or by a T04.1 stem. "toplam kredilerin" is
+    the whole of the alias "toplam krediler"; "takipteki toplam krediler"
+    and "krediler toplam" are not.
+    """
+
+    if literal:
+        return " ".join(fold(alias).split()) == context.folded_phrase
+    # Counted with repeats: a generated raw-item alias such as "toplam
+    # krediler toplam" names three words, not the two the phrase has.
+    alias_tokens = tuple(context.matching.text_tokens(alias, series.name_tr))
+    if not alias_tokens or len(alias_tokens) != len(context.phrase):
+        return False
+    # Word for word and in order: "krediler toplam" is not "toplam krediler".
+    return all(
+        word.literal == token.literal or context.matching.matches(word, token)
+        for word, token in zip(context.phrase, alias_tokens)
+    )
 
 
 def _supersets(winner: _Scored, rivals: Sequence[_Scored], context: _Context) -> list[_Scored]:

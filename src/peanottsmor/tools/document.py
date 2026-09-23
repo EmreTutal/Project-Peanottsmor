@@ -467,7 +467,33 @@ def _extract(
         "source_document": source_artifact.artifact_id,
     }
     summary.update(_ambiguous_cell_summary(provenance))
+    totals = _total_rows(output_rows, columns)
+    if totals:
+        summary["toplam_satirlari"] = totals
     return summary, metadata.table
+
+
+_TOTAL_LABEL = re.compile(r"\b(genel\s+)?(toplam|total|grand\s+total)\b", re.IGNORECASE)
+
+
+def _total_rows(rows: list[dict[str, object]], columns: tuple[str, ...]) -> list[dict[str, object]]:
+    """Rows the source itself labels as totals ("TOPLAM / TOTAL").
+
+    Summing a column that already contains its own total counts every value
+    twice (measured live: 517 618 kg reported for a year whose total row says
+    258 809). The rows stay in the table -- they are source data -- and are
+    named here so a later aggregate can leave them out.
+    """
+
+    found: list[dict[str, object]] = []
+    for position, row in enumerate(rows, start=1):
+        label = next(
+            (value for column in columns for value in (row.get(column),) if isinstance(value, str) and value.strip()),
+            None,
+        )
+        if label is not None and _TOTAL_LABEL.search(label):
+            found.append({"satir": position, "etiket": label[:60]})
+    return found[:5]
 
 
 def _extract_model_fields(
@@ -660,6 +686,11 @@ def run_document(
             if summary.get("rejected_candidates")
             else ()
         )
+        if summary.get("toplam_satirlari"):
+            rejected_warning = rejected_warning + (
+                "Tabloda kaynağın kendi toplam satırı var (toplam_satirlari); sütun "
+                "toplarken bu satırları hariç tut, yoksa değerler iki kez sayılır.",
+            )
         if summary.get("ambiguous_cells"):
             # The table stays published (partial analysis may still use its
             # unambiguous cells) but is not a verified extraction: an empty

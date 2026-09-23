@@ -561,6 +561,8 @@ def _catalog_outcome(
             summary=result.summary,
             error_code=result.error_code,
             warnings_tr=tuple(result.warnings_tr),
+            # The catalog entries a resolved search bound to: its evidence.
+            sources=tuple(result.sources),
             planned_ms=planned_ms,
             executed_ms=executed_ms,
             total_ms=total_ms,

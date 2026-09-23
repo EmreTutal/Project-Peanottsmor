@@ -406,6 +406,29 @@ def catalog_binding_scenarios(suite: PhraseSuite) -> tuple[LiveScenario, ...]:
     )
 
 
+def _series_read(record: dict[str, Any]) -> set[str]:
+    """Registered series behind the table columns a run published.
+
+    A lakehouse table carries no `evidence.json`; its columns are named from
+    the series ids (`column_name`), and `series_id_for` is the registered
+    inverse. Evidence ids are still read when a table does carry them.
+    """
+
+    from peanottsmor.analytics.column_semantics import series_id_for
+
+    found: set[str] = set()
+    for artifact in record.get("artifacts") or []:
+        evidence = artifact.get("evidence") or {}
+        found.update(str(item) for item in evidence.get("series_ids") or ())
+        if (artifact.get("ref") or {}).get("kind") != "table":
+            continue
+        for column in artifact.get("columns") or ():
+            series_id = series_id_for(str(column), repo_root=ROOT)
+            if series_id is not None:
+                found.add(series_id)
+    return found
+
+
 def binding_outcome(record: dict[str, Any], case: PhraseCase) -> dict[str, Any]:
     """How many turns the planner took to read a series, and whether it was right.
 
@@ -430,13 +453,7 @@ def binding_outcome(record: dict[str, Any], case: PhraseCase) -> dict[str, Any]:
         if observation["action"] == "catalog"
         and (turns is None or observation["step_index"] < turns)
     )
-    bound = sorted(
-        {
-            str(series_id)
-            for artifact in record.get("artifacts") or []
-            for series_id in (artifact.get("evidence") or {}).get("series_ids") or ()
-        }
-    )
+    bound = sorted(_series_read(record))
     if case.category in ("series", "acceptable_series"):
         correct = bool(set(bound) & set(case.expected))
     elif case.category == "multi_series":
@@ -970,6 +987,13 @@ def _run_catalog_binding(args: argparse.Namespace, settings: Settings) -> None:
     for path in sorted(output_dir.glob("cb_*.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
         if record.get("scenario_id") in cases:
+            if record.get("live_status") == "ran":
+                # Rescored on every summary: the judgement is code, and a
+                # scoring fix must not require re-running billed calls.
+                record["binding"] = binding_outcome(record, cases[record["scenario_id"]])
+                path.write_text(
+                    json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
             records.append(record)
     summary = _summarize_binding(records)
     (output_dir / "catalog_binding_summary.json").write_text(
@@ -1054,6 +1078,24 @@ def _run_demo_chain(args: argparse.Namespace, settings: Settings) -> None:
                         "final_error_code": result.answer.error_code,
                         "answer_tr": result.answer.answer_tr,
                         "actions": [item.action for item in result.transcript],
+                        # Enough of each step to see why a turn ended where it
+                        # did, without the full artifact payloads.
+                        "transcript": [
+                            {
+                                "action": item.action,
+                                "status": item.status.value,
+                                "error_code": item.error_code,
+                                "planned_step_id": item.planned_step_id,
+                                "thought_tr": item.thought_tr[:300],
+                                "warnings_tr": list(item.warnings_tr)[:3],
+                                "summary": json.loads(
+                                    json.dumps(item.summary, ensure_ascii=False, default=str)[:1500]
+                                    if len(json.dumps(item.summary, ensure_ascii=False, default=str)) <= 1500
+                                    else json.dumps({"truncated": True})
+                                ),
+                            }
+                            for item in result.transcript
+                        ],
                         "artifacts": [
                             {"kind": item.kind, "artifact_id": item.artifact_id}
                             for item in result.answer.artifacts

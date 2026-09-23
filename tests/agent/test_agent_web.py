@@ -250,3 +250,138 @@ def test_a_producing_call_under_the_wrong_step_is_still_refused(tmp_path: Path) 
 
     extract = next(obs for obs in result.transcript if obs.action == "document")
     assert extract.error_code == "plan_step_mismatch"
+
+
+REPORT = "https://www.bddk.org.tr/dosyalar/rapor.csv"
+
+
+class _RoutedTransport:
+    def __init__(self, routes: dict[str, tuple[str, bytes]]) -> None:
+        self.routes = routes
+
+    def get(self, url: str, **kwargs: object) -> TransportResponse:
+        del kwargs
+        media_type, body = self.routes[url]
+        return TransportResponse(status=200, headers={"content-type": media_type}, body=body)
+
+
+def test_a_document_reached_through_a_named_pages_link_counts_as_that_source(
+    tmp_path: Path,
+) -> None:
+    """Live G14: the named landing page led to the gold PDF, the table was
+    extracted and summed, and the answer was still refused with
+    `requested_source_not_used` because the PDF was not the named URL itself."""
+
+    from peanottsmor.agent.contracts import AnswerAgentAction
+
+    fetcher = SafeFetcher(
+        transport=_RoutedTransport(
+            {
+                LANDING: ("text/html", f'<html><body><a href="{REPORT}">Rapor</a></body></html>'.encode()),
+                REPORT: ("text/csv", b"Ay,Miktar\nOcak,10\nSubat,12\n"),
+            }
+        ),
+        test_allowed_urls=frozenset({LANDING, REPORT}),
+    )
+    runtime = make_runtime(tmp_path, fetcher=fetcher)
+    plan = AnalysisPlan(
+        question_summary_tr="Sayfadaki raporun tablosu",
+        deliverables=(
+            DeliverableSpec(id="tablo", description_tr="Rapor tablosu", required=True, kind="table"),
+        ),
+        steps=(
+            PlannedStep(id="s1", tool="web_url", purpose_tr="Sayfa", outputs_for=()),
+            PlannedStep(id="s2", tool="web_url", purpose_tr="Rapor", outputs_for=()),
+            PlannedStep(id="s3", tool="document", purpose_tr="Tablo", outputs_for=("tablo",)),
+        ),
+    )
+
+    def tool(action: str, step: str, outputs: tuple[str, ...], **arguments: object) -> ToolAgentAction:
+        return ToolAgentAction(
+            action=action, thought_tr="t", goal_tr="g", planned_step_id=step,
+            outputs_for=outputs, arguments=arguments,
+        )
+
+    actions = [
+        PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan),
+        tool("web_url", "s1", (), url=LANDING),
+        tool("document", "s1", (), operation="inspect", input_ref="doc1", section="links"),
+        tool("web_url", "s2", (), url=REPORT),
+        tool("document", "s3", ("tablo",), operation="extract", input_ref="doc2", table_id="table1",
+             target="aylık miktar"),
+        AnswerAgentAction(thought_tr="Tablo hazır", goal_tr="Cevap"),
+    ]
+
+    class Planner:
+        def plan(self, **_kwargs: object):
+            from peanottsmor.agent.contracts import StopAgentAction
+
+            if actions:
+                return actions.pop(0)
+            return StopAgentAction(thought_tr="Bitti", goal_tr="Dur", reason_code="missing_context")
+
+    result = run_agent(f"{LANDING} sayfasındaki raporun tablosunu çıkar", planner=Planner(),
+                       runtime=runtime, budget=AgentBudget())
+
+    assert all(obs.error_code != "requested_source_not_used" for obs in result.transcript)
+    assert result.answer.status is ExecutionStatus.OK, result.answer.answer_tr
+
+
+def test_a_named_page_opened_through_a_search_candidate_still_counts(tmp_path: Path) -> None:
+    from peanottsmor.agent.contracts import AnswerAgentAction, StopAgentAction
+
+    backend = FixtureSearchBackend({"altin raporu": [{"title": "Sayfa", "url": LANDING}]})
+    fetcher = SafeFetcher(
+        transport=_RoutedTransport(
+            {
+                LANDING: ("text/html", f'<html><body><a href="{REPORT}">Rapor</a></body></html>'.encode()),
+                REPORT: ("text/csv", b"Ay,Miktar\nOcak,10\nSubat,12\n"),
+            }
+        ),
+        test_allowed_urls=frozenset({LANDING, REPORT}),
+    )
+    runtime = make_runtime(tmp_path, fetcher=fetcher, search_backend=backend)
+    plan = AnalysisPlan(
+        question_summary_tr="Sayfadaki rapor",
+        deliverables=(DeliverableSpec(id="tablo", description_tr="Tablo", required=True, kind="table"),),
+        steps=(
+            PlannedStep(id="s0", tool="web_search", purpose_tr="Ara", outputs_for=()),
+            PlannedStep(id="s1", tool="web_url", purpose_tr="Sayfa", outputs_for=()),
+            PlannedStep(id="s2", tool="web_url", purpose_tr="Rapor", outputs_for=()),
+            PlannedStep(id="s3", tool="document", purpose_tr="Tablo", outputs_for=("tablo",)),
+        ),
+    )
+    state: dict[str, object] = {"n": 0}
+
+    class Planner:
+        def plan(self, *, observations, **_kwargs: object):
+            state["n"] = int(state["n"]) + 1
+            n = state["n"]
+
+            def tool(action: str, step: str, outputs: tuple[str, ...], **arguments: object):
+                return ToolAgentAction(action=action, thought_tr="t", goal_tr="g",
+                                       planned_step_id=step, outputs_for=outputs, arguments=arguments)
+
+            if n == 1:
+                return PlanAgentAction(thought_tr="Plan", goal_tr="Plan", plan=plan)
+            if n == 2:
+                return tool("web_search", "s0", (), query="altin raporu")
+            if n == 3:
+                candidate = observations[-1].summary["candidates"][0]["candidate_id"]
+                return tool("web_url", "s1", (), candidate_id=candidate)
+            if n == 4:
+                return tool("document", "s1", (), operation="inspect", input_ref="doc1", section="links")
+            if n == 5:
+                return tool("web_url", "s2", (), url=REPORT)
+            if n == 6:
+                return tool("document", "s3", ("tablo",), operation="extract", input_ref="doc2",
+                            table_id="table1", target="miktar")
+            if n == 7:
+                return AnswerAgentAction(thought_tr="Hazır", goal_tr="Cevap")
+            return StopAgentAction(thought_tr="Bitti", goal_tr="Dur", reason_code="missing_context")
+
+    result = run_agent(f"{LANDING} sayfasındaki raporun tablosunu çıkar", planner=Planner(),
+                       runtime=runtime, budget=AgentBudget())
+
+    assert all(obs.error_code != "requested_source_not_used" for obs in result.transcript)
+    assert result.answer.status is ExecutionStatus.OK, result.answer.answer_tr

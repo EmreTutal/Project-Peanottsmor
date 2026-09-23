@@ -99,3 +99,10 @@ finturk.sectoral.agriculture,ziraat kredileri
 finturk.sectoral.construction,insaat kredileri
 finturk.sectoral.energy,enerji kredileri
 finturk.sectoral.textile,tekstil kredileri
+evds.cpi,enflasyon
+evds.cpi,tuketici enflasyonu
+bddk.nonperforming_loans.month_end,batik krediler
+bddk.total_assets.month_end,toplam varliklar
+bddk.fx_deposits.month_end,doviz tevdiat hesaplari
+bddk.sme_loans.month_end,kucuk ve orta olcekli isletme kredileri
+bddk.individual_credit_cards.month_end,kredi karti borclari

@@ -197,3 +197,24 @@ def test_binding_summary_reports_median_turns_over_bound_runs_only() -> None:
     assert summary["turns_to_binding_median"] == 4
     assert summary["correct"] == 2
     assert summary["by_category"]["series"] == {"ran": 2, "correct": 1, "bound": 2}
+
+
+def test_a_lakehouse_table_without_evidence_is_judged_by_its_columns() -> None:
+    """Live 2026-09-23: lakehouse tables carry no evidence.json, so every
+    binding scored `correct=False` with no series read at all."""
+
+    record = {
+        "transcript": [_obs(1, "plan"), _obs(2, "lakehouse")],
+        "artifacts": [
+            {
+                "ref": {"kind": "table"},
+                "columns": ["period", "bddk_housing_loans_total"],
+                "evidence": None,
+            }
+        ],
+    }
+
+    outcome = binding_outcome(record, _phrase_case("series", expected=["bddk.housing_loans.total"]))
+
+    assert outcome["bound_series_ids"] == ["bddk.housing_loans.total"]
+    assert outcome["correct"] is True

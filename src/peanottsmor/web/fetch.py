@@ -298,6 +298,22 @@ def _expanded(body: bytes, encoding: str, limit: int) -> bytes:
     return data
 
 
+def _upgrade_to_https(url: str) -> str:
+    """Ask for the HTTPS address of a plain-HTTP link, never the reverse.
+
+    Search engines return some pages as `http://` (measured live: an official
+    Borsa İstanbul page, refused as non-HTTPS every time). Only the scheme
+    changes; host, path and every later check stay the same, and a redirect
+    back to HTTP is still refused.
+    """
+
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() == "http" and parsed.hostname and parsed.port in {None, 80}:
+        netloc = parsed.netloc.rsplit(":80", 1)[0] if parsed.port == 80 else parsed.netloc
+        return parsed._replace(scheme="https", netloc=netloc).geturl()
+    return url
+
+
 class SafeFetcher:
     """Fetch public HTTPS resources without cookies, credentials or unsafe redirects."""
 
@@ -351,7 +367,7 @@ class SafeFetcher:
             raise WebError("web_url_disabled", "Web URL aracı yönetici tarafından kapatıldı")
         if expected_content_hint not in {"auto", *_HINT_MEDIA}:
             raise WebError("arguments_invalid", "Beklenen içerik türü geçersiz")
-        current = url
+        current = _upgrade_to_https(url) if url not in self.test_allowed_urls else url
         chain: list[str] = []
         for redirect_count in range(self.limits.max_redirects + 1):
             _, resolved_ip = self._validate_url(current)
