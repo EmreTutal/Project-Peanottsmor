@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from ..contracts import ExecutionStatus, SourceLocation, ToolResult, WebUrlArgs
 from ..evidence.artifacts import ArtifactStore
 from ..web.artifacts import PublishedWebDocument, publish_web_document
+from ..web.errors import WebError
 from ..web.fetch import FetchedResource, SafeFetcher, redact_url_for_storage
 from ..web.isolation import MAX_OCR_PDF_PAGES, parse_isolated, render_pdf_pages_isolated
 from ..web.ocr import ocr_text_blocks
@@ -17,6 +18,7 @@ from ..web.parsers import (
     tables_from_ocr_markup,
 )
 from ..web.search import SearchBackend
+from ..web.source_policy import classify_url
 from .boundary import ToolOutcome, call_tool
 
 TOOL_NAME = "web_url"
@@ -151,16 +153,21 @@ def run_web_url(
     held: dict[str, object] = {}
 
     def handler() -> ToolOutcome:
+        official_candidate = False
         if args.url is not None:
             url = str(args.url)
         else:
             if search_backend is None:
-                from ..web.errors import WebError
-
                 raise WebError("candidate_not_found", "Aday çözücü sağlanmadı")
             url = str(search_backend.resolve(args.candidate_id or "").url)
+            official_candidate = classify_url(url) == "reviewed_official"
         fetched = fetcher.fetch(url, expected_content_hint=args.expected_content_hint)
         held["fetched"] = fetched
+        if official_candidate and classify_url(fetched.final_url) != "reviewed_official":
+            raise WebError(
+                "source_policy_unresolved",
+                "Resmî arama adayı resmî olmayan bir adrese yönlendi",
+            )
         parsed = parse_isolated(
             fetched.content,
             media_type=fetched.media_type,

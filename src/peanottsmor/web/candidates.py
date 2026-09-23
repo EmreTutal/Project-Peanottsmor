@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..contracts import SearchCandidate, WebSearchArgs, derive_candidate_id
 from .errors import WebError
+from .fetch import redact_url_for_storage
 from .search import SearchBackend
 from .source_policy import apply_source_policy
 
@@ -50,12 +51,20 @@ class CandidateStore:
             conn.execute(_SCHEMA)
 
     def put(self, run_id: str, candidates: Sequence[SearchCandidate]) -> None:
-        """Replace this run's candidates. Does not store the search query."""
+        """Add or refresh candidates without losing earlier searches in this run."""
 
         if any(candidate.run_id != run_id for candidate in candidates):
             raise WebError(
                 "arguments_invalid",
                 "Arama adayı farklı bir run kimliğine ait",
+            )
+        if any(
+            redact_url_for_storage(str(candidate.url)) != str(candidate.url)
+            for candidate in candidates
+        ):
+            raise WebError(
+                "url_policy_denied",
+                "Kimlik bilgisi içeren arama adayı kalıcı olarak saklanamaz",
             )
         created_at = datetime.now(UTC).isoformat()
         rows = [
@@ -73,10 +82,9 @@ class CandidateStore:
             for candidate in candidates
         ]
         with self._connect() as conn:
-            conn.execute("DELETE FROM search_candidates WHERE run_id = ?", (run_id,))
             conn.executemany(
                 """
-                INSERT INTO search_candidates (
+                INSERT OR REPLACE INTO search_candidates (
                     candidate_id, run_id, rank, url, title, source_class,
                     published_at, backend_id, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -141,7 +149,11 @@ class PersistentSearchBackend:
 
     def search(self, args: WebSearchArgs) -> tuple[SearchCandidate, ...]:
         results = apply_source_policy(self._inner.search(args), args.source_policy)
-        ranked = results[: args.max_results]
+        ranked = tuple(
+            candidate
+            for candidate in results
+            if redact_url_for_storage(str(candidate.url)) == str(candidate.url)
+        )[: args.max_results]
         self._store.put(self._run_id, ranked)
         return ranked
 

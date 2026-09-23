@@ -781,6 +781,9 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     total_argument_errors = sum(r.get("argument_error_count", 0) for r in ran)
     total_planner_calls = sum(r.get("planner_calls", 0) for r in ran)
     commits = sorted({r["commit"] for r in records if r.get("commit")})
+    one_known_commit = len(commits) == 1 and all(
+        record.get("commit") == commits[0] for record in records
+    )
     ok_rate = round(len(ok) / len(ran), 4) if ran else None
     empty_ok = [r for r in ok if not str(r.get("answer_tr") or "").strip()]
     return {
@@ -797,7 +800,7 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         # scenario-by-scenario correctness review required by T03. An empty
         # answer can never be counted as a successful outcome.
         "target_ok_rate_met": (
-            ok_rate is not None and ok_rate >= 0.9 and not empty_ok
+            one_known_commit and ok_rate is not None and ok_rate >= 0.9 and not empty_ok
         ),
         "g01_g04_each_completed_at_least_once": sorted(core_completed) == sorted(core_g01_g04),
         "g01_g04_completed_ids": sorted(core_completed),
@@ -861,7 +864,7 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _saved_records(output_dir: Path) -> list[dict[str, Any]]:
+def _saved_records(output_dir: Path, *, commit: str | None = None) -> list[dict[str, Any]]:
     expected = {
         (scenario.scenario_id, variation_index)
         for scenario in SCENARIOS
@@ -874,7 +877,7 @@ def _saved_records(output_dir: Path) -> list[dict[str, Any]]:
             key = (str(record["scenario_id"]), int(record["variation_index"]))
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             continue
-        if key in expected:
+        if key in expected and (commit is None or record.get("commit") == commit):
             records.append(record)
     return records
 
@@ -909,7 +912,7 @@ def main() -> None:
     output_dir = OUTPUT_DIR / "dry_run" if args.dry_run else OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     if args.summarize_only:
-        records = _saved_records(output_dir)
+        records = _saved_records(output_dir, commit=_git_commit())
         summary = _summarize(records)
         (output_dir / "t03_summary.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -938,7 +941,7 @@ def main() -> None:
                 flush=True,
             )
 
-    records = _saved_records(output_dir)
+    records = _saved_records(output_dir, commit=commit)
     if records:
         summary = _summarize(records)
         summary_path = output_dir / "t03_summary.json"

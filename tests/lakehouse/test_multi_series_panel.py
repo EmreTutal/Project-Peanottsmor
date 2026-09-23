@@ -37,9 +37,14 @@ def _rows(series_id: str, base_value: float) -> list[tuple[str, str, str, str]]:
     ]
 
 
-def _write_dataset_csv(path: Path, *, duplicate: bool) -> None:
+def _write_dataset_csv(path: Path, *, duplicate: bool, sparse: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = _rows("finturk.test.credits", 100.0) + _rows("finturk.test.deposits", 900.0)
+    if sparse:
+        rows = [
+            row for row in rows
+            if not (row[1] == "2021-10" and row[2] == "IZMIR")
+        ]
     if duplicate:
         # A genuine data-quality defect: the same series repeats one
         # (period, city) key against itself. Must still be caught after
@@ -127,14 +132,17 @@ def _meta(series_id: str) -> SeriesMeta:
 
 
 class MultiSeriesPanelFixture:
-    def __init__(self, *, duplicate: bool = False) -> None:
+    def __init__(self, *, duplicate: bool = False, sparse: bool = False) -> None:
         self._duplicate = duplicate
+        self._sparse = sparse
 
     def __enter__(self) -> "MultiSeriesPanelFixture":
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         relative = "data/test/finturk_shared.csv"
-        _write_dataset_csv(self.root / relative, duplicate=self._duplicate)
+        _write_dataset_csv(
+            self.root / relative, duplicate=self._duplicate, sparse=self._sparse
+        )
         (self.root / "data" / "test" / "CHECKSUMS.sha256").write_text(
             f"{file_sha256(self.root / relative)}  {relative}\n", encoding="utf-8"
         )
@@ -149,6 +157,24 @@ class MultiSeriesPanelFixture:
 
 
 class MultiSeriesPanelUniquenessTests(unittest.TestCase):
+    def test_sparse_panel_does_not_invent_unobserved_entity_period_pairs(self) -> None:
+        with MultiSeriesPanelFixture(sparse=True) as fixture:
+            panel = build_panel_table(
+                ("finturk.test.credits", "finturk.test.deposits"),
+                catalog=fixture.catalog,
+                repo_root=fixture.root,
+                start_period="2021-01",
+                end_period="2021-10",
+            )
+
+            self.assertEqual(len(panel.rows), 11)
+            self.assertFalse(
+                any(
+                    row["sehir"] == "IZMIR" and row["period"] == "2021-10"
+                    for row in panel.rows
+                )
+            )
+
     def test_two_series_sharing_one_file_each_produce_a_clean_panel(self) -> None:
         with MultiSeriesPanelFixture() as fixture:
             panel = build_panel_table(

@@ -411,6 +411,79 @@ def test_agent_parks_then_resumes_same_step_and_reads_new_catalog(
     assert not (tmp_path / ACQUIRED_POINTER_RELATIVE).exists()
 
 
+def test_resume_preserves_table_refs_from_before_ingestion_approval(
+    tmp_path: Path, session
+) -> None:
+    _base_repo(tmp_path)
+    base_sha = hashlib.sha256((tmp_path / "data" / "base.csv").read_bytes()).hexdigest()
+    (tmp_path / "data" / "CHECKSUMS.sha256").write_text(
+        f"{base_sha}  data/base.csv\n", encoding="utf-8"
+    )
+    url = "https://fixture.test/series.csv"
+    transport = _SeriesTransport(b"Donem,Deger\n2024-01,10\n2024-02,12\n")
+    actions = [
+        ToolAgentAction(
+            action="lakehouse",
+            thought_tr="Mevcut seriyi okuyorum",
+            goal_tr="Önceki tablo",
+            planned_step_id="read_base",
+            outputs_for=("base_table",),
+            arguments={
+                "series_ids": ["web.base.series"],
+                "start_month": "2024-01",
+                "end_month": "2024-02",
+            },
+        ),
+        ToolAgentAction(
+            action="ingest_series",
+            thought_tr="Yeni seriyi kaydediyorum",
+            goal_tr="Yeni katalog kaydı",
+            planned_step_id="ingest",
+            outputs_for=("catalog",),
+            arguments=_ingest_request(url).model_dump(mode="json"),
+        ),
+        ToolAgentAction(
+            action="sql",
+            thought_tr="Onay öncesi tabloyu sayıyorum",
+            goal_tr="İki satırın sayımı",
+            planned_step_id="count_base",
+            outputs_for=("base_count",),
+            arguments={"inputs": ["t1"], "query": "SELECT COUNT(*) AS n FROM t1"},
+        ),
+    ]
+    planner = ScriptedPlanner(actions)
+    runtime = _agent_runtime(tmp_path, transport, url)
+    waiting = run_agent(
+        "Mevcut seriyi oku, bu URL'deki seriyi kaydet, önceki tabloyu say",
+        planner=planner,
+        runtime=runtime,
+        run_id="agent_ingest_prior_table",
+    )
+    assert waiting.answer.status is ExecutionStatus.WAITING
+    assert waiting.resume_state is not None
+    assert waiting.transcript[1].table_ref == "t1", (
+        waiting.transcript[1].status,
+        waiting.transcript[1].error_code,
+        waiting.transcript[1].summary,
+    )
+
+    restored = AgentResumeState.model_validate(waiting.resume_state.model_dump(mode="json"))
+    assert restored.closed_step_ids == ("read_base",)
+    assert restored.table_refs["t1"].artifact_id == waiting.transcript[1].artifact_ids[0]
+    assert restored.next_table_ref_n == 2
+    completed = run_agent(
+        "ignored",
+        planner=planner,
+        runtime=runtime,
+        resume=restored,
+        approval_decision=UserDecision.APPROVE,
+    )
+    sql_observations = [item for item in completed.transcript if item.action == "sql"]
+    assert len(sql_observations) == 1
+    assert sql_observations[0].status is ExecutionStatus.OK, sql_observations[0].error_code
+    assert "read_base" in planner.calls[-1]["closed_step_ids"]
+
+
 def test_agent_rejection_stops_without_fetch_or_catalog_write(tmp_path: Path, session) -> None:
     _base_repo(tmp_path)
     url = "https://fixture.test/series.csv"

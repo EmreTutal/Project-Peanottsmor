@@ -885,10 +885,26 @@ class AgentResumeState(BaseModel):
     transcript: tuple[AgentObservation, ...]
     budget: AgentBudget
     completed_step_ids: tuple[str, ...] = ()
+    closed_step_ids: tuple[str, ...] = ()
     verified_deliverable_ids: tuple[str, ...] = ()
     active_artifact: ActiveArtifactRef | None = None
     published_tables: tuple[ArtifactRef, ...] = ()
     documents: tuple[ArtifactRef, ...] = ()
+    presentations: tuple[ArtifactRef, ...] = ()
     claims: tuple[VerifiedClaimRef, ...] = ()
+    table_refs: dict[str, ActiveArtifactRef] = Field(default_factory=dict)
+    next_table_ref_n: int = Field(default=1, ge=1)
+    document_refs: dict[str, ArtifactRef] = Field(default_factory=dict)
+    next_document_ref_n: int = Field(default=1, ge=1)
+    requested_urls: tuple[str, ...] = ()
+    requested_document_refs: dict[str, str] = Field(default_factory=dict)
+    linked_from_named: dict[str, str] = Field(default_factory=dict)
+    named_artifacts: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    named_extractions: tuple[str, ...] = ()
+    used_urls: tuple[str, ...] = ()
+    catalog_exact_ids: tuple[str, ...] = ()
+    catalog_shown: dict[str, str] = Field(default_factory=dict)
+    seeded_documents: bool = False
+    conversation_context: dict[str, object] | None = None
     pending_action: ToolAgentAction
     pending_step_index: int = Field(ge=1)

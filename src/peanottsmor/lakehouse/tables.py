@@ -375,12 +375,11 @@ def build_panel_table(
             entity_column: entity,
             PERIOD_COLUMN: period,
             **{
-                series.name: cells.get((entity, period), {}).get(series.name)
+                series.name: cells[(entity, period)].get(series.name)
                 for series in bound
             },
         }
-        for entity in ordered_entities
-        for period in ordered_periods
+        for entity, period in sorted(cells)
     )
     return PanelTable(
         entity_column=entity_column,
