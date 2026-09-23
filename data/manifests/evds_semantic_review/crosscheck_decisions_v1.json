@@ -1,0 +1,541 @@
+{
+ "decisions": {
+  "evds_crosscheck_0293c98e639a8a2b": {
+   "datagroup_code": "bie_hpbitablo5",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Haftalık değişimler ay sınırını aştığından toplanarak aylığa çevrilmez; dönüşüm bilerek kapalı.",
+   "series_count": 22
+  },
+  "evds_crosscheck_0420d559fff9951f": {
+   "datagroup_code": "bie_swaptektarf",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 10
+  },
+  "evds_crosscheck_079db27b619af0b4": {
+   "datagroup_code": "bie_gsyhcrarnd",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 8
+  },
+  "evds_crosscheck_08d27d4e8d959724": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/QAR); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_0c933cc7602dc5a5": {
+   "datagroup_code": "bie_sekbila5010",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_0e353000e7c8d707": {
+   "datagroup_code": "bie_rkdrk",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Tutar serisi (akım); oran değildir. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 1
+  },
+  "evds_crosscheck_0e609f51209b2be1": {
+   "datagroup_code": "bie_gsyhnihayilcr",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 14
+  },
+  "evds_crosscheck_154ffb4c497bdf39": {
+   "datagroup_code": "bie_gsyhhrczinc",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 7
+  },
+  "evds_crosscheck_176f17ef20735b64": {
+   "datagroup_code": "bie_sekbila5009",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_1dc4dc6452d62775": {
+   "datagroup_code": "bie_gsyhuretcar",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 14
+  },
+  "evds_crosscheck_281bdacb927767c5": {
+   "datagroup_code": "bie_ulusdovlkd",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Milyon Troy ons); kural motoru veri grubunun birimini (milyon ABD doları) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_2b8e1e566808c75f": {
+   "datagroup_code": "bie_sekbil5051",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_2c3e6d144c5bcd09": {
+   "datagroup_code": "bie_cons2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_2ead1a6f81ebd646": {
+   "datagroup_code": "bie_uretmkb",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (TL/kişi); kural motoru veri grubunun birimini (bin TL) kullanıyor. Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 1
+  },
+  "evds_crosscheck_2fb381c7a1f0ebce": {
+   "datagroup_code": "bie_iyabgs4s",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_3196b470ba8ae78f": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/XDR); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_322524fbcdd09558": {
+   "datagroup_code": "bie_uretzincyil",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 23
+  },
+  "evds_crosscheck_392e73af4663a732": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (GBP/USD); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_3da1e6adbeba1bcf": {
+   "datagroup_code": "bie_bisborcoran",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 32
+  },
+  "evds_crosscheck_3e55fd15a6f8396c": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/NOK); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_3f0bf0c3e979c7b5": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/RUB); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_425b77adb172e26d": {
+   "datagroup_code": "bie_sekbil5050",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_43253c94f3742f0d": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/JPY); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_46520ee0046bf5d6": {
+   "datagroup_code": "bie_cdur2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_48dd13eed0c1489a": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/AUD); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_49f8f79cc9a36556": {
+   "datagroup_code": "bie_intm2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_4aacfb1f5f88bb78": {
+   "datagroup_code": "bie_sekbil5020",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_4f4b55e56797a727": {
+   "datagroup_code": "bie_sekbila5051",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_4fdb2b582d957445": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/AZN); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_52e33345547986e2": {
+   "datagroup_code": "bie_fobe2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_542dee99d8f381f4": {
+   "datagroup_code": "bie_gsyhgelrcar",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 18
+  },
+  "evds_crosscheck_56963710d5b8ee6d": {
+   "datagroup_code": "bie_auihrulke",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. İncelemenin dönüşüm yöntemi (sum) ölçü tipiyle tutarlı.",
+   "series_count": 261
+  },
+  "evds_crosscheck_5d4cba058eff85c4": {
+   "datagroup_code": "bie_sekbila5015",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_61b585e325d93724": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/KZT); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_64c8252cd0687e57": {
+   "datagroup_code": "bie_sekbila5020",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_69cb00d8e99361c3": {
+   "datagroup_code": "bie_sekbilc03a",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Boyutsuz bir oran (kez); stok değildir.",
+   "series_count": 91
+  },
+  "evds_crosscheck_6c82ba9b1888c2a4": {
+   "datagroup_code": "bie_iyaw2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_6e29a30b4808fb60": {
+   "datagroup_code": "bie_sekbilac02a",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Boyutsuz bir oran (kez); stok değildir.",
+   "series_count": 95
+  },
+  "evds_crosscheck_7431fb4f8b0b8283": {
+   "datagroup_code": "bie_bkea",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 128
+  },
+  "evds_crosscheck_76bde848fbc98778": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (EUR/USD); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_7ab9748fa140f68a": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/AED); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_7ba9fcf061ff5dcc": {
+   "datagroup_code": "bie_sekbilay01a",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Boyutsuz bir oran (kez); stok değildir.",
+   "series_count": 95
+  },
+  "evds_crosscheck_7db892e45f6b1648": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/DKK); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_7e1cd2278d9a586c": {
+   "datagroup_code": "bie_tldov",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Tutar serisi (akım); oran değildir. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 16
+  },
+  "evds_crosscheck_81587deffaf541e7": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/CHF); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_848b72ed6c1abd20": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/IRR); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_87543857888ed127": {
+   "datagroup_code": "bie_sekbila5001",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_876f18a6dbc8bfca": {
+   "datagroup_code": "bie_sekbil5001",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_8fd91d0033bcd0dc": {
+   "datagroup_code": "bie_sekbil5015",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_9715fc117aa82665": {
+   "datagroup_code": "bie_cndu2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_971c5b7d3ac25f2d": {
+   "datagroup_code": "bie_bekodtufeyeni",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir.",
+   "series_count": 2
+  },
+  "evds_crosscheck_98d199335ddf946d": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/KRW); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_9cff3ce74a9c4894": {
+   "datagroup_code": "bie_bistopvgdp",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 52
+  },
+  "evds_crosscheck_9e5603ee74d3a0fb": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (KWD/USD); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_9ec506febef19927": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/SEK); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_a6d188e1c5e42821": {
+   "datagroup_code": "bie_auithulke",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. İncelemenin dönüşüm yöntemi (sum) ölçü tipiyle tutarlı.",
+   "series_count": 261
+  },
+  "evds_crosscheck_a9768ce87d4c080f": {
+   "datagroup_code": "bie_sekbil5016",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_aa6feeea089e0f0a": {
+   "datagroup_code": "bie_sekbila5050",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_ac96dec58666632d": {
+   "datagroup_code": "bie_ppibsm",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Gün sonu bakiyesi (stok); akım değildir. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 2
+  },
+  "evds_crosscheck_af1da18fc30442d0": {
+   "datagroup_code": "bie_uretmkb",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (ABD doları/kişi); kural motoru veri grubunun birimini (bin TL) kullanıyor. Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 1
+  },
+  "evds_crosscheck_b2391677f6cb652e": {
+   "datagroup_code": "bie_sekbila5016",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_b44777fcf1ea1cd5": {
+   "datagroup_code": "bie_turizmgelgit",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Tutar serisi (akım); oran değildir. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 2
+  },
+  "evds_crosscheck_b932fa194e97ae7a": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/SAR); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_b966d23fee1db3cd": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/CNY); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_ba73742d942957a8": {
+   "datagroup_code": "bie_uretcryil",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 23
+  },
+  "evds_crosscheck_baddf485c73579be": {
+   "datagroup_code": "bie_gayrfsermol",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 4
+  },
+  "evds_crosscheck_c02237630bdfc7e6": {
+   "datagroup_code": "bie_inve2",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_c3208418167299ce": {
+   "datagroup_code": "bie_bistopkredi",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 144
+  },
+  "evds_crosscheck_c386b71fe1ca55d9": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/CAD); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_c3c2c5dd8eb7299e": {
+   "datagroup_code": "bie_sekbil5039",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_c499b7655964f21b": {
+   "datagroup_code": "bie_sekbil5009",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_c7906b17c683226f": {
+   "datagroup_code": "bie_sekbilc02a",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Boyutsuz bir oran (kez); stok değildir.",
+   "series_count": 91
+  },
+  "evds_crosscheck_ccc25415d8aa5d5a": {
+   "datagroup_code": "bie_biskredigsyih",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 132
+  },
+  "evds_crosscheck_ccc4d63c96dd0402": {
+   "datagroup_code": "bie_nihaitukh",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 5
+  },
+  "evds_crosscheck_cd7e972f1ba24b6f": {
+   "datagroup_code": "bie_gsyhhrccar",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 8
+  },
+  "evds_crosscheck_cf085431b3d3b5fa": {
+   "datagroup_code": "bie_sgegi",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Tutar serisi (akım); oran değildir. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 6
+  },
+  "evds_crosscheck_cf4f7009248b3691": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/BGN); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_d10ef48e12ea2e12": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/PKR); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_dd4219ff84f881e5": {
+   "datagroup_code": "bie_metalith",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 8
+  },
+  "evds_crosscheck_dfcda8cbef2d9a0a": {
+   "datagroup_code": "bie_uretmeacari",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 14
+  },
+  "evds_crosscheck_e1317bf640c820ca": {
+   "datagroup_code": "bie_sekbila5039",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 96
+  },
+  "evds_crosscheck_e9de544541fb3814": {
+   "datagroup_code": "bie_sekbil5010",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez.",
+   "series_count": 93
+  },
+  "evds_crosscheck_eaed84e1c64f7c52": {
+   "datagroup_code": "bie_metalihr",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 8
+  },
+  "evds_crosscheck_f07027867b6698f9": {
+   "datagroup_code": "bie_gsyhuretzinc",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 14
+  },
+  "evds_crosscheck_f47be01e0b8364ba": {
+   "datagroup_code": "bie_iyabgs3s",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_f68403b7bc56b87b": {
+   "datagroup_code": "bie_dkdovytl",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (USD/RON); kural motoru veri grubunun birimini (Türk lirası) kullanıyor.",
+   "series_count": 1
+  },
+  "evds_crosscheck_f7f0f0e579509a9b": {
+   "datagroup_code": "bie_iyabgs2s",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Birim serinin kendi yayınındaki birimdir (Adet); kural motoru veri grubunun birimini (Yüzde) kullanıyor. Sayım/bakiye niteliğinde (adet); yüzde oranı değildir. İncelemenin dönüşüm yöntemi (last_observation) ölçü tipiyle tutarlı.",
+   "series_count": 27
+  },
+  "evds_crosscheck_fe44fd2c53e11ca2": {
+   "datagroup_code": "bie_sekbilac03a",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Boyutsuz bir oran (kez); stok değildir.",
+   "series_count": 95
+  },
+  "evds_crosscheck_ff330c55944ea04c": {
+   "datagroup_code": "bie_gelirmea",
+   "decision": "keep_reviewed",
+   "rationale_tr": "Dönem içinde gerçekleşen tutar (akım); TCMB default_aggregation=last bir bakiye olduğunu göstermez. Dönüşüm bilerek kapalı (as_is): kaynak frekansında okunur, kural motorunun önerdiği yöntem daha az temkinli.",
+   "series_count": 18
+  }
+ },
+ "reviewer": "crosscheck-review/2026-09-23",
+ "schema_version": "1.0",
+ "source": "data/manifests/evds_semantic_review/crosscheck_v1.json"
+}

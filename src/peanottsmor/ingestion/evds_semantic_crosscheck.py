@@ -31,6 +31,12 @@ from .evds_classification import OUTPUT_PATH as CLASSIFICATION_PATH
 from .evds_classification import fold_unit
 
 CROSSCHECK_PATH = Path("data") / "manifests" / "evds_semantic_review" / "crosscheck_v1.json"
+#: Reviewer verdicts on crosscheck cohorts, keyed by `cohort_id`. Source-
+#: controlled like `decisions_v1.json`; a cohort id is the digest of its
+#: series, so a changed cohort shows up unresolved again.
+CROSSCHECK_DECISIONS_PATH = (
+    Path("data") / "manifests" / "evds_semantic_review" / "crosscheck_decisions_v1.json"
+)
 
 
 def _methods(policy: FrequencyPolicy, measure_type: str, cumulation: str) -> tuple[str, ...]:
@@ -45,8 +51,14 @@ def crosscheck_evds_semantics(
     catalog: Iterable[SeriesMeta],
     classification: Iterable[Mapping[str, str]],
     policy: FrequencyPolicy,
+    *,
+    decisions: Mapping[str, Mapping[str, str]] | None = None,
 ) -> dict[str, object]:
-    """Ready EVDS series whose reviewed semantics the rule engine disputes."""
+    """Ready EVDS series whose reviewed semantics the rule engine disputes.
+
+    A cohort with a recorded reviewer decision carries it and counts as
+    resolved; every other conflicting series is `unresolved_series`.
+    """
 
     aliases = policy.document.legacy_aggregation_rule_aliases
     rules = {
@@ -82,8 +94,9 @@ def crosscheck_evds_semantics(
     queue = []
     for (datagroup, reasons, ours, theirs, rule_id), series_ids in sorted(cohorts.items()):
         digest = hashlib.sha256("\n".join(series_ids).encode("utf-8")).hexdigest()
-        queue.append({
-            "cohort_id": f"evds_crosscheck_{digest[:16]}",
+        cohort_id = f"evds_crosscheck_{digest[:16]}"
+        entry: dict[str, object] = {
+            "cohort_id": cohort_id,
             "datagroup_code": datagroup,
             "reasons": list(reasons),
             "reviewed": dict(zip(("measure_type", "cumulation", "aggregation_rule", "unit"), ours)),
@@ -91,10 +104,18 @@ def crosscheck_evds_semantics(
             "semantic_rule_id": rule_id,
             "series_count": len(series_ids),
             "series_ids": series_ids,
-        })
+        }
+        decision = (decisions or {}).get(cohort_id)
+        if decision is not None:
+            entry["decision"] = decision["decision"]
+            entry["rationale_tr"] = decision.get("rationale_tr", "")
+        queue.append(entry)
     return {
         "series_checked": checked,
         "conflict_series": sum(len(item["series_ids"]) for item in queue),
+        "unresolved_series": sum(
+            len(item["series_ids"]) for item in queue if "decision" not in item
+        ),
         "cohorts": queue,
     }
 
@@ -111,7 +132,15 @@ def build_evds_semantic_crosscheck(repo_root: Path) -> dict[str, object]:
     with path.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
     catalog = load_catalog(repo_root)
-    report = crosscheck_evds_semantics(catalog, rows, load_frequency_policy(repo_root))
+    decisions_path = repo_root / CROSSCHECK_DECISIONS_PATH
+    decisions = (
+        json.loads(decisions_path.read_text(encoding="utf-8"))["decisions"]
+        if decisions_path.is_file()
+        else {}
+    )
+    report = crosscheck_evds_semantics(
+        catalog, rows, load_frequency_policy(repo_root), decisions=decisions
+    )
     revisions = sorted({item.catalog_revision for item in catalog if item.source == "evds"})
     return {
         "schema_version": "1.0",
@@ -139,6 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "written": bool(args.write),
         "series_checked": report["series_checked"],
         "conflict_series": report["conflict_series"],
+        "unresolved_series": report["unresolved_series"],
         "cohorts": len(report["cohorts"]),
         "series_by_reason": reasons,
     }, ensure_ascii=False, indent=2))

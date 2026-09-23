@@ -80,3 +80,25 @@ def test_rows_the_rule_engine_left_unreviewed_are_not_compared() -> None:
 
     assert report["series_checked"] == 0
     assert report["cohorts"] == []
+
+
+def test_a_recorded_decision_resolves_its_cohort_and_a_new_conflict_stays_open() -> None:
+    catalog = [
+        _meta("evds.FLOW", MeasureType.FLOW, "sum", "Bin ABD doları"),
+        _meta("evds.UNIT", MeasureType.STOCK, "last_observation", "Adet"),
+    ]
+    rows = [
+        _row("evds.FLOW", "stock", "last_observation", "Bin ABD doları"),
+        _row("evds.UNIT", "stock", "last_observation", "Yüzde"),
+    ]
+    policy = load_frequency_policy(ROOT)
+    first = crosscheck_evds_semantics(catalog, rows, policy)
+    flow = next(c for c in first["cohorts"] if c["series_ids"] == ["evds.FLOW"])
+    decisions = {flow["cohort_id"]: {"decision": "keep_reviewed", "rationale_tr": "ihracat akımdır"}}
+
+    report = crosscheck_evds_semantics(catalog, rows, policy, decisions=decisions)
+
+    by_id = {c["series_ids"][0]: c for c in report["cohorts"]}
+    assert by_id["evds.FLOW"]["decision"] == "keep_reviewed"
+    assert "decision" not in by_id["evds.UNIT"]
+    assert report["unresolved_series"] == 1
