@@ -57,6 +57,7 @@ def publish_web_document(
     artifact_id: str | None = None,
     redirect_chain: Sequence[str] = (),
     tls: TlsTrace | Mapping[str, object] | None = None,
+    producer: str = "web_url",
 ) -> PublishedWebDocument:
     identity = artifact_id or f"artifact_{uuid.uuid4().hex}"
     target = store.root / identity / "v0001"
@@ -95,7 +96,7 @@ def publish_web_document(
             "source": source_metadata,
             "extraction_sha256": extraction_sha256,
             "run_id": run_id,
-            "producer": "web_url",
+            "producer": producer,
             "redirect_chain": [redact_url_for_storage(url) for url in redirect_chain],
         }
         tls_meta = _tls_metadata(tls)

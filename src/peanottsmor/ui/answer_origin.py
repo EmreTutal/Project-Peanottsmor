@@ -1,0 +1,112 @@
+"""Where an answer's data came from, and the box that shows it.
+
+Three origins, one colour each, so a reader sees at a glance whether the
+numbers rest on the project's own catalog, on the web, or on a file they
+uploaded: green for built-in data, blue for the web, orange for uploads.
+A small icon sits in the bottom-right corner of the box for each origin
+that took part (a document, a wifi mark, an upload arrow), tinted lighter
+than the box. When several took part, the box takes the colour of the
+most external one (upload over web over built-in) and shows every icon.
+
+Origins are read from what the run recorded, never from the answer text:
+`upload://` sources mean an upload, `http(s)` sources mean the web, and a
+successful `lakehouse` step in the transcript means built-in data.
+"""
+
+from __future__ import annotations
+
+import html
+from typing import Literal
+
+Origin = Literal["builtin", "web", "upload"]
+
+#: Box colour per origin: (border/text, background) on the dark theme.
+_PALETTE: dict[Origin, tuple[str, str]] = {
+    "builtin": ("#3ddc84", "rgba(61, 220, 132, 0.12)"),
+    "web": ("#4da3ff", "rgba(77, 163, 255, 0.12)"),
+    "upload": ("#ff9f43", "rgba(255, 159, 67, 0.12)"),
+}
+#: Icon tint: the same hue, lighter.
+_ICON_TINT: dict[Origin, str] = {
+    "builtin": "#9df2c1",
+    "web": "#a6d0ff",
+    "upload": "#ffcf9a",
+}
+_LABEL_TR: dict[Origin, str] = {
+    "builtin": "kayıtlı veri",
+    "web": "web kaynağı",
+    "upload": "yüklenen dosya",
+}
+#: Most external origin decides the colour.
+_PRIORITY: tuple[Origin, ...] = ("upload", "web", "builtin")
+
+_ICON_SVG: dict[Origin, str] = {
+    # A sheet with a folded corner and two lines of text.
+    "builtin": (
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="{tint}" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>'
+        '<path d="M14 3v5h5M9 13h6M9 17h6"/></svg>'
+    ),
+    # Three arcs and a dot.
+    "web": (
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="{tint}" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M2 8.5a16 16 0 0 1 20 0M5.5 12a11 11 0 0 1 13 0M9 15.5a6 6 0 0 1 6 0"/>'
+        '<circle cx="12" cy="19" r="1" fill="{tint}"/></svg>'
+    ),
+    # A tray with an arrow rising out of it.
+    "upload": (
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="{tint}" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 15V4M7 9l5-5 5 5"/></svg>'
+    ),
+}
+
+
+def answer_origins(sources: list[str], transcript: list[dict[str, object]]) -> tuple[Origin, ...]:
+    """Every origin that took part, in display order (built-in, web, upload)."""
+
+    found: set[Origin] = set()
+    for source in sources:
+        if source.startswith("upload://"):
+            found.add("upload")
+        elif source.startswith(("http://", "https://")):
+            found.add("web")
+    for observation in transcript:
+        if observation.get("action") == "lakehouse" and observation.get("status") == "ok":
+            found.add("builtin")
+    if not found:
+        # No source recorded and no lakehouse step: the answer rests on
+        # whatever table was already active, which is built-in unless an
+        # upload is the only thing the transcript shows.
+        found.add("upload" if any(o.get("action") == "upload" for o in transcript) else "builtin")
+    return tuple(origin for origin in ("builtin", "web", "upload") if origin in found)
+
+
+def box_origin(origins: tuple[Origin, ...]) -> Origin:
+    for origin in _PRIORITY:
+        if origin in origins:
+            return origin
+    return "builtin"
+
+
+def answer_box_html(text: str, origins: tuple[Origin, ...]) -> str:
+    """The coloured box: escaped text, origin colour, one small icon per origin."""
+
+    primary = box_origin(origins)
+    ink, background = _PALETTE[primary]
+    icons = "".join(
+        f'<span title="{_LABEL_TR[origin]}" style="display:inline-block;margin-left:4px;'
+        f'line-height:0">{_ICON_SVG[origin].format(tint=_ICON_TINT[origin])}</span>'
+        for origin in origins
+    )
+    body = html.escape(text).replace("\n", "<br>")
+    return (
+        f'<div style="position:relative;border:1px solid {ink};background:{background};'
+        f'color:{ink};border-radius:8px;padding:14px 16px 22px 16px;margin:4px 0 12px 0;'
+        f'font-size:1rem;line-height:1.5">'
+        f"{body}"
+        f'<div style="position:absolute;right:10px;bottom:6px;line-height:0">{icons}</div>'
+        f"</div>"
+    )

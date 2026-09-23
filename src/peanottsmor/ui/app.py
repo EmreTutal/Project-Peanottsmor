@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
@@ -18,8 +19,16 @@ from peanottsmor.agent import (
 )
 from peanottsmor.agent.catalogue import ready_series_catalogue
 from peanottsmor.config import Settings, SettingsError
-from peanottsmor.contracts import ActiveArtifactRef, AnswerResponse, ExecutionStatus
+from peanottsmor.contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
+from peanottsmor.tools.upload import (
+    ACCEPTED_EXTENSIONS,
+    MAX_UPLOAD_BYTES,
+    MAX_UPLOADS_PER_SESSION,
+    UploadError,
+    ingest_upload,
+)
 from peanottsmor.ui.agent_progress import PLANNING_LABEL_TR, render_progress_block
+from peanottsmor.ui.answer_origin import answer_box_html, answer_origins
 
 
 QUESTION_WIDGET_KEY = "agent_question_input"
@@ -192,9 +201,14 @@ def _render_downloads_and_presentations(st, settings: Settings, answer: AnswerRe
             )
 
 
-def _render_answer(st, settings: Settings, answer: AnswerResponse) -> None:
+def _render_answer(
+    st, settings: Settings, answer: AnswerResponse, transcript: list[dict[str, object]] = ()
+) -> None:
     if answer.status is ExecutionStatus.OK:
-        st.success(answer.answer_tr)
+        # Green, blue or orange by where the data came from (catalog, web,
+        # uploaded file), with one small icon per origin in the corner.
+        origins = answer_origins(answer.sources, list(transcript))
+        st.markdown(answer_box_html(answer.answer_tr, origins), unsafe_allow_html=True)
     elif answer.status is ExecutionStatus.ERROR:
         st.error(answer.answer_tr)
     else:
@@ -228,6 +242,100 @@ def _clear_analysis(st) -> None:
     st.session_state.pop(QUESTION_WIDGET_KEY, None)
 
 
+UPLOADS_KEY = "agent_uploads"
+
+
+def _uploaded_documents(session_state) -> list[ArtifactRef]:
+    return [
+        ArtifactRef.model_validate(item["document"])
+        for item in session_state.get(UPLOADS_KEY, [])
+    ]
+
+
+def _render_uploads(st, settings: Settings) -> None:
+    """Sidebar: files the user hands the agent before asking.
+
+    Each file is ingested once, when it is dropped (keyed by its hash, so a
+    rerun does not re-publish it). A CSV also becomes the active table, so
+    the next question starts on it without a model turn.
+    """
+
+    uploads: list[dict[str, object]] = st.session_state.setdefault(UPLOADS_KEY, [])
+    with st.sidebar:
+        st.subheader("Dosya yükle")
+        st.caption(
+            f"PDF, CSV, XLSX veya görsel; dosya başına en çok {MAX_UPLOAD_BYTES // (1024 * 1024)} MB, "
+            f"oturumda en çok {MAX_UPLOADS_PER_SESSION} dosya. CSV doğrudan çalışma tablosu olur; "
+            "diğerleri doc1, doc2… olarak belge kalır."
+        )
+        files = st.file_uploader(
+            "Dosyalar",
+            type=list(ACCEPTED_EXTENSIONS),
+            accept_multiple_files=True,
+            label_visibility="collapsed",
+        )
+        known = {str(item["sha256"]) for item in uploads}
+        for file in files or ():
+            content = file.getvalue()
+            digest = hashlib.sha256(content).hexdigest()
+            if digest in known:
+                continue
+            if len(uploads) >= MAX_UPLOADS_PER_SESSION:
+                st.warning("Oturum dosya sınırına ulaşıldı; yeni analiz başlatıp tekrar yükleyin.")
+                break
+            upload_run_id = f"agent_upload_{uuid.uuid4().hex}"
+            # The same OCR engine and store a run uses, so a scanned upload
+            # is read exactly as a scanned `web_url` document would be.
+            runtime = build_tool_runtime(settings, run_id=upload_run_id)
+            try:
+                with st.spinner(f"{file.name} hazırlanıyor…"):
+                    result = ingest_upload(
+                        name=file.name,
+                        content=content,
+                        store=runtime.artifact_store,
+                        run_id=upload_run_id,
+                        document_ref_name=f"doc{len(uploads) + 1}",
+                        ocr_engine=runtime.ocr_engine,
+                    )
+            except UploadError as exc:
+                st.error(f"{file.name}: {exc.message_tr}")
+                continue
+            known.add(digest)
+            uploads.append(
+                {
+                    "name": result.name,
+                    "sha256": result.sha256,
+                    "kind": result.kind,
+                    "document": result.document.model_dump(mode="json"),
+                    "table": result.table.model_dump(mode="json") if result.table else None,
+                    "summary": result.summary,
+                    "warnings_tr": list(result.warnings_tr),
+                }
+            )
+            if result.table is not None:
+                st.session_state["agent_active_artifact"] = ActiveArtifactRef(
+                    artifact_id=result.table.artifact_id, version=result.table.version
+                ).model_dump(mode="json")
+        if uploads:
+            st.markdown("**Yüklenen dosyalar**")
+            for index, item in enumerate(uploads, start=1):
+                summary = item["summary"]
+                bits = [f"`doc{index}` {item['name']}", str(item["kind"])]
+                if summary.get("tables"):
+                    bits.append(f"{summary['tables']} tablo")
+                if summary.get("rows"):
+                    bits.append(f"{summary['rows']} satır → aktif tablo")
+                if summary.get("page_count") or summary.get("pages"):
+                    bits.append(f"{summary.get('page_count') or summary.get('pages')} sayfa")
+                st.write(" · ".join(bits))
+                for warning in item["warnings_tr"]:
+                    st.caption(f"⚠️ {warning}")
+            if st.button("Dosyaları kaldır", use_container_width=True):
+                st.session_state.pop(UPLOADS_KEY, None)
+                _clear_analysis(st)
+                st.rerun()
+
+
 def _render_agent(st, settings: Settings) -> None:
     active = _active_ref(st.session_state)
     if active is not None:
@@ -251,7 +359,9 @@ def _render_agent(st, settings: Settings) -> None:
     if not submitted or not question.strip():
         stored = st.session_state.get("agent_last_result")
         if stored:
-            _render_answer(st, settings, AnswerResponse.model_validate(stored["answer"]))
+            _render_answer(
+                st, settings, AnswerResponse.model_validate(stored["answer"]), list(stored["transcript"])
+            )
             _render_transcript(st, list(stored["transcript"]))
         return
 
@@ -279,6 +389,7 @@ def _render_agent(st, settings: Settings) -> None:
             run_id=run_id,
             on_progress=on_progress,
             initial_active_artifact=active,
+            initial_documents=_uploaded_documents(st.session_state),
         )
     finally:
         # `run_agent` closes the block on every path it controls (loop.py's
@@ -298,7 +409,7 @@ def _render_agent(st, settings: Settings) -> None:
     if produced is not None:
         st.session_state["agent_active_artifact"] = produced.model_dump(mode="json")
 
-    _render_answer(st, settings, result.answer)
+    _render_answer(st, settings, result.answer, transcript)
     _render_transcript(st, transcript)
 
 
@@ -331,6 +442,7 @@ def main() -> None:
         st.error(str(exc))
         return
 
+    _render_uploads(st, settings)
     _render_agent(st, settings)
 
 

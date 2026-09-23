@@ -36,6 +36,10 @@ AgentActionName = Literal[
     "stop",
     "plan",
     "revise_plan",
+    # Observation-only, never a model action: what `loop.py` records for a
+    # file the user uploaded before the run (`tools/upload.py`), so the
+    # planner sees its `docN` ref exactly as it sees a `web_url` result.
+    "upload",
 ]
 
 #: Actions that dispatch to a real tool call. `answer` and `stop` are

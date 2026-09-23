@@ -106,7 +106,7 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
     },
     "document": {
         "operation": "inspect | extract | excerpt (zorunlu)",
-        "input_ref": "önceki web_url gözlemindeki document_ref (örn. doc1)",
+        "input_ref": "önceki web_url veya upload gözlemindeki document_ref (örn. doc1)",
         "query": "yalnız inspect için isteğe bağlı arama ifadesi",
         "section": "inspect için text | tables | links (varsayılan text)",
         "cursor": "inspect sonucundaki next_cursor; devam için isteğe bağlı",

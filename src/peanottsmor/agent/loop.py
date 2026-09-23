@@ -13,13 +13,14 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, get_args
 from urllib.parse import urlsplit, urlunsplit
 
 from ..contracts import ActiveArtifactRef, AnswerResponse, ArtifactRef, ExecutionStatus
 from ..evidence.artifacts import LoadedArtifact
+from ..web.artifacts import load_web_document
 from .completion import CompletionGate
 from .context import active_metadata
 from .deliverables import compute_deliverable_statuses, produced_real_output
@@ -151,6 +152,25 @@ def _normalise_url(url: str) -> str:
     return urlunsplit(
         (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query, "")
     )
+
+
+#: Words with which a person points at a file they handed over. Deliberately
+#: not "tablo" or "veri": those name catalog data just as often.
+_UPLOAD_MENTION = re.compile(
+    r"yükle|yukle|dosya|pdf|excel|xlsx|csv|görsel|gorsel|resim|belge|ekledi",
+    re.IGNORECASE,
+)
+
+
+def question_names_uploads(question_tr: str) -> bool:
+    """Does the question refer to the files the person uploaded?
+
+    When it does, those files are the named source of the answer, exactly as
+    a URL written in the question is: answering from catalog data instead
+    answers a different question, however correct its numbers are.
+    """
+
+    return _UPLOAD_MENTION.search(question_tr.casefold()) is not None
 
 
 def requested_source_urls(question_tr: str) -> tuple[str, ...]:
@@ -361,6 +381,38 @@ def _finish_with_gate(
     )
 
 
+def _uploaded_document_observation(
+    runtime: ToolRuntime, ref: ArtifactRef, step_index: int
+) -> AgentObservation:
+    """What the planner is told about a file the user uploaded before the run."""
+
+    document = load_web_document(runtime.artifact_store, ref)
+    parsed = document.parsed
+    name = str(document.source.url).rsplit("/", 1)[-1]
+    return AgentObservation(
+        step_index=step_index,
+        action="upload",
+        thought_tr="Kullanıcı soruyu sormadan önce bu dosyayı yükledi.",
+        goal_tr=f"{name} dosyasını belge olarak hazır tut",
+        status=ExecutionStatus.OK,
+        summary={
+            "kullanici_yukledi": True,
+            "dosya_adi": name,
+            "media_type": ref.media_type,
+            "kind": parsed.kind,
+            "table_count": len(parsed.tables),
+            "text_chars": len(parsed.text),
+            "nasil_kullanilir": (
+                "document aracıyla bu belgenin document_ref'i üzerinden inspect "
+                "(section=tables|text), extract (tablo yayımlar) veya excerpt yap; "
+                "web_url ile yeniden getirme."
+            ),
+        },
+        artifact_ids=(ref.artifact_id,),
+        sources=(str(document.source.url),),
+    )
+
+
 def run_agent(
     question_tr: str,
     *,
@@ -370,8 +422,15 @@ def run_agent(
     run_id: str | None = None,
     on_progress: ProgressCallback | None = None,
     initial_active_artifact: ActiveArtifactRef | None = None,
+    initial_documents: Sequence[ArtifactRef] = (),
 ) -> AgentRunResult:
-    """Run one question through the plan-first agentic loop to a final `AnswerResponse`."""
+    """Run one question through the plan-first agentic loop to a final `AnswerResponse`.
+
+    ``initial_documents``: document artifacts the user uploaded before asking
+    (`tools/upload.py`). Each gets a `docN` ref and one synthetic `upload`
+    observation before the first planning turn, so the planner sees them
+    exactly as it would see a `web_url` result, and the answer cites them.
+    """
     run_id = run_id or f"agent_run_{uuid.uuid4().hex}"
     budget = budget or AgentBudget()
 
@@ -432,6 +491,29 @@ def run_agent(
     if initial_active_artifact is not None:
         active = runtime.artifact_store.load(initial_active_artifact)
         _assign_table_ref(initial_active_artifact)
+
+    uploads_named = bool(initial_documents) and question_names_uploads(question_tr)
+    for uploaded in initial_documents:
+        observations.append(_uploaded_document_observation(runtime, uploaded, len(observations) + 1))
+        documents.append(uploaded)
+        document_ref = _assign_document_ref(uploaded)
+        observations[-1] = observations[-1].model_copy(update={"document_ref": document_ref})
+        if uploads_named:
+            # The upload is a named source: the answer must rest on it, and
+            # an `answer` that does not is refused like one ignoring a URL
+            # the question spelled out. A CSV's table was extracted at upload
+            # time, so that lineage is seeded too.
+            upload_url = observations[-1].sources[0]
+            requested_urls = (*requested_urls, upload_url)
+            requested_document_refs[document_ref] = upload_url
+            source_document = active.evidence.get("source_document") if active is not None else None
+            if (
+                isinstance(source_document, dict)
+                and source_document.get("artifact_id") == uploaded.artifact_id
+            ):
+                named_artifacts.setdefault(active.ref.artifact_id, set()).add(upload_url)
+                named_extractions.add(upload_url)
+    seeded_documents = bool(initial_documents)
 
     current_plan: AnalysisPlan | None = None
     state: LoopState = "NEEDS_PLAN"
@@ -557,7 +639,9 @@ def run_agent(
                 continue
 
             # Validate proposed plan
-            is_valid, err_msg = validate_analysis_plan(action.plan, has_active_table=(active is not None))
+            is_valid, err_msg = validate_analysis_plan(
+                action.plan, has_active_table=(active is not None), has_documents=seeded_documents
+            )
             if not is_valid:
                 obs = AgentObservation(
                     step_index=step_index,
@@ -662,7 +746,9 @@ def run_agent(
                 continue
 
             # Validate revised plan
-            is_valid, err_msg = validate_analysis_plan(action.plan, has_active_table=(active is not None))
+            is_valid, err_msg = validate_analysis_plan(
+                action.plan, has_active_table=(active is not None), has_documents=seeded_documents
+            )
             # A revision may freely change steps that have not yet run, but it
             # may never make an accepted required deliverable disappear or go
             # optional -- whether or not it was verified yet. Dropping an
@@ -790,6 +876,16 @@ def run_agent(
                     "Bunları üreten adımları çalıştırın, ya da acceptance "
                     "alanlarını adımların gerçekte ürettiği sütun adlarıyla "
                     "eşleşecek şekilde revize edin."
+                )
+            elif all(url.startswith("upload://") for url in unused_sources):
+                error_code = "requested_source_not_used"
+                refs = [ref for ref, url in requested_document_refs.items() if url in unused_sources]
+                warning = (
+                    "Soru yüklenen dosyaya atıf yapıyor ama cevap o dosyaya dayanmıyor: "
+                    f"{', '.join(refs) or ', '.join(unused_sources)}. Dosyayı document aracıyla "
+                    "(inspect/extract/excerpt) okuyup cevabı ona dayandırın. Dosya bu veriyi "
+                    "içermiyorsa katalog veya web verisiyle cevaplamak yerine stop "
+                    "(no_matching_data) ile bunu açıkça bildirin."
                 )
             else:
                 error_code = "requested_source_not_used"

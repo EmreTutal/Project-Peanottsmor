@@ -26,6 +26,7 @@ ACTION_LABELS_TR: dict[ObservationActionName, str] = {
     "document": "Belgeyi inceliyor…",
     "correlation": "Korelasyonu hesaplıyor…",
     "visualize": "Grafiği hazırlıyor…",
+    "upload": "Yüklenen dosyayı hazırlıyor…",
     "plan": "Analiz planını hazırlıyor…",
     "revise_plan": "Analiz planını güncelliyor…",
     "answer": "Cevabı yazıyor…",
