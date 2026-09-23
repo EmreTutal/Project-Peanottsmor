@@ -361,3 +361,89 @@ def test_a_revision_that_changes_nothing_is_refused_and_costs_no_revision(tmp_pa
     assert budget.plan_revisions == 0
     assert budget.agent_steps < budget.max_agent_steps
     assert [obs.error_code for obs in result.transcript[1:]] == ["plan_unchanged"] * 2
+
+
+class ResendsThePlanOncePlanner:
+    """Plans, re-sends the same `plan` right after it is accepted, then runs the step.
+
+    Measured live on the demo follow-up (2026-09-23): the model sent `plan`
+    again after its plan landed, and the old "unexpected action" warning never
+    said the plan was already accepted."""
+
+    def __init__(self, plan: AnalysisPlan) -> None:
+        self._plan = plan
+        self.calls = 0
+
+    def plan(self, **kwargs: object) -> AgentAction:
+        self.calls += 1
+        if self.calls <= 2:
+            return PlanAgentAction(thought_tr="Plan kuruyorum", goal_tr="Plan", plan=self._plan)
+        return ToolAgentAction(
+            action="lakehouse",
+            thought_tr="Tabloyu getiriyorum",
+            goal_tr="Tablo",
+            planned_step_id="s1",
+            outputs_for=("d1",),
+            arguments={"series_ids": [NPL], "start_month": "2021-01", "end_month": "2021-06"},
+        )
+
+
+def test_a_plan_resent_after_acceptance_names_the_open_step_and_the_run_goes_on(
+    tmp_path: Path,
+) -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="Planı tekrar gönderen koşu",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Ham tablo", kind="table"),),
+        steps=(
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="Tabloyu getir", outputs_for=("d1",)),
+        ),
+    )
+    budget = AgentBudget(max_agent_steps=4, max_consecutive_unproductive=2)
+
+    result = run_agent(
+        "plan tekrarı",
+        planner=ResendsThePlanOncePlanner(plan),
+        runtime=make_runtime(tmp_path),
+        budget=budget,
+    )
+
+    resent = result.transcript[1]
+    assert resent.action == "plan"
+    assert resent.error_code == "plan_unchanged"
+    assert "Plan zaten kabul edildi" in resent.warnings_tr[0]
+    assert "s1 (lakehouse)" in resent.warnings_tr[0]
+    # The step after it ran: one re-sent plan does not end the run.
+    assert result.transcript[2].action == "lakehouse"
+    assert result.transcript[2].status is ExecutionStatus.OK
+
+
+def test_a_different_plan_resent_after_acceptance_points_to_revise_plan(tmp_path: Path) -> None:
+    plan = AnalysisPlan(
+        question_summary_tr="İlk plan",
+        deliverables=(DeliverableSpec(id="d1", description_tr="Ham tablo", kind="table"),),
+        steps=(
+            PlannedStep(id="s1", tool="lakehouse", purpose_tr="Tabloyu getir", outputs_for=("d1",)),
+        ),
+    )
+
+    class SendsASecondPlan(ResendsThePlanOncePlanner):
+        def plan(self, **kwargs: object) -> AgentAction:
+            if self.calls == 1:
+                self.calls += 1
+                return PlanAgentAction(
+                    thought_tr="Yeni plan",
+                    goal_tr="Plan",
+                    plan=plan.model_copy(update={"question_summary_tr": "Başka plan"}),
+                )
+            return super().plan(**kwargs)
+
+    result = run_agent(
+        "başka plan",
+        planner=SendsASecondPlan(plan),
+        runtime=make_runtime(tmp_path),
+        budget=AgentBudget(max_agent_steps=4, max_consecutive_unproductive=2),
+    )
+
+    resent = result.transcript[1]
+    assert resent.error_code == "action_invalid"
+    assert "revise_plan" in resent.warnings_tr[0]

@@ -1333,6 +1333,46 @@ def run_agent(
                 return finish("action_invalid", fallback_error_code="action_invalid")
             continue
 
+        if isinstance(action, PlanAgentAction):
+            # Measured live (demo follow-up, 2026-09-23): right after its plan
+            # was accepted the model sent `plan` again, twice. The generic
+            # "unexpected action" warning did not say the plan had landed, so
+            # the model repeated itself and the streak ended the run. Name the
+            # accepted plan and the next open step instead.
+            assert current_plan is not None
+            open_steps = [
+                f"{step.id} ({step.tool})"
+                for step in current_plan.steps
+                if step.id not in closed_step_ids
+            ]
+            unchanged = action.plan == current_plan
+            error_code = "plan_unchanged" if unchanged else "action_invalid"
+            warning = (
+                "Plan zaten kabul edildi; yeniden plan gönderme. "
+                + (
+                    f"Açık adımlardan birini çalıştır: {', '.join(open_steps)}."
+                    if open_steps
+                    else "Tüm adımlar kapandı; answer veya stop seç."
+                )
+                + ("" if unchanged else " Planı değiştirmen gerekiyorsa revise_plan kullan.")
+            )
+            obs = AgentObservation(
+                step_index=step_index,
+                action="plan",
+                thought_tr=action.thought_tr,
+                goal_tr=action.goal_tr,
+                status=ExecutionStatus.INVALID,
+                error_code=error_code,
+                warnings_tr=(warning,),
+                planned_ms=planned_ms,
+                total_ms=planned_ms,
+            )
+            observations.append(obs)
+            _record(observations, emit)
+            if not _register_outcome(budget, obs):
+                return finish("action_invalid", fallback_error_code=error_code)
+            continue
+
         if isinstance(action, RevisePlanAgentAction):
             # A revision that changes nothing is not a revision. Measured live
             # on Q1 (2026-09-20): after one accepted revision the model, unable

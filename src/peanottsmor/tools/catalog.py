@@ -10,6 +10,7 @@ one `lakehouse` can actually fetch. `describe` returns a named few in full.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
@@ -106,7 +107,9 @@ def _short_name(name: str) -> str:
     return name if len(name) <= _MAX_CANDIDATE_NAME else name[: _MAX_CANDIDATE_NAME - 1] + "…"
 
 
-def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> dict[str, object]:
+def _candidate_row(
+    item: DiscoveryCandidate, *, several_forms: bool = False, name_clash: bool = False
+) -> dict[str, object]:
     """The same keys `catalog_lookup._projection` uses, so both operations read alike.
 
     A BDDK item row also says which bank groups and columns the item has and
@@ -116,6 +119,10 @@ def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> 
     an item present for every group says `hepsi` instead of listing them.
     When the search resolved several forms, `bulan` lists the indices (into
     the summary's `sorgular`) of the forms that found the row (T04.4).
+    When another candidate carries the same name, `tanim` gives the
+    description that tells them apart: EVDS publishes "Taşıt Kredisi (TL,
+    Stok, %)" both as a bank interest rate and as a participation-bank profit
+    rate, and the data group code alone does not say which is which.
     """
 
     row: dict[str, object] = {
@@ -142,9 +149,15 @@ def _candidate_row(item: DiscoveryCandidate, *, several_forms: bool = False) -> 
         row["kolonlar"] = list(item.columns)
     if item.default_tr is not None:
         row["varsayilan"] = item.default_tr
+    if name_clash and item.description_tr:
+        row["tanim"] = item.description_tr
     if several_forms:
         row["bulan"] = list(item.found_by)
     return row
+
+
+def _name_key(name: str) -> str:
+    return "".join(name.casefold().split())
 
 
 def _search_summary(
@@ -259,8 +272,14 @@ def run_catalog(
             semantic=semantic,
         )
         several_forms = len(discovery.forms) > 1
+        name_counts = Counter(_name_key(item.name_tr) for item in discovery.candidates)
         rows = tuple(
-            _candidate_row(item, several_forms=several_forms) for item in discovery.candidates
+            _candidate_row(
+                item,
+                several_forms=several_forms,
+                name_clash=name_counts[_name_key(item.name_tr)] > 1,
+            )
+            for item in discovery.candidates
         )
         held["rows"] = rows
         held["discovery"] = discovery

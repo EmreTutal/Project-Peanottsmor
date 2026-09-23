@@ -149,6 +149,12 @@ _FIELD_DESCRIPTIONS_TR: dict[str, dict[str, str]] = {
             "satır/sütunlarını korumalıdır; false ise (varsayılan) sonuç tek "
             "seferlik özet/sayımdır ve aktif tablo değişmez"
         ),
+        "subset_current_table": (
+            "true ise sonuç aktif tablonun daraltılmış hali olarak yeni çalışma "
+            "tablosu olur: bazı sütunları çıkar (period kalır) ya da satırları "
+            "filtrele; yeni sütun ekleyemez, değer değiştiremez. "
+            "preserve_current_table ile birlikte verilmez"
+        ),
     },
     "document": {
         "operation": "inspect | extract | excerpt (zorunlu)",

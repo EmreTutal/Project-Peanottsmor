@@ -64,6 +64,7 @@ from .sql_bridge import (
     UNCERTAIN_INPUTS_KEY,
     TablePreservationError,
     check_table_preserved,
+    check_table_subset,
     loaded_artifact_to_arrow,
     uncertain_source_columns,
 )
@@ -1122,7 +1123,7 @@ def _sql_outcome(
         preview_limit is not None
         and preview_limit > 1
         and execution.row_count == preview_limit
-        and not request.preserve_current_table
+        and not request.publishes_table
         and action.outputs_for
     ):
         # `SELECT ... LIMIT 5` with no ORDER BY that returns exactly 5 rows
@@ -1152,7 +1153,7 @@ def _sql_outcome(
     uncertain_cells = _uncertain_cells_used(request.query, loaded_tables, execution)
     null_columns = (
         [column for column in execution.columns if execution.rows[0].get(column) is None]
-        if execution.row_count == 1 and not request.preserve_current_table
+        if execution.row_count == 1 and not request.publishes_table
         else []
     )
     if null_columns and not uncertain_cells:
@@ -1181,7 +1182,7 @@ def _sql_outcome(
     published_table = None
     t_pub_start = time.perf_counter()
 
-    if request.preserve_current_table:
+    if request.publishes_table:
         if active is None:
             total_ms = (time.perf_counter() - t_start) * 1000.0
             return ActionOutcome(
@@ -1191,7 +1192,8 @@ def _sql_outcome(
                     status=ExecutionStatus.INVALID,
                     error_code="missing_context",
                     warnings_tr=(
-                        "preserve_current_table=true için aktif bir tablo gerekiyor.",
+                        "preserve_current_table/subset_current_table=true için aktif bir "
+                        "tablo gerekiyor.",
                     ),
                     planned_ms=planned_ms,
                     executed_ms=executed_ms,
@@ -1204,7 +1206,8 @@ def _sql_outcome(
             {col: [row.get(col) for row in result_rows] for col in execution.columns}
         )
         try:
-            check_table_preserved(parent=loaded_artifact_to_arrow(active), result=result_arrow)
+            check = check_table_subset if request.subset_current_table else check_table_preserved
+            check(parent=loaded_artifact_to_arrow(active), result=result_arrow)
         except TablePreservationError as exc:
             total_ms = (time.perf_counter() - t_start) * 1000.0
             return ActionOutcome(
@@ -1256,7 +1259,7 @@ def _sql_outcome(
 
     verified_answer_tr = (
         None
-        if request.preserve_current_table or uncertain_cells
+        if request.publishes_table or uncertain_cells
         else render_sql_answer_tr(execution, query=request.query, catalog=runtime.catalog)
     )
     published_ms = (time.perf_counter() - t_pub_start) * 1000.0
