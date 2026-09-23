@@ -382,6 +382,17 @@ def _collect_warnings(
         ),
         default=-1,
     )
+    # An unreadable planner reply has no planned step either; the next
+    # successful turn shows the planner recovered. Kept, "no readable next
+    # action" sits under an answer whose every deliverable was verified.
+    last_ok_step = max(
+        (
+            observation.step_index
+            for observation in observations
+            if observation.status is ExecutionStatus.OK
+        ),
+        default=-1,
+    )
     warnings: list[str] = []
     for observation in observations:
         if omit_recovered and (
@@ -389,6 +400,10 @@ def _collect_warnings(
             or (
                 observation.action in ("plan", "revise_plan")
                 and observation.step_index < last_accepted_plan
+            )
+            or (
+                observation.action == "parse_error"
+                and observation.step_index < last_ok_step
             )
         ):
             continue
