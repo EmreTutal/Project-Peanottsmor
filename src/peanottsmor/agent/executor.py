@@ -13,6 +13,8 @@ from __future__ import annotations
 import hashlib
 import json
 import multiprocessing as mp
+import os
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -1504,6 +1506,121 @@ def _worker_exec(pipe, runner, arguments, repo_root, active, run_id, session_id=
             pass
 
 
+#: A spawned worker spends 8-10 s importing the tool stack (statsmodels alone
+#: ~4 s) before it runs anything, and that counted against the tool timeout.
+#: One standby worker is started ahead of the next call and has done its
+#: imports by the time a job arrives. It still runs exactly one job and exits,
+#: so isolation, the timeout and the result are what a cold spawn gives.
+STANDBY_ENV = "PEANOTTSMOR_ANALYTICS_STANDBY"
+_standby_lock = threading.Lock()
+_standby: tuple[Any, Any] | None = None  # (process, parent end of its pipe)
+
+
+def _standby_enabled() -> bool:
+    return os.getenv(STANDBY_ENV, "1") != "0"
+
+
+def _catalog_fingerprint() -> tuple[tuple[str, int, int], ...]:
+    """The files the verifiers' catalog is read from, by modification time and size."""
+
+    from ..catalog.loader import MANIFEST_RELATIVE, registry_sources
+    from ..verification.series import _REPO_ROOT
+
+    paths = (_REPO_ROOT / MANIFEST_RELATIVE, *(path for path, _, _ in registry_sources(_REPO_ROOT)))
+    return tuple(
+        (str(path), stat.st_mtime_ns, stat.st_size) for path in paths for stat in (path.stat(),)
+    )
+
+
+def _standby_main(pipe) -> None:
+    """Import the tool stack and read the catalog, then run the one job sent over `pipe`.
+
+    Every analytics verification reads the whole catalog (`verification/
+    series.py`'s `default_catalog`): 8-15 s cold. If its files changed while
+    the standby waited, the cache is dropped and the job reads them again, as
+    a cold worker would.
+    """
+
+    from .. import tools  # noqa: F401 - the import is the point
+    from ..catalog import load_catalog
+    from ..verification.series import default_catalog
+
+    try:
+        fingerprint = _catalog_fingerprint()
+        default_catalog()
+    except Exception:  # noqa: BLE001 - the job then loads it itself, as before
+        fingerprint = None
+    try:
+        job = pipe.recv()
+    except (EOFError, OSError):
+        return  # the parent went away before sending anything
+    try:
+        stale = fingerprint is None or _catalog_fingerprint() != fingerprint
+    except Exception:  # noqa: BLE001
+        stale = True
+    if stale:
+        load_catalog.cache_clear()
+    _worker_exec(pipe, *job)
+
+
+def _discard_worker(process, conn) -> None:
+    try:
+        conn.close()
+    except Exception:
+        pass
+    if process.is_alive():
+        process.terminate()
+    process.join(timeout=1.0)
+
+
+def prime_analytics_standby() -> None:
+    """Start the standby worker now unless one is already waiting."""
+
+    global _standby
+    if not _standby_enabled():
+        return
+    with _standby_lock:
+        if _standby is not None and _standby[0].is_alive():
+            return
+        ctx = mp.get_context("spawn")
+        parent_conn, child_conn = ctx.Pipe()
+        # Daemon: it can never outlive this process. No analytics tool starts
+        # child processes of its own, which a daemon would not be allowed to.
+        process = ctx.Process(target=_standby_main, args=(child_conn,), daemon=True)
+        process.start()
+        child_conn.close()
+        _standby = (process, parent_conn)
+
+
+def _start_worker(job: tuple[Any, ...]) -> tuple[Any, Any]:
+    """Hand `job` to the waiting standby, else cold-spawn a worker as before."""
+
+    global _standby
+    taken = None
+    if _standby_enabled():
+        with _standby_lock:
+            taken, _standby = _standby, None
+    started = None
+    if taken is not None:
+        process, conn = taken
+        try:
+            if not process.is_alive():
+                raise BrokenPipeError
+            conn.send(job)
+            started = (process, conn)
+        except (OSError, ValueError):
+            _discard_worker(process, conn)
+    if started is None:
+        ctx = mp.get_context("spawn")
+        parent_conn, child_conn = ctx.Pipe()
+        process = ctx.Process(target=_worker_exec, args=(child_conn, *job))
+        process.start()
+        child_conn.close()
+        started = (process, parent_conn)
+    prime_analytics_standby()
+    return started
+
+
 def _analytics_outcome(
     action: ToolAgentAction,
     *,
@@ -1533,22 +1650,9 @@ def _analytics_outcome(
 
     runner = TOOL_REGISTRY[action.action].handler
 
-    ctx = mp.get_context("spawn")
-    parent_conn, child_conn = ctx.Pipe()
-    p = ctx.Process(
-        target=_worker_exec,
-        args=(
-            child_conn,
-            runner,
-            action.arguments,
-            runtime.repo_root,
-            active,
-            run_id,
-            _session_id(runtime),
-        ),
+    p, parent_conn = _start_worker(
+        (runner, action.arguments, runtime.repo_root, active, run_id, _session_id(runtime))
     )
-    p.start()
-    child_conn.close()
 
     t_deadline = time.monotonic() + timeout_sec
     has_data = False
