@@ -1,7 +1,7 @@
 # TICKET-PERF-003: Cut tool-side response time further without changing any output
 
 ## Status
-Review (the full offline suite was still running at push time; see Results)
+Review. The full offline suite passed: 1985 passed, 2 skipped, 0 failed.
 
 ## Context
 Follows TICKET-PERF-001. An offline, LLM-free benchmark (`tests/perf/bench_runtime.py`)
@@ -70,7 +70,7 @@ identical.
 - [x] When the catalog files change between two jobs, the second job reads them again.
 - [x] The worker is recycled after `_MAX_JOBS_PER_WORKER` jobs.
 - [x] Both kill switches work.
-- [ ] The full offline suite passes, and the benchmark scenarios' answers are unchanged.
+- [x] The full offline suite passes, and the benchmark scenarios' answers are unchanged.
 
 ## Deliverables
 - `agent/executor.py`, `agent/runtime.py`, `ui/app.py` and their tests.
@@ -96,8 +96,8 @@ identical.
   script's `lru_cache` resets. `catalog.labels.catalog_label_index` now caches it per catalog
   revision, and a rerun costs 0.03-0.04 s. The dashboard HTML (0.012 s) was not worth caching.
   Streamlit's own serialisation to the browser was not measured.
-- Checklist status: all items are covered by passing tests. The full offline suite had not
-  finished at push time, so merging into `can`/`main` waits for its result.
+- Checklist status: every item passes. Full offline suite: 1985 passed, 2 skipped, 0 failed
+  (14 min, `can-perf-runtime@35ff0f7`).
 
 ## Risks and edge cases
 - Module-level state inside the worker persists across jobs. The analytics tools are
