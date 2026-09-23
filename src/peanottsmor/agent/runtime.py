@@ -9,6 +9,7 @@ carrying a private copy of the machinery that reaches the outside world.
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -203,3 +204,61 @@ def _semantic_index(repo_root: Path, embedding_settings) -> EmbeddingIndex | Non
 #: (root, core catalog revision, settings) -> index. Digesting the indexed
 #: text costs a pass over the catalog; a UI question should not pay it.
 _INDEX_CACHE: dict[tuple[object, ...], EmbeddingIndex | None] = {}
+
+
+#: Any phrase works: the first search over a catalog tokenises and stems every
+#: series name to build the lexical postings, whatever it asks for.
+_WARM_UP_QUERY = "konut kredisi faiz oranı"
+
+
+def warm_up_tool_caches(settings: Settings) -> None:
+    """Fill the process-lifetime caches the first question would otherwise pay for.
+
+    Measured cold: `load_catalog` 8 s, the semantic index 1-2 s, the first
+    `discover_series` 7-17 s live, and the first analytics worker's imports
+    8-10 s; warm, all of these are well under a second. Everything here only
+    reads local files: the search runs without the embedder, so no request
+    leaves the machine, and nothing is written.
+    """
+
+    from ..lakehouse.discovery import discover_series
+    from .executor import prime_analytics_standby
+
+    prime_analytics_standby()
+    repo_root = settings.repo_root
+    catalog = load_catalog(repo_root)
+    if settings.semantic_search_enabled and settings.mia_api_key:
+        try:
+            _semantic_index(repo_root, load_embedding_settings(repo_root))
+        except (FileNotFoundError, ValueError):
+            pass
+    discover_series(repo_root, _WARM_UP_QUERY, top_k=1, catalog=catalog)
+
+
+_WARM_UP_STARTED: set[str] = set()
+_WARM_UP_LOCK = threading.Lock()
+
+
+def start_tool_warm_up(settings: Settings) -> threading.Thread | None:
+    """Run `warm_up_tool_caches` once per process and root, off the caller's thread.
+
+    Streamlit re-executes the app script on every rerun, so the once-guard
+    lives here, in an imported module. A failure is swallowed: the warm-up
+    is an optimisation, and the first question simply pays the cold cost.
+    """
+
+    root = str(settings.repo_root.resolve())
+    with _WARM_UP_LOCK:
+        if root in _WARM_UP_STARTED:
+            return None
+        _WARM_UP_STARTED.add(root)
+
+    def run() -> None:
+        try:
+            warm_up_tool_caches(settings)
+        except Exception:  # noqa: BLE001 - never let a warm-up break the app
+            pass
+
+    thread = threading.Thread(target=run, name="peanottsmor-warm-up", daemon=True)
+    thread.start()
+    return thread
